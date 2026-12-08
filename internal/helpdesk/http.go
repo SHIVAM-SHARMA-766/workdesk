@@ -59,6 +59,7 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 	r("POST /api/automation-rules", h.saveRule)
 	r("PATCH /api/automation-rules/{id}", h.saveRule)
 	r("POST /api/automation-rules/{id}/run", h.runRule)
+	r("POST /api/automation-rules/preview", h.previewRule)
 	r("DELETE /api/automation-rules/{id}", h.deleteRule)
 
 	r("GET /api/saved-views", h.listViews)

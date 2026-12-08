@@ -263,35 +263,8 @@ func (s *Service) RunRuleOnExisting(ctx context.Context, ruleID int64, openOnly 
 	if openOnly {
 		where = "AND t.status NOT IN ('resolved','closed','spam')"
 	}
-	rows, err := s.DB.Query(ctx, `SELECT t.id, t.mailbox_id, mb.email, m.from_name, m.from_email, m.to_addrs, m.cc_addrs, m.subject, m.text_body
-		FROM tickets t JOIN mailboxes mb ON mb.id = t.mailbox_id
-		JOIN LATERAL (SELECT * FROM messages WHERE ticket_id = t.id AND direction = 'in' ORDER BY sent_at, id LIMIT 1) m ON true
-		WHERE true `+where+` ORDER BY t.id DESC LIMIT 5000`)
+	cands, err := s.ruleCandidates(ctx, where)
 	if err != nil {
-		return 0, err
-	}
-	type cand struct {
-		id, mailbox int64
-		f           msgFacts
-	}
-	var cands []cand
-	for rows.Next() {
-		var c cand
-		var mbEmail, fromName, fromEmail, subject, text string
-		var toJ, ccJ []byte
-		if err := rows.Scan(&c.id, &c.mailbox, &mbEmail, &fromName, &fromEmail, &toJ, &ccJ, &subject, &text); err != nil {
-			rows.Close()
-			return 0, err
-		}
-		var to, cc []Address
-		_ = json.Unmarshal(toJ, &to)
-		_ = json.Unmarshal(ccJ, &cc)
-		p := &Parsed{From: Address{Name: fromName, Email: fromEmail}, To: to, Cc: cc, Subject: subject, Text: text}
-		c.f = factsFor(&Mailbox{Email: mbEmail}, p)
-		cands = append(cands, c)
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
 		return 0, err
 	}
 	n := 0
@@ -398,4 +371,28 @@ func (h *Handler) runRule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.JSON(w, http.StatusOK, map[string]int{"matched": n})
+}
+
+func (h *Handler) previewRule(w http.ResponseWriter, r *http.Request) {
+	var in Rule
+	if err := httpx.Decode(w, r, &in); err != nil {
+		fail(w, r, err)
+		return
+	}
+	if in.Name == "" {
+		in.Name = "preview"
+	}
+	if len(in.Actions) == 0 {
+		in.Actions = []Action{{Type: "mark_read"}}
+	}
+	if err := in.validate(); err != nil {
+		fail(w, r, err)
+		return
+	}
+	n, sample, err := h.Svc.PreviewRule(r.Context(), in)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"matched": n, "sample": sample})
 }

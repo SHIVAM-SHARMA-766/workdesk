@@ -40,6 +40,11 @@ func TestRulesSLAAttachmentsProxy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Connected three days ago, so the mail below is live work (not backlog).
+	if _, err := pool.Exec(ctx, `UPDATE mailboxes SET created_at = now() - interval '3 days' WHERE id=$1`, mb.ID); err != nil {
+		t.Fatal(err)
+	}
+	mb, _ = svc.Mailbox(ctx, mb.ID)
 
 	var tagID int64
 	if err := pool.QueryRow(ctx, `INSERT INTO tags (name) VALUES ('jobs') RETURNING id`).Scan(&tagID); err != nil {

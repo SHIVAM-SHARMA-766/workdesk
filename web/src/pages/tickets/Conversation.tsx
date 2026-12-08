@@ -2,7 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { CornerUpLeft, Paperclip, StickyNote, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { FormError } from '../../auth/AuthLayout'
-import { get, post, upload } from '../../lib/api'
+import { get, patch, post, upload } from '../../lib/api'
 import { bytes, fullTime, initials } from '../../lib/format'
 import { usePhone } from '../../lib/media'
 import { renderTemplate } from '../../lib/templateVars'
@@ -94,7 +94,7 @@ function MailFrame({ html }: { html: string }) {
     const wide = doc.documentElement.scrollWidth
     if (wide > avail + 2) b.style.zoom = String(Math.max(avail / wide, 0.5))
     const z = Number(b.style.zoom) || 1
-    setHeight(Math.min(Math.max(Math.ceil(b.scrollHeight * z) + 8, 60), 6000))
+    setHeight(Math.min(Math.max(Math.ceil(b.scrollHeight * z) + 8, 60), 60000))
   }
   useEffect(() => {
     const f = ref.current
@@ -103,13 +103,23 @@ function MailFrame({ html }: { html: string }) {
     ro.observe(f)
     return () => ro.disconnect()
   })
+  // Images and web fonts arrive after "load" and grow the content: watch the
+  // body itself and every image so the frame never cuts the email short.
+  const onLoad = () => {
+    measure()
+    const d = ref.current?.contentDocument
+    if (!d?.body) return
+    new ResizeObserver(() => measure()).observe(d.body)
+    d.querySelectorAll('img').forEach((img) => { if (!img.complete) { img.addEventListener('load', measure); img.addEventListener('error', measure) } })
+    setTimeout(measure, 1500)
+  }
   return (
-    <iframe ref={ref} title="Message" srcDoc={doc} onLoad={measure} style={{ height }}
+    <iframe ref={ref} title="Message" srcDoc={doc} onLoad={onLoad} style={{ height }}
       sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" className="block w-full border-0 bg-white" />
   )
 }
 
-export function Composer({ ticket, onSent }: { ticket: Ticket; onSent: () => void }) {
+export function Composer({ ticket, onSent, onResolved }: { ticket: Ticket; onSent: () => void; onResolved?: () => void }) {
   const ticketId = ticket.id
   const phone = usePhone()
   const [expanded, setExpanded] = useState(false)
@@ -131,10 +141,13 @@ export function Composer({ ticket, onSent }: { ticket: Ticket; onSent: () => voi
   const ref = useRef<HTMLTextAreaElement>(null)
   const templates = useQuery({ queryKey: ['reply-templates'], queryFn: () => get<{ items: ReplyTemplate[] }>('/api/reply-templates') })
   const send = useMutation({
-    mutationFn: () => mode === 'reply'
-      ? post(`/api/tickets/${ticketId}/reply`, { body, cc: cc.split(/[,\s]+/).filter(Boolean), follow_up_days: followUp, attachment_ids: files.map((f) => f.id) })
-      : post(`/api/tickets/${ticketId}/notes`, { body }),
-    onSuccess: () => { setBody(''); setCc(''); setFollowUp(0); setFiles([]); onSent() },
+    mutationFn: async (andResolve: boolean) => {
+      if (mode === 'reply') await post(`/api/tickets/${ticketId}/reply`, { body, cc: cc.split(/[,\s]+/).filter(Boolean), follow_up_days: followUp, attachment_ids: files.map((f) => f.id) })
+      else await post(`/api/tickets/${ticketId}/notes`, { body })
+      if (andResolve) await patch(`/api/tickets/${ticketId}`, { status: 'resolved' })
+      return andResolve
+    },
+    onSuccess: (resolved) => { setBody(''); setCc(''); setFollowUp(0); setFiles([]); onSent(); if (resolved) onResolved?.() },
   })
   const insertTemplate = (id: string) => {
     const tpl = templates.data?.items.find((x) => String(x.id) === id)
@@ -182,7 +195,7 @@ export function Composer({ ticket, onSent }: { ticket: Ticket; onSent: () => voi
       {!note && showCc && <input className="input mb-2 py-1.5" placeholder="Cc (comma separated)" value={cc} onChange={(e) => setCc(e.target.value)} />}
       <textarea ref={ref} className="input min-h-24 resize-y" placeholder={note ? 'Only you can see notes…' : phone ? 'Write a reply…' : 'Write a reply…  (r to focus, Ctrl+Enter to send)'}
         value={body} onChange={(e) => setBody(e.target.value)}
-        onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && body.trim()) send.mutate() }} />
+        onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && body.trim()) send.mutate(e.shiftKey) }} />
       {!note && files.length > 0 && (
         <div className="mt-2 flex flex-wrap gap-2">
           {files.map((f) => (
@@ -194,8 +207,11 @@ export function Composer({ ticket, onSent }: { ticket: Ticket; onSent: () => voi
         </div>
       )}
       <div className="mt-2 flex items-center gap-3">
-        <button className="btn-primary" disabled={!body.trim() || send.isPending} onClick={() => send.mutate()}>
+        <button className="btn-primary" disabled={!body.trim() || send.isPending} onClick={() => send.mutate(false)} title={note ? 'Ctrl+Enter' : 'Ctrl+Enter · they get a reply, ticket waits on them'}>
           {send.isPending ? 'Sending…' : note ? 'Add note' : 'Send reply'}
+        </button>
+        <button className="btn-ghost border border-zinc-200 dark:border-zinc-700" disabled={!body.trim() || send.isPending} onClick={() => send.mutate(true)} title="Ctrl+Shift+Enter">
+          {note ? 'Add & resolve' : 'Send & resolve'}
         </button>
         {!note && (
           <>

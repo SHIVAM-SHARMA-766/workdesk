@@ -105,8 +105,9 @@ func TestProjectsGroupsRouting(t *testing.T) {
 	mail("gh1@x", "GitHub <noreply@github.com>", "[repo] PR #12 opened", "", now.Add(-3*time.Hour))
 	mail("sec1@x", "Scanner <alerts@scan.io>", "New Vulnerability found", "", now.Add(-2*time.Hour))
 	mail("misc1@x", "Ravi <ravi@example.com>", "Lunch?", "", now.Add(-1*time.Hour))
+	mail("old1@x", "Old Friend <old@example.com>", "From before connecting", "", now.Add(-5*24*time.Hour))
 	cur, _ := svc.Mailbox(ctx, mb.ID)
-	if n, err := svc.SyncMailbox(ctx, cur); err != nil || n != 3 {
+	if n, err := svc.SyncMailbox(ctx, cur); err != nil || n != 4 {
 		t.Fatalf("sync: %d %v", n, err)
 	}
 	ticketBy := func(subject string) Ticket {
@@ -121,6 +122,11 @@ func TestProjectsGroupsRouting(t *testing.T) {
 		return Ticket{}
 	}
 	ghT, secT, miscT := ticketBy("[repo] PR #12 opened"), ticketBy("New Vulnerability found"), ticketBy("Lunch?")
+	if old := ticketBy("From before connecting"); old.SLADueAt != nil || miscT.SLADueAt == nil {
+		t.Fatalf("backlog should have no SLA, live mail should: old=%v live=%v", old.SLADueAt, miscT.SLADueAt)
+	} else if _, err := svc.UpdateTicket(ctx, old.ID, TicketPatch{Status: sptr("spam")}); err != nil { // keep later counts simple
+		t.Fatal(err)
+	}
 	if ghT.GroupName != "GitHub" || ghT.ProjectID == nil || *ghT.ProjectID != project || ghT.ProjectKey != "DEV2OPS" {
 		t.Fatalf("github routing: %+v", ghT)
 	}
@@ -230,6 +236,52 @@ func TestProjectsGroupsRouting(t *testing.T) {
 	}
 	if err := svc.DeleteProject(ctx, empty); err != nil {
 		t.Fatalf("delete empty project: %v", err)
+	}
+
+	// Preview is a dry run: it counts matches and changes nothing.
+	before := ticketBy("Lunch?")
+	if n, sample, err := svc.PreviewRule(ctx, Rule{Name: "p", Conditions: []Condition{{Field: "from", Op: "contains", Value: "ravi@"}},
+		Actions: []Action{{Type: "set_status", Value: "spam"}}}); err != nil || n != 1 || len(sample) != 1 || sample[0].Subject != "Lunch?" {
+		t.Fatalf("preview: %d %+v %v", n, sample, err)
+	}
+	if after := ticketBy("Lunch?"); after.Status != before.Status {
+		t.Fatal("preview changed a ticket")
+	}
+
+	// Triage file: groups + rules applied idempotently, then all rules re-run in order with stop.
+	cfgJSON := `{"projects":[{"key":"DEV2OPS","groups":[{"name":"Code","color":"#24292f"},{"name":"Misc"}]}],
+	  "rules":[
+	    {"name":"code","mailbox":"ops@gmail.com","stop":true,"conditions":[{"field":"from","op":"contains","value":"github.com"}],
+	     "actions":[{"type":"set_group","group":"DEV2OPS/Code"}]},
+	    {"name":"catch-all","mailbox":"ops@gmail.com","conditions":[{"field":"from","op":"contains","value":"@"}],
+	     "actions":[{"type":"set_group","group":"DEV2OPS/Misc"}]}]}`
+	var cfg TriageConfig
+	if err := json.Unmarshal([]byte(cfgJSON), &cfg); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ {
+		if g, n, err := svc.ApplyTriage(ctx, cfg); err != nil || g != 2 || n != 2 {
+			t.Fatalf("apply #%d: %d groups %d rules %v", i+1, g, n, err)
+		}
+	}
+	var nGroups, nRules int
+	_ = pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM ticket_groups WHERE name IN ('Code','Misc')), (SELECT count(*) FROM automation_rules WHERE name IN ('code','catch-all'))`).Scan(&nGroups, &nRules)
+	if nGroups != 2 || nRules != 2 {
+		t.Fatalf("apply not idempotent: %d groups, %d rules", nGroups, nRules)
+	}
+	if _, err := svc.UpdateTicket(ctx, ghT.ID, TicketPatch{ProjectID: &project, GroupID: i64(0)}); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := svc.RunAllRulesOnExisting(ctx, true); err != nil || n == 0 {
+		t.Fatalf("run all: %d %v", n, err)
+	}
+	if got := ticketBy("[repo] PR #12 opened"); got.GroupName != "Code" {
+		t.Fatalf("stop rule should win over the catch-all: %+v", got)
+	}
+	bad := TriageConfig{}
+	_ = json.Unmarshal([]byte(`{"rules":[{"name":"x","conditions":[{"field":"from","op":"contains","value":"a"}],"actions":[{"type":"set_group","group":"DEV2OPS/Nope"}]}]}`), &bad)
+	if _, _, err := svc.ApplyTriage(ctx, bad); err == nil {
+		t.Fatal("rule pointing at a missing group accepted")
 	}
 
 	// Moving the mailbox to another project takes its untransferred tickets along.

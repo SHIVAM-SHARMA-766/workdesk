@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  ArrowLeft, Bell, BookOpen, CheckCircle2, ChevronDown, Clock, KanbanSquare, Mail, PanelRightClose, PanelRightOpen,
+  Activity, ArrowLeft, Bell, BookOpen, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Clock, KanbanSquare, Zap, Mail, PanelRightClose, PanelRightOpen,
   ShieldOff, Tag as TagIcon, UserPlus, UserRound,
 } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
@@ -21,16 +21,36 @@ export function TicketPage() {
   const location = useLocation()
   const nav = useNavigate()
   const qc = useQueryClient()
-  const back = `/tickets${(location.state as { back?: string } | null)?.back ?? ''}`
+  const navState = (location.state as { back?: string; ids?: number[] } | null) ?? {}
+  const back = `/tickets${navState.back ?? ''}`
+  // Prev/next within the list the ticket was opened from.
+  const ids = navState.ids ?? []
+  const pos = ids.indexOf(id)
+  const prevId = pos > 0 ? ids[pos - 1] : undefined
+  const nextId = pos >= 0 && pos < ids.length - 1 ? ids[pos + 1] : undefined
+  const go = (tid: number) => nav(`/tickets/${tid}`, { state: navState, replace: true })
+  // After resolving or marking spam, move on to the next ticket (triage flow).
+  const advance = () => (nextId ? go(nextId) : nav(back))
   const key = ['ticket', id]
   const detail = useQuery({ queryKey: key, queryFn: () => get<TicketDetail>(`/api/tickets/${id}`), enabled: id > 0 })
   const tags = useQuery({ queryKey: ['tags'], queryFn: () => get<{ items: Tag[] }>('/api/tags') })
-  const refresh = () => ['ticket', 'tickets', 'ticket-counts', 'project-counts', 'ticket-groups'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }))
+  const refresh = () => ['ticket', 'tickets', 'tickets-fresh', 'ticket-counts', 'project-counts', 'ticket-groups', 'ticket-activity'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }))
   useEffect(() => {
     if (detail.isSuccess) ['tickets', 'ticket-counts', 'project-counts'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }))
   }, [detail.isSuccess, qc])
 
   const update = useMutation({ mutationFn: (body: Record<string, unknown>) => patch(`/api/tickets/${id}`, body), onSuccess: refresh })
+  const closeOut = useMutation({
+    mutationFn: (status: 'resolved' | 'spam') => patch(`/api/tickets/${id}`, { status }),
+    onSuccess: () => { refresh(); advance() },
+  })
+  const activity = useQuery({
+    queryKey: ['ticket-activity', id],
+    queryFn: () => get<{ items: ActivityEvent[] }>(`/api/activity?entity_type=ticket&entity_id=${id}&limit=100`),
+  })
+  const [showActivity, setShowActivity] = useState(() => localStorage.getItem('wd.ticket.activity') !== '0')
+  const [expandAll, setExpandAll] = useState(false)
+  useEffect(() => setExpandAll(false), [id])
   const toggleTag = useMutation({
     mutationFn: ({ tag, on }: { tag: number; on: boolean }) => (on ? put(`/api/tickets/${id}/tags/${tag}`) : del(`/api/tickets/${id}/tags/${tag}`)),
     onSuccess: refresh,
@@ -61,7 +81,9 @@ export function TicketPage() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest('input, textarea, select, [contenteditable]') || e.metaKey || e.ctrlKey) return
-      if (e.key === 'e') update.mutate({ status: 'resolved' })
+      if (e.key === 'e') closeOut.mutate('resolved')
+      if (e.key === 'j' && nextId) go(nextId)
+      if (e.key === 'k' && prevId) go(prevId)
       if (e.key === 'Escape' && !document.querySelector('[role=dialog], .card.absolute')) nav(back)
     }
     window.addEventListener('keydown', onKey)
@@ -206,8 +228,15 @@ export function TicketPage() {
                   onClick={() => { close(); update.mutate({ status: 'snoozed', snoozed_until: o.at.toISOString() }) }}>{o.label}</button>
               ))}
             </Popover>
-            <button className="btn-ghost hidden py-1.5 text-red-600 sm:flex" onClick={() => update.mutate({ status: 'spam' })} title="Mark as spam"><ShieldOff size={14} /></button>
-            <button className="btn-primary py-1.5" onClick={() => update.mutate({ status: 'resolved' })} title="Resolve (e)"><CheckCircle2 size={14} /><span className="hidden sm:inline">Resolve</span></button>
+            <button className="btn-ghost hidden py-1.5 text-red-600 sm:flex" onClick={() => closeOut.mutate('spam')} title="Mark as spam and open the next ticket"><ShieldOff size={14} /></button>
+            <button className="btn-primary py-1.5" onClick={() => closeOut.mutate('resolved')} title={nextId ? 'Resolve and open the next ticket (e)' : 'Resolve (e)'}><CheckCircle2 size={14} /><span className="hidden sm:inline">Resolve</span></button>
+            {ids.length > 1 && pos >= 0 && (
+              <div className="ml-1 hidden items-center rounded-md border border-zinc-200 md:flex dark:border-zinc-700">
+                <button className="p-1.5 text-zinc-500 hover:text-zinc-900 disabled:opacity-30 dark:hover:text-zinc-100" disabled={!prevId} onClick={() => prevId && go(prevId)} aria-label="Previous ticket" title="Previous (k)"><ChevronLeft size={15} /></button>
+                <span className="px-1 text-xs tabular-nums text-zinc-500">{pos + 1}/{ids.length}</span>
+                <button className="p-1.5 text-zinc-500 hover:text-zinc-900 disabled:opacity-30 dark:hover:text-zinc-100" disabled={!nextId} onClick={() => nextId && go(nextId)} aria-label="Next ticket" title="Next (j)"><ChevronRight size={15} /></button>
+              </div>
+            )}
             <button className="btn-ghost p-2" onClick={togglePanel} aria-label={panel ? 'Hide details' : 'Show details'} title={panel ? 'Hide details' : 'Show details'}>
               {panel ? <PanelRightClose size={16} /> : <PanelRightOpen size={16} />}
             </button>
@@ -218,9 +247,41 @@ export function TicketPage() {
       <div className="flex min-h-0 flex-1">
         <div className="flex min-w-0 flex-1 flex-col">
           <div className="flex-1 space-y-4 overflow-y-auto bg-zinc-50 px-3 py-4 md:px-6 md:py-5 dark:bg-zinc-950">
-            {messages.map((m) => <MessageCard key={m.id} m={m} />)}
+            <div className="flex justify-end">
+              <label className="flex items-center gap-1.5 text-xs text-zinc-500">
+                <input type="checkbox" checked={showActivity} onChange={(e) => { setShowActivity(e.target.checked); localStorage.setItem('wd.ticket.activity', e.target.checked ? '1' : '0') }} />
+                <Activity size={12} />Show activity
+              </label>
+            </div>
+            {(() => {
+              // Long threads: keep the first and the last two messages open.
+              const folded = !expandAll && messages.length > 4 ? messages.slice(1, -2) : []
+              const foldedIds = new Set(folded.map((m) => m.id))
+              const items: { at: string; node: ReactNode }[] = []
+              messages.forEach((m) => {
+                if (foldedIds.has(m.id)) {
+                  if (m.id === folded[0].id) items.push({ at: m.sent_at, node: (
+                    <button key="fold" className="flex w-full items-center gap-3 text-xs text-zinc-500 hover:text-brand-600" onClick={() => setExpandAll(true)}>
+                      <span className="h-px flex-1 bg-zinc-200 dark:bg-zinc-800" />{folded.length} earlier message{folded.length === 1 ? '' : 's'}<span className="h-px flex-1 bg-zinc-200 dark:bg-zinc-800" />
+                    </button>) })
+                  return
+                }
+                items.push({ at: m.sent_at, node: <MessageCard key={m.id} m={m} /> })
+              })
+              if (showActivity) {
+                for (const ev of activity.data?.items ?? []) {
+                  const text = describeEvent(ev)
+                  if (text) items.push({ at: ev.at, node: (
+                    <p key={`ev${ev.id}`} className="flex items-center justify-center gap-1.5 text-center text-xs text-zinc-500">
+                      {ev.action === 'automation_applied' ? <Zap size={12} className="text-amber-500" /> : <Activity size={12} />}
+                      <span>{text}</span><span className="text-zinc-400">· {relTime(ev.at)} ago</span>
+                    </p>) })
+                }
+              }
+              return items.sort((a, b) => a.at.localeCompare(b.at)).map((x) => x.node)
+            })()}
           </div>
-          <Composer ticket={t} onSent={refresh} />
+          <Composer ticket={t} onSent={refresh} onResolved={advance} />
         </div>
         {panel && (
           <aside className="fixed inset-y-0 right-0 z-40 w-80 max-w-[90vw] overflow-y-auto border-l border-zinc-200 bg-white p-4 shadow-2xl lg:static lg:z-auto lg:shadow-none dark:border-zinc-800 dark:bg-zinc-900" aria-label="Ticket details">
@@ -240,3 +301,28 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   return <div><p className="label">{label}</p>{children}</div>
 }
 
+
+interface ActivityEvent { id: number; action: string; data: Record<string, unknown>; at: string }
+
+// Human wording for activity worth showing between messages; messages
+// themselves (received, replied, notes) are already in the thread.
+function describeEvent(ev: ActivityEvent): string | null {
+  const d = ev.data ?? {}
+  switch (ev.action) {
+    case 'automation_applied': return `Rule “${String(d.rule ?? '')}” applied`
+    case 'updated': {
+      const parts: string[] = []
+      if (d.status) parts.push(`status → ${STATUS_LABEL[d.status as keyof typeof STATUS_LABEL] ?? String(d.status)}`)
+      if (d.priority) parts.push(`priority → ${PRIORITY_LABEL[d.priority as keyof typeof PRIORITY_LABEL] ?? String(d.priority)}`)
+      if ('project' in d) parts.push(`moved to project ${String(d.project)}`)
+      if ('group' in d) parts.push(d.group ? `moved to group ${String(d.group)}` : 'removed from its group')
+      if (d.snoozed_until) parts.push(`snoozed until ${fullTime(String(d.snoozed_until))}`)
+      return parts.length ? parts.join(', ').replace(/^./, (c) => c.toUpperCase()) : null
+    }
+    case 'issue_created': return 'Board issue created from this ticket'
+    case 'article_created': return 'Knowledge article drafted from this ticket'
+    case 'follow_up_due': return 'Follow-up time reached; reopened'
+    case 'snooze_ended': return 'Snooze ended; back in the queue'
+    default: return null
+  }
+}

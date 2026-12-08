@@ -26,6 +26,7 @@ export interface SettingItem {
   title: string
   desc: string // one line, shown on the card and in search
   about?: ReactNode // longer help shown at the top of the setting's page
+  help?: { title: string; points: ReactNode[] } // side panel: how-to and tips
   icon: LucideIcon
   keywords?: string
   element?: () => ReactNode
@@ -39,13 +40,13 @@ export const GROUPS: SettingGroup[] = [
     key: 'channels', title: 'Tickets', desc: 'Mailboxes, projects and groups', icon: Mail,
     items: [
       {
-        key: 'mailboxes', title: 'Mailboxes', icon: Mail, keywords: 'gmail imap smtp app password sla signature sync email account',
+        key: 'mailboxes', help: { title: 'Connecting Gmail', points: [<>Turn on 2-Step Verification for the Google account.</>, <>Google Account → Security → App passwords → create one named “workdesk”.</>, <>Paste the 16-letter password here. Mail stays in Gmail; workdesk keeps a copy for search.</>, <>Each mailbox feeds a default project. Change it any time; untransferred tickets move along.</>] }, title: 'Mailboxes', icon: Mail, keywords: 'gmail imap smtp app password sla signature sync email account',
         desc: 'Connect Gmail accounts; each one feeds a project',
         about: <>Gmail accounts connected over IMAP/SMTP with an app password (Google Account → Security → App passwords). Mail stays in Gmail and is never marked read here.</>,
         element: () => <MailboxesSection />,
       },
       {
-        key: 'projects', title: 'Projects & groups', icon: FolderKanban, keywords: 'project group queue routing github security client team',
+        key: 'projects', help: { title: 'How routing works', points: [<>A new mail becomes a ticket in its mailbox's default project.</>, <>Rules can move it into a group (or another project) as it arrives.</>, <>Anything no rule matched stays “Ungrouped”: sort those by hand or add a rule.</>, <>Boards are separate. Any ticket can still become a board issue from its page.</>] }, title: 'Projects & groups', icon: FolderKanban, keywords: 'project group queue routing github security client team',
         desc: 'Where tickets live: projects, and groups inside each one',
         about: 'Every mailbox feeds a default project. Inside a project, groups sort tickets: GitHub, Security, a client. Rules or a manual move put tickets in a group; anything else stays ungrouped.',
         element: () => <ProjectsSection />,
@@ -56,13 +57,13 @@ export const GROUPS: SettingGroup[] = [
     key: 'workflows', title: 'Workflows', desc: 'Automate triage and reply faster', icon: Workflow,
     items: [
       {
-        key: 'rules', title: 'Automation rules', icon: Workflow, keywords: 'automation filter triage priority status tag condition action',
+        key: 'rules', help: { title: 'Writing good rules', points: [<>Order matters: rules run top to bottom. Put specific rules above broad ones.</>, <>Tick “Stop” on routing rules so a later, broader rule cannot override them.</>, <>Use “contains any of” with commas: github.com, gitlab.com.</>, <>Click Preview before saving to see which existing tickets match.</>, <>“Run on existing” applies a rule to tickets already here.</>] }, title: 'Automation rules', icon: Workflow, keywords: 'automation filter triage priority status tag condition action',
         desc: 'Tag, prioritise or close incoming email automatically',
-        about: 'Every incoming email runs through these rules, top to bottom. A rule acts only when all its conditions match.',
+        about: 'Every incoming email runs through these rules, top to bottom. Each rule matches when all (or any) of its conditions hold, then moves, tags or prioritises the ticket.',
         element: () => <RulesSection />,
       },
       {
-        key: 'templates', title: 'Reply templates', icon: MessageSquareText, keywords: 'canned responses snippets macros reply',
+        key: 'templates', help: { title: 'Replies you send often', points: [<>Insert a template from the reply box in any ticket.</>, <>Variables like {'{{requester.first_name}}'} are filled from the ticket.</>, <>Keep one template per situation: confirm a slot, ask for details, close the loop.</>] }, title: 'Reply templates', icon: MessageSquareText, keywords: 'canned responses snippets macros reply',
         desc: 'Reusable replies you insert from the reply box',
         about: 'Pick a template from the reply box in any conversation. Variables are filled from the ticket and contact.',
         element: () => <TemplatesSection />,
@@ -73,7 +74,7 @@ export const GROUPS: SettingGroup[] = [
     key: 'organize', title: 'Organise', desc: 'Labels and per-board setup', icon: Tags,
     items: [
       {
-        key: 'tags', title: 'Tags', icon: Tags, keywords: 'labels colors categories',
+        key: 'tags', help: { title: 'Tags vs groups', points: [<>A ticket lives in one group; it can carry many tags.</>, <>Use groups for where work belongs (GitHub, Security) and tags for cross-cutting labels (invoice, follow-up).</>, <>Tags are shared with issues, pages, boards and contacts.</>] }, title: 'Tags', icon: Tags, keywords: 'labels colors categories',
         desc: 'Shared tags for tickets, issues, pages, boards and contacts',
         element: () => <TagsSection />,
       },
@@ -87,13 +88,13 @@ export const GROUPS: SettingGroup[] = [
     key: 'integrations', title: 'Integrations', desc: 'Connect workdesk to your browser and calendar', icon: Rss,
     items: [
       {
-        key: 'calendar-feed', title: 'Calendar feed', icon: CalendarClock, keywords: 'ics google calendar interviews subscribe url',
+        key: 'calendar-feed', help: { title: 'Subscribing', points: [<>Create the link and copy it once; it is not shown again.</>, <>Google Calendar → Other calendars → From URL → paste.</>, <>Google refreshes subscribed calendars every few hours.</>, <>Anyone with the link can read the schedule: turn it off or make a new one if it leaks.</>] }, title: 'Calendar feed', icon: CalendarClock, keywords: 'ics google calendar interviews subscribe url',
         desc: 'Subscribe to interviews and due dates in Google Calendar',
         about: 'A private ICS link. Google Calendar → Other calendars → From URL. Interviews get a 30-minute reminder.',
         element: () => <FeedPanel />,
       },
       {
-        key: 'clipper', title: 'Web clipper', icon: Scissors, keywords: 'bookmarklet clip save web page browser',
+        key: 'clipper', help: { title: 'Using the clipper', points: [<>Drag the button to your bookmarks bar.</>, <>On any page, optionally select text, then click it.</>, <>The page and your selection land in Knowledge → Clipped.</>] }, title: 'Web clipper', icon: Scissors, keywords: 'bookmarklet clip save web page browser',
         desc: 'Save any web page and selection to Knowledge',
         element: () => <ClipperSection />,
       },
@@ -103,7 +104,7 @@ export const GROUPS: SettingGroup[] = [
     key: 'account', title: 'Account', desc: 'Security, look and feel, and system info', icon: ShieldCheck,
     items: [
       {
-        key: 'security', title: 'Security', icon: ShieldCheck, keywords: '2fa totp recovery codes sessions sign out password',
+        key: 'security', help: { title: 'Staying safe', points: [<>Keep recovery codes somewhere offline; each works once.</>, <>Make new codes if fewer than three are left.</>, <>“Sign out everywhere” ends every session, including this one.</>] }, title: 'Security', icon: ShieldCheck, keywords: '2fa totp recovery codes sessions sign out password',
         desc: 'Two-factor, recovery codes and signed-in devices',
         element: () => <SecuritySection />,
       },

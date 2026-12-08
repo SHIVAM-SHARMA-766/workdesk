@@ -1,12 +1,12 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   AlarmClock, AlertCircle, Archive, Bell, Bookmark, BookmarkPlus, CheckCircle2, ChevronDown, ChevronRight, Clock, Filter, Inbox as InboxIcon,
-  Layers, ListFilter, Mail, PenSquare, Plus, RefreshCw, Search, Settings2, ShieldOff, Tag as TagIcon, X,
+  Layers, ListFilter, Mail, MailOpen, PenSquare, Plus, RefreshCw, Search, Settings2, ShieldOff, Tag as TagIcon, X,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { FormError } from '../../auth/AuthLayout'
-import { del, get, post } from '../../lib/api'
+import { del, get, patch, post } from '../../lib/api'
 import { relTime, slaClass, slaLabel } from '../../lib/format'
 import type { Mailbox, SavedView, Tag, Ticket, TicketStatus } from '../../lib/types'
 import { ComposeDialog } from './ComposeDialog'
@@ -72,12 +72,26 @@ export function Tickets() {
     queryFn: ({ pageParam }) => get<{ items: Ticket[]; next_cursor?: string }>(`/api/tickets?${apiQuery}${pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ''}`),
     initialPageParam: '',
     getNextPageParam: (last) => last.next_cursor || undefined,
-    refetchInterval: 60_000,
   })
   const tickets = useMemo(() => list.data?.pages.flatMap((p) => p.items) ?? [], [list.data])
+  // Poll the first page quietly; offer a refresh instead of reshuffling rows under the cursor.
+  const fresh = useQuery({
+    queryKey: ['tickets-fresh', apiQuery],
+    queryFn: () => get<{ items: Ticket[] }>(`/api/tickets?${apiQuery}&limit=25`),
+    refetchInterval: 30_000,
+    enabled: list.isSuccess,
+  })
+  const changed = useMemo(() => {
+    const seen = new Map(tickets.map((t) => [t.id, t.last_message_at]))
+    return (fresh.data?.items ?? []).filter((t) => seen.get(t.id) !== t.last_message_at).length
+  }, [fresh.data, tickets])
   useEffect(() => setSelected(new Set()), [apiQuery])
 
-  const refreshAll = () => ['tickets', 'ticket-counts', 'project-counts', 'ticket-groups'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }))
+  const refreshAll = () => ['tickets', 'tickets-fresh', 'ticket-counts', 'project-counts', 'ticket-groups'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }))
+  const quick = useMutation({
+    mutationFn: ({ id, body }: { id: number; body: Record<string, unknown> }) => patch(`/api/tickets/${id}`, body),
+    onSuccess: refreshAll,
+  })
   const bulk = useMutation({
     mutationFn: (body: { patch?: Record<string, unknown>; add_tag?: number }) => post<{ updated: number }>('/api/tickets/bulk', { ids: [...selected], patch: body.patch ?? {}, add_tag: body.add_tag ?? 0 }),
     onSuccess: () => { setSelected(new Set()); refreshAll() },
@@ -114,7 +128,7 @@ export function Tickets() {
   })
   useEffect(() => { document.querySelector(`[data-row="${cursor}"]`)?.scrollIntoView({ block: 'nearest' }) }, [cursor])
 
-  const open = (id: number) => nav(`/tickets/${id}`, { state: { back: location.search } })
+  const open = (id: number) => nav(`/tickets/${id}`, { state: { back: location.search, ids: tickets.map((t) => t.id) } })
   const toggle = (id: number) => setSelected((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n })
   const allOn = tickets.length > 0 && tickets.every((t) => selected.has(t.id))
 
@@ -182,6 +196,8 @@ export function Tickets() {
             <select className="input w-auto py-1 text-sm" value="" onChange={(e) => e.target.value && bulk.mutate({ add_tag: Number(e.target.value) })} aria-label="Add tag">
               <option value="">Add tag…</option>{tags.data?.items.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
             </select>
+            <button className="btn-ghost py-1" onClick={() => bulk.mutate({ patch: { unread: false } })} title="Mark as read"><MailOpen size={14} />Read</button>
+            <button className="btn-ghost py-1" onClick={() => bulk.mutate({ patch: { unread: true } })} title="Mark as unread"><Mail size={14} />Unread</button>
             <button className="btn-ghost py-1" onClick={() => bulk.mutate({ patch: { status: 'resolved' } })}><CheckCircle2 size={14} />Resolve</button>
             <button className="btn-ghost py-1 text-red-600" onClick={() => bulk.mutate({ patch: { status: 'spam' } })}><ShieldOff size={14} />Spam</button>
             <button className="btn-ghost ml-auto py-1" onClick={() => setSelected(new Set())}><X size={14} />Clear</button>
@@ -192,6 +208,13 @@ export function Tickets() {
         <div className="flex min-h-0 flex-1">
           <div className="min-w-0 flex-1 overflow-auto">
             {list.isError && <div className="p-4"><FormError error={list.error} /></div>}
+            {changed > 0 && (
+              <div className="sticky top-0 z-20 flex justify-center py-2">
+                <button className="rounded-full bg-brand-600 px-4 py-1.5 text-xs font-medium text-white shadow-lg hover:bg-brand-700" onClick={() => { list.refetch(); refreshAll() }}>
+                  {changed} new or updated ticket{changed === 1 ? '' : 's'} · Show
+                </button>
+              </div>
+            )}
             {/* Table (md+) */}
             <table className="hidden w-full min-w-[620px] table-fixed text-sm md:table">
               <thead className="sticky top-0 z-10 bg-zinc-50 text-left text-[11px] font-medium uppercase tracking-wide text-zinc-500 dark:bg-zinc-950">
@@ -228,8 +251,25 @@ export function Tickets() {
                       <div className={`mt-1 ${showFilters ? '2xl:hidden' : 'lg:hidden'}`}><ProjectChip name={t.project_name} color={t.project_color} keyText={t.project_key} group={t.group_name} groupColor={t.group_color} /></div>
                     </td>
                     <td className={`hidden px-2 py-3 ${showFilters ? '2xl:table-cell' : 'lg:table-cell'}`}><ProjectChip name={t.project_name} color={t.project_color} keyText={t.project_key} group={t.group_name} groupColor={t.group_color} /></td>
-                    <td className="px-2 py-3"><StatusPill s={t.status} /></td>
-                    <td className="px-2 py-3"><PriorityBadge p={t.priority} /></td>
+                    <td className="px-2 py-3" onClick={(e) => e.stopPropagation()}>
+                      <label className="relative inline-flex cursor-pointer rounded-full hover:ring-2 hover:ring-zinc-200 dark:hover:ring-zinc-700" title="Change status">
+                        <StatusPill s={t.status} />
+                        <select className="absolute inset-0 cursor-pointer opacity-0" value={t.status === 'snoozed' ? '' : t.status} aria-label={`Status of ticket ${t.id}`}
+                          onChange={(e) => quick.mutate({ id: t.id, body: { status: e.target.value } })}>
+                          {t.status === 'snoozed' && <option value="">Snoozed</option>}
+                          {STATUSES.filter((s) => s !== 'snoozed').map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
+                        </select>
+                      </label>
+                    </td>
+                    <td className="px-2 py-3" onClick={(e) => e.stopPropagation()}>
+                      <label className="relative inline-flex cursor-pointer rounded px-1 hover:bg-zinc-100 dark:hover:bg-zinc-800" title="Change priority">
+                        <PriorityBadge p={t.priority} />
+                        <select className="absolute inset-0 cursor-pointer opacity-0" value={t.priority} aria-label={`Priority of ticket ${t.id}`}
+                          onChange={(e) => quick.mutate({ id: t.id, body: { priority: e.target.value } })}>
+                          {PRIORITIES.map((p) => <option key={p} value={p}>{PRIORITY_LABEL[p]}</option>)}
+                        </select>
+                      </label>
+                    </td>
                     <td className={`hidden px-2 py-3 ${showFilters ? '' : 'xl:table-cell'}`}>{t.sla_due_at ? (() => { const s = slaLabel(t.sla_due_at); return <span className={`rounded px-1.5 py-0.5 text-[11px] font-medium ${slaClass[s.level]}`}>{s.text}</span> })() : <span className="text-xs text-zinc-300 dark:text-zinc-600">—</span>}</td>
                     <td className="px-3 py-3 text-right text-xs text-zinc-500" title={new Date(t.last_message_at).toLocaleString()}>{relTime(t.last_message_at)}</td>
                   </tr>

@@ -98,11 +98,18 @@ function MailboxRow({ m, onChange }: { m: Mailbox; onChange: () => void }) {
 
   return (
     <div className="py-4">
-      <div className="flex flex-col gap-2 md:flex-row md:items-center md:gap-3">
+      <div className="flex flex-col gap-2">
         <div className="flex min-w-0 flex-1 items-start gap-3">
         <span className="mt-1.5 h-3 w-3 shrink-0 rounded-full" style={{ background: m.color }} />
         <div className="min-w-0 flex-1">
-          <p className="break-words font-medium">{m.email} {m.display_name && <span className="font-normal text-zinc-500">· {m.display_name}</span>}</p>
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 break-words font-medium">
+            {m.email} {m.display_name && <span className="font-normal text-zinc-500">· {m.display_name}</span>}
+            {m.last_error
+              ? <span className="rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-medium text-red-700 dark:bg-red-950 dark:text-red-300">Sync error</span>
+              : !m.enabled
+                ? <span className="rounded-full bg-zinc-200 px-2 py-0.5 text-[11px] font-medium text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">Paused</span>
+                : <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">Connected</span>}
+          </p>
           <p className="text-xs text-zinc-500">
             {m.last_sync_at ? (relTime(m.last_sync_at) === 'now' ? 'Synced just now' : `Synced ${relTime(m.last_sync_at)} ago`) : 'Not synced yet'}
             {!m.enabled && ' · paused'}{m.ai_enabled && ' · AI on'}
@@ -117,7 +124,7 @@ function MailboxRow({ m, onChange }: { m: Mailbox; onChange: () => void }) {
           </label>
         </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2 pl-6 md:pl-0">
+        <div className="flex flex-wrap items-center gap-2 pl-6">
         <button className="btn-ghost py-1" onClick={() => doTest.mutate()} disabled={doTest.isPending}>Test</button>
         <button className="btn-ghost py-1" onClick={() => sync.mutate()} disabled={sync.isPending || !m.enabled}><RefreshCw size={13} />Sync</button>
         <label className="flex items-center gap-1.5 text-xs">

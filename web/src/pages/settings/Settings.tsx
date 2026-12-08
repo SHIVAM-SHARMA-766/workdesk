@@ -1,4 +1,4 @@
-import { AlertCircle, ArrowUpRight, Check, ChevronLeft, ChevronRight, History, Search, X } from 'lucide-react'
+import { AlertCircle, ArrowUpRight, Check, ChevronLeft, ChevronRight, History, Lightbulb, Search, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, NavLink, Navigate, Outlet, useLocation, useParams } from 'react-router-dom'
 import { findItem, GROUPS, ITEMS, pushRecent, recentKeys, useStatuses, type SettingItem, type Status } from './registry'
@@ -192,7 +192,7 @@ export function SettingsPage() {
   const status = statuses[item.key]
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-5 md:px-8 md:py-8">
+    <div className={`mx-auto px-4 py-5 md:px-8 md:py-8 ${item.help ? 'max-w-6xl' : 'max-w-4xl'}`}>
       <nav className="mb-4 flex items-center gap-1 text-sm text-zinc-500" aria-label="Breadcrumb">
         <Link to="/settings" className="flex items-center gap-0.5 hover:text-zinc-900 dark:hover:text-zinc-100"><ChevronLeft size={15} className="lg:hidden" />Settings</Link>
         <ChevronRight size={14} className="hidden text-zinc-300 lg:block" />
@@ -208,7 +208,22 @@ export function SettingsPage() {
           {status && <StatusLine s={status} />}
         </div>
       </header>
-      {item.element()}
+      <div className={item.help ? 'grid gap-6 xl:grid-cols-[minmax(0,1fr)_18rem]' : ''}>
+        <div className="min-w-0">{item.element()}</div>
+        {item.help && (
+          <aside className="h-fit rounded-xl border border-zinc-200 bg-zinc-50/80 p-5 text-sm xl:sticky xl:top-6 dark:border-zinc-800 dark:bg-zinc-900/50" aria-label="Help">
+            <h2 className="flex items-center gap-2 font-semibold"><Lightbulb size={15} className="text-amber-500" />{item.help.title}</h2>
+            <ol className="mt-3 space-y-2.5">
+              {item.help.points.map((p, i) => (
+                <li key={i} className="flex gap-2.5 text-zinc-600 dark:text-zinc-400">
+                  <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white text-[11px] font-semibold text-zinc-500 ring-1 ring-zinc-200 dark:bg-zinc-800 dark:ring-zinc-700">{i + 1}</span>
+                  <span>{p}</span>
+                </li>
+              ))}
+            </ol>
+          </aside>
+        )}
+      </div>
       <div className="mt-8 flex justify-between gap-3 border-t border-zinc-200 pt-4 text-sm dark:border-zinc-800">
         {prev ? <Link to={`/settings/${prev.key}`} className="flex items-center gap-1 text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100"><ChevronLeft size={15} />{prev.title}</Link> : <span />}
         {next && <Link to={`/settings/${next.key}`} className="flex items-center gap-1 text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100">{next.title}<ChevronRight size={15} /></Link>}

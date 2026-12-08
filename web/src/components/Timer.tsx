@@ -103,16 +103,16 @@ export function TimePanel({ type, id }: { type: 'ticket' | 'issue'; id: number }
 
   return (
     <div>
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         {mine ? (
           <button className="btn py-1 bg-emerald-600 text-white hover:bg-emerald-700" onClick={() => stop.mutate()}>
             <Square size={13} />Stop {elapsed(run.data!.entry!.started_at, now)}
           </button>
         ) : (
-          <button className="btn-ghost py-1" onClick={() => start.mutate()}><Play size={13} />Start timer</button>
+          <button className="btn-ghost whitespace-nowrap py-1" onClick={() => start.mutate()}><Play size={13} />Start timer</button>
         )}
-        <button className="btn-ghost py-1" onClick={() => setAdding((v) => !v)}><Plus size={13} />Log time</button>
-        <span className="ml-auto flex items-center gap-1 text-xs text-zinc-500"><Clock size={12} />{minutes(list.data?.total_minutes ?? 0)} total</span>
+        <button className="btn-ghost whitespace-nowrap py-1" onClick={() => setAdding((v) => !v)}><Plus size={13} />Log time</button>
+        <span className="ml-auto flex items-center gap-1 whitespace-nowrap text-xs text-zinc-500"><Clock size={12} />{minutes(list.data?.total_minutes ?? 0)} total</span>
       </div>
       {adding && (
         <form onSubmit={submit} className="mt-2 flex flex-wrap items-center gap-2">

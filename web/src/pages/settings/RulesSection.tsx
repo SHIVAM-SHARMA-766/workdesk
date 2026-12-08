@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Pencil, Play, Plus, Trash2, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, Eye, Pencil, Play, Plus, Trash2, X } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { FormError } from '../../auth/AuthLayout'
 import { del, get, patch, post } from '../../lib/api'
@@ -40,6 +40,16 @@ export function RulesSection() {
       refresh(); ['tickets', 'project-counts', 'ticket-groups'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }))
     },
   })
+  // Order matters (top to bottom), so moving a rule renumbers the list.
+  const move = useMutation({
+    mutationFn: async ({ from, to }: { from: number; to: number }) => {
+      const list = [...(rules.data?.items ?? [])]
+      const [r] = list.splice(from, 1)
+      list.splice(to, 0, r)
+      for (const [i, x] of list.entries()) if (x.position !== i) await patch(`/api/automation-rules/${x.id}`, { ...x, position: i })
+    },
+    onSuccess: refresh,
+  })
   const projects = useProjectCounts()
   const groups = useGroups()
   const tagName = (id: string) => tags.data?.items.find((t) => String(t.id) === id)?.name ?? `#${id}`
@@ -62,8 +72,15 @@ export function RulesSection() {
           onSubmit={() => save.mutate(edit)} onCancel={() => setEdit(null)} pending={save.isPending} error={save.error} />
       )}
       <div className="mt-4 divide-y divide-zinc-100 dark:divide-zinc-800">
-        {rules.data?.items.map((r) => (
+        {rules.data?.items.map((r, i, all) => (
           <div key={r.id} className="flex items-start gap-3 py-3">
+            <div className="flex flex-col items-center gap-0.5">
+              <button className="rounded p-0.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 disabled:opacity-20 dark:hover:bg-zinc-800" disabled={i === 0 || move.isPending}
+                onClick={() => move.mutate({ from: i, to: i - 1 })} aria-label={`Move ${r.name} up`}><ArrowUp size={12} /></button>
+              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-zinc-100 text-[10px] font-semibold text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">{i + 1}</span>
+              <button className="rounded p-0.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 disabled:opacity-20 dark:hover:bg-zinc-800" disabled={i === all.length - 1 || move.isPending}
+                onClick={() => move.mutate({ from: i, to: i + 1 })} aria-label={`Move ${r.name} down`}><ArrowDown size={12} /></button>
+            </div>
             <input type="checkbox" className="mt-1" checked={r.enabled} onChange={() => toggle.mutate(r)} aria-label={`Enable ${r.name}`} />
             <div className={`min-w-0 flex-1 ${r.enabled ? '' : 'opacity-50'}`}>
               <p className="text-sm font-medium">{r.name}{r.stop && <span className="ml-2 text-xs font-normal text-zinc-500">· stops later rules</span>}</p>
@@ -101,6 +118,10 @@ interface FormProps {
 }
 
 function RuleForm({ rule, setRule, tags, mailboxes, projects, groups, onSubmit, onCancel, pending, error }: FormProps) {
+  const preview = useMutation({
+    mutationFn: () => post<{ matched: number; sample: { id: number; subject: string; requester: string }[] }>('/api/automation-rules/preview',
+      { name: rule.name || 'preview', mailbox_id: rule.mailbox_id ?? null, match_any: !!rule.match_any, conditions: rule.conditions, actions: (rule.actions ?? []).filter((a) => a.type === 'mark_read' || a.value) }),
+  })
   const conds = rule.conditions ?? []
   const acts = rule.actions ?? []
   const setCond = (i: number, c: Partial<RuleCondition>) => setRule({ ...rule, conditions: conds.map((x, j) => (j === i ? { ...x, ...c } : x)) })
@@ -185,10 +206,22 @@ function RuleForm({ rule, setRule, tags, mailboxes, projects, groups, onSubmit, 
         <input type="checkbox" checked={rule.stop ?? false} onChange={(e) => setRule({ ...rule, stop: e.target.checked })} />
         Stop processing later rules when this one matches
       </label>
-      <div className="flex items-center gap-2">
+      {preview.data && (
+        <div className="rounded-lg bg-zinc-50 p-3 text-sm dark:bg-zinc-900">
+          <p className="font-medium">{preview.data.matched === 0 ? 'No existing tickets match.' : `Matches ${preview.data.matched} existing ticket${preview.data.matched === 1 ? '' : 's'}`}</p>
+          {preview.data.sample.length > 0 && (
+            <ul className="mt-1.5 space-y-0.5 text-xs text-zinc-600 dark:text-zinc-400">
+              {preview.data.sample.map((t) => <li key={t.id} className="truncate"><span className="font-mono text-zinc-400">#{t.id}</span> {t.subject || '(no subject)'} <span className="text-zinc-400">· {t.requester}</span></li>)}
+            </ul>
+          )}
+          <p className="mt-1.5 text-xs text-zinc-500">Saving only affects new mail. Use “Run on existing” after saving to apply it to these.</p>
+        </div>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
         <button className="btn-primary" disabled={pending}>Save rule</button>
+        <button type="button" className="btn-ghost" onClick={() => preview.mutate()} disabled={preview.isPending || !(rule.conditions ?? []).every((c) => c.value.trim())}><Eye size={14} />{preview.isPending ? 'Checking…' : 'Preview'}</button>
         <button type="button" className="btn-ghost" onClick={onCancel}>Cancel</button>
-        <FormError error={error} />
+        <FormError error={error || preview.error} />
       </div>
     </form>
   )

@@ -144,6 +144,11 @@ Tick items as they merge.
 - [x] Ticket page at /tickets/:id: conversation plus a properties panel (status, priority, project and group transfer, tags, requester, time, links); a ticket can optionally become a board issue or a knowledge article
 - [x] Emails always render in full, images through the privacy proxy; old /inbox links redirect
 - [x] Fix: partial mailbox updates no longer blank the name, colour or signature
+- [x] Triage flow: prev/next ticket (j/k) with a position counter, Resolve/Spam opens the next ticket, Send & resolve, inline status/priority in the list, bulk read/unread, a "new tickets" pill instead of silent reshuffles
+- [x] Thread: rule and change activity shown between messages; long threads fold; email frames re-measure as images load (no cut-off mail)
+- [x] Backlog: mail from over a day before a mailbox was connected gets no response target (no instant "Overdue" flood)
+- [x] Settings: help panel on each page, rules numbered with up/down ordering and a Preview (dry run), mailbox status badges
+- [x] Ops: `workdesk rules apply -f triage.json` (idempotent groups + rules) and `workdesk rules run [-ungrouped]`
 
 ## Polish pass B — Small gaps
 - [x] Knowledge images: paste, drag & drop or toolbar upload; large photos shrunk to 2400 px in the browser, HEIC/BMP converted; type checked against the bytes on the server; click to zoom; shared pages serve their own images through the share link (2026-12-09)

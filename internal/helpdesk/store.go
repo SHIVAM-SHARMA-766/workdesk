@@ -421,9 +421,11 @@ func (s *Service) Ingest(ctx context.Context, mb *Mailbox, uid int64, raw []byte
 				status = CASE WHEN status IN ('resolved','closed','pending','snoozed') THEN 'open' ELSE status END,
 				snoozed_until = NULL, follow_up_at = NULL,
 				sla_due_at = CASE WHEN automated OR status = 'spam' THEN NULL
+				                  -- Mail from over a day before the mailbox was connected is backlog, not overdue work.
+				                  WHEN $2::timestamptz < $3::timestamptz - interval '1 day' THEN sla_due_at
 				                  WHEN sla_due_at IS NULL THEN $2::timestamptz + `+fmt.Sprintf(slaIntervalSQL, "priority")+`
 				                  ELSE sla_due_at END,
-				updated_at = now() WHERE id=$1`, ticketID, p.Date)
+				updated_at = now() WHERE id=$1`, ticketID, p.Date, mb.CreatedAt)
 		} else {
 			_, err = tx.Exec(ctx, `UPDATE tickets SET message_count = message_count + 1,
 				last_message_at = GREATEST(last_message_at, $2), last_outbound_at = GREATEST(coalesce(last_outbound_at, $2), $2),

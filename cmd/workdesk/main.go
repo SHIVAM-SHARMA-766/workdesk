@@ -6,9 +6,11 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"os"
@@ -49,6 +51,8 @@ Usage:
   workdesk mailbox add  -email E [-name N] [-days 14]   connect a Gmail account
                                      (app password from WORKDESK_MAILBOX_PASSWORD or prompt)
   workdesk mailbox list | test -id N | sync -id N
+  workdesk rules apply -f triage.json  create/update ticket groups and routing rules from a file
+  workdesk rules run [-ungrouped]     re-run every rule on existing tickets
   workdesk version
 
 Configuration comes from WORKDESK_* environment variables (see deploy/workdesk.env.example).
@@ -153,6 +157,13 @@ func run(ctx context.Context, cfg *config.Config, args []string) error {
 		}
 		hd := &helpdesk.Service{DB: pool, Box: box, Files: &files.Store{Dir: filepath.Join(cfg.DataDir, "files")}}
 		return mailboxCmd(ctx, hd, args[1:])
+
+	case "rules":
+		if err := db.Migrate(ctx, pool); err != nil {
+			return err
+		}
+		hd := &helpdesk.Service{DB: pool, Box: box, Files: &files.Store{Dir: filepath.Join(cfg.DataDir, "files")}}
+		return rulesCmd(ctx, hd, args[1:])
 
 	case "serve":
 		if err := db.Migrate(ctx, pool); err != nil {
@@ -293,7 +304,11 @@ func mailboxCmd(ctx context.Context, hd *helpdesk.Service, args []string) error 
 			}
 			pw = string(b)
 		}
-		m, err := hd.CreateMailbox(ctx, helpdesk.MailboxInput{Email: *email, DisplayName: *name, Password: &pw, ImportDays: *days})
+		// Same palette as the web form, so mailboxes are told apart at a glance.
+		palette := []string{"#6366f1", "#0ea5e9", "#10b981", "#f59e0b", "#ef4444", "#8b5cf6"}
+		existing, _ := hd.Mailboxes(ctx)
+		m, err := hd.CreateMailbox(ctx, helpdesk.MailboxInput{Email: *email, DisplayName: *name, Password: &pw, ImportDays: *days,
+			Color: palette[len(existing)%len(palette)]})
 		if err != nil {
 			return err
 		}
@@ -330,4 +345,52 @@ func mailboxCmd(ctx context.Context, hd *helpdesk.Service, args []string) error 
 		return err
 	}
 	return fmt.Errorf("unknown mailbox command %q", args[0])
+}
+
+// rulesCmd: apply a groups+rules file, and re-run rules on existing tickets.
+//
+//	workdesk rules apply -f triage.json
+//	workdesk rules run [-ungrouped]
+func rulesCmd(ctx context.Context, hd *helpdesk.Service, args []string) error {
+	if len(args) == 0 {
+		return errors.New("usage: workdesk rules apply -f file.json | run [-ungrouped]")
+	}
+	fs := flag.NewFlagSet("rules", flag.ContinueOnError)
+	file := fs.String("f", "", "triage JSON file (- for stdin)")
+	ungrouped := fs.Bool("ungrouped", false, "only tickets without a group")
+	if err := fs.Parse(args[1:]); err != nil {
+		return err
+	}
+	switch args[0] {
+	case "apply":
+		var r io.Reader = os.Stdin
+		if *file != "" && *file != "-" {
+			f, err := os.Open(*file)
+			if err != nil {
+				return err
+			}
+			defer f.Close()
+			r = f
+		}
+		var cfg helpdesk.TriageConfig
+		dec := json.NewDecoder(r)
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&cfg); err != nil {
+			return fmt.Errorf("read triage file: %w", err)
+		}
+		g, n, err := hd.ApplyTriage(ctx, cfg)
+		if err != nil {
+			return err
+		}
+		fmt.Printf("applied %d groups and %d rules\n", g, n)
+		return nil
+	case "run":
+		n, err := hd.RunAllRulesOnExisting(ctx, *ungrouped)
+		if err != nil {
+			return err
+		}
+		fmt.Printf("rules matched %d tickets\n", n)
+		return nil
+	}
+	return fmt.Errorf("unknown rules command %q", args[0])
 }
