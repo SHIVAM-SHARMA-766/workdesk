@@ -5,6 +5,7 @@ import { MfaPage } from './auth/MfaPage'
 import { TotpSetupPage } from './auth/TotpSetupPage'
 import { useMe } from './auth/useMe'
 import { Home } from './pages/Home'
+import { Inbox } from './pages/inbox/Inbox'
 import { Placeholder } from './pages/Placeholder'
 import { Settings } from './pages/Settings'
 
@@ -23,7 +24,7 @@ export function App() {
     <Routes>
       <Route element={<Shell />}>
         <Route index element={<Home />} />
-        <Route path="inbox/*" element={<Placeholder title="Inbox" phase={1} blurb="Four Gmail inboxes turned into tickets, with threaded replies from here." />} />
+        <Route path="inbox" element={<Inbox />} />
         <Route path="boards/*" element={<Placeholder title="Boards" phase={2} blurb="Projects, Kanban, sprints and time tracking." />} />
         <Route path="kb/*" element={<Placeholder title="Knowledge" phase={3} blurb="Wiki pages with backlinks, templates and a daily log." />} />
         <Route path="canvas/*" element={<Placeholder title="Canvas" phase={4} blurb="Excalidraw-based sketches and clean diagrams with draw.io features." />} />

@@ -2,7 +2,7 @@ import { BookOpen, Home, Inbox, KanbanSquare, PenTool, Settings, Users } from 'l
 
 export const NAV = [
   { to: '/', label: 'My Day', icon: Home, phase: null },
-  { to: '/inbox', label: 'Inbox', icon: Inbox, phase: 1 },
+  { to: '/inbox', label: 'Inbox', icon: Inbox, phase: null },
   { to: '/boards', label: 'Boards', icon: KanbanSquare, phase: 2 },
   { to: '/kb', label: 'Knowledge', icon: BookOpen, phase: 3 },
   { to: '/canvas', label: 'Canvas', icon: PenTool, phase: 4 },

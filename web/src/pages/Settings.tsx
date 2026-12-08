@@ -6,14 +6,16 @@ import { RecoveryCodes } from '../auth/RecoveryCodes'
 import { useMe } from '../auth/useMe'
 import { del, get, post } from '../lib/api'
 import type { Tag } from '../lib/types'
+import { MailboxesSection } from './MailboxesSection'
 import { Page } from './Page'
 
 export function Settings() {
   return (
     <Page title="Settings">
       <div className="space-y-6">
-        <SecuritySection />
+        <MailboxesSection />
         <TagsSection />
+        <SecuritySection />
       </div>
     </Page>
   )

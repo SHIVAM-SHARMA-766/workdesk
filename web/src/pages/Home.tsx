@@ -17,6 +17,7 @@ export function Home() {
     queryKey: ['activity', 'recent'],
     queryFn: () => get<{ items: ActivityEvent[] }>('/api/activity?limit=15'),
   })
+  const counts = useQuery({ queryKey: ['ticket-counts'], queryFn: () => get<Record<string, number>>('/api/tickets/counts') })
   const lowCodes = (me?.recovery_codes_remaining ?? 10) <= 3
 
   return (
@@ -28,8 +29,12 @@ export function Home() {
         </Link>
       )}
       <div className="grid gap-4 md:grid-cols-3">
+        <Link to="/inbox" className="card p-4 hover:border-brand-500">
+          <p className="text-xs font-medium uppercase tracking-wide text-zinc-500">Open conversations</p>
+          <p className="mt-2 text-2xl font-semibold">{counts.data?.inbox ?? '—'}</p>
+          <p className="mt-1 text-xs text-zinc-500">{counts.data ? `${counts.data.pending} waiting on them · ${counts.data.snoozed} snoozed` : 'Loading…'}</p>
+        </Link>
         {[
-          ['Open tickets', 'Inbox arrives in phase 1'],
           ['Due today', 'Boards arrive in phase 2'],
           ['Upcoming interviews', 'CRM arrives in phase 5'],
         ].map(([t, s]) => (

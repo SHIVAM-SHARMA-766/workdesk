@@ -19,12 +19,20 @@ Tick items as they merge.
 - **Done when:** login with 2FA works at `https://desk.dev2ops.in`, backup lands in bucket.
 
 ## Phase 1 — Helpdesk (4 Gmail inboxes)
-- [ ] Mailbox setup UI (encrypted app passwords), connection test
-- [ ] IMAP poller (60 s), dedupe `X-GM-MSGID`, threading `X-GM-THRID` + headers
-- [ ] Tickets: statuses, priority, SLA timer, snooze, internal notes
-- [ ] Reply/forward via SMTP with threading headers, attachments
-- [ ] HTML sanitize + sandbox, remote images blocked, auto-reply/bounce loop guard
-- [ ] Unified inbox + per-mailbox views, saved filters, keyboard triage
+- [x] Mailbox setup UI (encrypted app passwords), connection test, manual sync, AI on/off per mailbox
+- [x] IMAP poller (60 s, read-only, `BODY.PEEK`), first-sync history window, UID checkpoints, UIDVALIDITY reset
+- [x] Threading on `In-Reply-To`/`References` (go-imap v2 has no `X-GM-THRID`), Message-ID dedupe
+- [x] Tickets: statuses, priority, snooze with wake-up, internal notes, tags
+- [x] Reply via SMTP with threading headers, Cc, signature
+- [x] HTML sanitise + sandboxed iframe, remote images blocked, inline `cid:` images, safe attachment downloads
+- [x] Automated mail (lists, bounces, auto-replies) filed under **Updates**
+- [x] Views (Inbox, Waiting on them, Snoozed, Updates, Resolved, All, Spam), per-mailbox filter, keyboard triage (j/k, e, r, /, Esc)
+- [x] Search: FTS over subject, requester and message bodies
+- [ ] Outbound attachments
+- [ ] Sync Gmail "Sent" folder (replies written in Gmail itself)
+- [ ] Remote-image proxy ("show images" per message)
+- [ ] SLA timer
+- [ ] Saved filters
 - [ ] Reply templates with variables
 - [ ] Automation rules v1 (on mail received)
 - [ ] Follow-up reminders ("no reply in N days")
