@@ -733,3 +733,22 @@ func (s *Service) SetTag(ctx context.Context, issueID, tagID int64, on bool) err
 	}
 	return err
 }
+
+// IssueIDByKey maps "WD-12" to an issue id (used by KB [[issue:WD-12]] mentions).
+func (s *Service) IssueIDByKey(ctx context.Context, key string) (int64, error) {
+	i := strings.LastIndex(key, "-")
+	if i <= 0 {
+		return 0, entity.ErrNotFound
+	}
+	n, err := strconv.Atoi(key[i+1:])
+	if err != nil {
+		return 0, entity.ErrNotFound
+	}
+	var id int64
+	err = s.DB.QueryRow(ctx, `SELECT i.id FROM issues i JOIN projects p ON p.id=i.project_id WHERE p.key=$1 AND i.number=$2`,
+		strings.ToUpper(key[:i]), n).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, entity.ErrNotFound
+	}
+	return id, err
+}

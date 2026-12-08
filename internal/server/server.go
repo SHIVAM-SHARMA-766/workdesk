@@ -14,10 +14,12 @@ import (
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/activity"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/auth"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/links"
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/search"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/settings"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/tags"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/timetrack"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/helpdesk"
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/kb"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/platform/config"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/platform/httpx"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/platform/metrics"
@@ -35,6 +37,8 @@ type Deps struct {
 	Boards   *boards.Service
 	Time     *timetrack.Service
 	Links    *links.Service
+	KB       *kb.Service
+	Search   map[string]search.Searcher
 	Web      fs.FS // built SPA; nil in API-only mode
 }
 
@@ -84,6 +88,12 @@ func New(d Deps) http.Handler {
 	}
 	if d.Links != nil {
 		(&links.Handler{Svc: d.Links}).Routes(mux, auth.Require)
+	}
+	if d.KB != nil {
+		(&kb.Handler{Svc: d.KB}).Routes(mux)
+	}
+	if d.Search != nil {
+		(&search.Handler{Searchers: d.Search}).Routes(mux, auth.Require)
 	}
 
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {

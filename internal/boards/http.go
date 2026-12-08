@@ -30,6 +30,7 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 	r("GET /api/issues", h.listIssues)
 	r("POST /api/projects/{id}/issues", h.createIssue)
 	r("GET /api/issues/{id}", h.getIssue)
+	r("GET /api/issues/by-key/{key}", h.issueByKey)
 	r("PATCH /api/issues/{id}", h.updateIssue)
 	r("DELETE /api/issues/{id}", h.deleteIssue)
 	r("POST /api/issues/{id}/move", h.move)
@@ -289,4 +290,19 @@ func (h *Handler) fromTicket(w http.ResponseWriter, r *http.Request) {
 	}) (any, error) {
 		return h.Svc.FromTicket(r.Context(), id, in.ProjectID, in.ColumnID)
 	})(w, r)
+}
+
+// issueByKey resolves "WD-12" for [[issue:WD-12]] links in the knowledge hub.
+func (h *Handler) issueByKey(w http.ResponseWriter, r *http.Request) {
+	id, err := h.Svc.IssueIDByKey(r.Context(), r.PathValue("key"))
+	if err != nil {
+		fail(w, r, pgx.ErrNoRows)
+		return
+	}
+	is, err := h.Svc.Issue(r.Context(), id)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]int64{"id": is.ID, "project_id": is.ProjectID})
 }

@@ -33,13 +33,15 @@ type TicketBrief struct {
 	RequesterName  string
 	RequesterEmail string
 	FirstText      string
+	LastReply      string // newest outbound message, e.g. the fix we sent
 }
 
 func (s *Service) TicketBrief(ctx context.Context, id int64) (*TicketBrief, error) {
 	b := &TicketBrief{ID: id}
 	err := s.DB.QueryRow(ctx, `SELECT t.subject, t.requester_name, t.requester_email,
-		coalesce((SELECT left(m.text_body, 2000) FROM messages m WHERE m.ticket_id=t.id AND m.direction='in' ORDER BY m.sent_at, m.id LIMIT 1), '')
-		FROM tickets t WHERE t.id=$1`, id).Scan(&b.Subject, &b.RequesterName, &b.RequesterEmail, &b.FirstText)
+		coalesce((SELECT left(m.text_body, 2000) FROM messages m WHERE m.ticket_id=t.id AND m.direction='in' ORDER BY m.sent_at, m.id LIMIT 1), ''),
+		coalesce((SELECT left(split_part(m.text_body, E'\n-- \n', 1), 4000) FROM messages m WHERE m.ticket_id=t.id AND m.direction='out' ORDER BY m.sent_at DESC, m.id DESC LIMIT 1), '')
+		FROM tickets t WHERE t.id=$1`, id).Scan(&b.Subject, &b.RequesterName, &b.RequesterEmail, &b.FirstText, &b.LastReply)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, fmt.Errorf("ticket %d: %w", id, entity.ErrNotFound)
 	}

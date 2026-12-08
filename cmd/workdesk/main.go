@@ -25,9 +25,11 @@ import (
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/entity"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/files"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/links"
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/search"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/settings"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/timetrack"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/helpdesk"
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/kb"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/platform/config"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/platform/db"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/platform/secret"
@@ -159,9 +161,11 @@ func run(ctx context.Context, cfg *config.Config, args []string) error {
 		runner := helpdesk.NewRunner(hd, time.Minute)
 		go runner.Run(ctx)
 		bd := &boards.Service{DB: pool, Tickets: hd}
-		ents := entity.Registry{"ticket": hd.ResolveTicket, "issue": bd.ResolveIssue}
+		kbs := &kb.Service{DB: pool, Tickets: hd, IssueIDByKey: bd.IssueIDByKey, PublicURL: cfg.PublicURL}
+		ents := entity.Registry{"ticket": hd.ResolveTicket, "issue": bd.ResolveIssue, "page": kbs.ResolvePage}
 		return serve(ctx, cfg, server.Deps{Cfg: cfg, DB: pool, Auth: authSvc, Helpdesk: hd, Runner: runner,
 			Boards: bd, Time: &timetrack.Service{DB: pool, Entities: ents}, Links: &links.Service{DB: pool, Entities: ents},
+			KB: kbs, Search: map[string]search.Searcher{"ticket": hd.Search, "issue": bd.Search, "page": kbs.Search},
 			Web: web.FS()})
 
 	default:
