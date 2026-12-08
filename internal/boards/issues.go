@@ -683,11 +683,14 @@ func (s *Service) FromTicket(ctx context.Context, ticketID, projectID int64, col
 	if b.RequesterName != "" {
 		who = b.RequesterName + " <" + b.RequesterEmail + ">"
 	}
-	var quote strings.Builder
-	for _, line := range strings.Split(strings.TrimSpace(b.FirstText), "\n") {
-		quote.WriteString("> " + line + "\n")
+	desc := fmt.Sprintf("From ticket #%d (%s).", ticketID, who)
+	if text := strings.TrimSpace(b.FirstText); text != "" {
+		var quote strings.Builder
+		for _, line := range strings.Split(text, "\n") {
+			quote.WriteString("> " + line + "\n")
+		}
+		desc += "\n\n" + quote.String()
 	}
-	desc := fmt.Sprintf("From ticket #%d (%s).\n\n%s", ticketID, who, quote.String())
 	var id int64
 	err = pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
 		var err error

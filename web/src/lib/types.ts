@@ -119,3 +119,93 @@ export interface Rule {
 }
 export interface SavedView { id: number; name: string; params: Record<string, string>; position: number }
 export interface Upload { id: number; filename: string; content_type: string; size: number }
+
+export interface Project {
+  id: number
+  key: string
+  name: string
+  description: string
+  color: string
+  archived: boolean
+  created_at: string
+  open_issues: number
+}
+
+export type ColumnCategory = 'todo' | 'doing' | 'done'
+export interface BoardColumn {
+  id: number
+  project_id: number
+  name: string
+  category: ColumnCategory
+  position: number
+  wip_limit: number | null
+  count?: number
+  wip_exceeded?: boolean
+}
+
+export type IssueType = 'task' | 'bug' | 'story' | 'epic' | 'chore'
+export interface Issue {
+  id: number
+  project_id: number
+  key: string
+  number: number
+  parent_id: number | null
+  type: IssueType
+  title: string
+  description: string
+  column_id: number
+  column_category: ColumnCategory
+  position: number
+  priority: Priority
+  due_date: string | null
+  estimate_hours: number | null
+  sprint_id: number | null
+  completed_at: string | null
+  created_at: string
+  updated_at: string
+  subtask_count: number
+  subtasks_done: number
+  checklist_total: number
+  checklist_done: number
+  tags: TagRef[]
+}
+
+export interface Sprint {
+  id: number
+  project_id: number
+  name: string
+  goal: string
+  starts_on: string | null
+  ends_on: string | null
+  state: 'planned' | 'active' | 'closed'
+  total: number
+  done: number
+}
+
+export interface Board { project: Project; columns: BoardColumn[]; issues: Issue[]; sprints: Sprint[]; sprint: string }
+
+export interface ChecklistItem { id: number; text: string; done: boolean; position: number }
+export interface IssueComment { id: number; body: string; created_at: string }
+export interface IssueDetail {
+  issue: Issue
+  parent: Issue | null
+  subtasks: Issue[]
+  checklist: ChecklistItem[]
+  comments: IssueComment[]
+  columns: BoardColumn[]
+  sprints: Sprint[]
+}
+
+export interface TimeEntry {
+  id: number
+  entity_type: 'ticket' | 'issue'
+  entity_id: number
+  started_at: string
+  ended_at: string | null
+  minutes: number
+  note: string
+  label?: string
+  link?: string
+}
+
+export interface LinkItem { id: number; kind: string; type: string; entity_id: number; label: string; href: string; created_at: string }

@@ -4,6 +4,7 @@ import { LoginPage } from './auth/LoginPage'
 import { MfaPage } from './auth/MfaPage'
 import { TotpSetupPage } from './auth/TotpSetupPage'
 import { useMe } from './auth/useMe'
+import { BoardsHome, ProjectPage } from './pages/boards/Boards'
 import { Home } from './pages/Home'
 import { Inbox } from './pages/inbox/Inbox'
 import { Placeholder } from './pages/Placeholder'
@@ -25,7 +26,8 @@ export function App() {
       <Route element={<Shell />}>
         <Route index element={<Home />} />
         <Route path="inbox" element={<Inbox />} />
-        <Route path="boards/*" element={<Placeholder title="Boards" phase={2} blurb="Projects, Kanban, sprints and time tracking." />} />
+        <Route path="boards" element={<BoardsHome />} />
+        <Route path="boards/:id" element={<ProjectPage />} />
         <Route path="kb/*" element={<Placeholder title="Knowledge" phase={3} blurb="Wiki pages with backlinks, templates and a daily log." />} />
         <Route path="canvas/*" element={<Placeholder title="Canvas" phase={4} blurb="Excalidraw-based sketches and clean diagrams with draw.io features." />} />
         <Route path="contacts/*" element={<Placeholder title="Contacts" phase={5} blurb="Contacts, interview pipeline, question bank and offers." />} />

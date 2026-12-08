@@ -1,11 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bell, Check, CornerUpLeft, ImageOff, Paperclip, StickyNote, Tag as TagIcon, X } from 'lucide-react'
+import { Bell, Check, Clock, CornerUpLeft, ImageOff, KanbanSquare, Paperclip, StickyNote, Tag as TagIcon, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { FormError } from '../../auth/AuthLayout'
+import { LinkedItems } from '../../components/LinkedItems'
+import { TimePanel } from '../../components/Timer'
 import { del, get, patch, post, put, upload } from '../../lib/api'
 import { bytes, fullTime, initials, slaClass, slaLabel } from '../../lib/format'
 import { renderTemplate } from '../../lib/templateVars'
-import type { Message, Priority, ReplyTemplate, Tag, Ticket, TicketDetail, TicketStatus, Upload } from '../../lib/types'
+import type { Message, Priority, Project, ReplyTemplate, Tag, Ticket, TicketDetail, TicketStatus, Upload } from '../../lib/types'
+import { useNavigate } from 'react-router-dom'
 
 const STATUSES: TicketStatus[] = ['new', 'open', 'pending', 'resolved', 'closed', 'spam']
 const PRIORITIES: Priority[] = ['low', 'normal', 'high', 'urgent']
@@ -51,6 +54,14 @@ export function TicketView({ id, onClose }: { id: number; onClose: () => void })
     onSuccess: refresh,
   })
   const [showSnooze, setShowSnooze] = useState(false)
+  const [showIssue, setShowIssue] = useState(false)
+  const [showWork, setShowWork] = useState(false)
+  const nav = useNavigate()
+  const projects = useQuery({ queryKey: ['projects'], queryFn: () => get<{ items: Project[] }>('/api/projects'), enabled: showIssue })
+  const toIssue = useMutation({
+    mutationFn: (projectId: number) => post<{ id: number; project_id: number; key: string }>(`/api/tickets/${id}/issue`, { project_id: projectId }),
+    onSuccess: (is) => { setShowIssue(false); qc.invalidateQueries({ queryKey: ['links'] }); nav(`/boards/${is.project_id}?issue=${is.id}`) },
+  })
   const [showTags, setShowTags] = useState(false)
 
   // e = resolve, Esc = close
@@ -109,6 +120,21 @@ export function TicketView({ id, onClose }: { id: number; onClose: () => void })
             )}
           </div>
           <div className="relative">
+            <button className="btn-ghost py-1" onClick={() => setShowIssue((v) => !v)}><KanbanSquare size={14} />Create issue</button>
+            {showIssue && (
+              <div className="card absolute left-0 top-9 z-10 w-56 p-1 shadow-lg">
+                {projects.data?.items.length === 0 && <p className="p-2 text-xs text-zinc-500">Create a project in Boards first.</p>}
+                {projects.data?.items.map((p) => (
+                  <button key={p.id} className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                    disabled={toIssue.isPending} onClick={() => toIssue.mutate(p.id)}>
+                    <span className="rounded px-1 font-mono text-[10px] text-white" style={{ background: p.color }}>{p.key}</span>{p.name}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          <button className={`btn-ghost py-1 ${showWork ? 'bg-zinc-200 dark:bg-zinc-800' : ''}`} onClick={() => setShowWork((v) => !v)}><Clock size={14} />Time &amp; links</button>
+          <div className="relative">
             <button className="btn-ghost py-1" onClick={() => setShowTags((v) => !v)}><TagIcon size={14} />Tags</button>
             {showTags && (
               <div className="card absolute left-0 top-9 z-10 max-h-64 w-52 overflow-y-auto p-1 shadow-lg">
@@ -135,7 +161,13 @@ export function TicketView({ id, onClose }: { id: number; onClose: () => void })
             </span>
           )}
         </div>
-        <FormError error={update.error} />
+        <FormError error={update.error || toIssue.error} />
+        {showWork && (
+          <div className="mt-3 grid gap-4 rounded-lg border border-zinc-200 p-3 sm:grid-cols-2 dark:border-zinc-800">
+            <TimePanel type="ticket" id={id} />
+            <div><p className="label">Linked</p><LinkedItems type="ticket" id={id} /></div>
+          </div>
+        )}
       </div>
 
       <div className="flex-1 space-y-4 overflow-y-auto bg-zinc-50 px-6 py-5 dark:bg-zinc-950">

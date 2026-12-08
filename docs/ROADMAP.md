@@ -44,11 +44,16 @@ Tick items as they merge.
 - **Done when:** a real email to any of the 4 addresses becomes a ticket and an in-app reply lands in the same Gmail thread.
 
 ## Phase 2 — Boards
-- [ ] Projects, issues, subtasks, checklists, labels, due dates, estimates
-- [ ] Kanban (drag-drop, WIP limits), list, calendar views
-- [ ] Sprints/milestones
-- [ ] Ticket → issue conversion (linked)
-- [ ] Time tracking (timer + manual) on tickets and issues
+- [x] Projects with permanent keys (WD-12), default columns, archive
+- [x] Issues: types, priority, due date, estimate, one level of subtasks, checklists, comments, tags
+- [x] Kanban with drag & drop (fractional positions, automatic renumbering), soft WIP limits
+- [x] List and calendar views; My Day "due today or overdue"
+- [x] Sprints: planned -> active (one per project) -> closed (leftovers to backlog or next sprint); board follows the active sprint
+- [x] Ticket -> issue conversion, linked both ways (core links API + entity registry)
+- [x] Time tracking on tickets and issues: one running timer (sidebar badge), manual entries, totals
+- [x] Verified in a real browser (headless Chromium): create project, quick add, drag & drop, drawer, timer, calendar, settings, ticket -> issue
+- [ ] Markdown preview for descriptions/comments (lands with the KB editor in Phase 3)
+- [ ] Burndown / sprint report
 - **Done when:** day-to-day tasks run from the board.
 
 ## Phase 3 — Knowledge Hub

@@ -3,7 +3,8 @@ import { ShieldAlert } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useMe } from '../auth/useMe'
 import { get } from '../lib/api'
-import type { ActivityEvent } from '../lib/types'
+import { ymd } from '../lib/format'
+import type { ActivityEvent, Issue } from '../lib/types'
 import { Page } from './Page'
 
 function greeting() {
@@ -16,6 +17,10 @@ export function Home() {
   const activity = useQuery({
     queryKey: ['activity', 'recent'],
     queryFn: () => get<{ items: ActivityEvent[] }>('/api/activity?limit=15'),
+  })
+  const due = useQuery({
+    queryKey: ['issues-due'],
+    queryFn: () => get<{ items: Issue[] }>(`/api/issues?open=1&due_to=${ymd()}&limit=50`),
   })
   const counts = useQuery({ queryKey: ['ticket-counts'], queryFn: () => get<Record<string, number>>('/api/tickets/counts') })
   const lowCodes = (me?.recovery_codes_remaining ?? 10) <= 3
@@ -34,8 +39,12 @@ export function Home() {
           <p className="mt-2 text-2xl font-semibold">{counts.data?.inbox ?? '—'}</p>
           <p className="mt-1 text-xs text-zinc-500">{counts.data ? `${counts.data.pending} waiting on them · ${counts.data.snoozed} snoozed` : 'Loading…'}</p>
         </Link>
+        <Link to="/boards" className="card p-4 hover:border-brand-500">
+          <p className="text-xs font-medium uppercase tracking-wide text-zinc-500">Due today or overdue</p>
+          <p className="mt-2 text-2xl font-semibold">{due.data?.items.length ?? '—'}</p>
+          <p className="mt-1 truncate text-xs text-zinc-500">{due.data?.items.slice(0, 2).map((i) => i.key).join(', ') || 'Nothing due'}</p>
+        </Link>
         {[
-          ['Due today', 'Boards arrive in phase 2'],
           ['Upcoming interviews', 'CRM arrives in phase 5'],
         ].map(([t, s]) => (
           <div key={t} className="card p-4">

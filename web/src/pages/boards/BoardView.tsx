@@ -1,0 +1,181 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { CheckSquare, ListTree, Plus } from 'lucide-react'
+import { useState, type DragEvent, type FormEvent } from 'react'
+import { IssueTypeIcon, PRIORITY_DOT } from '../../components/IssueTypeIcon'
+import { post } from '../../lib/api'
+import { dueLabel } from '../../lib/format'
+import type { Board, BoardColumn, Issue } from '../../lib/types'
+
+// Kanban with native HTML5 drag and drop. A drop computes the cards above and
+// below the drop point and sends them as after_id/before_id; the server
+// assigns a fractional position between them.
+export function BoardView({ board, queryKey, onOpen }: { board: Board; queryKey: unknown[]; onOpen: (id: number) => void }) {
+  const qc = useQueryClient()
+  const [dragId, setDragId] = useState<number | null>(null)
+  const [drop, setDrop] = useState<{ col: number; index: number } | null>(null)
+  const [wipWarn, setWipWarn] = useState<string | null>(null)
+  const byCol = new Map<number, Issue[]>()
+  for (const c of board.columns) byCol.set(c.id, [])
+  for (const i of board.issues) byCol.get(i.column_id)?.push(i)
+
+  const move = useMutation({
+    mutationFn: ({ id, ...body }: { id: number; column_id: number; after_id: number; before_id: number }) =>
+      post<{ wip_exceeded: boolean }>(`/api/issues/${id}/move`, body),
+    onSuccess: (r, v) => {
+      const col = board.columns.find((c) => c.id === v.column_id)
+      setWipWarn(r.wip_exceeded && col ? `${col.name} is over its WIP limit of ${col.wip_limit}.` : null)
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: ['board', board.project.id] }),
+  })
+
+  // Index of the gap under the pointer, computed from the DOM so a drop never
+  // depends on a dragover state update having rendered yet.
+  const indexAt = (e: DragEvent) => {
+    const cards = [...(e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>('[data-card]')]
+    for (let i = 0; i < cards.length; i++) {
+      const r = cards[i].getBoundingClientRect()
+      if (e.clientY < r.top + r.height / 2) return i
+    }
+    return cards.length
+  }
+
+  const onDragOver = (e: DragEvent, col: BoardColumn) => {
+    e.preventDefault()
+    const index = indexAt(e)
+    if (drop?.col !== col.id || drop.index !== index) setDrop({ col: col.id, index })
+  }
+
+  const onDrop = (e: DragEvent, col: BoardColumn) => {
+    e.preventDefault()
+    const id = dragId ?? Number(e.dataTransfer.getData('text/plain'))
+    if (!id) return
+    const list = (byCol.get(col.id) ?? [])
+    const without = list.filter((i) => i.id !== id)
+    // index is computed against the rendered list (which still contains the dragged card)
+    const draggedIdx = list.findIndex((i) => i.id === id)
+    let idx = indexAt(e)
+    if (draggedIdx !== -1 && draggedIdx < idx) idx -= 1
+    const after = without[idx - 1]
+    const before = without[idx]
+    const same = draggedIdx !== -1 && draggedIdx === idx
+    setDragId(null)
+    setDrop(null)
+    if (same) return
+    // Optimistic: move the card in the cached board right away.
+    qc.setQueryData<Board>(queryKey, (old) => old && {
+      ...old, issues: reorder(old.issues, id, col.id, after?.id, before?.id),
+    })
+    move.mutate({ id, column_id: col.id, after_id: after?.id ?? 0, before_id: before?.id ?? 0 })
+  }
+
+  return (
+    <div className="flex h-full flex-col">
+      {wipWarn && (
+        <div className="mx-6 mt-3 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+          {wipWarn} <button className="ml-2 underline" onClick={() => setWipWarn(null)}>Dismiss</button>
+        </div>
+      )}
+      <div className="flex min-h-0 flex-1 gap-4 overflow-x-auto p-6">
+        {board.columns.map((col) => {
+          const cards = byCol.get(col.id) ?? []
+          const over = col.wip_limit != null && cards.length > col.wip_limit
+          return (
+            <div key={col.id} className="flex w-72 shrink-0 flex-col rounded-xl bg-zinc-100/80 dark:bg-zinc-900/60"
+              onDragOver={(e) => onDragOver(e, col)} onDrop={(e) => onDrop(e, col)} onDragLeave={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node)) setDrop(null)
+              }}>
+              <div className={`flex items-center gap-2 rounded-t-xl px-3 py-2.5 text-sm ${over ? 'bg-red-100 text-red-800 dark:bg-red-950/60 dark:text-red-200' : ''}`}>
+                <span className="font-medium">{col.name}</span>
+                <span className="text-xs text-zinc-500">{cards.length}{col.wip_limit != null && ` / ${col.wip_limit}`}</span>
+                {col.category === 'done' && <span className="ml-auto text-[10px] uppercase tracking-wide text-zinc-400">done</span>}
+              </div>
+              <div className="flex min-h-16 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-2">
+                {cards.map((is, i) => (
+                  <div key={is.id}>
+                    {drop?.col === col.id && drop.index === i && <DropLine />}
+                    <Card issue={is} dragging={dragId === is.id} onOpen={() => onOpen(is.id)}
+                      onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(is.id)); setDragId(is.id) }}
+                      onDragEnd={() => { setDragId(null); setDrop(null) }} />
+                  </div>
+                ))}
+                {drop?.col === col.id && drop.index === cards.length && <DropLine />}
+                <QuickAdd projectId={board.project.id} columnId={col.id} sprint={board.sprint} />
+              </div>
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+function reorder(issues: Issue[], id: number, col: number, afterId?: number, beforeId?: number): Issue[] {
+  const moving = issues.find((i) => i.id === id)
+  if (!moving) return issues
+  const rest = issues.filter((i) => i.id !== id)
+  const colIssues = rest.filter((i) => i.column_id === col)
+  const a = colIssues.find((i) => i.id === afterId)?.position
+  const b = colIssues.find((i) => i.id === beforeId)?.position
+  const pos = a != null && b != null ? (a + b) / 2 : a != null ? a + 1024 : b != null ? b - 1024 : Math.max(0, ...colIssues.map((i) => i.position)) + 1024
+  return [...rest, { ...moving, column_id: col, position: pos }].sort((x, y) => x.position - y.position)
+}
+
+function DropLine() {
+  return <div className="my-1 h-0.5 rounded bg-brand-500" />
+}
+
+function Card({ issue: is, dragging, onOpen, onDragStart, onDragEnd }: {
+  issue: Issue; dragging: boolean; onOpen: () => void; onDragStart: (e: DragEvent) => void; onDragEnd: () => void
+}) {
+  const done = !!is.completed_at
+  return (
+    <div data-card draggable onDragStart={onDragStart} onDragEnd={onDragEnd} onClick={onOpen} role="button" tabIndex={0}
+      onKeyDown={(e) => { if (e.key === 'Enter') onOpen() }}
+      className={`cursor-pointer rounded-lg border border-zinc-200 bg-white p-2.5 text-sm shadow-sm hover:border-brand-400 dark:border-zinc-700 dark:bg-zinc-900 ${dragging ? 'opacity-40' : ''}`}>
+      <p className={`leading-snug ${done ? 'text-zinc-400 line-through' : ''}`}>{is.title}</p>
+      {is.tags.length > 0 && (
+        <div className="mt-1.5 flex flex-wrap gap-1">
+          {is.tags.map((t) => <span key={t.id} className="rounded px-1.5 text-[10px] text-white" style={{ background: t.color }}>{t.name}</span>)}
+        </div>
+      )}
+      <div className="mt-2 flex items-center gap-2 text-xs text-zinc-500">
+        <IssueTypeIcon type={is.type} />
+        <span className="font-mono">{is.key}</span>
+        <span className={`h-2 w-2 rounded-full ${PRIORITY_DOT[is.priority]}`} title={`${is.priority} priority`} />
+        {is.subtask_count > 0 && <span className="flex items-center gap-0.5" title="Subtasks"><ListTree size={12} />{is.subtasks_done}/{is.subtask_count}</span>}
+        {is.checklist_total > 0 && <span className="flex items-center gap-0.5" title="Checklist"><CheckSquare size={12} />{is.checklist_done}/{is.checklist_total}</span>}
+        {is.due_date && (() => { const d = dueLabel(is.due_date, done); return <span className={`ml-auto rounded px-1.5 ${d.cls}`}>{d.text}</span> })()}
+      </div>
+    </div>
+  )
+}
+
+function QuickAdd({ projectId, columnId, sprint }: { projectId: number; columnId: number; sprint: string }) {
+  const qc = useQueryClient()
+  const [open, setOpen] = useState(false)
+  const [title, setTitle] = useState('')
+  const sprintId = /^\d+$/.test(sprint) ? Number(sprint) : undefined
+  const add = useMutation({
+    mutationFn: () => post(`/api/projects/${projectId}/issues`, { title, column_id: columnId, sprint_id: sprintId }),
+    onSuccess: () => { setTitle(''); qc.invalidateQueries({ queryKey: ['board', projectId] }) },
+  })
+  const submit = (e: FormEvent) => { e.preventDefault(); if (title.trim()) add.mutate() }
+  if (!open) {
+    return (
+      <button className="flex items-center gap-1 rounded-md px-2 py-1.5 text-left text-xs text-zinc-500 hover:bg-zinc-200/60 dark:hover:bg-zinc-800" onClick={() => setOpen(true)}>
+        <Plus size={13} />Add issue
+      </button>
+    )
+  }
+  return (
+    <form onSubmit={submit}>
+      <textarea className="input min-h-14 text-sm" autoFocus placeholder="What needs doing?  (Enter to add, Esc to close)" value={title}
+        onChange={(e) => setTitle(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (title.trim()) add.mutate() }
+          if (e.key === 'Escape') { setOpen(false); setTitle('') }
+        }}
+        onBlur={() => { if (!title.trim()) setOpen(false) }} />
+    </form>
+  )
+}

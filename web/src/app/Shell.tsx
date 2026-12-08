@@ -5,6 +5,7 @@ import { NavLink, Outlet } from 'react-router-dom'
 import { useMe } from '../auth/useMe'
 import { post } from '../lib/api'
 import { useTheme } from '../lib/theme'
+import { RunningTimer } from '../components/Timer'
 import { CommandPalette } from './CommandPalette'
 import { NAV } from './nav'
 
@@ -44,6 +45,7 @@ export function Shell() {
             </NavLink>
           ))}
         </nav>
+        <RunningTimer />
         <div className="flex items-center gap-1 border-t border-zinc-200 p-2 dark:border-zinc-800">
           <span className="flex-1 truncate px-2 text-xs text-zinc-500" title={me?.user?.email}>{me?.user?.email}</span>
           <button className="btn-ghost p-1.5" onClick={theme.toggle} aria-label="Toggle theme">

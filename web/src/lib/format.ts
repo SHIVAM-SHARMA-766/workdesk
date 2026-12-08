@@ -38,3 +38,26 @@ export const slaClass = {
   soon: 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200',
   ok: 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300',
 }
+
+export function minutes(m: number): string {
+  if (m < 60) return `${m}m`
+  const h = Math.floor(m / 60)
+  const r = m % 60
+  return r ? `${h}h ${r}m` : `${h}h`
+}
+
+// Local YYYY-MM-DD (not UTC) for date inputs and due-date comparisons.
+export function ymd(d: Date = new Date()): string {
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+}
+
+export function dueLabel(due: string, done: boolean): { text: string; cls: string } {
+  const today = ymd()
+  const d = new Date(due + 'T00:00:00')
+  const text = d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
+  if (done) return { text, cls: 'text-zinc-400' }
+  if (due < today) return { text, cls: 'bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300' }
+  if (due === today) return { text: 'Today', cls: 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200' }
+  return { text, cls: 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300' }
+}
