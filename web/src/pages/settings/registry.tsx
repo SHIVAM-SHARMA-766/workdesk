@@ -1,0 +1,171 @@
+import { useQuery } from '@tanstack/react-query'
+import {
+  CalendarClock, Image, Info, Keyboard, KanbanSquare, Mail, MessageSquareText, Palette, Rss, Scissors, ShieldCheck, Tags, Workflow,
+  type LucideIcon,
+} from 'lucide-react'
+import type { ReactNode } from 'react'
+import { useMe } from '../../auth/useMe'
+import { get } from '../../lib/api'
+import { useTheme } from '../../lib/theme'
+import { FeedPanel } from '../crm/Calendar'
+import { AboutSection, AppearanceSection, ShortcutsSection, useVersion } from './ExtraSections'
+import { ClipperSection } from './ClipperSection'
+import { MailboxesSection } from './MailboxesSection'
+import { PreferencesSection } from './PreferencesSection'
+import { RulesSection } from './RulesSection'
+import { SecuritySection } from './SecuritySection'
+import { TagsSection } from './TagsSection'
+import { TemplatesSection } from './TemplatesSection'
+
+// Status line on a settings card. `ok` drives the "configured" tick and the
+// "x of y configured" count of its group; `warn` flags something to fix.
+export interface Status { text: string; ok?: boolean; warn?: boolean }
+
+export interface SettingItem {
+  key: string
+  title: string
+  desc: string // one line, shown on the card and in search
+  about?: ReactNode // longer help shown at the top of the setting's page
+  icon: LucideIcon
+  keywords?: string
+  element?: () => ReactNode
+  href?: string // lives elsewhere in the app
+}
+
+export interface SettingGroup { key: string; title: string; desc: string; icon: LucideIcon; items: SettingItem[] }
+
+export const GROUPS: SettingGroup[] = [
+  {
+    key: 'channels', title: 'Channels', desc: 'Gmail accounts and how email is shown', icon: Mail,
+    items: [
+      {
+        key: 'mailboxes', title: 'Mailboxes', icon: Mail, keywords: 'gmail imap smtp app password sla signature sync email account',
+        desc: 'Connect Gmail accounts, set SLAs, signatures and sync',
+        about: <>Gmail accounts connected over IMAP/SMTP with an app password (Google Account → Security → App passwords). Mail stays in Gmail and is never marked read here.</>,
+        element: () => <MailboxesSection />,
+      },
+      {
+        key: 'email-display', title: 'Email display', icon: Image, keywords: 'images remote tracking privacy pixels preferences',
+        desc: 'Choose whether images in emails load automatically',
+        element: () => <PreferencesSection />,
+      },
+    ],
+  },
+  {
+    key: 'workflows', title: 'Workflows', desc: 'Automate triage and reply faster', icon: Workflow,
+    items: [
+      {
+        key: 'rules', title: 'Automation rules', icon: Workflow, keywords: 'automation filter triage priority status tag condition action',
+        desc: 'Tag, prioritise or close incoming email automatically',
+        about: 'Every incoming email runs through these rules, top to bottom. A rule acts only when all its conditions match.',
+        element: () => <RulesSection />,
+      },
+      {
+        key: 'templates', title: 'Reply templates', icon: MessageSquareText, keywords: 'canned responses snippets macros reply',
+        desc: 'Reusable replies you insert from the reply box',
+        about: 'Pick a template from the reply box in any conversation. Variables are filled from the ticket and contact.',
+        element: () => <TemplatesSection />,
+      },
+    ],
+  },
+  {
+    key: 'organize', title: 'Organise', desc: 'Labels and per-board setup', icon: Tags,
+    items: [
+      {
+        key: 'tags', title: 'Tags', icon: Tags, keywords: 'labels colors categories',
+        desc: 'Shared tags for tickets, issues, pages, boards and contacts',
+        element: () => <TagsSection />,
+      },
+      {
+        key: 'boards', title: 'Board settings', icon: KanbanSquare, keywords: 'columns wip sprint workflow project',
+        desc: 'Columns, WIP limits and sprints live on each board', href: '/boards',
+      },
+    ],
+  },
+  {
+    key: 'integrations', title: 'Integrations', desc: 'Connect workdesk to your browser and calendar', icon: Rss,
+    items: [
+      {
+        key: 'calendar-feed', title: 'Calendar feed', icon: CalendarClock, keywords: 'ics google calendar interviews subscribe url',
+        desc: 'Subscribe to interviews and due dates in Google Calendar',
+        about: 'A private ICS link. Google Calendar → Other calendars → From URL. Interviews get a 30-minute reminder.',
+        element: () => <FeedPanel />,
+      },
+      {
+        key: 'clipper', title: 'Web clipper', icon: Scissors, keywords: 'bookmarklet clip save web page browser',
+        desc: 'Save any web page and selection to Knowledge',
+        element: () => <ClipperSection />,
+      },
+    ],
+  },
+  {
+    key: 'account', title: 'Account', desc: 'Security, look and feel, and system info', icon: ShieldCheck,
+    items: [
+      {
+        key: 'security', title: 'Security', icon: ShieldCheck, keywords: '2fa totp recovery codes sessions sign out password',
+        desc: 'Two-factor, recovery codes and signed-in devices',
+        element: () => <SecuritySection />,
+      },
+      {
+        key: 'appearance', title: 'Appearance', icon: Palette, keywords: 'theme dark light mode sidebar',
+        desc: 'Light, dark or follow the device',
+        element: () => <AppearanceSection />,
+      },
+      {
+        key: 'shortcuts', title: 'Keyboard shortcuts', icon: Keyboard, keywords: 'keys hotkeys',
+        desc: 'Every shortcut in one place',
+        element: () => <ShortcutsSection />,
+      },
+      {
+        key: 'about', title: 'About', icon: Info, keywords: 'version backups health system',
+        desc: 'Version, server health and backups',
+        element: () => <AboutSection />,
+      },
+    ],
+  },
+]
+
+export const ITEMS = GROUPS.flatMap((g) => g.items.map((i) => ({ ...i, group: g })))
+export const findItem = (key: string | undefined) => ITEMS.find((i) => i.key === key)
+
+// Recently opened settings, newest first, kept on this device.
+const RECENT_KEY = 'wd.settings.recent'
+export function recentKeys(): string[] {
+  try { return (JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]') as string[]).filter((k) => findItem(k)) } catch { return [] }
+}
+export function pushRecent(key: string) {
+  localStorage.setItem(RECENT_KEY, JSON.stringify([key, ...recentKeys().filter((k) => k !== key)].slice(0, 4)))
+}
+
+const count = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`
+
+// Live status for every card. Each query shares its cache key with the page
+// that edits the data, so the hub and the pages never disagree.
+export function useStatuses(): Record<string, Status | undefined> {
+  const { data: me } = useMe()
+  const theme = useTheme()
+  const version = useVersion()
+  const mbs = useQuery({ queryKey: ['mailboxes'], queryFn: () => get<{ items: { enabled: boolean }[] }>('/api/mailboxes') })
+  const prefs = useQuery({ queryKey: ['settings'], queryFn: () => get<{ load_remote_images: boolean }>('/api/settings') })
+  const rules = useQuery({ queryKey: ['rules'], queryFn: () => get<{ items: { enabled?: boolean }[] }>('/api/automation-rules') })
+  const tpl = useQuery({ queryKey: ['reply-templates'], queryFn: () => get<{ items: unknown[] }>('/api/reply-templates') })
+  const tags = useQuery({ queryKey: ['tags'], queryFn: () => get<{ items: unknown[] }>('/api/tags') })
+  const feed = useQuery({ queryKey: ['cal-feed'], queryFn: () => get<{ active: boolean }>('/api/calendar/feed') })
+  const codes = me?.recovery_codes_remaining ?? 10
+  const nMb = mbs.data?.items.length
+  return {
+    mailboxes: nMb === undefined ? undefined : nMb === 0
+      ? { text: 'No mailbox connected', warn: true }
+      : { text: `${nMb} of 4 connected${mbs.data!.items.some((m) => !m.enabled) ? ' · some paused' : ''}`, ok: true },
+    'email-display': prefs.data && { text: prefs.data.load_remote_images ? 'Images load automatically' : 'Images blocked until you ask', ok: true },
+    rules: rules.data && { text: rules.data.items.length ? count(rules.data.items.length, 'rule') : 'No rules yet', ok: rules.data.items.length > 0 },
+    templates: tpl.data && { text: tpl.data.items.length ? count(tpl.data.items.length, 'template') : 'No templates yet', ok: tpl.data.items.length > 0 },
+    tags: tags.data && { text: tags.data.items.length ? count(tags.data.items.length, 'tag') : 'No tags yet', ok: tags.data.items.length > 0 },
+    'calendar-feed': feed.data && { text: feed.data.active ? 'Feed is on' : 'Off', ok: feed.data.active },
+    security: me && (codes < 3
+      ? { text: `2FA on · only ${codes} recovery codes left`, warn: true, ok: true }
+      : { text: `2FA on · ${codes} recovery codes`, ok: true }),
+    appearance: { text: theme.mode === 'system' ? `System (${theme.dark ? 'dark' : 'light'} now)` : theme.mode === 'dark' ? 'Dark' : 'Light' },
+    about: version.data?.version ? { text: `Version ${version.data.version}` } : undefined,
+  }
+}

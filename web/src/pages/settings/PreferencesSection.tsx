@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { FormError } from '../auth/AuthLayout'
-import { get, patch } from '../lib/api'
+import { FormError } from '../../auth/AuthLayout'
+import { get, patch } from '../../lib/api'
 
 interface Settings { load_remote_images: boolean }
 
@@ -16,8 +16,7 @@ export function PreferencesSection() {
   })
   return (
     <section className="card p-6">
-      <h2 className="font-semibold">Preferences</h2>
-      <label className="mt-4 flex items-start gap-3 text-sm">
+      <label className="flex items-start gap-3 text-sm">
         <input type="checkbox" className="mt-1" checked={st.data?.load_remote_images ?? true} disabled={!st.data}
           onChange={(e) => save.mutate({ load_remote_images: e.target.checked })} />
         <span>

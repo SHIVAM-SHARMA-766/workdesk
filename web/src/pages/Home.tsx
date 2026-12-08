@@ -30,7 +30,7 @@ export function Home() {
   return (
     <Page title={greeting()} actions={<Link to="/kb" onClick={async (e) => { e.preventDefault(); const p = await get<{ id: number }>('/api/kb/daily'); window.history.pushState({}, '', `/kb/${p.id}`); window.dispatchEvent(new PopStateEvent('popstate')) }} className="btn-ghost"><CalendarDays size={15} />Today's log</Link>}>
       {lowCodes && (
-        <Link to="/settings" className="mb-6 flex items-center gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200">
+        <Link to="/settings/security" className="mb-6 flex items-center gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200">
           <ShieldAlert size={18} />
           Only {me?.recovery_codes_remaining} recovery codes left. Generate a new set in Settings.
         </Link>

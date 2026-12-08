@@ -1,10 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Pencil, Plus, Trash2, X } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
-import { FormError } from '../auth/AuthLayout'
-import { del, get, patch, post } from '../lib/api'
-import { relTime } from '../lib/format'
-import type { Mailbox, Rule, RuleAction, RuleCondition, Tag } from '../lib/types'
+import { FormError } from '../../auth/AuthLayout'
+import { del, get, patch, post } from '../../lib/api'
+import { relTime } from '../../lib/format'
+import type { Mailbox, Rule, RuleAction, RuleCondition, Tag } from '../../lib/types'
 
 const FIELDS: [RuleCondition['field'], string][] = [['from', 'From'], ['to', 'To / Cc'], ['subject', 'Subject'], ['body', 'Body'], ['mailbox', 'Mailbox address']]
 const OPS: [RuleCondition['op'], string][] = [['contains', 'contains'], ['not_contains', "doesn't contain"], ['equals', 'is'], ['starts_with', 'starts with'], ['ends_with', 'ends with']]
@@ -39,11 +39,8 @@ export function RulesSection() {
 
   return (
     <section className="card p-6">
-      <div className="flex items-start justify-between">
-        <div>
-          <h2 className="font-semibold">Automation rules</h2>
-          <p className="mt-1 text-sm text-zinc-500">Run on every incoming email, top to bottom. All conditions must match.</p>
-        </div>
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-sm text-zinc-500">Rules run top to bottom on every incoming email. All conditions must match.</p>
         {!edit && <button className="btn-primary shrink-0" onClick={() => setEdit(blank())}><Plus size={14} />New rule</button>}
       </div>
       {edit && (

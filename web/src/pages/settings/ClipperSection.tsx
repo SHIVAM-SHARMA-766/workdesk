@@ -13,8 +13,7 @@ export function ClipperSection() {
   }, [])
   return (
     <section className="card p-6">
-      <h2 className="font-semibold">Web clipper</h2>
-      <p className="mt-1 text-sm text-zinc-500">
+      <p className="text-sm text-zinc-500">
         Drag this button to your browser's bookmarks bar. On any page, select some text (optional) and click it to save the link and selection to <b>Knowledge → Clipped</b>.
       </p>
       <a ref={ref} onClick={(e) => e.preventDefault()} draggable

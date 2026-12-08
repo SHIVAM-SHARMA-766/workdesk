@@ -1,10 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertCircle, CheckCircle2, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
-import { FormError } from '../auth/AuthLayout'
-import { del, get, patch, post } from '../lib/api'
-import { relTime } from '../lib/format'
-import type { Mailbox } from '../lib/types'
+import { FormError } from '../../auth/AuthLayout'
+import { del, get, patch, post } from '../../lib/api'
+import { relTime } from '../../lib/format'
+import type { Mailbox } from '../../lib/types'
 
 const COLORS = ['#6366f1', '#0ea5e9', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6']
 
@@ -15,16 +15,10 @@ export function MailboxesSection() {
   const refresh = () => qc.invalidateQueries({ queryKey: ['mailboxes'] })
 
   return (
-    <section id="mailboxes" className="card p-6">
-      <div className="flex items-start justify-between">
-        <div>
-          <h2 className="font-semibold">Mailboxes</h2>
-          <p className="mt-1 text-sm text-zinc-500">
-            Gmail accounts connected over IMAP/SMTP with an app password (Google Account → Security → App passwords).
-            Mail stays in Gmail and is never marked read here.
-          </p>
-        </div>
-        {!adding && <button className="btn-primary shrink-0" onClick={() => setAdding(true)}><Plus size={14} />Add</button>}
+    <section className="card p-6">
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-sm text-zinc-500">Each mailbox has its own colour, SLA, signature and AI switch.</p>
+        {!adding && <button className="btn-primary shrink-0" onClick={() => setAdding(true)}><Plus size={14} />Add mailbox</button>}
       </div>
       {adding && <AddMailbox nextColor={COLORS[(mbs.data?.items.length ?? 0) % COLORS.length]} onDone={() => { setAdding(false); refresh() }} />}
       <div className="mt-4 divide-y divide-zinc-100 dark:divide-zinc-800">

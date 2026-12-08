@@ -13,7 +13,7 @@ import { Clip, GoIssue, KBHome, KBLayout, WikiResolve } from './pages/kb/KB'
 import { PageView } from './pages/kb/PageView'
 import { Inbox } from './pages/inbox/Inbox'
 import { NotFound } from './pages/NotFound'
-import { Settings } from './pages/Settings'
+import { SettingsHome, SettingsLayout, SettingsPage } from './pages/settings/Settings'
 
 // Excalidraw is large: load it only when a drawing is opened.
 const CanvasEditor = lazy(() => import('./pages/canvas/CanvasEditor'))
@@ -47,7 +47,10 @@ export function App() {
         <Route path="canvas/:id" element={<Suspense fallback={<p className="p-6 text-sm text-zinc-500">Loading canvas…</p>}><CanvasEditor /></Suspense>} />
         <Route path="contacts" element={<Navigate to="/contacts/pipeline" replace />} />
         <Route path="contacts/:tab" element={<CRM />} />
-        <Route path="settings" element={<Settings />} />
+        <Route path="settings" element={<SettingsLayout />}>
+          <Route index element={<SettingsHome />} />
+          <Route path=":key" element={<SettingsPage />} />
+        </Route>
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>

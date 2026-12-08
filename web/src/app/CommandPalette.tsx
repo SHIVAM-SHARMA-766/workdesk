@@ -6,6 +6,7 @@ import { useNavigate } from 'react-router-dom'
 import { get } from '../lib/api'
 import type { KBPage, SearchResult } from '../lib/types'
 import { NAV } from './nav'
+import { ITEMS as SETTINGS } from '../pages/settings/registry'
 
 const RESULT_ICON = { ticket: Mail, issue: KanbanSquare, page: BookOpen, drawing: PenTool, contact: UserRound, company: Building2, application: Briefcase, question: HelpCircle }
 
@@ -49,6 +50,7 @@ export function CommandPalette({ open, setOpen, onToggleTheme, onLogout }: Props
     fn()
   }
 
+  const navHits = NAV.filter((n) => !query || n.label.toLowerCase().includes(query.toLowerCase()))
   return (
     <Command.Dialog open={open} onOpenChange={setOpen} label="Command palette" shouldFilter={false}
       overlayClassName="fixed inset-0 bg-black/40"
@@ -70,14 +72,24 @@ export function CommandPalette({ open, setOpen, onToggleTheme, onLogout }: Props
             })}
           </Command.Group>
         )}
-        <Command.Group heading="Go to" className="text-xs text-zinc-500 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1">
-          {NAV.filter((n) => !query || n.label.toLowerCase().includes(query.toLowerCase())).map((n) => (
+        {navHits.length > 0 && <Command.Group heading="Go to" className="text-xs text-zinc-500 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1">
+          {navHits.map((n) => (
             <Command.Item key={n.to} value={n.label} onSelect={run(() => navigate(n.to))}
               className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-2 text-sm text-zinc-800 data-[selected=true]:bg-zinc-100 dark:text-zinc-200 dark:data-[selected=true]:bg-zinc-800">
               <n.icon size={16} />{n.label}
             </Command.Item>
           ))}
-        </Command.Group>
+        </Command.Group>}
+        {query.trim().length > 1 && (
+          <Command.Group heading="Settings" className="text-xs text-zinc-500 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1">
+            {SETTINGS.filter((s) => `${s.title} ${s.desc} ${s.keywords ?? ''}`.toLowerCase().includes(query.trim().toLowerCase())).slice(0, 5).map((s) => (
+              <Command.Item key={s.key} value={`settings ${s.title} ${s.desc} ${s.keywords ?? ''}`} onSelect={run(() => navigate(s.href ?? `/settings/${s.key}`))}
+                className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-2 text-sm text-zinc-800 data-[selected=true]:bg-zinc-100 dark:text-zinc-200 dark:data-[selected=true]:bg-zinc-800">
+                <s.icon size={16} />{s.title}<span className="ml-auto truncate pl-3 text-xs text-zinc-400">{s.group.title}</span>
+              </Command.Item>
+            ))}
+          </Command.Group>
+        )}
         <Command.Group heading="Actions" className="text-xs text-zinc-500 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1">
           <Command.Item value="today journal daily log" onSelect={run(async () => { const p = await get<KBPage>('/api/kb/daily'); navigate(`/kb/${p.id}`) })}
             className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-2 text-sm text-zinc-800 data-[selected=true]:bg-zinc-100 dark:text-zinc-200 dark:data-[selected=true]:bg-zinc-800">

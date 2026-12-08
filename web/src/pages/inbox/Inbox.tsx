@@ -148,7 +148,7 @@ export function Inbox() {
             {m.last_error && <AlertCircle size={13} className="ml-auto shrink-0 text-red-500" />}
           </button>
         ))}
-        <Link to="/settings#mailboxes" className="mt-1 px-2 py-1 text-xs text-brand-600 hover:underline">Manage mailboxes</Link>
+        <Link to="/settings/mailboxes" className="mt-1 px-2 py-1 text-xs text-brand-600 hover:underline">Manage mailboxes</Link>
       </div>
 
       {/* List: full width on phones, hidden while a conversation is open there */}
@@ -191,14 +191,14 @@ export function Inbox() {
           </button>
         </form>
         {failing.length > 0 && (
-          <Link to="/settings#mailboxes" className="border-b border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
+          <Link to="/settings/mailboxes" className="border-b border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
             {failing.map((m) => m.email).join(', ')}: sync failing. Check the app password.
           </Link>
         )}
         <div className="flex-1 overflow-y-auto">
           {noMailboxes && (
             <div className="p-6 text-center text-sm text-zinc-500">
-              No mailboxes yet. <Link className="text-brand-600 hover:underline" to="/settings#mailboxes">Connect a Gmail account</Link>.
+              No mailboxes yet. <Link className="text-brand-600 hover:underline" to="/settings/mailboxes">Connect a Gmail account</Link>.
             </div>
           )}
           {list.isSuccess && tickets.length === 0 && !noMailboxes && <p className="p-6 text-center text-sm text-zinc-500">Nothing here.</p>}

@@ -74,7 +74,7 @@ export function Calendar() {
   )
 }
 
-function FeedPanel() {
+export function FeedPanel() {
   const qc = useQueryClient()
   const status = useQuery({ queryKey: ['cal-feed'], queryFn: () => get<{ active: boolean; created_at: string | null; last_used_at: string | null }>('/api/calendar/feed') })
   const [url, setUrl] = useState<string | null>(null)

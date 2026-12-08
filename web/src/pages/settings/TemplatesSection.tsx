@@ -1,10 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
-import { FormError } from '../auth/AuthLayout'
-import { del, get, patch, post } from '../lib/api'
-import { TEMPLATE_VARS } from '../lib/templateVars'
-import type { ReplyTemplate } from '../lib/types'
+import { FormError } from '../../auth/AuthLayout'
+import { del, get, patch, post } from '../../lib/api'
+import { TEMPLATE_VARS } from '../../lib/templateVars'
+import type { ReplyTemplate } from '../../lib/types'
 
 export function TemplatesSection() {
   const qc = useQueryClient()
@@ -22,11 +22,8 @@ export function TemplatesSection() {
 
   return (
     <section className="card p-6">
-      <div className="flex items-start justify-between">
-        <div>
-          <h2 className="font-semibold">Reply templates</h2>
-          <p className="mt-1 text-sm text-zinc-500">Insert from the reply box. Variables: {TEMPLATE_VARS.map((v) => <code key={v} className="mr-1 text-xs">{v}</code>)}</p>
-        </div>
+      <div className="flex items-start justify-between gap-3">
+        <p className="text-sm text-zinc-500">Variables: {TEMPLATE_VARS.map((v) => <code key={v} className="mr-1 rounded bg-zinc-100 px-1 text-xs dark:bg-zinc-800">{v}</code>)}</p>
         {!editing && <button className="btn-primary shrink-0" onClick={() => setEditing({ name: '', body: '' })}><Plus size={14} />New</button>}
       </div>
       {editing && (

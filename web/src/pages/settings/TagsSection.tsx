@@ -1,0 +1,51 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Trash2 } from 'lucide-react'
+import { useState, type FormEvent } from 'react'
+import { FormError } from '../../auth/AuthLayout'
+import { del, get, post } from '../../lib/api'
+import type { Tag } from '../../lib/types'
+
+export function TagsSection() {
+  const qc = useQueryClient()
+  const tags = useQuery({ queryKey: ['tags'], queryFn: () => get<{ items: Tag[] }>('/api/tags') })
+  const [name, setName] = useState('')
+  const [color, setColor] = useState('#6366f1')
+  const create = useMutation({
+    mutationFn: () => post<Tag>('/api/tags', { name, color }),
+    onSuccess: () => {
+      setName('')
+      qc.invalidateQueries({ queryKey: ['tags'] })
+    },
+  })
+  const remove = useMutation({
+    mutationFn: (id: number) => del(`/api/tags/${id}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['tags'] }),
+  })
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    create.mutate()
+  }
+  return (
+    <section className="card p-6">
+      <form onSubmit={submit} className="flex max-w-md gap-2">
+        <input type="color" aria-label="Tag color" className="h-9 w-10 cursor-pointer rounded border border-zinc-300 dark:border-zinc-700"
+          value={color} onChange={(e) => setColor(e.target.value)} />
+        <input className="input" placeholder="New tag" required maxLength={64} value={name} onChange={(e) => setName(e.target.value)} />
+        <button className="btn-primary shrink-0" disabled={create.isPending}>Add</button>
+      </form>
+      <div className="mt-2"><FormError error={create.error} /></div>
+      <div className="mt-4 flex flex-wrap gap-2">
+        {tags.data?.items.map((t) => (
+          <span key={t.id} className="group inline-flex items-center gap-1.5 rounded-full border border-zinc-200 py-1 pl-2.5 pr-1.5 text-sm dark:border-zinc-700">
+            <span className="h-2.5 w-2.5 rounded-full" style={{ background: t.color }} />
+            {t.name}
+            <button className="rounded p-0.5 text-zinc-400 hover:text-red-600" aria-label={`Delete ${t.name}`} onClick={() => remove.mutate(t.id)}>
+              <Trash2 size={12} />
+            </button>
+          </span>
+        ))}
+        {tags.data?.items.length === 0 && <span className="text-sm text-zinc-500">No tags yet.</span>}
+      </div>
+    </section>
+  )
+}

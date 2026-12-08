@@ -132,6 +132,9 @@ Tick items as they merge.
 - [x] Canvas: side panels become overlays; shorter header on phones
 - [x] Settings: mailbox row wraps cleanly; proper 404 page
 - [x] Verified at iPhone 13 size (390×844): no horizontal overflow on any page; desktop E2E suites still pass
+- [x] Collapsible sidebar: full or icon rail with hover labels, remembered per device, `[` to toggle; open-ticket badge on Inbox (dot when collapsed, red if anything is overdue)
+- [x] Settings hub: areas on the left, search (`/`), recent, cards with live status and "x of y configured"; every setting has its own page at `/settings/:key` with prev/next; settings also show up in Ctrl+K
+- [x] New settings pages: Appearance (light / dark / system), Keyboard shortcuts, About (version, health, backups); Calendar feed moved in from the CRM calendar
 - Touch has no HTML5 drag-and-drop; status/stage dropdowns in the drawers do the same job on phones.
 
 ## Phase 7 — Growth & polish

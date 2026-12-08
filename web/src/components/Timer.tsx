@@ -41,13 +41,22 @@ function useInvalidateTime() {
 }
 
 // Sidebar badge for the one running timer.
-export function RunningTimer({ compact }: { compact?: boolean }) {
+export function RunningTimer({ compact, mini }: { compact?: boolean; mini?: boolean }) {
   const run = useRunning()
   const e = run.data?.entry
   const now = useTick(!!e)
   const inv = useInvalidateTime()
   const stop = useMutation({ mutationFn: () => post('/api/time/stop'), onSuccess: inv })
   if (!e) return null
+  if (mini) {
+    return (
+      <Link to={e.link ?? '#'} title={`${e.label} · ${elapsed(e.started_at, now)}`}
+        className="mx-auto mb-2 flex w-11 flex-col items-center gap-0.5 rounded-md bg-emerald-50 py-1.5 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200">
+        <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
+        <span className="font-mono text-[9px] tabular-nums">{elapsed(e.started_at, now)}</span>
+      </Link>
+    )
+  }
   if (compact) {
     return (
       <div className="flex items-center gap-1.5 rounded-full bg-emerald-50 py-1 pl-2 pr-1 text-xs text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200">

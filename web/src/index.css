@@ -32,6 +32,7 @@ body { @apply bg-zinc-50 text-zinc-900 antialiased dark:bg-zinc-950 dark:text-zi
 
 @utility card { @apply rounded-xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900; }
 
+@utility kbd { @apply inline-flex min-w-5 items-center justify-center rounded border border-zinc-200 bg-zinc-50 px-1.5 font-mono text-[11px] leading-5 text-zinc-600 shadow-[0_1px_0_rgba(0,0,0,0.06)] dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300; }
 @utility label { @apply mb-1 block text-xs font-medium text-zinc-600 dark:text-zinc-400; }
 
 /* Rendered Markdown (knowledge hub, descriptions). */

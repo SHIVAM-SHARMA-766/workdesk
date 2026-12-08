@@ -1,0 +1,218 @@
+import { AlertCircle, ArrowUpRight, Check, ChevronLeft, ChevronRight, History, Search, X } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link, NavLink, Navigate, Outlet, useLocation, useParams } from 'react-router-dom'
+import { findItem, GROUPS, ITEMS, pushRecent, recentKeys, useStatuses, type SettingItem, type Status } from './registry'
+
+// Settings is a hub of cards grouped by area (like Freshdesk's admin); each
+// setting has its own page at /settings/:key with the area list on the left.
+export function SettingsLayout() {
+  const { key } = useParams()
+  return (
+    <div className="flex min-h-full">
+      <aside className="sticky top-0 hidden h-[100dvh] w-72 shrink-0 overflow-y-auto border-r border-zinc-200 bg-white px-3 py-6 lg:block dark:border-zinc-800 dark:bg-zinc-900">
+        <Link to="/settings" className="mb-4 block px-3 text-xs font-semibold uppercase tracking-wide text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200">Settings</Link>
+        <nav className="space-y-1" aria-label="Settings areas">
+          {GROUPS.map((g) => {
+            const open = !!key && g.items.some((i) => i.key === key)
+            return (
+              <div key={g.key}>
+                <Link to={key ? `/settings/${g.items.find((i) => !i.href)?.key ?? ''}` : `/settings#${g.key}`}
+                  onClick={(e) => { if (!key) { e.preventDefault(); document.getElementById(`group-${g.key}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }) } }}
+                  className={`flex gap-3 rounded-lg px-3 py-2.5 hover:bg-zinc-100 dark:hover:bg-zinc-800 ${open ? 'text-brand-700 dark:text-brand-50' : ''}`}>
+                  <g.icon size={18} className={`mt-0.5 shrink-0 ${open ? 'text-brand-600' : 'text-zinc-500'}`} />
+                  <span className="min-w-0">
+                    <span className="block text-sm font-medium">{g.title}</span>
+                    {!key && <span className="block text-xs text-zinc-500">{g.desc}</span>}
+                  </span>
+                </Link>
+                {key && (
+                  <div className="mb-2 ml-[1.35rem] border-l border-zinc-200 pl-3 dark:border-zinc-800">
+                    {g.items.map((i) => i.href ? (
+                      <Link key={i.key} to={i.href} className="flex items-center gap-1 rounded-md px-2 py-1.5 text-sm text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800">
+                        {i.title}<ArrowUpRight size={12} className="text-zinc-400" />
+                      </Link>
+                    ) : (
+                      <NavLink key={i.key} to={`/settings/${i.key}`}
+                        className={({ isActive }) => `block rounded-md px-2 py-1.5 text-sm ${isActive
+                          ? 'bg-brand-50 font-medium text-brand-700 dark:bg-brand-500/15 dark:text-brand-50'
+                          : 'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800'}`}>
+                        {i.title}
+                      </NavLink>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )
+          })}
+        </nav>
+      </aside>
+      <div className="min-w-0 flex-1"><Outlet /></div>
+    </div>
+  )
+}
+
+function StatusLine({ s }: { s?: Status }) {
+  if (!s) return <span className="block h-4" />
+  return (
+    <span className={`mt-2 flex items-center gap-1 text-xs ${s.warn ? 'text-amber-700 dark:text-amber-400' : 'text-zinc-500'}`}>
+      {s.warn && <AlertCircle size={12} />}{s.text}
+    </span>
+  )
+}
+
+function Card({ item, status }: { item: SettingItem; status?: Status }) {
+  const to = item.href ?? `/settings/${item.key}`
+  return (
+    <Link to={to} data-setting={item.key}
+      className="group flex gap-3 rounded-xl border border-transparent p-3 transition-colors hover:border-zinc-200 hover:bg-white hover:shadow-sm dark:hover:border-zinc-800 dark:hover:bg-zinc-900">
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-zinc-100 text-zinc-600 group-hover:bg-brand-50 group-hover:text-brand-600 dark:bg-zinc-800 dark:text-zinc-300 dark:group-hover:bg-brand-500/15">
+        <item.icon size={18} />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-1.5 text-sm font-medium">
+          {item.title}
+          {status?.ok && !status.warn && <Check size={14} className="text-emerald-600" aria-label="Configured" />}
+          {item.href && <ArrowUpRight size={13} className="text-zinc-400" aria-label="Opens elsewhere" />}
+        </span>
+        <span className="mt-0.5 block text-xs leading-5 text-zinc-500">{item.desc}</span>
+        <StatusLine s={status} />
+      </span>
+    </Link>
+  )
+}
+
+export function SettingsHome() {
+  const location = useLocation()
+  const statuses = useStatuses()
+  const [q, setQ] = useState('')
+  const input = useRef<HTMLInputElement>(null)
+  const recent = useMemo(() => recentKeys().map(findItem).filter(Boolean) as SettingItem[], [])
+
+  // "/" jumps to the search box, as in the inbox.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement
+      if (e.key === '/' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName) && !t.isContentEditable) { e.preventDefault(); input.current?.focus() }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  // /settings#workflows scrolls to that area (breadcrumb links use it).
+  useEffect(() => {
+    const el = location.hash && document.getElementById(`group-${location.hash.slice(1)}`)
+    if (el) el.scrollIntoView({ block: 'start' })
+  }, [location.hash])
+
+  // Old links pointed at /settings#mailboxes.
+  const legacy = findItem(location.hash.slice(1))
+  if (legacy && !legacy.href) return <Navigate to={`/settings/${legacy.key}`} replace />
+
+  const needle = q.trim().toLowerCase()
+  const results = needle
+    ? ITEMS.filter((i) => `${i.title} ${i.desc} ${i.keywords ?? ''} ${i.group.title}`.toLowerCase().includes(needle))
+    : []
+
+  return (
+    <div className="mx-auto max-w-6xl px-4 py-5 md:px-8 md:py-8">
+      <h1 className="text-xl font-semibold tracking-tight md:text-2xl">Settings</h1>
+      <p className="mt-1 text-sm text-zinc-500">Everything that shapes how workdesk works for you.</p>
+
+      <div className="relative mt-5">
+        <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
+        <input ref={input} className="input h-11 pl-9 pr-16 text-[15px]" placeholder="Search settings" aria-label="Search settings"
+          value={q} onChange={(e) => setQ(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Escape') setQ('') }} />
+        {q
+          ? <button className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-zinc-400 hover:text-zinc-700" onClick={() => setQ('')} aria-label="Clear search"><X size={16} /></button>
+          : <kbd className="kbd absolute right-3 top-1/2 hidden -translate-y-1/2 md:inline">/</kbd>}
+      </div>
+
+      {needle ? (
+        <section className="mt-8">
+          <h2 className="mb-2 text-sm font-medium text-zinc-500">{results.length ? `${results.length} matching` : 'No setting matches'} “{q.trim()}”</h2>
+          <div className="grid gap-1 sm:grid-cols-2 xl:grid-cols-3">
+            {results.map((i) => <Card key={i.key} item={i} status={statuses[i.key]} />)}
+          </div>
+        </section>
+      ) : (
+        <>
+          {recent.length > 0 && (
+            <section className="mt-8">
+              <h2 className="mb-3 flex items-center gap-2 text-base font-semibold"><History size={16} className="text-zinc-400" />Recent</h2>
+              <div className="flex flex-wrap gap-2">
+                {recent.map((i) => (
+                  <Link key={i.key} to={`/settings/${i.key}`}
+                    className="flex items-center gap-2 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-brand-700 hover:border-brand-300 dark:border-zinc-800 dark:bg-zinc-900 dark:text-brand-50">
+                    <i.icon size={15} />{i.title}
+                  </Link>
+                ))}
+              </div>
+            </section>
+          )}
+          {GROUPS.map((g) => {
+            const tracked = g.items.filter((i) => statuses[i.key]?.ok !== undefined)
+            const done = tracked.filter((i) => statuses[i.key]?.ok).length
+            return (
+              <section key={g.key} id={`group-${g.key}`} className="mt-10 scroll-mt-6">
+                <div className="mb-2 flex items-baseline justify-between gap-3 border-b border-zinc-200 pb-2 dark:border-zinc-800">
+                  <div>
+                    <h2 className="text-lg font-semibold">{g.title}</h2>
+                    <p className="text-xs text-zinc-500 lg:hidden">{g.desc}</p>
+                  </div>
+                  {tracked.length > 0 && (
+                    <span className={`flex shrink-0 items-center gap-1 text-xs ${done === tracked.length ? 'text-emerald-700 dark:text-emerald-400' : 'text-zinc-500'}`}>
+                      {done} of {tracked.length} configured{done === tracked.length && <Check size={13} />}
+                    </span>
+                  )}
+                </div>
+                <div className="grid gap-1 sm:grid-cols-2 xl:grid-cols-3">
+                  {g.items.map((i) => <Card key={i.key} item={i} status={statuses[i.key]} />)}
+                </div>
+              </section>
+            )
+          })}
+        </>
+      )}
+    </div>
+  )
+}
+
+export function SettingsPage() {
+  const { key } = useParams()
+  const item = findItem(key)
+  const statuses = useStatuses()
+  useEffect(() => { if (item && !item.href) pushRecent(item.key) }, [item])
+  if (!item || !item.element) return <Navigate to={item?.href ?? '/settings'} replace />
+
+  // Neighbours in reading order, for quick stepping through everything.
+  const pages = ITEMS.filter((i) => !i.href)
+  const idx = pages.findIndex((i) => i.key === item.key)
+  const prev = pages[idx - 1], next = pages[idx + 1]
+  const status = statuses[item.key]
+
+  return (
+    <div className="mx-auto max-w-4xl px-4 py-5 md:px-8 md:py-8">
+      <nav className="mb-4 flex items-center gap-1 text-sm text-zinc-500" aria-label="Breadcrumb">
+        <Link to="/settings" className="flex items-center gap-0.5 hover:text-zinc-900 dark:hover:text-zinc-100"><ChevronLeft size={15} className="lg:hidden" />Settings</Link>
+        <ChevronRight size={14} className="hidden text-zinc-300 lg:block" />
+        <Link to={`/settings#${item.group.key}`} className="hidden hover:text-zinc-900 lg:inline dark:hover:text-zinc-100">{item.group.title}</Link>
+      </nav>
+      <header className="mb-6 flex items-start gap-4">
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600 dark:bg-brand-500/15">
+          <item.icon size={22} />
+        </span>
+        <div className="min-w-0">
+          <h1 className="text-xl font-semibold tracking-tight md:text-2xl">{item.title}</h1>
+          <p className="mt-1 max-w-2xl text-sm text-zinc-500">{item.about ?? item.desc}</p>
+          {status && <StatusLine s={status} />}
+        </div>
+      </header>
+      {item.element()}
+      <div className="mt-8 flex justify-between gap-3 border-t border-zinc-200 pt-4 text-sm dark:border-zinc-800">
+        {prev ? <Link to={`/settings/${prev.key}`} className="flex items-center gap-1 text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100"><ChevronLeft size={15} />{prev.title}</Link> : <span />}
+        {next && <Link to={`/settings/${next.key}`} className="flex items-center gap-1 text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100">{next.title}<ChevronRight size={15} /></Link>}
+      </div>
+    </div>
+  )
+}
