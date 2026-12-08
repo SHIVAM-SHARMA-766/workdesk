@@ -48,6 +48,7 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 	r("PATCH /api/tickets/{id}", h.updateTicket)
 	r("POST /api/tickets/{id}/reply", h.reply)
 	r("POST /api/tickets/{id}/notes", h.note)
+	r("POST /api/tickets/{id}/unsubscribe", h.unsubscribe)
 	r("PUT /api/tickets/{id}/tags/{tag}", h.tag(true))
 	r("DELETE /api/tickets/{id}/tags/{tag}", h.tag(false))
 	r("GET /api/attachments/{id}", h.attachment)
@@ -218,6 +219,17 @@ func (h *Handler) listTickets(w http.ResponseWriter, r *http.Request) {
 		}
 		return nil
 	}
+	ids := func(vs []string) []int64 {
+		var out []int64
+		for _, v := range vs {
+			if v == "none" {
+				out = append(out, 0)
+			} else if n, err := strconv.ParseInt(v, 10, 64); err == nil && n > 0 {
+				out = append(out, n)
+			}
+		}
+		return out
+	}
 	day := func(k string, plus int) *time.Time {
 		t, err := time.ParseInLocation("2006-01-02", q.Get(k), time.Local)
 		if err != nil {
@@ -230,6 +242,7 @@ func (h *Handler) listTickets(w http.ResponseWriter, r *http.Request) {
 		View: q.Get("view"), MailboxID: mb, TagID: tag, Query: q.Get("q"), Cursor: q.Get("cursor"), Limit: limit,
 		ProjectID: project, GroupID: group, Statuses: split("status"), Priorities: split("priority"),
 		CreatedGTE: day("from", 0), CreatedLT: day("to", 1), Unread: q.Get("unread") == "1", Sort: q.Get("sort"),
+		ProjectIDs: ids(split("projects")), GroupIDs: ids(split("groups")), Categories: split("category"), Due: q.Get("due"),
 	})
 	if err != nil {
 		fail(w, r, err)

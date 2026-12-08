@@ -161,7 +161,7 @@ type ruleCand struct {
 
 // ruleCandidates loads each ticket's first inbound message as rule facts.
 func (s *Service) ruleCandidates(ctx context.Context, where string) ([]ruleCand, error) {
-	rows, err := s.DB.Query(ctx, `SELECT t.id, t.mailbox_id, mb.email, m.from_name, m.from_email, m.to_addrs, m.cc_addrs, m.subject, m.text_body
+	rows, err := s.DB.Query(ctx, `SELECT t.id, t.mailbox_id, mb.email, m.from_name, m.from_email, m.to_addrs, m.cc_addrs, m.subject, m.text_body, m.gmail_category
 		FROM tickets t JOIN mailboxes mb ON mb.id = t.mailbox_id
 		JOIN LATERAL (SELECT * FROM messages WHERE ticket_id = t.id AND direction = 'in' ORDER BY sent_at, id LIMIT 1) m ON true
 		WHERE true `+where+` ORDER BY t.id DESC LIMIT 5000`)
@@ -172,15 +172,15 @@ func (s *Service) ruleCandidates(ctx context.Context, where string) ([]ruleCand,
 	var out []ruleCand
 	for rows.Next() {
 		var c ruleCand
-		var mbEmail, fromName, fromEmail, subject, text string
+		var mbEmail, fromName, fromEmail, subject, text, cat string
 		var toJ, ccJ []byte
-		if err := rows.Scan(&c.id, &c.mailbox, &mbEmail, &fromName, &fromEmail, &toJ, &ccJ, &subject, &text); err != nil {
+		if err := rows.Scan(&c.id, &c.mailbox, &mbEmail, &fromName, &fromEmail, &toJ, &ccJ, &subject, &text, &cat); err != nil {
 			return nil, err
 		}
 		var to, cc []Address
 		_ = json.Unmarshal(toJ, &to)
 		_ = json.Unmarshal(ccJ, &cc)
-		p := &Parsed{From: Address{Name: fromName, Email: fromEmail}, To: to, Cc: cc, Subject: subject, Text: text}
+		p := &Parsed{From: Address{Name: fromName, Email: fromEmail}, To: to, Cc: cc, Subject: subject, Text: text, Category: cat}
 		c.f = factsFor(&Mailbox{Email: mbEmail}, p)
 		out = append(out, c)
 	}

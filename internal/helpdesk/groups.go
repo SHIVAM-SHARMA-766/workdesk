@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/activity"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/platform/httpx"
 )
 
@@ -23,8 +24,10 @@ type Group struct {
 	Color       string `json:"color"`
 	Description string `json:"description"`
 	Position    int    `json:"position"`
-	Open        int    `json:"open"`  // new + open tickets
-	Total       int    `json:"total"` // all but spam
+	SLAHours    *int   `json:"sla_hours"`         // nil = priority default, 0 = none
+	AutoResolve *int   `json:"auto_resolve_days"` // nil = never
+	Open        int    `json:"open"`              // new + open tickets
+	Total       int    `json:"total"`             // all but spam
 }
 
 type GroupInput struct {
@@ -33,17 +36,20 @@ type GroupInput struct {
 	Color       *string `json:"color"`
 	Description *string `json:"description"`
 	Position    *int    `json:"position"`
+	// Policies: a negative value clears the setting.
+	SLAHours    *int `json:"sla_hours"`
+	AutoResolve *int `json:"auto_resolve_days"`
 }
 
 var hexColor = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
 
-const groupCols = `g.id, g.project_id, g.name, g.color, g.description, g.position,
+const groupCols = `g.id, g.project_id, g.name, g.color, g.description, g.position, g.sla_hours, g.auto_resolve_days,
 	(SELECT count(*) FROM tickets t WHERE t.group_id = g.id AND t.status IN ('new','open'))::int,
 	(SELECT count(*) FROM tickets t WHERE t.group_id = g.id AND t.status <> 'spam')::int`
 
 func scanGroup(row pgx.Row) (Group, error) {
 	var g Group
-	err := row.Scan(&g.ID, &g.ProjectID, &g.Name, &g.Color, &g.Description, &g.Position, &g.Open, &g.Total)
+	err := row.Scan(&g.ID, &g.ProjectID, &g.Name, &g.Color, &g.Description, &g.Position, &g.SLAHours, &g.AutoResolve, &g.Open, &g.Total)
 	return g, err
 }
 
@@ -78,6 +84,12 @@ func (in *GroupInput) check() error {
 	}
 	if in.Description != nil && len([]rune(*in.Description)) > 300 {
 		return badRequest("Description is limited to 300 characters.")
+	}
+	if in.SLAHours != nil && *in.SLAHours > 2160 {
+		return badRequest("Response target can be at most 90 days.")
+	}
+	if in.AutoResolve != nil && (*in.AutoResolve == 0 || *in.AutoResolve > 365) {
+		return badRequest("Auto-resolve takes 1–365 days.")
 	}
 	return nil
 }
@@ -121,7 +133,10 @@ func (s *Service) UpdateGroup(ctx context.Context, id int64, in GroupInput) (Gro
 		return Group{}, err
 	}
 	tag, err := s.DB.Exec(ctx, `UPDATE ticket_groups SET name=coalesce($2,name), color=coalesce($3,color),
-		description=coalesce($4,description), position=coalesce($5,position) WHERE id=$1`, id, in.Name, in.Color, in.Description, in.Position)
+		description=coalesce($4,description), position=coalesce($5,position),
+		sla_hours = CASE WHEN $6::int IS NULL THEN sla_hours WHEN $6 < 0 THEN NULL ELSE $6 END,
+		auto_resolve_days = CASE WHEN $7::int IS NULL THEN auto_resolve_days WHEN $7 < 0 THEN NULL ELSE $7 END
+		WHERE id=$1`, id, in.Name, in.Color, in.Description, in.Position, in.SLAHours, in.AutoResolve)
 	if err != nil {
 		return Group{}, groupErr(err)
 	}
@@ -437,4 +452,48 @@ func (h *Handler) deleteProject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// applyGroupSLA lets a group's response target override the priority-based
+// one. Only tickets that already have a target (live human mail) change;
+// sla_hours = 0 removes the target, NULL leaves the priority default alone.
+func applyGroupSLA(ctx context.Context, tx pgx.Tx, ticketID int64) error {
+	_, err := tx.Exec(ctx, `UPDATE tickets t SET sla_due_at = CASE WHEN g.sla_hours = 0 THEN NULL
+			ELSE coalesce(t.last_inbound_at, t.created_at) + make_interval(hours => g.sla_hours) END
+		FROM ticket_groups g
+		WHERE t.id = $1 AND g.id = t.group_id AND g.sla_hours IS NOT NULL AND t.sla_due_at IS NOT NULL
+		  AND t.status IN ('new','open')`, ticketID)
+	return err
+}
+
+// AutoResolve closes out quiet tickets in groups that ask for it (say,
+// Newsletters after 7 days), so those queues stay empty without effort.
+func (s *Service) AutoResolve(ctx context.Context) (int, error) {
+	rows, err := s.DB.Query(ctx, `UPDATE tickets t SET status='resolved', sla_due_at=NULL, snoozed_until=NULL, updated_at=now()
+		FROM ticket_groups g
+		WHERE g.id = t.group_id AND g.auto_resolve_days IS NOT NULL AND t.status IN ('new','open','pending')
+		  AND t.last_message_at < $1::timestamptz - make_interval(days => g.auto_resolve_days)
+		RETURNING t.id, g.name, g.auto_resolve_days`, s.now())
+	if err != nil {
+		return 0, err
+	}
+	type hit struct {
+		id   int64
+		name string
+		days int
+	}
+	var hits []hit
+	for rows.Next() {
+		var h hit
+		if err := rows.Scan(&h.id, &h.name, &h.days); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		hits = append(hits, h)
+	}
+	rows.Close()
+	for _, h := range hits {
+		_ = activity.Record(ctx, s.DB, "ticket", h.id, "auto_resolved", map[string]any{"group": h.name, "days": h.days})
+	}
+	return len(hits), rows.Err()
 }

@@ -1,0 +1,102 @@
+import { useQuery } from '@tanstack/react-query'
+import { BookOpen, Briefcase, Building2, HelpCircle, KanbanSquare, Mail, PenTool, Search, Settings, UserRound } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { get } from '../lib/api'
+import type { SearchResult } from '../lib/types'
+import { ITEMS as SETTINGS } from '../pages/settings/registry'
+import { NAV } from './nav'
+
+const TYPES: { key: SearchResult['type']; label: string; icon: typeof Mail }[] = [
+  { key: 'ticket', label: 'Tickets', icon: Mail }, { key: 'issue', label: 'Board issues', icon: KanbanSquare },
+  { key: 'page', label: 'Knowledge', icon: BookOpen }, { key: 'drawing', label: 'Drawings', icon: PenTool },
+  { key: 'contact', label: 'Contacts', icon: UserRound }, { key: 'company', label: 'Companies', icon: Building2 },
+  { key: 'application', label: 'Applications', icon: Briefcase }, { key: 'question', label: 'Question bank', icon: HelpCircle },
+]
+
+// Search across everything, as a page (no popup). The header search box
+// lands here; typing updates the URL so results can be bookmarked or shared.
+export function SearchPage() {
+  const [params, setParams] = useSearchParams()
+  const [q, setQ] = useState(params.get('q') ?? '')
+  const input = useRef<HTMLInputElement>(null)
+  useEffect(() => { setQ(params.get('q') ?? '') }, [params])
+  useEffect(() => { input.current?.focus() }, [])
+  // Debounce typing into the URL.
+  useEffect(() => {
+    const t = setTimeout(() => { if ((params.get('q') ?? '') !== q.trim()) setParams(q.trim() ? { q: q.trim() } : {}, { replace: true }) }, 250)
+    return () => clearTimeout(t)
+  }, [q]) // eslint-disable-line react-hooks/exhaustive-deps
+  const term = (params.get('q') ?? '').trim()
+  const results = useQuery({
+    queryKey: ['search', term],
+    queryFn: () => get<{ items: SearchResult[] }>(`/api/search?q=${encodeURIComponent(term)}`),
+    enabled: term.length >= 2,
+    placeholderData: (prev) => prev,
+  })
+  const lower = term.toLowerCase()
+  const nav = NAV.filter((n) => lower && n.label.toLowerCase().includes(lower))
+  const settings = SETTINGS.filter((s) => lower.length >= 2 && `${s.title} ${s.desc} ${s.keywords ?? ''}`.toLowerCase().includes(lower)).slice(0, 6)
+  const byType = useMemo(() => {
+    const m = new Map<string, SearchResult[]>()
+    for (const r of results.data?.items ?? []) m.set(r.type, [...(m.get(r.type) ?? []), r])
+    return m
+  }, [results.data])
+  const total = (results.data?.items.length ?? 0) + nav.length + settings.length
+
+  return (
+    <div className="mx-auto max-w-4xl px-4 py-5 md:px-8 md:py-8">
+      <div className="relative">
+        <Search size={18} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400" />
+        <input ref={input} className="input h-12 pl-11 text-base" placeholder="Search tickets, issues, pages, contacts…" aria-label="Search"
+          value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') setQ('') }} />
+      </div>
+      {term.length < 2 ? (
+        <p className="mt-8 text-center text-sm text-zinc-500">Type at least two characters. Press <kbd className="kbd">Ctrl</kbd> <kbd className="kbd">K</kbd> anywhere to jump here.</p>
+      ) : (
+        <div className="mt-6 space-y-8">
+          <p className="text-sm text-zinc-500">{results.isFetching && !results.data ? 'Searching…' : `${total} result${total === 1 ? '' : 's'} for “${term}”`}</p>
+          {nav.length > 0 && (
+            <Group title="Go to">
+              {nav.map((n) => <Row key={n.to} to={n.to} icon={n.icon} title={n.label} />)}
+            </Group>
+          )}
+          {TYPES.filter((t) => byType.has(t.key)).map((t) => (
+            <Group key={t.key} title={t.label} count={byType.get(t.key)!.length}>
+              {byType.get(t.key)!.map((r) => <Row key={`${r.type}-${r.id}`} to={r.href} icon={t.icon} title={r.title} snippet={r.snippet} />)}
+            </Group>
+          ))}
+          {settings.length > 0 && (
+            <Group title="Settings">
+              {settings.map((s) => <Row key={s.key} to={s.href ?? `/settings/${s.key}`} icon={s.icon ?? Settings} title={s.title} snippet={s.desc} />)}
+            </Group>
+          )}
+          {!results.isFetching && total === 0 && <p className="text-center text-sm text-zinc-500">Nothing found. Try fewer words.</p>}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function Group({ title, count, children }: { title: string; count?: number; children: React.ReactNode }) {
+  return (
+    <section>
+      <h2 className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-zinc-500">{title}{count ? <span className="text-zinc-400">{count}</span> : null}</h2>
+      <ul className="card divide-y divide-zinc-100 overflow-hidden dark:divide-zinc-800">{children}</ul>
+    </section>
+  )
+}
+
+function Row({ to, icon: Icon, title, snippet }: { to: string; icon: typeof Mail; title: string; snippet?: string }) {
+  return (
+    <li>
+      <Link to={to} className="flex items-start gap-3 px-4 py-2.5 hover:bg-zinc-50 dark:hover:bg-zinc-800/60">
+        <Icon size={16} className="mt-0.5 shrink-0 text-zinc-400" />
+        <span className="min-w-0">
+          <span className="block truncate text-sm font-medium">{title}</span>
+          {snippet && <span className="block truncate text-xs text-zinc-500">{snippet}</span>}
+        </span>
+      </Link>
+    </li>
+  )
+}

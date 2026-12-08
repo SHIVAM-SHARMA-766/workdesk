@@ -34,6 +34,8 @@ type Service struct {
 	// Dialers are swappable for tests (in-memory IMAP, fake SMTP).
 	IMAP IMAPDialer
 	SMTP SMTPSender
+	// Categories reads Gmail tabs during sync; nil picks the real one for Gmail.
+	Categories CategoryFunc
 }
 
 func (s *Service) now() time.Time {
@@ -304,6 +306,8 @@ type IngestResult struct {
 type IngestOptions struct {
 	// OnlyExisting attaches the message only if it threads into a known ticket.
 	OnlyExisting bool
+	// Category is the Gmail tab of this message (empty = Primary or unknown).
+	Category string
 }
 
 func threadCandidates(p *Parsed) []string {
@@ -321,6 +325,7 @@ func (s *Service) Ingest(ctx context.Context, mb *Mailbox, uid int64, raw []byte
 	if err != nil {
 		return nil, err
 	}
+	p.Category = opts.Category
 	if opts.OnlyExisting {
 		// Decide before storing attachments, so skipped mail leaves no files behind.
 		var known bool
@@ -389,9 +394,10 @@ func (s *Service) Ingest(ctx context.Context, mb *Mailbox, uid int64, raw []byte
 			if direction == "out" {
 				status = "pending"
 			}
+			// Gmail's Promotions/Social/Updates/Forums tabs count as automated mail.
 			if err := tx.QueryRow(ctx, `INSERT INTO tickets (mailbox_id, subject, requester_email, requester_name, status,
-				automated, unread, last_message_at, created_at, project_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$8,$9) RETURNING id`,
-				mb.ID, p.Subject, req.Email, req.Name, status, p.AutoSubmitted, direction == "in", p.Date, mb.ProjectID).Scan(&ticketID); err != nil {
+				automated, unread, last_message_at, created_at, project_id, category) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$8,$9,$10) RETURNING id`,
+				mb.ID, p.Subject, req.Email, req.Name, status, p.AutoSubmitted || p.Category != "", direction == "in", p.Date, mb.ProjectID, p.Category).Scan(&ticketID); err != nil {
 				return err
 			}
 			res.Created = true
@@ -401,10 +407,12 @@ func (s *Service) Ingest(ctx context.Context, mb *Mailbox, uid int64, raw []byte
 		cc, _ := json.Marshal(nonNil(p.Cc))
 		var msgID int64
 		if err := tx.QueryRow(ctx, `INSERT INTO messages (ticket_id, mailbox_id, direction, message_id, in_reply_to, refs,
-			from_email, from_name, to_addrs, cc_addrs, subject, text_body, html_body, has_remote_images, auto_submitted, imap_uid, sent_at)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING id`,
+			from_email, from_name, to_addrs, cc_addrs, subject, text_body, html_body, has_remote_images, auto_submitted, imap_uid, sent_at,
+			gmail_category, list_unsubscribe, list_unsubscribe_post)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20) RETURNING id`,
 			ticketID, mb.ID, direction, p.MessageID, p.InReplyTo, nonNilS(p.Refs), p.From.Email, p.From.Name, to, cc,
-			p.Subject, p.Text, p.HTML, p.RemoteImages, p.AutoSubmitted, nullUID(uid), p.Date).Scan(&msgID); err != nil {
+			p.Subject, p.Text, p.HTML, p.RemoteImages, p.AutoSubmitted, nullUID(uid), p.Date,
+			p.Category, p.ListUnsubscribe, p.ListUnsubscribePost).Scan(&msgID); err != nil {
 			return err
 		}
 		for _, a := range atts {
@@ -436,6 +444,9 @@ func (s *Service) Ingest(ctx context.Context, mb *Mailbox, uid int64, raw []byte
 		}
 		if direction == "in" {
 			if err := applyRules(ctx, tx, mb, ticketID, p, res.Created); err != nil {
+				return err
+			}
+			if err := applyGroupSLA(ctx, tx, ticketID); err != nil {
 				return err
 			}
 		}

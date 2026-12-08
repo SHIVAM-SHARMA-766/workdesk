@@ -1,57 +1,71 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  AlarmClock, AlertCircle, Archive, Bell, Bookmark, BookmarkPlus, CheckCircle2, ChevronDown, ChevronRight, Clock, Filter, Inbox as InboxIcon,
-  Layers, ListFilter, Mail, MailOpen, PenSquare, Plus, RefreshCw, Search, Settings2, ShieldOff, Tag as TagIcon, X,
+  AlarmClock, AlertCircle, Archive, Bell, Bookmark, BookmarkPlus, Check, CheckCircle2, ChevronDown, Clock, Filter, Inbox as InboxIcon,
+  Layers, Mail, MailOpen, RefreshCw, ShieldOff, Trash2, X,
 } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { FormError } from '../../auth/AuthLayout'
 import { del, get, patch, post } from '../../lib/api'
-import { relTime, slaClass, slaLabel } from '../../lib/format'
-import type { Mailbox, SavedView, Tag, Ticket, TicketStatus } from '../../lib/types'
-import { ComposeDialog } from './ComposeDialog'
+import { initials, relTime, slaLabel } from '../../lib/format'
+import type { Mailbox, SavedView, Tag, Ticket, TicketGroup, TicketStatus } from '../../lib/types'
 import {
-  MovePicker, PRIORITIES, PRIORITY_LABEL, PriorityBadge, ProjectChip, STATUS_LABEL, STATUSES, StatusPill, useGroups, useProjectCounts,
+  MovePicker, Popover, PRIORITIES, PRIORITY_DOT, PRIORITY_LABEL, STATUS_LABEL, STATUSES, useGroups, useProjectCounts,
 } from './shared'
 
 const VIEWS = [
-  { key: 'inbox', label: 'Open', icon: InboxIcon, hint: 'New and open tickets' },
+  { key: 'inbox', label: 'Open tickets', icon: InboxIcon, hint: 'New and open, from people (plus raised alerts)' },
   { key: 'overdue', label: 'Overdue', icon: AlarmClock, hint: 'Past their response target' },
   { key: 'pending', label: 'Waiting on them', icon: Clock, hint: 'You replied; waiting for an answer' },
   { key: 'snoozed', label: 'Snoozed', icon: Bell, hint: 'Hidden until a set time' },
-  { key: 'updates', label: 'Updates', icon: Layers, hint: 'Newsletters and automated mail' },
+  { key: 'updates', label: 'Updates', icon: Layers, hint: 'Newsletters, notifications, Gmail tabs' },
+  { key: 'active', label: 'All active', icon: Layers, hint: 'New, open and waiting, automated included' },
   { key: 'resolved', label: 'Resolved', icon: Archive, hint: 'Resolved and closed' },
   { key: 'all', label: 'All tickets', icon: Mail, hint: 'Everything except spam' },
   { key: 'spam', label: 'Spam', icon: ShieldOff, hint: 'Marked as spam' },
 ] as const
-// Project/group queues default to everything still in play (automated mail too).
-const ACTIVE = { key: 'active', label: 'Active', icon: Layers, hint: 'New, open and waiting' } as const
+
+const CATEGORIES = [['primary', 'Primary'], ['updates', 'Updates'], ['promotions', 'Promotions'], ['social', 'Social'], ['forums', 'Forums']] as const
+const CATEGORY_LABEL: Record<string, string> = { '': 'Primary', updates: 'Updates', promotions: 'Promotions', social: 'Social', forums: 'Forums' }
 
 // URL params that make up a filter (and a saved view).
-const FILTER_KEYS = ['view', 'project', 'group', 'status', 'priority', 'mailbox', 'tag', 'q', 'from', 'to', 'unread', 'sort'] as const
+const FILTER_KEYS = ['view', 'projects', 'groups', 'status', 'priority', 'category', 'mailbox', 'tag', 'q', 'from', 'to', 'due', 'unread', 'sort'] as const
 type Filters = Partial<Record<(typeof FILTER_KEYS)[number], string>>
+const PANEL_KEYS = ['q', 'projects', 'groups', 'status', 'priority', 'category', 'mailbox', 'tag', 'from', 'to', 'due', 'unread'] as const
 
 const SORTS = [
   { key: '', label: 'Last activity' }, { key: 'created', label: 'Date created' },
   { key: 'due', label: 'Due soonest' }, { key: 'priority', label: 'Priority' },
 ]
 
+const AVATAR = ['#6366f1', '#0ea5e9', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#14b8a6']
+const avatarColor = (s: string) => AVATAR[[...s].reduce((a, c) => a + c.charCodeAt(0), 0) % AVATAR.length]
+
 export function Tickets() {
   const [params, setParams] = useSearchParams()
   const location = useLocation()
   const nav = useNavigate()
   const qc = useQueryClient()
+
+  // Older links use project/group; fold them into the multi-value params.
+  useEffect(() => {
+    const p = params.get('project'), g = params.get('group')
+    if (!p && !g) return
+    const next = new URLSearchParams(params)
+    next.delete('project'); next.delete('group')
+    if (p) next.set('projects', p)
+    if (g) next.set('groups', g)
+    setParams(next, { replace: true })
+  }, [params, setParams])
+
   const f: Filters = Object.fromEntries(FILTER_KEYS.map((k) => [k, params.get(k) ?? ''])) as Filters
   const view = f.view || 'inbox'
-  const set = (patch: Filters) => {
+  const set = (patchF: Filters) => {
     const next = new URLSearchParams(params)
-    for (const [k, v] of Object.entries(patch)) v ? next.set(k, v) : next.delete(k)
+    for (const [k, v] of Object.entries(patchF)) v ? next.set(k, v) : next.delete(k)
     setParams(next, { replace: true })
   }
-  const [search, setSearch] = useState(f.q ?? '')
-  useEffect(() => setSearch(f.q ?? ''), [f.q])
-  const [composing, setComposing] = useState(false)
-  const [showFilters, setShowFilters] = useState(() => localStorage.getItem('wd.tickets.filters') === '1')
+  const [showFilters, setShowFilters] = useState(() => localStorage.getItem('wd.tickets.filters') !== '0' && window.matchMedia('(min-width: 1280px)').matches)
   const toggleFilters = () => setShowFilters((v) => { localStorage.setItem('wd.tickets.filters', v ? '0' : '1'); return !v })
   const [selected, setSelected] = useState<Set<number>>(new Set())
 
@@ -74,6 +88,7 @@ export function Tickets() {
     getNextPageParam: (last) => last.next_cursor || undefined,
   })
   const tickets = useMemo(() => list.data?.pages.flatMap((p) => p.items) ?? [], [list.data])
+  useEffect(() => setSelected(new Set()), [apiQuery])
   // Poll the first page quietly; offer a refresh instead of reshuffling rows under the cursor.
   const fresh = useQuery({
     queryKey: ['tickets-fresh', apiQuery],
@@ -85,7 +100,6 @@ export function Tickets() {
     const seen = new Map(tickets.map((t) => [t.id, t.last_message_at]))
     return (fresh.data?.items ?? []).filter((t) => seen.get(t.id) !== t.last_message_at).length
   }, [fresh.data, tickets])
-  useEffect(() => setSelected(new Set()), [apiQuery])
 
   const refreshAll = () => ['tickets', 'tickets-fresh', 'ticket-counts', 'project-counts', 'ticket-groups'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }))
   const quick = useMutation({
@@ -109,17 +123,14 @@ export function Tickets() {
   const saveView = useMutation({ mutationFn: (name: string) => post('/api/saved-views', { name, params: currentParams }), onSuccess: () => qc.invalidateQueries({ queryKey: ['saved-views'] }) })
   const deleteView = useMutation({ mutationFn: (id: number) => del(`/api/saved-views/${id}`), onSuccess: () => qc.invalidateQueries({ queryKey: ['saved-views'] }) })
 
-  // Keyboard: / search, c compose, j/k + Enter open, x select.
-  const searchRef = useRef<HTMLInputElement>(null)
+  // Keyboard: j/k + Enter open, x select.
   const [cursor, setCursor] = useState(-1)
   useEffect(() => setCursor(-1), [apiQuery])
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement
       if (t.closest('input, textarea, select, [contenteditable]') || e.metaKey || e.ctrlKey || e.altKey) return
-      if (e.key === '/') { e.preventDefault(); searchRef.current?.focus() }
-      else if (e.key === 'c') { e.preventDefault(); setComposing(true) }
-      else if (e.key === 'j' || e.key === 'k') { e.preventDefault(); setCursor((c) => Math.max(0, Math.min(tickets.length - 1, c + (e.key === 'j' ? 1 : -1)))) }
+      if (e.key === 'j' || e.key === 'k') { e.preventDefault(); setCursor((c) => Math.max(0, Math.min(tickets.length - 1, c + (e.key === 'j' ? 1 : -1)))) }
       else if (e.key === 'Enter' && tickets[cursor]) open(tickets[cursor].id)
       else if (e.key === 'x' && tickets[cursor]) toggle(tickets[cursor].id)
     }
@@ -132,54 +143,80 @@ export function Tickets() {
   const toggle = (id: number) => setSelected((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n })
   const allOn = tickets.length > 0 && tickets.every((t) => selected.has(t.id))
 
-  const proj = projects.data?.items.find((p) => String(p.project_id) === f.project)
-  const grp = groups.data?.items.find((g) => String(g.id) === f.group)
-  const vdef = view === 'active' ? ACTIVE : VIEWS.find((v) => v.key === view) ?? VIEWS[0]
-  const title = proj ? (f.group === 'none' ? `${proj.name} · Ungrouped` : grp ? `${proj.name} · ${grp.name}` : proj.name) : vdef.label
-  const activeFilters = (['status', 'priority', 'mailbox', 'tag', 'from', 'to', 'unread'] as const).filter((k) => f[k]).length
+  const vdef = VIEWS.find((v) => v.key === view) ?? VIEWS[0]
+  const activeFilters = PANEL_KEYS.filter((k) => f[k] && !(k === 'to' && f.from)).length
   const failing = mailboxes.data?.items.filter((m) => m.enabled && m.last_error) ?? []
+  const groupsByProject = useMemo(() => {
+    const m = new Map<number, TicketGroup[]>()
+    for (const g of groups.data?.items ?? []) m.set(g.project_id, [...(m.get(g.project_id) ?? []), g])
+    return m
+  }, [groups.data])
 
   return (
     <div className="flex h-full min-h-0">
-      <TicketRail f={f} view={view} set={set} counts={counts.data} onCompose={() => setComposing(true)}
-        views={views.data?.items ?? []} activeViewId={activeView?.id}
-        onSaveView={Object.keys(currentParams).length > 0 && !activeView ? () => { const n = prompt('Name this view'); if (n?.trim()) saveView.mutate(n.trim()) } : undefined}
-        onDeleteView={(sv) => confirm(`Delete saved view "${sv.name}"?`) && deleteView.mutate(sv.id)} />
-
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Header */}
-        <div className="border-b border-zinc-200 bg-white px-3 py-3 md:px-5 dark:border-zinc-800 dark:bg-zinc-900">
+        {/* Header: view switcher, search, sort, filters */}
+        <div className="border-b border-zinc-200 bg-white px-3 py-2.5 md:px-5 dark:border-zinc-800 dark:bg-zinc-900">
           <div className="flex flex-wrap items-center gap-2">
-            <div className="mr-auto min-w-0">
-              <h1 className="flex items-center gap-2 truncate text-lg font-semibold tracking-tight">
-                {proj && <span className="rounded px-1.5 font-mono text-xs text-white" style={{ background: proj.color }}>{proj.key}</span>}
-                <span className="truncate">{title}</span>
-              </h1>
-              <p className="text-xs text-zinc-500">{list.isPending ? 'Loading…' : `${tickets.length}${list.hasNextPage ? '+' : ''} ticket${tickets.length === 1 ? '' : 's'}`}{proj ? ` · ${vdef.label}` : ''}</p>
+            <div className="mr-auto flex min-w-0 items-center gap-2">
+              <input type="checkbox" className="hidden md:block" aria-label="Select all" checked={allOn} onChange={() => setSelected(allOn ? new Set() : new Set(tickets.map((t) => t.id)))} />
+              <Popover width="w-72" button={(o, t) => (
+                <button onClick={t} aria-haspopup="menu" aria-expanded={o} className="flex min-w-0 items-center gap-1.5 rounded-md px-2 py-1 text-left hover:bg-zinc-100 dark:hover:bg-zinc-800">
+                  <span className="truncate text-lg font-semibold tracking-tight">{activeView?.name ?? vdef.label}</span>
+                  <ChevronDown size={16} className="shrink-0 text-zinc-400" />
+                </button>
+              )}>
+                {(close) => (
+                  <div role="menu" className="max-h-[70vh] overflow-y-auto">
+                    <p className="px-2 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-wide text-zinc-400">Default views</p>
+                    {VIEWS.map((v) => (
+                      <button key={v.key} role="menuitem" title={v.hint} onClick={() => { close(); set({ view: v.key === 'inbox' ? '' : v.key }) }}
+                        className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-zinc-100 dark:hover:bg-zinc-800 ${view === v.key && !activeView ? 'font-medium text-brand-700 dark:text-brand-50' : ''}`}>
+                        <v.icon size={14} className="text-zinc-400" /><span className="flex-1">{v.label}</span>
+                        {!!counts.data?.[v.key] && <span className={`text-xs ${v.key === 'overdue' ? 'rounded bg-red-100 px-1.5 font-medium text-red-700 dark:bg-red-950 dark:text-red-300' : 'text-zinc-500'}`}>{counts.data[v.key]}</span>}
+                      </button>
+                    ))}
+                    <p className="mt-2 px-2 pb-1 text-[11px] font-semibold uppercase tracking-wide text-zinc-400">My views</p>
+                    {views.data?.items.length === 0 && <p className="px-2 pb-1 text-xs text-zinc-500">Filter the list, then save it as a view.</p>}
+                    {views.data?.items.map((sv) => (
+                      <div key={sv.id} className={`group flex items-center rounded text-sm hover:bg-zinc-100 dark:hover:bg-zinc-800 ${activeView?.id === sv.id ? 'font-medium text-brand-700 dark:text-brand-50' : ''}`}>
+                        <button role="menuitem" className="flex flex-1 items-center gap-2 truncate px-2 py-1.5 text-left"
+                          onClick={() => { close(); set(Object.fromEntries(FILTER_KEYS.map((k) => [k, sv.params[k] ?? ''])) as Filters) }}>
+                          <Bookmark size={14} className="shrink-0 text-zinc-400" /><span className="truncate">{sv.name}</span>
+                        </button>
+                        <button className="hidden px-2 text-zinc-400 hover:text-red-600 group-hover:block" aria-label={`Delete view ${sv.name}`}
+                          onClick={() => confirm(`Delete saved view "${sv.name}"?`) && deleteView.mutate(sv.id)}><Trash2 size={13} /></button>
+                      </div>
+                    ))}
+                    {Object.keys(currentParams).length > 0 && !activeView && (
+                      <button className="mt-1 flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs text-brand-600 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                        onClick={() => { close(); const n = prompt('Name this view'); if (n?.trim()) saveView.mutate(n.trim()) }}>
+                        <BookmarkPlus size={14} />Save current filters as a view
+                      </button>
+                    )}
+                  </div>
+                )}
+              </Popover>
+              <span className="hidden shrink-0 text-xs text-zinc-500 sm:inline">{list.isPending ? 'Loading…' : `${tickets.length}${list.hasNextPage ? '+' : ''}`}</span>
             </div>
-            <form className="relative order-last w-full sm:order-none sm:w-64" onSubmit={(e) => { e.preventDefault(); set({ q: search.trim() }) }}>
-              <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400" />
-              <input ref={searchRef} className="input py-1.5 pl-8 pr-8" placeholder="Search tickets  ( / )" value={search}
-                onChange={(e) => setSearch(e.target.value)} aria-label="Search tickets" />
-              {f.q && <button type="button" className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700" onClick={() => { setSearch(''); set({ q: '' }) }} aria-label="Clear search"><X size={14} /></button>}
-            </form>
             <select className="input w-auto py-1.5 text-sm" value={f.sort ?? ''} onChange={(e) => set({ sort: e.target.value })} aria-label="Sort">
               {SORTS.map((s) => <option key={s.key} value={s.key}>Sort: {s.label}</option>)}
             </select>
-            <button className={`btn-ghost py-1.5 ${showFilters ? 'bg-zinc-200 dark:bg-zinc-800' : ''}`} onClick={toggleFilters} aria-pressed={showFilters}>
-              <ListFilter size={15} />Filters{activeFilters > 0 && <span className="rounded-full bg-brand-600 px-1.5 text-[10px] font-semibold leading-4 text-white">{activeFilters}</span>}
-            </button>
             <button className="btn-ghost p-2" onClick={() => sync.mutate()} disabled={sync.isPending} title="Check mail now" aria-label="Check mail now">
               <RefreshCw size={15} className={sync.isPending || list.isFetching ? 'animate-spin' : ''} />
             </button>
-            <button className="btn-primary py-1.5 lg:hidden" onClick={() => setComposing(true)}><PenSquare size={14} /><span className="hidden sm:inline">New</span></button>
+            <button className={`btn-ghost py-1.5 ${showFilters ? 'bg-zinc-200 dark:bg-zinc-800' : ''}`} onClick={toggleFilters} aria-pressed={showFilters}>
+              <Filter size={15} />Filters{activeFilters > 0 && <span className="rounded-full bg-brand-600 px-1.5 text-[10px] font-semibold leading-4 text-white">{activeFilters}</span>}
+            </button>
           </div>
           {failing.length > 0 && (
             <Link to="/settings/mailboxes" className="mt-2 flex items-center gap-2 rounded-md bg-red-50 px-3 py-1.5 text-xs text-red-700 dark:bg-red-950/40 dark:text-red-300">
               <AlertCircle size={13} />{failing.map((m) => m.email).join(', ')} cannot sync. Check the app password.
             </Link>
           )}
-          <ActiveChips f={f} set={set} tags={tags.data?.items ?? []} mailboxes={mailboxes.data?.items ?? []} />
+          <ActiveChips f={f} set={set} tags={tags.data?.items ?? []} mailboxes={mailboxes.data?.items ?? []}
+            projectName={(id) => projects.data?.items.find((p) => String(p.project_id) === id)?.name ?? id}
+            groupName={(id) => id === 'none' ? 'Ungrouped' : groups.data?.items.find((g) => String(g.id) === id)?.name ?? id} />
         </div>
 
         {/* Bulk bar */}
@@ -205,109 +242,116 @@ export function Tickets() {
           </div>
         )}
 
-        <div className="flex min-h-0 flex-1">
-          <div className="min-w-0 flex-1 overflow-auto">
-            {list.isError && <div className="p-4"><FormError error={list.error} /></div>}
-            {changed > 0 && (
-              <div className="sticky top-0 z-20 flex justify-center py-2">
-                <button className="rounded-full bg-brand-600 px-4 py-1.5 text-xs font-medium text-white shadow-lg hover:bg-brand-700" onClick={() => { list.refetch(); refreshAll() }}>
-                  {changed} new or updated ticket{changed === 1 ? '' : 's'} · Show
-                </button>
-              </div>
-            )}
-            {/* Table (md+) */}
-            <table className="hidden w-full min-w-[620px] table-fixed text-sm md:table">
-              <thead className="sticky top-0 z-10 bg-zinc-50 text-left text-[11px] font-medium uppercase tracking-wide text-zinc-500 dark:bg-zinc-950">
-                <tr className="border-b border-zinc-200 dark:border-zinc-800">
-                  <th className="w-10 px-3 py-2"><input type="checkbox" aria-label="Select all" checked={allOn} onChange={() => setSelected(allOn ? new Set() : new Set(tickets.map((t) => t.id)))} /></th>
-                  <th className="px-2 py-2">Ticket</th>
-                  <th className={`hidden w-48 px-2 py-2 ${showFilters ? '2xl:table-cell' : 'lg:table-cell'}`}>Project / group</th>
-                  <th className="w-32 px-2 py-2">Status</th>
-                  <th className="w-24 px-2 py-2">Priority</th>
-                  <th className={`hidden w-28 px-2 py-2 ${showFilters ? '' : 'xl:table-cell'}`}>Due</th>
-                  <th className="w-20 px-3 py-2 text-right">Updated</th>
-                </tr>
-              </thead>
-              <tbody>
-                {tickets.map((t, i) => (
-                  <tr key={t.id} data-row={i} data-ticket={t.id} onClick={() => open(t.id)}
-                    className={`cursor-pointer border-b border-zinc-100 align-top hover:bg-zinc-50 dark:border-zinc-800/70 dark:hover:bg-zinc-900 ${selected.has(t.id) ? 'bg-brand-50/60 dark:bg-brand-500/10' : 'bg-white dark:bg-zinc-950'} ${cursor === i ? 'ring-2 ring-inset ring-brand-400' : ''}`}>
-                    <td className="px-3 py-3" onClick={(e) => e.stopPropagation()}>
-                      <input type="checkbox" aria-label={`Select ticket ${t.id}`} checked={selected.has(t.id)} onChange={() => toggle(t.id)} />
-                    </td>
-                    <td className="min-w-0 px-2 py-2.5">
-                      <div className="flex items-center gap-2">
-                        {t.unread && <span className="h-2 w-2 shrink-0 rounded-full bg-brand-500" aria-label="Unread" />}
-                        <span className={`truncate ${t.unread ? 'font-semibold' : 'font-medium'}`}>{t.subject || '(no subject)'}</span>
-                        {t.message_count > 1 && <span className="shrink-0 rounded bg-zinc-100 px-1 text-[10px] text-zinc-500 dark:bg-zinc-800">{t.message_count}</span>}
-                      </div>
-                      <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-zinc-500">
-                        <span className="font-mono text-zinc-400">#{t.id}</span>
-                        <span className="truncate">{t.requester_name || t.requester_email}</span>
-                        <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: t.mailbox_color }} title={`via ${t.mailbox_email}`} />
-                        {t.tags.slice(0, 3).map((g) => <span key={g.id} className="shrink-0 rounded px-1 text-[10px] text-white" style={{ background: g.color }}>{g.name}</span>)}
-                        <span className="hidden truncate text-zinc-400 2xl:inline">— {t.snippet}</span>
-                      </div>
-                      <div className={`mt-1 ${showFilters ? '2xl:hidden' : 'lg:hidden'}`}><ProjectChip name={t.project_name} color={t.project_color} keyText={t.project_key} group={t.group_name} groupColor={t.group_color} /></div>
-                    </td>
-                    <td className={`hidden px-2 py-3 ${showFilters ? '2xl:table-cell' : 'lg:table-cell'}`}><ProjectChip name={t.project_name} color={t.project_color} keyText={t.project_key} group={t.group_name} groupColor={t.group_color} /></td>
-                    <td className="px-2 py-3" onClick={(e) => e.stopPropagation()}>
-                      <label className="relative inline-flex cursor-pointer rounded-full hover:ring-2 hover:ring-zinc-200 dark:hover:ring-zinc-700" title="Change status">
-                        <StatusPill s={t.status} />
-                        <select className="absolute inset-0 cursor-pointer opacity-0" value={t.status === 'snoozed' ? '' : t.status} aria-label={`Status of ticket ${t.id}`}
-                          onChange={(e) => quick.mutate({ id: t.id, body: { status: e.target.value } })}>
-                          {t.status === 'snoozed' && <option value="">Snoozed</option>}
-                          {STATUSES.filter((s) => s !== 'snoozed').map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
-                        </select>
-                      </label>
-                    </td>
-                    <td className="px-2 py-3" onClick={(e) => e.stopPropagation()}>
-                      <label className="relative inline-flex cursor-pointer rounded px-1 hover:bg-zinc-100 dark:hover:bg-zinc-800" title="Change priority">
-                        <PriorityBadge p={t.priority} />
-                        <select className="absolute inset-0 cursor-pointer opacity-0" value={t.priority} aria-label={`Priority of ticket ${t.id}`}
-                          onChange={(e) => quick.mutate({ id: t.id, body: { priority: e.target.value } })}>
-                          {PRIORITIES.map((p) => <option key={p} value={p}>{PRIORITY_LABEL[p]}</option>)}
-                        </select>
-                      </label>
-                    </td>
-                    <td className={`hidden px-2 py-3 ${showFilters ? '' : 'xl:table-cell'}`}>{t.sla_due_at ? (() => { const s = slaLabel(t.sla_due_at); return <span className={`rounded px-1.5 py-0.5 text-[11px] font-medium ${slaClass[s.level]}`}>{s.text}</span> })() : <span className="text-xs text-zinc-300 dark:text-zinc-600">—</span>}</td>
-                    <td className="px-3 py-3 text-right text-xs text-zinc-500" title={new Date(t.last_message_at).toLocaleString()}>{relTime(t.last_message_at)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            {/* Cards (phones) */}
-            <ul className="divide-y divide-zinc-100 md:hidden dark:divide-zinc-800">
-              {tickets.map((t) => (
-                <li key={t.id} data-ticket={t.id} className={`flex gap-3 px-3 py-3 ${selected.has(t.id) ? 'bg-brand-50/60 dark:bg-brand-500/10' : 'bg-white dark:bg-zinc-950'}`}>
-                  <input type="checkbox" className="mt-1" aria-label={`Select ticket ${t.id}`} checked={selected.has(t.id)} onChange={() => toggle(t.id)} />
-                  <button className="min-w-0 flex-1 text-left" onClick={() => open(t.id)}>
-                    <div className="flex items-center gap-2">
-                      {t.unread && <span className="h-2 w-2 shrink-0 rounded-full bg-brand-500" />}
-                      <span className={`truncate text-sm ${t.unread ? 'font-semibold' : 'font-medium'}`}>{t.subject || '(no subject)'}</span>
-                      <span className="ml-auto shrink-0 text-xs text-zinc-500">{relTime(t.last_message_at)}</span>
-                    </div>
-                    <p className="mt-0.5 truncate text-xs text-zinc-500"><span className="font-mono text-zinc-400">#{t.id}</span> {t.requester_name || t.requester_email}</p>
-                    <div className="mt-1.5 flex flex-wrap items-center gap-2"><StatusPill s={t.status} /><PriorityBadge p={t.priority} />
-                      <ProjectChip name={t.project_name} color={t.project_color} keyText={t.project_key} group={t.group_name} groupColor={t.group_color} /></div>
-                  </button>
-                </li>
-              ))}
-            </ul>
-            {!list.isPending && tickets.length === 0 && <EmptyState view={view} filtered={activeFilters > 0 || !!f.q} />}
-            {list.hasNextPage && (
-              <div className="p-4 text-center">
-                <button className="btn-ghost" onClick={() => list.fetchNextPage()} disabled={list.isFetchingNextPage}>{list.isFetchingNextPage ? 'Loading…' : 'Load more'}</button>
-              </div>
-            )}
-          </div>
-          {showFilters && (
-            <FilterPanel f={f} set={set} onClose={toggleFilters} mailboxes={mailboxes.data?.items ?? []} tags={tags.data?.items ?? []} />
+        <div className="min-h-0 flex-1 overflow-y-auto bg-zinc-50 dark:bg-zinc-950">
+          {list.isError && <div className="p-4"><FormError error={list.error} /></div>}
+          {changed > 0 && (
+            <div className="sticky top-0 z-20 flex justify-center py-2">
+              <button className="rounded-full bg-brand-600 px-4 py-1.5 text-xs font-medium text-white shadow-lg hover:bg-brand-700" onClick={() => { list.refetch(); refreshAll() }}>
+                {changed} new or updated ticket{changed === 1 ? '' : 's'} · Show
+              </button>
+            </div>
+          )}
+          <ul className="space-y-1.5 p-2 md:p-3" aria-label="Tickets">
+            {tickets.map((t, i) => (
+              <TicketRow key={t.id} t={t} index={i} active={cursor === i} selected={selected.has(t.id)} onToggle={() => toggle(t.id)} onOpen={() => open(t.id)}
+                groupsByProject={groupsByProject} projects={projects.data?.items ?? []} onQuick={(body) => quick.mutate({ id: t.id, body })} />
+            ))}
+          </ul>
+          {!list.isPending && tickets.length === 0 && <EmptyState view={view} filtered={activeFilters > 0 || !!f.q} />}
+          {list.hasNextPage && (
+            <div className="p-4 text-center">
+              <button className="btn-ghost" onClick={() => list.fetchNextPage()} disabled={list.isFetchingNextPage}>{list.isFetchingNextPage ? 'Loading…' : 'Load more'}</button>
+            </div>
           )}
         </div>
       </div>
-      {composing && <ComposeDialog onClose={() => setComposing(false)} onSent={(id) => { setComposing(false); refreshAll(); nav(`/tickets/${id}`) }} />}
+      {showFilters && <FilterPanel f={f} set={set} onClose={toggleFilters} mailboxes={mailboxes.data?.items ?? []} tags={tags.data?.items ?? []} />}
     </div>
+  )
+}
+
+// One ticket as a Freshdesk-style card: avatar, state badges, subject and
+// timing on the left; priority, group and status editable on the right.
+function TicketRow({ t, index, active, selected, onToggle, onOpen, groupsByProject, projects, onQuick }: {
+  t: Ticket; index: number; active: boolean; selected: boolean; onToggle: () => void; onOpen: () => void
+  groupsByProject: Map<number, TicketGroup[]>; projects: { project_id: number; name: string; key: string; color: string }[]
+  onQuick: (body: Record<string, unknown>) => void
+}) {
+  const who = t.requester_name || t.requester_email
+  const sla = t.sla_due_at && ['new', 'open'].includes(t.status) ? slaLabel(t.sla_due_at) : null
+  const groupValue = t.group_id ? `g${t.group_id}` : t.project_id ? `p${t.project_id}` : ''
+  const stop = (e: React.SyntheticEvent) => e.stopPropagation()
+  const ago = (iso: string) => (relTime(iso) === 'now' ? 'just now' : `${relTime(iso)} ago`)
+  return (
+    <li data-row={index} data-ticket={t.id} onClick={onOpen}
+      className={`group relative flex cursor-pointer items-center gap-3 overflow-hidden rounded-lg border bg-white py-2 pl-4 pr-2 transition-shadow hover:shadow-md dark:bg-zinc-900 ${selected ? 'border-brand-300 bg-brand-50/50 dark:border-brand-500/40 dark:bg-brand-500/10' : 'border-zinc-200 dark:border-zinc-800'} ${active ? 'ring-2 ring-brand-400' : ''}`}>
+      {(t.priority === 'high' || t.priority === 'urgent') && <span className={`absolute inset-y-0 left-0 w-1 ${PRIORITY_DOT[t.priority]}`} aria-hidden />}
+      <input type="checkbox" className="shrink-0" aria-label={`Select ticket ${t.id}`} checked={selected} onClick={stop} onChange={onToggle} />
+      <span className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-white sm:flex" style={{ background: avatarColor(t.requester_email) }}>
+        {initials(t.requester_name, t.requester_email)}
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-1.5 empty:hidden">
+          {t.unread && t.status !== 'new' && t.message_count > 1 && <Badge cls="bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-200">They replied</Badge>}
+          {sla?.level === 'overdue' && <Badge cls="bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300">Overdue</Badge>}
+          {t.status === 'snoozed' && <Badge cls="bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-200">Snoozed</Badge>}
+          {t.category && <Badge cls="bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">{CATEGORY_LABEL[t.category]}</Badge>}
+          {t.tags.slice(0, 3).map((g) => <span key={g.id} className="rounded px-1.5 text-[10px] font-medium leading-4 text-white" style={{ background: g.color }}>{g.name}</span>)}
+        </div>
+        <p className="mt-0.5 flex min-w-0 items-baseline gap-1.5">
+          <span className={`truncate text-[15px] ${t.unread ? 'font-semibold text-zinc-900 dark:text-zinc-50' : 'font-medium text-zinc-800 dark:text-zinc-200'}`}>{t.subject || '(no subject)'}</span>
+          <span className="shrink-0 font-mono text-xs text-zinc-400">#{t.id}</span>
+          {t.message_count > 1 && <span className="shrink-0 rounded bg-zinc-100 px-1 text-[10px] text-zinc-500 dark:bg-zinc-800">{t.message_count}</span>}
+        </p>
+        <p className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 text-xs text-zinc-500">
+          <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: t.mailbox_color }} title={`via ${t.mailbox_email}`} />
+          <span className="truncate font-medium text-zinc-600 dark:text-zinc-400">{who}</span>
+          <span>· Created {ago(t.created_at)}</span>
+          {t.last_message_at !== t.created_at && <span>· Updated {ago(t.last_message_at)}</span>}
+          {sla && <span className={sla.level === 'overdue' ? 'font-medium text-red-600' : sla.level === 'soon' ? 'font-medium text-amber-600' : ''}>· Response {sla.text.toLowerCase()}</span>}
+          <span className="md:hidden">· {STATUS_LABEL[t.status]}</span>
+        </p>
+      </div>
+      {/* Properties, editable in place */}
+      <div className="hidden w-52 shrink-0 flex-col justify-center md:flex" onClick={stop}>
+        <RowSelect label={`Priority of ticket ${t.id}`} value={t.priority} onChange={(v) => onQuick({ priority: v })}
+          display={<><span className={`h-2 w-2 shrink-0 rounded-full ${PRIORITY_DOT[t.priority]}`} />{PRIORITY_LABEL[t.priority]}</>}>
+          {PRIORITIES.map((p) => <option key={p} value={p}>{PRIORITY_LABEL[p]}</option>)}
+        </RowSelect>
+        <RowSelect label={`Group of ticket ${t.id}`} value={groupValue}
+          onChange={(v) => onQuick(v.startsWith('g') ? { group_id: Number(v.slice(1)) } : { project_id: Number(v.slice(1)), group_id: 0 })}
+          display={<><span className="h-2 w-2 shrink-0 rounded-sm" style={{ background: t.group_color || t.project_color || '#a1a1aa' }} />
+            <span className="truncate">{t.project_key ? `${t.project_key} / ${t.group_name || 'Ungrouped'}` : 'No project'}</span></>}>
+          {!groupValue && <option value="">No project</option>}
+          {projects.map((p) => (
+            <optgroup key={p.project_id} label={p.name}>
+              <option value={`p${p.project_id}`}>{p.name} / Ungrouped</option>
+              {(groupsByProject.get(p.project_id) ?? []).map((g) => <option key={g.id} value={`g${g.id}`}>{p.name} / {g.name}</option>)}
+            </optgroup>
+          ))}
+        </RowSelect>
+        <RowSelect label={`Status of ticket ${t.id}`} value={t.status === 'snoozed' ? '' : t.status} onChange={(v) => onQuick({ status: v })}
+          display={<span className="truncate">{STATUS_LABEL[t.status]}</span>}>
+          {t.status === 'snoozed' && <option value="">Snoozed</option>}
+          {STATUSES.filter((s) => s !== 'snoozed').map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
+        </RowSelect>
+      </div>
+    </li>
+  )
+}
+
+function Badge({ cls, children }: { cls: string; children: ReactNode }) {
+  return <span className={`rounded px-1.5 text-[10px] font-semibold uppercase leading-4 tracking-wide ${cls}`}>{children}</span>
+}
+
+// A compact property control: shows a label, opens a native select.
+function RowSelect({ label, value, onChange, display, children }: { label: string; value: string; onChange: (v: string) => void; display: ReactNode; children: ReactNode }) {
+  return (
+    <label className="relative flex h-6 cursor-pointer items-center gap-1.5 rounded px-2 text-xs text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800" title={label}>
+      {display}
+      <ChevronDown size={12} className="ml-auto shrink-0 text-zinc-400 opacity-0 group-hover:opacity-100" />
+      <select className="absolute inset-0 cursor-pointer opacity-0" aria-label={label} value={value} onChange={(e) => e.target.value && onChange(e.target.value)}>{children}</select>
+    </label>
   )
 }
 
@@ -321,196 +365,163 @@ function EmptyState({ view, filtered }: { view: string; filtered: boolean }) {
   )
 }
 
-function TicketRail({ f, view, set, counts, onCompose, views, activeViewId, onSaveView, onDeleteView }: {
-  f: Filters; view: string; set: (p: Filters) => void; counts?: Record<string, number>; onCompose: () => void
-  views: SavedView[]; activeViewId?: number; onSaveView?: () => void; onDeleteView: (v: SavedView) => void
-}) {
-  const projects = useProjectCounts()
-  const groups = useGroups()
-  const [collapsed, setCollapsed] = useState<Record<number, boolean>>(() => { try { return JSON.parse(localStorage.getItem('wd.tickets.collapsed') ?? '{}') } catch { return {} } })
-  const flip = (id: number) => setCollapsed((c) => { const n = { ...c, [id]: !c[id] }; localStorage.setItem('wd.tickets.collapsed', JSON.stringify(n)); return n })
-  const item = 'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm'
-  const on = 'bg-zinc-200/80 font-medium text-zinc-900 dark:bg-zinc-800 dark:text-zinc-50'
-  const off = 'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800/60'
-  const noProject = !f.project
-  // Projects with no mailbox, groups or open tickets (say, board-only ones) fold away.
-  const [showQuiet, setShowQuiet] = useState(false)
-  const all = projects.data?.items ?? []
-  const busy = (p: (typeof all)[number]) => p.mailboxes > 0 || p.open > 0 || f.project === String(p.project_id) || (groups.data?.items ?? []).some((g) => g.project_id === p.project_id)
-  const quiet = all.filter((p) => !busy(p))
-  const shownProjects = showQuiet ? all : all.filter(busy)
-  return (
-    <aside className="hidden w-60 shrink-0 flex-col overflow-y-auto border-r border-zinc-200 bg-white/60 p-2 lg:flex dark:border-zinc-800 dark:bg-zinc-900/60" aria-label="Ticket views">
-      <button className="btn-primary mb-3 w-full" onClick={onCompose} title="New ticket by email (c)"><PenSquare size={15} />New ticket</button>
-      {VIEWS.map((v) => (
-        <button key={v.key} title={v.hint} onClick={() => set({ view: v.key === 'inbox' ? '' : v.key, project: '', group: '' })}
-          className={`${item} ${noProject && view === v.key ? on : off}`}>
-          <v.icon size={15} /><span className="flex-1">{v.label}</span>
-          {!!counts?.[v.key] && <span className={`text-xs ${v.key === 'overdue' ? 'rounded bg-red-100 px-1.5 font-medium text-red-700 dark:bg-red-950 dark:text-red-300' : 'text-zinc-500'}`}>{counts[v.key]}</span>}
-        </button>
-      ))}
+// ---- Filters panel (staged, applied with a button, like Freshdesk) ----
 
-      <div className="mb-1 mt-5 flex items-center justify-between px-2">
-        <span className="text-[11px] font-semibold uppercase tracking-wide text-zinc-400">Projects</span>
-        <Link to="/settings/projects" className="rounded p-0.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800" title="Manage projects and groups" aria-label="Manage projects and groups"><Settings2 size={13} /></Link>
-      </div>
-      {shownProjects.map((p) => {
-        const gs = (groups.data?.items ?? []).filter((g) => g.project_id === p.project_id)
-        const isOpen = !collapsed[p.project_id]
-        const here = f.project === String(p.project_id)
-        return (
-          <div key={p.project_id}>
-            <div className={`group flex items-center rounded-md ${here && !f.group ? on : off}`}>
-              <button className="rounded p-1 text-zinc-400 hover:text-zinc-700" onClick={() => flip(p.project_id)} aria-label={isOpen ? `Collapse ${p.name}` : `Expand ${p.name}`} aria-expanded={isOpen}>
-                {isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-              </button>
-              <button className="flex min-w-0 flex-1 items-center gap-2 py-1.5 pr-2 text-left text-sm" onClick={() => set({ project: String(p.project_id), group: '', view: 'active' })}>
-                <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: p.color }} />
-                <span className="truncate">{p.name}</span>
-                {p.open > 0 && <span className="ml-auto text-xs text-zinc-500">{p.open}</span>}
-              </button>
-            </div>
-            {isOpen && (
-              <div className="ml-4 border-l border-zinc-200 pl-1.5 dark:border-zinc-800">
-                {gs.map((g) => (
-                  <button key={g.id} className={`${item} py-1 ${f.group === String(g.id) ? on : off}`} onClick={() => set({ project: String(p.project_id), group: String(g.id), view: 'active' })}>
-                    <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: g.color }} /><span className="flex-1 truncate">{g.name}</span>
-                    {g.open > 0 && <span className="text-xs text-zinc-500">{g.open}</span>}
-                  </button>
-                ))}
-                <button className={`${item} py-1 ${here && f.group === 'none' ? on : off}`} onClick={() => set({ project: String(p.project_id), group: 'none', view: 'active' })}>
-                  <span className="h-2 w-2 shrink-0 rounded-full border border-dashed border-zinc-400" /><span className="flex-1 italic">Ungrouped</span>
-                  {p.ungrouped > 0 && <span className="text-xs text-zinc-500">{p.ungrouped}</span>}
-                </button>
-                <Link to={`/settings/projects?project=${p.project_id}`} className={`${item} py-1 text-xs text-zinc-400 hover:text-brand-600`}><Plus size={12} />Add group</Link>
-              </div>
-            )}
-          </div>
-        )
-      })}
-
-      {quiet.length > 0 && (
-        <button className="mt-1 px-2 py-1 text-left text-xs text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200" onClick={() => setShowQuiet((v) => !v)}>
-          {showQuiet ? 'Hide quiet projects' : `${quiet.length} more project${quiet.length === 1 ? '' : 's'} with no tickets`}
-        </button>
-      )}
-
-      {(views.length > 0 || onSaveView) && <p className="mb-1 mt-5 px-2 text-[11px] font-semibold uppercase tracking-wide text-zinc-400">Saved views</p>}
-      {views.map((sv) => (
-        <div key={sv.id} className={`group flex items-center rounded-md text-sm ${activeViewId === sv.id ? on : off}`}>
-          <button className="flex flex-1 items-center gap-2 truncate px-2 py-1.5 text-left"
-            onClick={() => set(Object.fromEntries(FILTER_KEYS.map((k) => [k, sv.params[k] ?? ''])) as Filters)}>
-            <Bookmark size={14} className="shrink-0" /><span className="truncate">{sv.name}</span>
-          </button>
-          <button className="hidden px-1.5 text-zinc-400 hover:text-red-600 group-hover:block" aria-label={`Delete view ${sv.name}`} onClick={() => onDeleteView(sv)}><X size={13} /></button>
-        </div>
-      ))}
-      {onSaveView && (
-        <button className="mt-1 flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs text-brand-600 hover:bg-zinc-100 dark:hover:bg-zinc-800/60" onClick={onSaveView}>
-          <BookmarkPlus size={14} />Save current view
-        </button>
-      )}
-    </aside>
-  )
-}
-
-function CheckList<T extends string>({ title, options, value, onChange, render }: {
-  title: string; options: T[]; value: string; onChange: (v: string) => void; render: (o: T) => React.ReactNode
-}) {
-  const sel = new Set(value ? value.split(',') : [])
-  return (
-    <fieldset>
-      <legend className="label">{title}</legend>
-      <div className="space-y-1">
-        {options.map((o) => (
-          <label key={o} className="flex cursor-pointer items-center gap-2 rounded px-1 py-0.5 text-sm hover:bg-zinc-100 dark:hover:bg-zinc-800">
-            <input type="checkbox" checked={sel.has(o)} onChange={(e) => { const n = new Set(sel); if (e.target.checked) n.add(o); else n.delete(o); onChange([...n].join(',')) }} />
-            {render(o)}
-          </label>
-        ))}
-      </div>
-    </fieldset>
-  )
-}
+const CREATED_PRESETS: { key: string; label: string; days?: number }[] = [
+  { key: '', label: 'Any time' }, { key: 'today', label: 'Today', days: 0 }, { key: '7', label: 'Last 7 days', days: 7 },
+  { key: '30', label: 'Last 30 days', days: 30 }, { key: '90', label: 'Last 90 days', days: 90 }, { key: 'custom', label: 'Custom range' },
+]
+const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 
 function FilterPanel({ f, set, onClose, mailboxes, tags }: { f: Filters; set: (p: Filters) => void; onClose: () => void; mailboxes: Mailbox[]; tags: Tag[] }) {
   const projects = useProjectCounts()
   const groups = useGroups()
-  const projGroups = (groups.data?.items ?? []).filter((g) => String(g.project_id) === f.project)
+  const fromUrl = () => Object.fromEntries(PANEL_KEYS.map((k) => [k, f[k] ?? ''])) as Filters
+  const [d, setD] = useState<Filters>(fromUrl)
+  const urlKey = PANEL_KEYS.map((k) => f[k] ?? '').join('|')
+  useEffect(() => setD(fromUrl()), [urlKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  const dirty = PANEL_KEYS.some((k) => (d[k] ?? '') !== (f[k] ?? ''))
+  const listOf = (k: keyof Filters) => new Set((d[k] ?? '').split(',').filter(Boolean))
+  const flip = (k: keyof Filters, v: string) => { const s = listOf(k); if (s.has(v)) s.delete(v); else s.add(v); setD({ ...d, [k]: [...s].join(',') }) }
+  const presetOf = (from?: string, to?: string) => (!from && !to ? '' : CREATED_PRESETS.find((p) => p.days !== undefined && from === ymd(new Date(Date.now() - p.days * 86400_000)) && !to)?.key ?? 'custom')
+  const [custom, setCustom] = useState(presetOf(f.from, f.to) === 'custom')
+  const selProjects = listOf('projects')
+  const shownGroups = (groups.data?.items ?? []).filter((g) => selProjects.size === 0 || selProjects.has(String(g.project_id)))
+
   return (
     <aside className="fixed inset-y-0 right-0 z-40 flex w-80 max-w-[90vw] flex-col border-l border-zinc-200 bg-white shadow-2xl xl:static xl:z-auto xl:w-72 xl:shadow-none dark:border-zinc-800 dark:bg-zinc-900" aria-label="Filters">
       <div className="flex items-center justify-between border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
         <h2 className="flex items-center gap-2 text-sm font-semibold"><Filter size={14} />Filters</h2>
-        <div className="flex items-center gap-1">
-          <button className="text-xs text-brand-600 hover:underline" onClick={() => set({ status: '', priority: '', mailbox: '', tag: '', from: '', to: '', unread: '', project: '', group: '' })}>Clear all</button>
-          <button className="btn-ghost p-1" onClick={onClose} aria-label="Close filters"><X size={15} /></button>
-        </div>
+        <button className="btn-ghost p-1" onClick={onClose} aria-label="Close filters"><X size={15} /></button>
       </div>
-      <div className="flex-1 space-y-5 overflow-y-auto px-4 py-4">
-        <div>
-          <label className="label" htmlFor="flt-project">Project</label>
-          <select id="flt-project" className="input py-1.5" value={f.project ?? ''} onChange={(e) => set({ project: e.target.value, group: '' })}>
-            <option value="">Any project</option>
-            {projects.data?.items.map((p) => <option key={p.project_id} value={p.project_id}>{p.name}</option>)}
-          </select>
+      <div className="flex-1 overflow-y-auto">
+        <div className="border-b border-zinc-100 px-4 py-3 dark:border-zinc-800">
+          <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-zinc-500" htmlFor="flt-q">Keywords</label>
+          <input id="flt-q" className="input py-1.5 text-sm" placeholder="Subject, sender or text" value={d.q ?? ''}
+            onChange={(e) => setD({ ...d, q: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') set(d) }} />
         </div>
-        {f.project && (
-          <div>
-            <label className="label" htmlFor="flt-group">Group</label>
-            <select id="flt-group" className="input py-1.5" value={f.group ?? ''} onChange={(e) => set({ group: e.target.value })}>
-              <option value="">Any group</option><option value="none">Ungrouped</option>
-              {projGroups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
-            </select>
-          </div>
-        )}
-        <CheckList title="Status" options={STATUSES as TicketStatus[]} value={f.status ?? ''} onChange={(v) => set({ status: v })} render={(s) => <StatusPill s={s} />} />
-        <CheckList title="Priority" options={PRIORITIES} value={f.priority ?? ''} onChange={(v) => set({ priority: v })} render={(p) => <PriorityBadge p={p} />} />
-        <div>
-          <label className="label" htmlFor="flt-mailbox">Received in</label>
-          <select id="flt-mailbox" className="input py-1.5" value={f.mailbox ?? ''} onChange={(e) => set({ mailbox: e.target.value })}>
+        <Section title="Projects" count={selProjects.size}>
+          {projects.data?.items.map((p) => (
+            <CheckRow key={p.project_id} checked={selProjects.has(String(p.project_id))} onChange={() => flip('projects', String(p.project_id))}
+              label={<><span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: p.color }} /><span className="truncate">{p.name}</span></>} count={p.open} />
+          ))}
+        </Section>
+        <Section title="Groups" count={listOf('groups').size}>
+          <CheckRow checked={listOf('groups').has('none')} onChange={() => flip('groups', 'none')} label={<span className="italic">Ungrouped</span>} />
+          {(projects.data?.items ?? []).filter((p) => shownGroups.some((g) => g.project_id === p.project_id)).map((p) => (
+            <div key={p.project_id}>
+              <p className="mt-1.5 px-1 text-[10px] font-semibold uppercase tracking-wide text-zinc-400">{p.name}</p>
+              {shownGroups.filter((g) => g.project_id === p.project_id).map((g) => (
+                <CheckRow key={g.id} checked={listOf('groups').has(String(g.id))} onChange={() => flip('groups', String(g.id))}
+                  label={<><span className="h-2 w-2 shrink-0 rounded-full" style={{ background: g.color }} /><span className="truncate">{g.name}</span></>} count={g.open} />
+              ))}
+            </div>
+          ))}
+        </Section>
+        <Section title="Status" count={listOf('status').size}>
+          {(STATUSES as TicketStatus[]).map((s) => <CheckRow key={s} checked={listOf('status').has(s)} onChange={() => flip('status', s)} label={STATUS_LABEL[s]} />)}
+        </Section>
+        <Section title="Priority" count={listOf('priority').size}>
+          {PRIORITIES.map((p) => <CheckRow key={p} checked={listOf('priority').has(p)} onChange={() => flip('priority', p)} label={<><span className={`h-2 w-2 rounded-full ${PRIORITY_DOT[p]}`} />{PRIORITY_LABEL[p]}</>} />)}
+        </Section>
+        <Section title="Response due" count={d.due ? 1 : 0}>
+          <select className="input py-1.5 text-sm" value={d.due ?? ''} onChange={(e) => setD({ ...d, due: e.target.value })} aria-label="Response due">
+            <option value="">Any</option><option value="overdue">Overdue</option><option value="today">Due today</option><option value="none">No response target</option>
+          </select>
+        </Section>
+        <Section title="Created" count={d.from || d.to ? 1 : 0}>
+          <select className="input py-1.5 text-sm" aria-label="Created" value={custom ? 'custom' : presetOf(d.from, d.to)}
+            onChange={(e) => {
+              const p = CREATED_PRESETS.find((x) => x.key === e.target.value)!
+              if (p.key === 'custom') { setCustom(true); return }
+              setCustom(false)
+              setD({ ...d, from: p.days === undefined ? '' : ymd(new Date(Date.now() - p.days * 86400_000)), to: '' })
+            }}>
+            {CREATED_PRESETS.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
+          </select>
+          {custom && (
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              <input type="date" className="input py-1.5 text-sm" aria-label="Created from" value={d.from ?? ''} onChange={(e) => setD({ ...d, from: e.target.value })} />
+              <input type="date" className="input py-1.5 text-sm" aria-label="Created to" value={d.to ?? ''} onChange={(e) => setD({ ...d, to: e.target.value })} />
+            </div>
+          )}
+        </Section>
+        <Section title="Gmail tab" count={listOf('category').size}>
+          {CATEGORIES.map(([k, l]) => <CheckRow key={k} checked={listOf('category').has(k)} onChange={() => flip('category', k)} label={l} />)}
+        </Section>
+        <Section title="Received in" count={d.mailbox ? 1 : 0}>
+          <select className="input py-1.5 text-sm" value={d.mailbox ?? ''} onChange={(e) => setD({ ...d, mailbox: e.target.value })} aria-label="Received in">
             <option value="">Any mailbox</option>
             {mailboxes.map((m) => <option key={m.id} value={m.id}>{m.display_name || m.email}</option>)}
           </select>
-        </div>
-        <div>
-          <label className="label" htmlFor="flt-tag"><TagIcon size={11} className="mr-1 inline" />Tag</label>
-          <select id="flt-tag" className="input py-1.5" value={f.tag ?? ''} onChange={(e) => set({ tag: e.target.value })}>
+        </Section>
+        <Section title="Tag" count={d.tag ? 1 : 0}>
+          <select className="input py-1.5 text-sm" value={d.tag ?? ''} onChange={(e) => setD({ ...d, tag: e.target.value })} aria-label="Tag">
             <option value="">Any tag</option>
             {tags.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
           </select>
+        </Section>
+        <div className="px-4 py-3">
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={d.unread === '1'} onChange={(e) => setD({ ...d, unread: e.target.checked ? '1' : '' })} />Unread only</label>
+          <p className="mt-3 text-xs text-zinc-500">Picking statuses here overrides the view. Save a combination from the view menu.</p>
         </div>
-        <fieldset>
-          <legend className="label">Created</legend>
-          <div className="grid grid-cols-2 gap-2">
-            <input type="date" className="input py-1.5 text-sm" aria-label="Created from" value={f.from ?? ''} onChange={(e) => set({ from: e.target.value })} />
-            <input type="date" className="input py-1.5 text-sm" aria-label="Created to" value={f.to ?? ''} onChange={(e) => set({ to: e.target.value })} />
-          </div>
-        </fieldset>
-        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.unread === '1'} onChange={(e) => set({ unread: e.target.checked ? '1' : '' })} />Unread only</label>
-        <p className="text-xs text-zinc-500">Picking statuses here overrides the view on the left. Save a combination as a view from the left panel.</p>
+      </div>
+      <div className="flex items-center gap-2 border-t border-zinc-200 px-4 py-3 dark:border-zinc-800">
+        <button className="btn-primary flex-1" onClick={() => set(d)} disabled={!dirty}><Check size={14} />Apply</button>
+        <button className="btn-ghost" onClick={() => { const empty = Object.fromEntries(PANEL_KEYS.map((k) => [k, ''])) as Filters; setD(empty); setCustom(false); set(empty) }}>Clear all</button>
       </div>
     </aside>
   )
 }
 
-function ActiveChips({ f, set, tags, mailboxes }: { f: Filters; set: (p: Filters) => void; tags: Tag[]; mailboxes: Mailbox[] }) {
+function Section({ title, count, children }: { title: string; count: number; children: ReactNode }) {
+  const [open, setOpen] = useState(true)
+  return (
+    <section className="border-b border-zinc-100 px-4 py-3 dark:border-zinc-800">
+      <button className="flex w-full items-center justify-between text-left text-xs font-semibold uppercase tracking-wide text-zinc-500" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+        <span>{title}{count > 0 && <span className="ml-1.5 rounded-full bg-brand-600 px-1.5 text-[10px] text-white">{count}</span>}</span>
+        <ChevronDown size={13} className={`transition-transform ${open ? '' : '-rotate-90'}`} />
+      </button>
+      {open && <div className="mt-2 space-y-0.5">{children}</div>}
+    </section>
+  )
+}
+
+function CheckRow({ checked, onChange, label, count }: { checked: boolean; onChange: () => void; label: ReactNode; count?: number }) {
+  return (
+    <label className="flex cursor-pointer items-center gap-2 rounded px-1 py-1 text-sm hover:bg-zinc-100 dark:hover:bg-zinc-800">
+      <input type="checkbox" checked={checked} onChange={onChange} />
+      <span className="flex min-w-0 flex-1 items-center gap-1.5">{label}</span>
+      {!!count && <span className="text-xs text-zinc-400">{count}</span>}
+    </label>
+  )
+}
+
+function ActiveChips({ f, set, tags, mailboxes, projectName, groupName }: {
+  f: Filters; set: (p: Filters) => void; tags: Tag[]; mailboxes: Mailbox[]; projectName: (id: string) => string; groupName: (id: string) => string
+}) {
   const chips: [string, string, Filters][] = []
-  if (f.status) chips.push(['status', 'Status: ' + f.status.split(',').map((s) => STATUS_LABEL[s as TicketStatus] ?? s).join(', '), { status: '' }])
-  if (f.priority) chips.push(['priority', 'Priority: ' + f.priority.split(',').map((p) => PRIORITY_LABEL[p as keyof typeof PRIORITY_LABEL] ?? p).join(', '), { priority: '' }])
+  const many = (v: string, name: (x: string) => string) => v.split(',').map(name).join(', ')
+  if (f.projects) chips.push(['projects', 'Project: ' + many(f.projects, projectName), { projects: '' }])
+  if (f.groups) chips.push(['groups', 'Group: ' + many(f.groups, groupName), { groups: '' }])
+  if (f.status) chips.push(['status', 'Status: ' + many(f.status, (s) => STATUS_LABEL[s as TicketStatus] ?? s), { status: '' }])
+  if (f.priority) chips.push(['priority', 'Priority: ' + many(f.priority, (p) => PRIORITY_LABEL[p as keyof typeof PRIORITY_LABEL] ?? p), { priority: '' }])
+  if (f.category) chips.push(['category', 'Gmail tab: ' + many(f.category, (c) => CATEGORY_LABEL[c === 'primary' ? '' : c] ?? c), { category: '' }])
+  if (f.due) chips.push(['due', ({ overdue: 'Overdue', today: 'Due today', none: 'No response target' } as Record<string, string>)[f.due] ?? f.due, { due: '' }])
   if (f.mailbox) chips.push(['mailbox', 'Mailbox: ' + (mailboxes.find((m) => String(m.id) === f.mailbox)?.email ?? f.mailbox), { mailbox: '' }])
   if (f.tag) chips.push(['tag', 'Tag: ' + (tags.find((t) => String(t.id) === f.tag)?.name ?? f.tag), { tag: '' }])
-  if (f.from || f.to) chips.push(['date', `Created ${f.from || '…'} → ${f.to || '…'}`, { from: '', to: '' }])
+  if (f.from || f.to) chips.push(['date', `Created ${f.from || '…'} → ${f.to || 'now'}`, { from: '', to: '' }])
   if (f.unread) chips.push(['unread', 'Unread', { unread: '' }])
   if (f.q) chips.push(['q', `“${f.q}”`, { q: '' }])
   if (!chips.length) return null
   return (
     <div className="mt-2 flex flex-wrap gap-1.5">
       {chips.map(([k, label, clear]) => (
-        <span key={k} className="inline-flex items-center gap-1 rounded-full bg-zinc-100 py-0.5 pl-2.5 pr-1 text-xs text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
-          {label}<button className="rounded-full p-0.5 hover:bg-zinc-200 dark:hover:bg-zinc-700" onClick={() => set(clear)} aria-label={`Remove ${label}`}><X size={11} /></button>
+        <span key={k} className="inline-flex max-w-full items-center gap-1 rounded-full bg-zinc-100 py-0.5 pl-2.5 pr-1 text-xs text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+          <span className="truncate">{label}</span><button className="rounded-full p-0.5 hover:bg-zinc-200 dark:hover:bg-zinc-700" onClick={() => set(clear)} aria-label={`Remove ${label}`}><X size={11} /></button>
         </span>
       ))}
+      {chips.length > 1 && <button className="text-xs text-brand-600 hover:underline" onClick={() => set(Object.fromEntries(chips.flatMap(([, , c]) => Object.entries(c))) as Filters)}>Clear all</button>}
     </div>
   )
 }
-

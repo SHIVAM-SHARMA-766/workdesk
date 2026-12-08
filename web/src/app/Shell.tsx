@@ -1,12 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, Search, Sun, X } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
-import { NavLink, Outlet, useLocation } from 'react-router-dom'
+import { LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, Plus, Search, Sun, X } from 'lucide-react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useMe } from '../auth/useMe'
 import { RunningTimer } from '../components/Timer'
 import { get, post } from '../lib/api'
 import { useTheme } from '../lib/theme'
-import { CommandPalette } from './CommandPalette'
+import { TopBar } from './TopBar'
 import { MOBILE_TABS, NAV } from './nav'
 
 const COLLAPSE_KEY = 'wd.sidebar.collapsed'
@@ -34,9 +34,9 @@ function Tip({ show, children }: { show: boolean; children: ReactNode }) {
   )
 }
 
-function Sidebar({ collapsed, mobile, onToggle, onClose, onSearch, onLogout }: {
+function Sidebar({ collapsed, mobile, onToggle, onClose, onLogout }: {
   collapsed: boolean; mobile?: boolean
-  onToggle?: () => void; onClose?: () => void; onSearch: () => void; onLogout: () => void
+  onToggle?: () => void; onClose?: () => void; onLogout: () => void
 }) {
   const { data: me } = useMe()
   const theme = useTheme()
@@ -52,20 +52,6 @@ function Sidebar({ collapsed, mobile, onToggle, onClose, onSearch, onLogout }: {
         <img src="/favicon.svg" alt="" className="h-7 w-7 shrink-0" />
         {!c && <span className="text-[15px] font-semibold tracking-tight">workdesk</span>}
         {mobile && <button className="btn-ghost ml-auto p-1.5" onClick={onClose} aria-label="Close menu"><X size={18} /></button>}
-      </div>
-
-      <div className={c ? 'flex justify-center pb-2' : 'px-3 pb-3'}>
-        {c ? (
-          <button onClick={onSearch} className={`${item} ${idle} h-10 w-10 justify-center`} aria-label="Search">
-            <Search size={18} /><Tip show>Search <kbd className="ml-1 text-zinc-400">Ctrl K</kbd></Tip>
-          </button>
-        ) : (
-          <button onClick={onSearch}
-            className="flex w-full items-center gap-2 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-left text-sm text-zinc-500 hover:border-zinc-300 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:border-zinc-600">
-            <Search size={14} /><span className="flex-1">Search</span>
-            <kbd className="hidden rounded bg-zinc-100 px-1.5 text-[10px] md:inline dark:bg-zinc-800">Ctrl K</kbd>
-          </button>
-        )}
       </div>
 
       <nav className={`flex-1 space-y-1 ${c ? 'flex flex-col items-center' : 'overflow-y-auto px-3'}`} aria-label="Main">
@@ -132,11 +118,9 @@ function isTyping(t: EventTarget | null): boolean {
 }
 
 export function Shell() {
-  const theme = useTheme()
   const badges = useNavBadges()
   const qc = useQueryClient()
   const location = useLocation()
-  const [paletteOpen, setPaletteOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem(COLLAPSE_KEY) === '1')
   const logout = useMutation({
@@ -159,13 +143,26 @@ export function Shell() {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  const openSearch = () => { setMenuOpen(false); setPaletteOpen(true) }
+  const navigate = useNavigate()
+  const headerSearch = useRef<HTMLInputElement>(null)
+  // Ctrl+K: jump to the header search (or the search page on phones). No popup.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        if (headerSearch.current && headerSearch.current.offsetParent) headerSearch.current.focus()
+        else navigate('/search')
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [navigate])
 
   return (
     <div className="flex h-full flex-col md:flex-row">
       {/* Desktop sidebar: full or icon rail */}
       <aside className={`hidden shrink-0 flex-col border-r border-zinc-200 bg-zinc-100 transition-[width] duration-200 md:flex dark:border-zinc-800 dark:bg-zinc-900 ${collapsed ? 'w-16' : 'w-60'}`}>
-        <Sidebar collapsed={collapsed} onToggle={toggle} onSearch={openSearch} onLogout={() => logout.mutate()} />
+        <Sidebar collapsed={collapsed} onToggle={toggle} onLogout={() => logout.mutate()} />
       </aside>
 
       {/* Mobile top bar */}
@@ -174,7 +171,8 @@ export function Shell() {
         <img src="/favicon.svg" alt="" className="h-5 w-5" />
         <span className="font-semibold tracking-tight">workdesk</span>
         <div className="ml-auto"><RunningTimer compact /></div>
-        <button className="btn-ghost p-2" onClick={() => setPaletteOpen(true)} aria-label="Search"><Search size={20} /></button>
+        <Link to="/search" className="btn-ghost p-2" aria-label="Search"><Search size={20} /></Link>
+        <Link to="/tickets/new" className="btn-ghost p-2" aria-label="New ticket"><Plus size={20} /></Link>
       </header>
 
       {/* Mobile slide-over menu */}
@@ -182,14 +180,17 @@ export function Shell() {
         <div className="fixed inset-0 z-50 flex md:hidden" role="dialog" aria-modal="true" aria-label="Menu">
           <div className="absolute inset-0 bg-black/40" onClick={() => setMenuOpen(false)} />
           <aside className="relative flex w-72 max-w-[85vw] flex-col bg-zinc-100 pt-[env(safe-area-inset-top)] shadow-2xl dark:bg-zinc-900">
-            <Sidebar collapsed={false} mobile onClose={() => setMenuOpen(false)} onSearch={openSearch} onLogout={() => logout.mutate()} />
+            <Sidebar collapsed={false} mobile onClose={() => setMenuOpen(false)} onLogout={() => logout.mutate()} />
           </aside>
         </div>
       )}
 
-      <main className="min-h-0 min-w-0 flex-1 overflow-y-auto">
-        <Outlet />
-      </main>
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <TopBar searchRef={headerSearch} />
+        <main className="min-h-0 min-w-0 flex-1 overflow-y-auto">
+          <Outlet />
+        </main>
+      </div>
 
       {/* Mobile bottom tabs */}
       <nav className="grid shrink-0 grid-cols-5 border-t border-zinc-200 bg-white pb-[env(safe-area-inset-bottom)] md:hidden dark:border-zinc-800 dark:bg-zinc-900" aria-label="Primary">
@@ -204,7 +205,6 @@ export function Shell() {
         ))}
       </nav>
 
-      <CommandPalette open={paletteOpen} setOpen={setPaletteOpen} onToggleTheme={theme.toggle} onLogout={() => logout.mutate()} />
     </div>
   )
 }

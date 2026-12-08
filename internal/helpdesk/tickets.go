@@ -49,6 +49,7 @@ type Ticket struct {
 	GroupID        *int64     `json:"group_id"`
 	GroupName      string     `json:"group_name"`
 	GroupColor     string     `json:"group_color"`
+	Category       string     `json:"category"` // Gmail tab; "" = Primary
 }
 
 type Attachment struct {
@@ -81,12 +82,13 @@ type Message struct {
 // Views map sidebar folders to status filters. Automated mail (newsletters,
 // bounces) lives in "updates" so it does not bury real conversations.
 var views = map[string]string{
-	"inbox":    `t.status IN ('new','open') AND NOT t.automated`,
+	// Automated mail stays in Updates unless a rule raised it to high/urgent.
+	"inbox":    `t.status IN ('new','open') AND (NOT t.automated OR t.priority IN ('high','urgent'))`,
 	"pending":  `t.status = 'pending'`,
 	"overdue":  `t.sla_due_at < now() AND t.status IN ('new','open')`,
 	"snoozed":  `t.status = 'snoozed'`,
 	"resolved": `t.status IN ('resolved','closed')`,
-	"updates":  `t.status IN ('new','open') AND t.automated`,
+	"updates":  `t.status IN ('new','open') AND t.automated AND t.priority NOT IN ('high','urgent')`,
 	"spam":     `t.status = 'spam'`,
 	"all":      `t.status <> 'spam'`,
 	// Project and group queues: everything still in play, automated mail included.
@@ -98,6 +100,10 @@ type ListFilter struct {
 	MailboxID  int64
 	ProjectID  int64
 	GroupID    int64 // -1 = ungrouped
+	ProjectIDs []int64
+	GroupIDs   []int64 // 0 inside the list = ungrouped
+	Categories []string // primary | promotions | social | updates | forums
+	Due        string   // overdue | today | none
 	Statuses   []string
 	Priorities []string
 	CreatedGTE *time.Time
@@ -143,7 +149,7 @@ const ticketSelect = `SELECT t.id, t.mailbox_id, mb.email, mb.color, t.subject, 
 	coalesce((SELECT json_agg(json_build_object('id', tg.id, 'name', tg.name, 'color', tg.color) ORDER BY lower(tg.name))
 	          FROM entity_tags et JOIN tags tg ON tg.id = et.tag_id
 	          WHERE et.entity_type = 'ticket' AND et.entity_id = t.id), '[]'),
-	t.project_id, coalesce(pr.key, ''), coalesce(pr.name, ''), coalesce(pr.color, ''), t.group_id, coalesce(g.name, ''), coalesce(g.color, '')
+	t.project_id, coalesce(pr.key, ''), coalesce(pr.name, ''), coalesce(pr.color, ''), t.group_id, coalesce(g.name, ''), coalesce(g.color, ''), t.category
 	FROM tickets t JOIN mailboxes mb ON mb.id = t.mailbox_id
 	LEFT JOIN ticket_projects pr ON pr.id = t.project_id LEFT JOIN ticket_groups g ON g.id = t.group_id`
 
@@ -152,7 +158,7 @@ func scanTicket(row pgx.Row) (Ticket, error) {
 	var tags []byte
 	err := row.Scan(&t.ID, &t.MailboxID, &t.MailboxEmail, &t.MailboxColor, &t.Subject, &t.RequesterEmail, &t.RequesterName,
 		&t.Status, &t.Priority, &t.SnoozedUntil, &t.FollowUpAt, &t.SLADueAt, &t.Unread, &t.Automated, &t.MessageCount, &t.LastMessageAt, &t.CreatedAt,
-		&t.Snippet, &tags, &t.ProjectID, &t.ProjectKey, &t.ProjectName, &t.ProjectColor, &t.GroupID, &t.GroupName, &t.GroupColor)
+		&t.Snippet, &tags, &t.ProjectID, &t.ProjectKey, &t.ProjectName, &t.ProjectColor, &t.GroupID, &t.GroupName, &t.GroupColor, &t.Category)
 	if err == nil {
 		err = json.Unmarshal(tags, &t.Tags)
 	}
@@ -188,6 +194,44 @@ func (s *Service) ListTickets(ctx context.Context, f ListFilter) (*ListResult, e
 		conds = append(conds, "t.group_id IS NULL")
 	case f.GroupID > 0:
 		conds = append(conds, "t.group_id = "+arg(f.GroupID))
+	}
+	if len(f.ProjectIDs) > 0 {
+		conds = append(conds, "t.project_id = ANY("+arg(f.ProjectIDs)+")")
+	}
+	if len(f.GroupIDs) > 0 {
+		ids, none := []int64{}, false
+		for _, g := range f.GroupIDs {
+			if g == 0 {
+				none = true
+			} else {
+				ids = append(ids, g)
+			}
+		}
+		c := "t.group_id = ANY(" + arg(ids) + ")"
+		if none {
+			c = "(" + c + " OR t.group_id IS NULL)"
+		}
+		conds = append(conds, c)
+	}
+	if len(f.Categories) > 0 {
+		cats := []string{}
+		for _, c := range f.Categories {
+			switch c {
+			case "primary":
+				cats = append(cats, "")
+			case "promotions", "social", "updates", "forums":
+				cats = append(cats, c)
+			}
+		}
+		conds = append(conds, "t.category = ANY("+arg(cats)+")")
+	}
+	switch f.Due {
+	case "overdue":
+		conds = append(conds, "t.sla_due_at < now() AND t.status IN ('new','open')")
+	case "today":
+		conds = append(conds, "t.sla_due_at >= now() AND t.sla_due_at < date_trunc('day', now()) + interval '1 day' AND t.status IN ('new','open')")
+	case "none":
+		conds = append(conds, "t.sla_due_at IS NULL")
 	}
 	if st := keep(f.Statuses, validStatus); len(st) > 0 {
 		conds = append(conds, "t.status = ANY("+arg(st)+")")
@@ -274,6 +318,8 @@ var cidRe = regexp.MustCompile(`src="cid:([^"]+)"`)
 type TicketDetail struct {
 	Ticket   Ticket    `json:"ticket"`
 	Messages []Message `json:"messages"`
+	// Unsubscribe: what the button can do ("one-click", "email", "link" or "").
+	Unsubscribe string `json:"unsubscribe"`
 }
 
 func (s *Service) GetTicket(ctx context.Context, id int64, markRead bool) (*TicketDetail, error) {
@@ -282,6 +328,10 @@ func (s *Service) GetTicket(ctx context.Context, id int64, markRead bool) (*Tick
 		return nil, err
 	}
 	msgs, err := s.messages(ctx, `WHERE m.ticket_id=$1 ORDER BY m.sent_at, m.id`, id)
+	if err != nil {
+		return nil, err
+	}
+	unsub, err := s.UnsubscribeInfo(ctx, id)
 	if err != nil {
 		return nil, err
 	}
@@ -299,7 +349,7 @@ func (s *Service) GetTicket(ctx context.Context, id int64, markRead bool) (*Tick
 		}
 		t.Unread = false
 	}
-	return &TicketDetail{Ticket: t, Messages: msgs}, nil
+	return &TicketDetail{Ticket: t, Messages: msgs, Unsubscribe: unsub}, nil
 }
 
 func (s *Service) message(ctx context.Context, id int64) (*Message, error) {
@@ -416,6 +466,9 @@ func (s *Service) UpdateTicket(ctx context.Context, id int64, p TicketPatch) (*T
 			                  ELSE sla_due_at END,
 			unread = coalesce($5::boolean, unread), updated_at=now() WHERE id=$1`, id, status, priority, snooze, p.Unread)
 		if err != nil {
+			return err
+		}
+		if err := applyGroupSLA(ctx, tx, id); err != nil {
 			return err
 		}
 		if len(changes) > 0 {

@@ -149,6 +149,9 @@ Tick items as they merge.
 - [x] Backlog: mail from over a day before a mailbox was connected gets no response target (no instant "Overdue" flood)
 - [x] Settings: help panel on each page, rules numbered with up/down ordering and a Preview (dry run), mailbox status badges
 - [x] Ops: `workdesk rules apply -f triage.json` (idempotent groups + rules) and `workdesk rules run [-ungrouped]`
+- [x] Freshdesk-style tickets list: view switcher menu, card rows (avatar, state badges, timing) with priority/group/status editable in place, staged Filters panel (keywords, projects, groups, status, priority, response due, created, Gmail tab, mailbox, tag, unread) with Apply
+- [x] No popups: New ticket is a page (/tickets/new) with properties; search is a page (/search) reached from a global header search box (Ctrl+K focuses it); "+ New" menu in the header
+- [x] Backend ready, UI pending: Gmail tabs read at sync (rule field "category", non-primary counts as automated; high/urgent automated mail still shows in Open), unsubscribe (one-click/email/link), per-group response target and auto-resolve, shared group rules (`set_group_by_name`), `workdesk mailbox backfill`
 
 ## Polish pass B — Small gaps
 - [x] Knowledge images: paste, drag & drop or toolbar upload; large photos shrunk to 2400 px in the browser, HEIC/BMP converted; type checked against the bytes on the server; click to zoom; shared pages serve their own images through the share link (2026-12-09)

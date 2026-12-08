@@ -76,6 +76,7 @@ export interface Ticket {
   group_id: number | null
   group_name: string
   group_color: string
+  category: string // Gmail tab; '' = Primary
 }
 
 export interface TicketGroup {
@@ -85,6 +86,8 @@ export interface TicketGroup {
   color: string
   description: string
   position: number
+  sla_hours: number | null
+  auto_resolve_days: number | null
   open: number
   total: number
 }
@@ -128,12 +131,12 @@ export interface Message {
   attachments: Attachment[]
 }
 
-export interface TicketDetail { ticket: Ticket; messages: Message[] }
+export interface TicketDetail { ticket: Ticket; messages: Message[]; unsubscribe: '' | 'one-click' | 'email' | 'link' }
 
 export interface ReplyTemplate { id: number; name: string; body: string; created_at: string; updated_at: string }
 
-export interface RuleCondition { field: 'from' | 'to' | 'subject' | 'body' | 'mailbox'; op: 'contains' | 'not_contains' | 'contains_any' | 'equals' | 'starts_with' | 'ends_with'; value: string }
-export interface RuleAction { type: 'set_group' | 'set_project' | 'add_tag' | 'set_priority' | 'set_status' | 'mark_read'; value: string }
+export interface RuleCondition { field: 'from' | 'to' | 'subject' | 'body' | 'mailbox' | 'category'; op: 'contains' | 'not_contains' | 'contains_any' | 'equals' | 'starts_with' | 'ends_with'; value: string }
+export interface RuleAction { type: 'set_group' | 'set_group_by_name' | 'set_project' | 'add_tag' | 'set_priority' | 'set_status' | 'mark_read'; value: string }
 export interface Rule {
   id: number
   name: string

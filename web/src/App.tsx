@@ -11,6 +11,8 @@ import { CRM } from './pages/crm/CRM'
 import { Home } from './pages/Home'
 import { Clip, GoIssue, KBHome, KBLayout, WikiResolve } from './pages/kb/KB'
 import { PageView } from './pages/kb/PageView'
+import { SearchPage } from './app/SearchPage'
+import { NewTicket } from './pages/tickets/NewTicket'
 import { TicketPage } from './pages/tickets/TicketPage'
 import { Tickets } from './pages/tickets/Tickets'
 import { NotFound } from './pages/NotFound'
@@ -35,7 +37,9 @@ export function App() {
       <Route element={<Shell />}>
         <Route index element={<Home />} />
         <Route path="tickets" element={<Tickets />} />
+        <Route path="tickets/new" element={<NewTicket />} />
         <Route path="tickets/:id" element={<TicketPage />} />
+        <Route path="search" element={<SearchPage />} />
         <Route path="inbox" element={<InboxRedirect />} />
         <Route path="boards" element={<BoardsHome />} />
         <Route path="boards/:id" element={<ProjectPage />} />

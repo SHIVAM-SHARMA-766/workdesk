@@ -70,6 +70,8 @@ type folder struct {
 	// onlyExisting: Sent mail is only attached to tickets that already exist,
 	// so every email ever sent does not become a ticket.
 	onlyExisting bool
+	// categories: Gmail tab per UID (INBOX only).
+	categories map[int64]string
 }
 
 // SyncMailbox imports new INBOX messages, then new Sent messages that belong to
@@ -95,8 +97,20 @@ func (s *Service) SyncMailbox(ctx context.Context, m *Mailbox) (imported int, er
 	}
 	defer c.Close()
 
+	// Gmail tabs for the mail about to be imported, so rules can use them.
+	var cats map[int64]string
+	if cf := s.categorizer(); cf != nil {
+		from, days := m.LastUID+1, 0
+		if m.LastUID == 0 {
+			from, days = 1, m.ImportDays
+		}
+		if cats, err = cf(ctx, m, pw, from, days); err != nil {
+			slog.Warn("gmail categories unavailable; importing without them", "mailbox", m.Email, "err", err)
+			cats, err = nil, nil
+		}
+	}
 	n, err := s.syncFolder(ctx, c, m, folder{name: "INBOX", uidValidity: m.UIDValidity, lastUID: m.LastUID,
-		colValidity: "uidvalidity", colLast: "last_uid"})
+		colValidity: "uidvalidity", colLast: "last_uid", categories: cats})
 	imported += n
 	if err != nil {
 		return imported, err
@@ -202,7 +216,7 @@ func (s *Service) syncFolder(ctx context.Context, c *imapclient.Client, m *Mailb
 			case raw == nil:
 				slog.Warn("message without body", "mailbox", m.Email, "folder", f.name, "uid", uid)
 			default:
-				res, err := s.Ingest(ctx, m, uid, raw, IngestOptions{OnlyExisting: f.onlyExisting})
+				res, err := s.Ingest(ctx, m, uid, raw, IngestOptions{OnlyExisting: f.onlyExisting, Category: f.categories[uid]})
 				if err != nil {
 					// A message that cannot be parsed or stored must not block the queue forever.
 					slog.Error("ingest failed", "mailbox", m.Email, "folder", f.name, "uid", uid, "err", err)
@@ -261,6 +275,11 @@ func (r *Runner) tick(ctx context.Context, only int64) {
 	}
 	if err := r.Svc.PurgeUploads(ctx); err != nil {
 		slog.Warn("purge uploads failed", "err", err)
+	}
+	if n, err := r.Svc.AutoResolve(ctx); err != nil {
+		slog.Warn("auto-resolve failed", "err", err)
+	} else if n > 0 {
+		slog.Info("tickets auto-resolved", "count", n)
 	}
 	if n, err := r.Svc.DueFollowUps(ctx); err != nil {
 		slog.Warn("follow-ups failed", "err", err)

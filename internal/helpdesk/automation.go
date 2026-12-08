@@ -19,13 +19,13 @@ import (
 // in position order. A rule matches when all its conditions match.
 
 type Condition struct {
-	Field string `json:"field"` // from | to | subject | body | mailbox
+	Field string `json:"field"` // from | to | subject | body | mailbox | category
 	Op    string `json:"op"`    // contains | not_contains | contains_any | equals | starts_with | ends_with
 	Value string `json:"value"`
 }
 
 type Action struct {
-	Type  string `json:"type"`  // set_group | set_project | add_tag | set_priority | set_status | mark_read
+	Type  string `json:"type"`  // set_group | set_group_by_name | set_project | add_tag | set_priority | set_status | mark_read
 	Value string `json:"value"` // group/project/tag id, priority, status; empty for mark_read
 }
 
@@ -45,7 +45,7 @@ type Rule struct {
 }
 
 var (
-	condFields = map[string]bool{"from": true, "to": true, "subject": true, "body": true, "mailbox": true}
+	condFields = map[string]bool{"from": true, "to": true, "subject": true, "body": true, "mailbox": true, "category": true}
 	condOps    = map[string]bool{"contains": true, "not_contains": true, "equals": true, "starts_with": true, "ends_with": true, "contains_any": true}
 	ruleStatus = map[string]bool{"open": true, "pending": true, "resolved": true, "closed": true, "spam": true}
 )
@@ -84,6 +84,10 @@ func (r *Rule) validate() error {
 			if _, err := strconv.ParseInt(a.Value, 10, 64); err != nil {
 				return badRequest(a.Type + " needs an id.")
 			}
+		case "set_group_by_name":
+			if strings.TrimSpace(a.Value) == "" || len([]rune(a.Value)) > 60 {
+				return badRequest("set_group_by_name needs a group name.")
+			}
 		case "mark_read":
 		default:
 			return badRequest("Unknown action " + a.Type + ".")
@@ -93,7 +97,7 @@ func (r *Rule) validate() error {
 }
 
 // msgFacts is what conditions are evaluated against (all lower-case).
-type msgFacts struct{ from, to, subject, body, mailbox string }
+type msgFacts struct{ from, to, subject, body, mailbox, category string }
 
 func factsFor(mb *Mailbox, p *Parsed) msgFacts {
 	var to []string
@@ -106,6 +110,8 @@ func factsFor(mb *Mailbox, p *Parsed) msgFacts {
 		subject: strings.ToLower(p.Subject),
 		body:    strings.ToLower(p.Text),
 		mailbox: strings.ToLower(mb.Email),
+		// Gmail tab; Primary when none (so "category is primary" works).
+		category: map[bool]string{true: strings.ToLower(p.Category), false: "primary"}[p.Category != ""],
 	}
 }
 
@@ -122,6 +128,8 @@ func (c Condition) match(f msgFacts) bool {
 		hay = f.body
 	case "mailbox":
 		hay = f.mailbox
+	case "category":
+		hay = f.category
 	}
 	v := strings.ToLower(strings.TrimSpace(c.Value))
 	switch c.Op {
@@ -226,6 +234,19 @@ func applyAction(ctx context.Context, tx pgx.Tx, ticketID int64, a Action, routi
 		if routing { // a group implies its project
 			_, err = tx.Exec(ctx, `UPDATE tickets t SET group_id = g.id, project_id = g.project_id, updated_at = now()
 				FROM ticket_groups g WHERE t.id=$1 AND g.id=$2::bigint`, ticketID, a.Value)
+			if err == nil {
+				err = applyGroupSLA(ctx, tx, ticketID)
+			}
+		}
+	case "set_group_by_name":
+		// Shared groups: one rule, every project. Picks the group with this
+		// name in the ticket's own project; does nothing where none exists.
+		if routing {
+			_, err = tx.Exec(ctx, `UPDATE tickets t SET group_id = g.id, updated_at = now()
+				FROM ticket_groups g WHERE t.id=$1 AND g.project_id = t.project_id AND lower(g.name) = lower($2)`, ticketID, a.Value)
+			if err == nil {
+				err = applyGroupSLA(ctx, tx, ticketID)
+			}
 		}
 	case "set_project":
 		if routing {

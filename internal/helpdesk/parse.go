@@ -50,6 +50,11 @@ type Parsed struct {
 	RemoteImages  bool
 	AutoSubmitted bool
 	Attachments   []Part
+	// Unsubscribe (RFC 2369) and one-click support (RFC 8058).
+	ListUnsubscribe     string
+	ListUnsubscribePost bool
+	// Category is the Gmail tab, filled in by sync (not from headers).
+	Category string
 }
 
 var msgIDRe = regexp.MustCompile(`<([^<>\s]+)>`)
@@ -122,6 +127,10 @@ func Parse(raw []byte) (*Parsed, error) {
 		p.Cc = toAddrs(l)
 	}
 	p.AutoSubmitted = isAutomated(h.Get, p.From.Email)
+	if lu := strings.TrimSpace(h.Get("List-Unsubscribe")); len(lu) <= 2000 {
+		p.ListUnsubscribe = lu
+		p.ListUnsubscribePost = strings.Contains(strings.ToLower(h.Get("List-Unsubscribe-Post")), "list-unsubscribe=one-click")
+	}
 
 	var htmlRaw string
 	for {

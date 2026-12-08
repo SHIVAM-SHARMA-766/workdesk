@@ -50,7 +50,7 @@ Usage:
   workdesk user reset   -email E     reset password and wipe 2FA (break-glass)
   workdesk mailbox add  -email E [-name N] [-days 14]   connect a Gmail account
                                      (app password from WORKDESK_MAILBOX_PASSWORD or prompt)
-  workdesk mailbox list | test -id N | sync -id N
+  workdesk mailbox list | test -id N | sync -id N | backfill -id N
   workdesk rules apply -f triage.json  create/update ticket groups and routing rules from a file
   workdesk rules run [-ungrouped]     re-run every rule on existing tickets
   workdesk version
@@ -272,7 +272,7 @@ func deriveKey(master []byte, purpose string) []byte {
 
 func mailboxCmd(ctx context.Context, hd *helpdesk.Service, args []string) error {
 	if len(args) == 0 {
-		return errors.New("usage: workdesk mailbox add|list|test|sync")
+		return errors.New("usage: workdesk mailbox add|list|test|sync|backfill")
 	}
 	fs := flag.NewFlagSet("mailbox", flag.ContinueOnError)
 	email := fs.String("email", "", "Gmail address")
@@ -327,6 +327,14 @@ func mailboxCmd(ctx context.Context, hd *helpdesk.Service, args []string) error 
 			fmt.Printf("%d\t%s\tenabled=%v\tlast_sync=%s\tsent=%q\terror=%q\n", m.ID, m.Email, m.Enabled, last, m.SentFolder, m.LastError)
 		}
 		return nil
+	case "backfill":
+		m, err := hd.Mailbox(ctx, *id)
+		if err != nil {
+			return fmt.Errorf("mailbox %d: %w", *id, err)
+		}
+		cats, unsub, err := hd.Backfill(ctx, m)
+		fmt.Printf("gmail tabs set on %d messages; unsubscribe info on %d messages\n", cats, unsub)
+		return err
 	case "test", "sync":
 		m, err := hd.Mailbox(ctx, *id)
 		if err != nil {
