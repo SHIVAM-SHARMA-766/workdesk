@@ -39,6 +39,7 @@ export interface Mailbox {
   import_days: number
   last_sync_at: string | null
   last_error: string
+  sent_folder: string
   created_at: string
 }
 
@@ -58,6 +59,7 @@ export interface Ticket {
   status: TicketStatus
   priority: Priority
   snoozed_until: string | null
+  follow_up_at: string | null
   unread: boolean
   automated: boolean
   message_count: number
@@ -96,3 +98,5 @@ export interface Message {
 }
 
 export interface TicketDetail { ticket: Ticket; messages: Message[] }
+
+export interface ReplyTemplate { id: number; name: string; body: string; created_at: string; updated_at: string }

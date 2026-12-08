@@ -60,9 +60,22 @@ func (s *Service) dialer() IMAPDialer {
 	return DefaultIMAPDialer
 }
 
-// SyncMailbox imports new INBOX messages. On the very first run it pulls only
-// the last ImportDays of history. Progress (last UID) is saved after every
-// message, so a crash never re-imports or skips mail.
+// folder describes one IMAP folder we track and where its checkpoint lives.
+type folder struct {
+	name        string
+	uidValidity int64
+	lastUID     int64
+	colValidity string // mailboxes column names (constants, never user input)
+	colLast     string
+	// onlyExisting: Sent mail is only attached to tickets that already exist,
+	// so every email ever sent does not become a ticket.
+	onlyExisting bool
+}
+
+// SyncMailbox imports new INBOX messages, then new Sent messages that belong to
+// existing tickets. On the very first run it pulls only the last ImportDays.
+// Progress (last UID) is saved after every message, so a crash never
+// re-imports or skips mail.
 func (s *Service) SyncMailbox(ctx context.Context, m *Mailbox) (imported int, err error) {
 	defer func() {
 		msg := ""
@@ -82,16 +95,70 @@ func (s *Service) SyncMailbox(ctx context.Context, m *Mailbox) (imported int, er
 	}
 	defer c.Close()
 
-	sel, err := c.Select("INBOX", &imap.SelectOptions{ReadOnly: true}).Wait()
+	n, err := s.syncFolder(ctx, c, m, folder{name: "INBOX", uidValidity: m.UIDValidity, lastUID: m.LastUID,
+		colValidity: "uidvalidity", colLast: "last_uid"})
+	imported += n
 	if err != nil {
-		return 0, fmt.Errorf("select INBOX: %w", err)
+		return imported, err
 	}
-	lastUID := m.LastUID
-	if int64(sel.UIDValidity) != m.UIDValidity {
-		// Mailbox was rebuilt server-side: UIDs mean nothing now. Re-scan;
+
+	sent := m.SentFolder
+	if sent == "" {
+		if sent, err = findSentFolder(c); err != nil {
+			return imported, err
+		}
+		if sent != "" {
+			if _, err := s.DB.Exec(ctx, `UPDATE mailboxes SET sent_folder=$2 WHERE id=$1`, m.ID, sent); err != nil {
+				return imported, err
+			}
+			m.SentFolder = sent
+		}
+	}
+	if sent != "" {
+		n, err = s.syncFolder(ctx, c, m, folder{name: sent, uidValidity: m.SentUIDValidity, lastUID: m.SentLastUID,
+			colValidity: "sent_uidvalidity", colLast: "sent_last_uid", onlyExisting: true})
+		imported += n
+		if err != nil {
+			return imported, fmt.Errorf("sent folder: %w", err)
+		}
+	}
+	_ = c.Logout().Wait()
+	return imported, nil
+}
+
+// findSentFolder prefers the \Sent special-use attribute (Gmail: "[Gmail]/Sent Mail",
+// localised names differ), falling back to common names.
+func findSentFolder(c *imapclient.Client) (string, error) {
+	boxes, err := c.List("", "*", nil).Collect()
+	if err != nil {
+		return "", fmt.Errorf("list folders: %w", err)
+	}
+	fallback := ""
+	for _, b := range boxes {
+		for _, a := range b.Attrs {
+			if a == imap.MailboxAttrSent {
+				return b.Mailbox, nil
+			}
+		}
+		switch b.Mailbox {
+		case "[Gmail]/Sent Mail", "Sent", "Sent Items", "Sent Messages":
+			fallback = b.Mailbox
+		}
+	}
+	return fallback, nil
+}
+
+func (s *Service) syncFolder(ctx context.Context, c *imapclient.Client, m *Mailbox, f folder) (imported int, err error) {
+	sel, err := c.Select(f.name, &imap.SelectOptions{ReadOnly: true}).Wait()
+	if err != nil {
+		return 0, fmt.Errorf("select %s: %w", f.name, err)
+	}
+	lastUID := f.lastUID
+	if int64(sel.UIDValidity) != f.uidValidity {
+		// Folder was rebuilt server-side: UIDs mean nothing now. Re-scan;
 		// Message-ID dedupe stops duplicates.
 		lastUID = 0
-		if _, err := s.DB.Exec(ctx, `UPDATE mailboxes SET uidvalidity=$2, last_uid=0 WHERE id=$1`, m.ID, int64(sel.UIDValidity)); err != nil {
+		if _, err := s.DB.Exec(ctx, `UPDATE mailboxes SET `+f.colValidity+`=$2, `+f.colLast+`=0 WHERE id=$1`, m.ID, int64(sel.UIDValidity)); err != nil {
 			return 0, err
 		}
 	}
@@ -131,25 +198,23 @@ func (s *Service) SyncMailbox(ctx context.Context, m *Mailbox) (imported int, er
 			raw := msg.FindBodySection(fullBody)
 			switch {
 			case msg.RFC822Size > maxPartSize*2:
-				slog.Warn("skipping oversized message", "mailbox", m.Email, "uid", uid, "size", msg.RFC822Size)
+				slog.Warn("skipping oversized message", "mailbox", m.Email, "folder", f.name, "uid", uid, "size", msg.RFC822Size)
 			case raw == nil:
-				slog.Warn("message without body", "mailbox", m.Email, "uid", uid)
+				slog.Warn("message without body", "mailbox", m.Email, "folder", f.name, "uid", uid)
 			default:
-				res, err := s.Ingest(ctx, m, uid, raw)
+				res, err := s.Ingest(ctx, m, uid, raw, IngestOptions{OnlyExisting: f.onlyExisting})
 				if err != nil {
 					// A message that cannot be parsed or stored must not block the queue forever.
-					slog.Error("ingest failed", "mailbox", m.Email, "uid", uid, "err", err)
-				} else if !res.Duplicate {
+					slog.Error("ingest failed", "mailbox", m.Email, "folder", f.name, "uid", uid, "err", err)
+				} else if !res.Duplicate && !res.Skipped {
 					imported++
 				}
 			}
-			if _, err := s.DB.Exec(ctx, `UPDATE mailboxes SET last_uid=$2 WHERE id=$1 AND last_uid < $2`, m.ID, uid); err != nil {
+			if _, err := s.DB.Exec(ctx, `UPDATE mailboxes SET `+f.colLast+`=$2 WHERE id=$1 AND `+f.colLast+` < $2`, m.ID, uid); err != nil {
 				return imported, err
 			}
-			m.LastUID = uid
 		}
 	}
-	_ = c.Logout().Wait()
 	return imported, nil
 }
 
@@ -193,6 +258,11 @@ func (r *Runner) tick(ctx context.Context, only int64) {
 		slog.Warn("wake snoozed failed", "err", err)
 	} else if n > 0 {
 		slog.Info("snoozed tickets reopened", "count", n)
+	}
+	if n, err := r.Svc.DueFollowUps(ctx); err != nil {
+		slog.Warn("follow-ups failed", "err", err)
+	} else if n > 0 {
+		slog.Info("follow-ups due", "count", n)
 	}
 	mbs, err := r.Svc.Mailboxes(ctx)
 	if err != nil {

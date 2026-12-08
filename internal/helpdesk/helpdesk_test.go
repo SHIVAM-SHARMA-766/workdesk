@@ -31,8 +31,10 @@ func fakeIMAP(t *testing.T, user, pass string) (*imapmemserver.User, IMAPDialer)
 	t.Helper()
 	mem := imapmemserver.New()
 	u := imapmemserver.NewUser(user, pass)
-	if err := u.Create("INBOX", nil); err != nil {
-		t.Fatal(err)
+	for _, name := range []string{"INBOX", "[Gmail]/Sent Mail"} {
+		if err := u.Create(name, nil); err != nil {
+			t.Fatal(err)
+		}
 	}
 	mem.AddUser(u)
 	srv := imapserver.New(&imapserver.Options{
@@ -65,8 +67,13 @@ func fakeIMAP(t *testing.T, user, pass string) (*imapmemserver.User, IMAPDialer)
 
 func appendMsg(t *testing.T, u *imapmemserver.User, raw string, at time.Time) {
 	t.Helper()
+	appendTo(t, u, "INBOX", raw, at)
+}
+
+func appendTo(t *testing.T, u *imapmemserver.User, box, raw string, at time.Time) {
+	t.Helper()
 	raw = strings.ReplaceAll(raw, "\n", "\r\n")
-	if _, err := u.Append("INBOX", literal{bytes.NewReader([]byte(raw))}, &imap.AppendOptions{Time: at}); err != nil {
+	if _, err := u.Append(box, literal{bytes.NewReader([]byte(raw))}, &imap.AppendOptions{Time: at}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -236,6 +243,41 @@ Booked.`, clock.Add(time.Minute))
 		t.Fatalf("reply did not thread/reopen: %+v", d.Ticket)
 	}
 
+	// Sent folder: a reply typed in Gmail itself joins its ticket; unrelated
+	// sent mail is ignored, and our own app reply (same Message-ID) is not doubled.
+	appendTo(t, imapUser, "[Gmail]/Sent Mail", `From: Shivam <me@gmail.com>
+To: asha@acme.io
+Subject: Re: Interview schedule
+Message-ID: <g1@mail.gmail.com>
+In-Reply-To: <a2@acme.io>
+References: <a1@acme.io> <a2@acme.io>
+Date: `+clock.Add(2*time.Minute).Format(time.RFC1123Z)+`
+
+See you then (sent from Gmail).`, clock.Add(2*time.Minute))
+	appendTo(t, imapUser, "[Gmail]/Sent Mail", `From: me@gmail.com
+To: friend@example.com
+Subject: Weekend?
+Message-ID: <g2@mail.gmail.com>
+Date: `+clock.Format(time.RFC1123Z)+`
+
+Unrelated.`, clock)
+	appendTo(t, imapUser, "[Gmail]/Sent Mail", string(outbox[0].raw), clock)
+	mb, _ = svc.Mailbox(ctx, mb.ID)
+	if n, err := svc.SyncMailbox(ctx, mb); err != nil || n != 1 {
+		t.Fatalf("sent sync imported %d, err %v (want 1)", n, err)
+	}
+	mb, _ = svc.Mailbox(ctx, mb.ID)
+	if mb.SentFolder != "[Gmail]/Sent Mail" {
+		t.Fatalf("sent folder %q", mb.SentFolder)
+	}
+	d, _ = svc.GetTicket(ctx, tk.ID, false)
+	if d.Ticket.MessageCount != 4 || d.Messages[len(d.Messages)-1].Direction != "out" {
+		t.Fatalf("gmail-sent reply not attached: %+v", d.Ticket)
+	}
+	if all, _ := svc.ListTickets(ctx, ListFilter{View: "all"}); len(all.Items) != 2 {
+		t.Fatalf("unrelated sent mail created a ticket: %d tickets", len(all.Items))
+	}
+
 	// Notes stay internal.
 	if _, err := svc.AddNote(ctx, tk.ID, "Prep system design"); err != nil {
 		t.Fatal(err)
@@ -259,6 +301,28 @@ Booked.`, clock.Add(time.Minute))
 	clock = clock.Add(3 * time.Hour)
 	if n, _ := svc.WakeSnoozed(ctx); n != 1 {
 		t.Fatal("snooze did not end")
+	}
+
+	// Follow-up: no reply within 2 days reopens the ticket; a reply cancels it.
+	if _, err := svc.Reply(ctx, tk.ID, ReplyInput{Body: "Any update?", FollowUpDays: 2}); err != nil {
+		t.Fatal(err)
+	}
+	if d, _ := svc.GetTicket(ctx, tk.ID, false); d.Ticket.Status != "pending" || d.Ticket.FollowUpAt == nil {
+		t.Fatalf("follow-up not set: %+v", d.Ticket)
+	}
+	clock = clock.Add(24 * time.Hour)
+	if n, _ := svc.DueFollowUps(ctx); n != 0 {
+		t.Fatal("follow-up fired early")
+	}
+	clock = clock.Add(25 * time.Hour)
+	if n, _ := svc.DueFollowUps(ctx); n != 1 {
+		t.Fatal("follow-up did not fire")
+	}
+	if d, _ := svc.GetTicket(ctx, tk.ID, false); d.Ticket.Status != "open" || d.Ticket.FollowUpAt != nil {
+		t.Fatalf("after follow-up: %+v", d.Ticket)
+	}
+	if _, err := svc.Reply(ctx, tk.ID, ReplyInput{Body: "x", FollowUpDays: 91}); !errors.Is(err, ErrInvalidPatch) {
+		t.Fatalf("follow-up bound: %v", err)
 	}
 
 	// Wrong password is reported on the mailbox, not swallowed.

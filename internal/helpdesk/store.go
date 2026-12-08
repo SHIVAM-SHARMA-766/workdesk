@@ -37,36 +37,41 @@ func (s *Service) now() time.Time {
 }
 
 type Mailbox struct {
-	ID          int64      `json:"id"`
-	Email       string     `json:"email"`
-	DisplayName string     `json:"display_name"`
-	Color       string     `json:"color"`
-	IMAPHost    string     `json:"imap_host"`
-	IMAPPort    int        `json:"imap_port"`
-	SMTPHost    string     `json:"smtp_host"`
-	SMTPPort    int        `json:"smtp_port"`
-	Username    string     `json:"username"`
-	Signature   string     `json:"signature"`
-	Enabled     bool       `json:"enabled"`
-	AIEnabled   bool       `json:"ai_enabled"`
-	ImportDays  int        `json:"import_days"`
-	UIDValidity int64      `json:"-"`
-	LastUID     int64      `json:"-"`
-	LastSyncAt  *time.Time `json:"last_sync_at"`
-	LastError   string     `json:"last_error"`
-	CreatedAt   time.Time  `json:"created_at"`
+	ID          int64  `json:"id"`
+	Email       string `json:"email"`
+	DisplayName string `json:"display_name"`
+	Color       string `json:"color"`
+	IMAPHost    string `json:"imap_host"`
+	IMAPPort    int    `json:"imap_port"`
+	SMTPHost    string `json:"smtp_host"`
+	SMTPPort    int    `json:"smtp_port"`
+	Username    string `json:"username"`
+	Signature   string `json:"signature"`
+	Enabled     bool   `json:"enabled"`
+	AIEnabled   bool   `json:"ai_enabled"`
+	ImportDays  int    `json:"import_days"`
+	UIDValidity int64  `json:"-"`
+	LastUID     int64  `json:"-"`
+	SentFolder  string `json:"sent_folder"`
+
+	SentUIDValidity int64      `json:"-"`
+	SentLastUID     int64      `json:"-"`
+	LastSyncAt      *time.Time `json:"last_sync_at"`
+	LastError       string     `json:"last_error"`
+	CreatedAt       time.Time  `json:"created_at"`
 
 	passwordEnc []byte
 }
 
 const mailboxCols = `id, email, display_name, color, imap_host, imap_port, smtp_host, smtp_port, username, signature,
-	enabled, ai_enabled, import_days, uidvalidity, last_uid, last_sync_at, last_error, created_at, password_enc`
+	enabled, ai_enabled, import_days, uidvalidity, last_uid, last_sync_at, last_error, created_at, password_enc,
+	sent_folder, sent_uidvalidity, sent_last_uid`
 
 func scanMailbox(row pgx.Row) (*Mailbox, error) {
 	var m Mailbox
 	err := row.Scan(&m.ID, &m.Email, &m.DisplayName, &m.Color, &m.IMAPHost, &m.IMAPPort, &m.SMTPHost, &m.SMTPPort,
 		&m.Username, &m.Signature, &m.Enabled, &m.AIEnabled, &m.ImportDays, &m.UIDValidity, &m.LastUID,
-		&m.LastSyncAt, &m.LastError, &m.CreatedAt, &m.passwordEnc)
+		&m.LastSyncAt, &m.LastError, &m.CreatedAt, &m.passwordEnc, &m.SentFolder, &m.SentUIDValidity, &m.SentLastUID)
 	return &m, err
 }
 
@@ -238,14 +243,39 @@ type IngestResult struct {
 	MessageID int64
 	Created   bool // new ticket
 	Duplicate bool
+	Skipped   bool // OnlyExisting and no matching ticket
+}
+
+type IngestOptions struct {
+	// OnlyExisting attaches the message only if it threads into a known ticket.
+	OnlyExisting bool
+}
+
+func threadCandidates(p *Parsed) []string {
+	c := append([]string{}, p.Refs...)
+	if p.InReplyTo != "" {
+		c = append(c, p.InReplyTo)
+	}
+	return c
 }
 
 // Ingest stores one raw message into the right ticket (threading by
 // In-Reply-To/References), creating or reopening tickets as needed.
-func (s *Service) Ingest(ctx context.Context, mb *Mailbox, uid int64, raw []byte) (*IngestResult, error) {
+func (s *Service) Ingest(ctx context.Context, mb *Mailbox, uid int64, raw []byte, opts IngestOptions) (*IngestResult, error) {
 	p, err := Parse(raw)
 	if err != nil {
 		return nil, err
+	}
+	if opts.OnlyExisting {
+		// Decide before storing attachments, so skipped mail leaves no files behind.
+		var known bool
+		if err := s.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM messages WHERE mailbox_id=$1 AND message_id = ANY($2))`,
+			mb.ID, append(threadCandidates(p), p.MessageID)).Scan(&known); err != nil {
+			return nil, err
+		}
+		if !known {
+			return &IngestResult{Skipped: true}, nil
+		}
 	}
 	// Store attachment bytes first (idempotent, content-addressed) so the
 	// transaction below stays short.
@@ -279,10 +309,7 @@ func (s *Service) Ingest(ctx context.Context, mb *Mailbox, uid int64, raw []byte
 			return nil
 		}
 
-		candidates := append([]string{}, p.Refs...)
-		if p.InReplyTo != "" {
-			candidates = append(candidates, p.InReplyTo)
-		}
+		candidates := threadCandidates(p)
 		var ticketID int64
 		if len(candidates) > 0 {
 			err := tx.QueryRow(ctx, `SELECT ticket_id FROM messages WHERE mailbox_id=$1 AND message_id = ANY($2)
@@ -292,6 +319,10 @@ func (s *Service) Ingest(ctx context.Context, mb *Mailbox, uid int64, raw []byte
 			}
 		}
 
+		if ticketID == 0 && opts.OnlyExisting {
+			res.Skipped = true
+			return nil
+		}
 		if ticketID == 0 {
 			req := p.From
 			if direction == "out" && len(p.To) > 0 {
@@ -333,7 +364,7 @@ func (s *Service) Ingest(ctx context.Context, mb *Mailbox, uid int64, raw []byte
 			_, err = tx.Exec(ctx, `UPDATE tickets SET message_count = message_count + 1, unread = true,
 				last_message_at = GREATEST(last_message_at, $2), last_inbound_at = GREATEST(coalesce(last_inbound_at, $2), $2),
 				status = CASE WHEN status IN ('resolved','closed','pending','snoozed') THEN 'open' ELSE status END,
-				snoozed_until = NULL, updated_at = now() WHERE id=$1`, ticketID, p.Date)
+				snoozed_until = NULL, follow_up_at = NULL, updated_at = now() WHERE id=$1`, ticketID, p.Date)
 		} else {
 			_, err = tx.Exec(ctx, `UPDATE tickets SET message_count = message_count + 1,
 				last_message_at = GREATEST(last_message_at, $2), last_outbound_at = GREATEST(coalesce(last_outbound_at, $2), $2),
@@ -386,6 +417,24 @@ func (s *Service) WakeSnoozed(ctx context.Context) (int64, error) {
 	}
 	for _, id := range ids {
 		_ = activity.Record(ctx, s.DB, "ticket", id, "snooze_ended", nil)
+	}
+	return int64(len(ids)), nil
+}
+
+// DueFollowUps reopens tickets where we asked to be reminded and the other
+// side has not replied since. (An inbound reply clears follow_up_at.)
+func (s *Service) DueFollowUps(ctx context.Context) (int64, error) {
+	rows, err := s.DB.Query(ctx, `UPDATE tickets SET status='open', unread=true, follow_up_at=NULL, snoozed_until=NULL, updated_at=now()
+		WHERE follow_up_at <= $1 RETURNING id`, s.now())
+	if err != nil {
+		return 0, err
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	if err != nil {
+		return 0, err
+	}
+	for _, id := range ids {
+		_ = activity.Record(ctx, s.DB, "ticket", id, "follow_up_due", nil)
 	}
 	return int64(len(ids)), nil
 }

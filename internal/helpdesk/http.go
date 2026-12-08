@@ -38,6 +38,11 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 	r("PUT /api/tickets/{id}/tags/{tag}", h.tag(true))
 	r("DELETE /api/tickets/{id}/tags/{tag}", h.tag(false))
 	r("GET /api/attachments/{id}", h.attachment)
+
+	r("GET /api/reply-templates", h.listTemplates)
+	r("POST /api/reply-templates", h.saveTemplate)
+	r("PATCH /api/reply-templates/{id}", h.saveTemplate)
+	r("DELETE /api/reply-templates/{id}", h.deleteTemplate)
 }
 
 func pathID(r *http.Request, name string) (int64, error) {
@@ -232,7 +237,7 @@ func (h *Handler) reply(w http.ResponseWriter, r *http.Request) {
 	}
 	m, err := h.Svc.Reply(r.Context(), id, in)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, ErrEmptyBody) {
+		if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, ErrEmptyBody) || errors.Is(err, ErrInvalidPatch) {
 			fail(w, r, err)
 		} else {
 			fail(w, r, httpx.NewError(http.StatusBadGateway, "send_failed", err.Error()))

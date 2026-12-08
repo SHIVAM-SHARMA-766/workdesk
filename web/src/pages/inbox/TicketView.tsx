@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from 'react'
 import { FormError } from '../../auth/AuthLayout'
 import { del, get, patch, post, put } from '../../lib/api'
 import { bytes, fullTime, initials } from '../../lib/format'
-import type { Message, Priority, Tag, TicketDetail, TicketStatus } from '../../lib/types'
+import { renderTemplate } from '../../lib/templateVars'
+import type { Message, Priority, ReplyTemplate, Tag, Ticket, TicketDetail, TicketStatus } from '../../lib/types'
 
 const STATUSES: TicketStatus[] = ['new', 'open', 'pending', 'resolved', 'closed', 'spam']
 const PRIORITIES: Priority[] = ['low', 'normal', 'high', 'urgent']
@@ -124,6 +125,11 @@ export function TicketView({ id, onClose }: { id: number; onClose: () => void })
           {t.tags.map((g) => (
             <span key={g.id} className="rounded px-1.5 py-0.5 text-xs text-white" style={{ background: g.color }}>{g.name}</span>
           ))}
+          {t.follow_up_at && (
+            <span className="rounded bg-sky-100 px-1.5 py-0.5 text-xs text-sky-800 dark:bg-sky-950 dark:text-sky-200" title="Reopens if they have not replied">
+              Follow up {fullTime(t.follow_up_at)}
+            </span>
+          )}
         </div>
         <FormError error={update.error} />
       </div>
@@ -132,7 +138,7 @@ export function TicketView({ id, onClose }: { id: number; onClose: () => void })
         {messages.map((m) => <MessageCard key={m.id} m={m} />)}
       </div>
 
-      <Composer ticketId={id} onSent={refresh} />
+      <Composer ticket={t} onSent={refresh} />
     </div>
   )
 }
@@ -205,18 +211,28 @@ function MailFrame({ html }: { html: string }) {
   )
 }
 
-function Composer({ ticketId, onSent }: { ticketId: number; onSent: () => void }) {
+function Composer({ ticket, onSent }: { ticket: Ticket; onSent: () => void }) {
+  const ticketId = ticket.id
   const [mode, setMode] = useState<'reply' | 'note'>('reply')
   const [body, setBody] = useState('')
   const [cc, setCc] = useState('')
   const [showCc, setShowCc] = useState(false)
+  const [followUp, setFollowUp] = useState(0)
   const ref = useRef<HTMLTextAreaElement>(null)
+  const templates = useQuery({ queryKey: ['reply-templates'], queryFn: () => get<{ items: ReplyTemplate[] }>('/api/reply-templates') })
   const send = useMutation({
     mutationFn: () => mode === 'reply'
-      ? post(`/api/tickets/${ticketId}/reply`, { body, cc: cc.split(/[,\s]+/).filter(Boolean) })
+      ? post(`/api/tickets/${ticketId}/reply`, { body, cc: cc.split(/[,\s]+/).filter(Boolean), follow_up_days: followUp })
       : post(`/api/tickets/${ticketId}/notes`, { body }),
-    onSuccess: () => { setBody(''); setCc(''); onSent() },
+    onSuccess: () => { setBody(''); setCc(''); setFollowUp(0); onSent() },
   })
+  const insertTemplate = (id: string) => {
+    const tpl = templates.data?.items.find((x) => String(x.id) === id)
+    if (!tpl) return
+    const text = renderTemplate(tpl.body, ticket)
+    setBody((b) => (b.trim() ? `${b.trimEnd()}\n\n${text}` : text))
+    ref.current?.focus()
+  }
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'r' && !(e.target as HTMLElement).closest('input, textarea, select') && !e.metaKey && !e.ctrlKey) {
@@ -235,7 +251,13 @@ function Composer({ ticketId, onSent }: { ticketId: number; onSent: () => void }
       <div className="mb-2 flex items-center gap-1 text-sm">
         <button className={`btn py-1 ${!note ? 'bg-zinc-200 dark:bg-zinc-800' : 'text-zinc-500'}`} onClick={() => setMode('reply')}><CornerUpLeft size={14} />Reply</button>
         <button className={`btn py-1 ${note ? 'bg-amber-200/70 dark:bg-amber-900/50' : 'text-zinc-500'}`} onClick={() => setMode('note')}><StickyNote size={14} />Note</button>
-        {!note && !showCc && <button className="ml-auto text-xs text-zinc-500 hover:underline" onClick={() => setShowCc(true)}>Add Cc</button>}
+        {!note && (templates.data?.items.length ?? 0) > 0 && (
+          <select className="input ml-auto w-auto py-1 text-xs" value="" onChange={(e) => insertTemplate(e.target.value)} aria-label="Insert template">
+            <option value="">Insert template…</option>
+            {templates.data?.items.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+          </select>
+        )}
+        {!note && !showCc && <button className={`${(templates.data?.items.length ?? 0) > 0 ? '' : 'ml-auto '}text-xs text-zinc-500 hover:underline`} onClick={() => setShowCc(true)}>Add Cc</button>}
       </div>
       {!note && showCc && <input className="input mb-2 py-1.5" placeholder="Cc (comma separated)" value={cc} onChange={(e) => setCc(e.target.value)} />}
       <textarea ref={ref} className="input min-h-24 resize-y" placeholder={note ? 'Only you can see notes…' : 'Write a reply…  (r to focus, Ctrl+Enter to send)'}
@@ -245,6 +267,15 @@ function Composer({ ticketId, onSent }: { ticketId: number; onSent: () => void }
         <button className="btn-primary" disabled={!body.trim() || send.isPending} onClick={() => send.mutate()}>
           {send.isPending ? 'Sending…' : note ? 'Add note' : 'Send reply'}
         </button>
+        {!note && (
+          <select className="input w-auto py-1.5 text-xs" value={followUp} onChange={(e) => setFollowUp(Number(e.target.value))} aria-label="Follow up">
+            <option value={0}>No follow-up</option>
+            <option value={1}>Follow up in 1 day</option>
+            <option value={3}>Follow up in 3 days</option>
+            <option value={7}>Follow up in 1 week</option>
+            <option value={14}>Follow up in 2 weeks</option>
+          </select>
+        )}
         <FormError error={send.error} />
       </div>
     </div>

@@ -52,6 +52,8 @@ func DefaultSMTPSender(_ context.Context, m *Mailbox, password, from string, rcp
 type ReplyInput struct {
 	Body string   `json:"body"`
 	Cc   []string `json:"cc"`
+	// FollowUpDays > 0 reopens the ticket after that many days if they have not replied.
+	FollowUpDays int `json:"follow_up_days"`
 }
 
 var ErrEmptyBody = errors.New("message body is empty")
@@ -153,6 +155,9 @@ func (s *Service) Reply(ctx context.Context, ticketID int64, in ReplyInput) (*Me
 	if body == "" {
 		return nil, ErrEmptyBody
 	}
+	if in.FollowUpDays < 0 || in.FollowUpDays > 90 {
+		return nil, fmt.Errorf("%w: follow-up must be 0-90 days", ErrInvalidPatch)
+	}
 	var (
 		mailboxID                  int64
 		subject, reqEmail, reqName string
@@ -235,9 +240,14 @@ func (s *Service) Reply(ctx context.Context, ticketID int64, in ReplyInput) (*Me
 			ticketID, mb.ID, msgID, lastID, nonNilS(refs), mb.Email, mb.DisplayName, toJ, ccJ, subj, text, textToHTML(text), now).Scan(&id); err != nil {
 			return err
 		}
+		var followUp *time.Time
+		if in.FollowUpDays > 0 {
+			t := now.AddDate(0, 0, in.FollowUpDays)
+			followUp = &t
+		}
 		if _, err := tx.Exec(ctx, `UPDATE tickets SET message_count = message_count + 1, last_message_at=$2, last_outbound_at=$2,
-			unread=false, status = CASE WHEN status IN ('new','open') THEN 'pending' ELSE status END, updated_at=now()
-			WHERE id=$1`, ticketID, now); err != nil {
+			unread=false, status = CASE WHEN status IN ('new','open') THEN 'pending' ELSE status END,
+			follow_up_at=$3, updated_at=now() WHERE id=$1`, ticketID, now, followUp); err != nil {
 			return err
 		}
 		return activity.Record(ctx, tx, "ticket", ticketID, "replied", map[string]any{"to": reqEmail})
