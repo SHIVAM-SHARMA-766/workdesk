@@ -1,12 +1,14 @@
 package helpdesk
 
 import (
+	"context"
 	"errors"
 	"io"
 	"mime"
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -30,6 +32,7 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 	r("POST /api/mailboxes/{id}/sync", h.syncMailbox)
 
 	r("GET /api/tickets", h.listTickets)
+	r("POST /api/tickets", h.compose)
 	r("GET /api/tickets/counts", h.counts)
 	r("GET /api/tickets/{id}", h.getTicket)
 	r("PATCH /api/tickets/{id}", h.updateTicket)
@@ -247,7 +250,11 @@ func (h *Handler) reply(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, err)
 		return
 	}
-	m, err := h.Svc.Reply(r.Context(), id, in)
+	// Once the user hits send, finish sending and recording even if they close
+	// the tab: a cancelled context could deliver the mail but skip the record.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 90*time.Second)
+	defer cancel()
+	m, err := h.Svc.Reply(ctx, id, in)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, ErrEmptyBody) || errors.Is(err, ErrInvalidPatch) {
 			fail(w, r, err)
@@ -257,6 +264,26 @@ func (h *Handler) reply(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.JSON(w, http.StatusCreated, m)
+}
+
+func (h *Handler) compose(w http.ResponseWriter, r *http.Request) {
+	var in ComposeInput
+	if err := httpx.Decode(w, r, &in); err != nil {
+		fail(w, r, err)
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 90*time.Second)
+	defer cancel()
+	id, err := h.Svc.Compose(ctx, in)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, ErrEmptyBody) || errors.Is(err, ErrInvalidPatch) {
+			fail(w, r, err)
+		} else {
+			fail(w, r, httpx.NewError(http.StatusBadGateway, "send_failed", err.Error()))
+		}
+		return
+	}
+	httpx.JSON(w, http.StatusCreated, map[string]int64{"ticket_id": id})
 }
 
 func (h *Handler) note(w http.ResponseWriter, r *http.Request) {

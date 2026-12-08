@@ -65,6 +65,7 @@ type Message struct {
 	Text            string       `json:"text"`
 	HTML            string       `json:"html"`
 	HasRemoteImages bool         `json:"has_remote_images"`
+	ImagesLoaded    bool         `json:"images_loaded"` // remote images already routed through the proxy
 	AutoSubmitted   bool         `json:"auto_submitted"`
 	SentAt          time.Time    `json:"sent_at"`
 	Attachments     []Attachment `json:"attachments"`
@@ -218,6 +219,14 @@ func (s *Service) GetTicket(ctx context.Context, id int64, markRead bool) (*Tick
 	msgs, err := s.messages(ctx, `WHERE m.ticket_id=$1 ORDER BY m.sent_at, m.id`, id)
 	if err != nil {
 		return nil, err
+	}
+	if s.loadImages(ctx) {
+		for i := range msgs {
+			if msgs[i].HasRemoteImages && msgs[i].HTML != "" {
+				msgs[i].HTML = s.proxyImages(msgs[i].HTML)
+				msgs[i].ImagesLoaded = true
+			}
+		}
 	}
 	if markRead && t.Unread {
 		if _, err := s.DB.Exec(ctx, `UPDATE tickets SET unread=false WHERE id=$1`, id); err != nil {

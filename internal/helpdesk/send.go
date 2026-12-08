@@ -11,6 +11,7 @@ import (
 	"html"
 	"io"
 	"net"
+	netmail "net/mail"
 	"strconv"
 	"strings"
 	"time"
@@ -168,12 +169,139 @@ func buildMIME(from Address, to []Address, cc []Address, subject, msgID, inReply
 	return buf.Bytes(), nil
 }
 
+// outgoing is one email about to leave a mailbox.
+type outgoing struct {
+	mb            *Mailbox
+	to, cc        []Address
+	subject, body string
+	inReplyTo     string
+	refs          []string
+	attachmentIDs []int64
+}
+
+// sentMail is what was actually delivered, ready to be recorded.
+type sentMail struct {
+	msgID, subject, text string
+	to, cc               []Address
+	inReplyTo            string
+	refs                 []string
+	uploads              []Upload
+	at                   time.Time
+}
+
+// parseAddrs accepts "a@b.com", "Name <a@b.com>", comma/space separated.
+func parseAddrs(list []string) ([]Address, error) {
+	var out []Address
+	for _, raw := range list {
+		raw = strings.TrimSpace(raw)
+		if raw == "" {
+			continue
+		}
+		a, err := netmail.ParseAddress(raw)
+		if err != nil || !strings.Contains(a.Address, ".") {
+			return nil, fmt.Errorf("%w: invalid address %q", ErrInvalidPatch, raw)
+		}
+		out = append(out, Address{Name: a.Name, Email: strings.ToLower(a.Address)})
+	}
+	return out, nil
+}
+
+// send builds and delivers the message. Nothing is stored here: if SMTP fails
+// the caller records nothing and reports the error.
+func (s *Service) send(ctx context.Context, o outgoing) (*sentMail, error) {
+	if strings.TrimSpace(o.body) == "" {
+		return nil, ErrEmptyBody
+	}
+	if len(o.to) == 0 {
+		return nil, fmt.Errorf("%w: at least one recipient is required", ErrInvalidPatch)
+	}
+	if len(o.to)+len(o.cc) > 50 {
+		return nil, fmt.Errorf("%w: too many recipients", ErrInvalidPatch)
+	}
+	pw, err := s.password(o.mb)
+	if err != nil {
+		return nil, err
+	}
+	text := strings.TrimSpace(o.body)
+	if sig := strings.TrimSpace(o.mb.Signature); sig != "" {
+		text += "\n\n-- \n" + sig
+	}
+	uploads, err := s.loadUploads(ctx, o.attachmentIDs)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrInvalidPatch, err)
+	}
+	var atts []outAttachment
+	for _, u := range uploads {
+		f, err := s.Files.Open(u.sha)
+		if err != nil {
+			return nil, err
+		}
+		data, err := io.ReadAll(io.LimitReader(f, maxUpload+1))
+		f.Close()
+		if err != nil {
+			return nil, err
+		}
+		atts = append(atts, outAttachment{Name: u.Filename, ContentType: u.ContentType, Data: data})
+	}
+	sm := &sentMail{msgID: newMessageID(o.mb.Email), subject: o.subject, text: text, to: o.to, cc: o.cc,
+		inReplyTo: o.inReplyTo, refs: o.refs, uploads: uploads, at: s.now()}
+	from := Address{Name: o.mb.DisplayName, Email: o.mb.Email}
+	raw, err := buildMIME(from, o.to, o.cc, sm.subject, sm.msgID, o.inReplyTo, o.refs, text, sm.at, atts)
+	if err != nil {
+		return nil, err
+	}
+	var rcpts []string
+	for _, a := range append(append([]Address{}, o.to...), o.cc...) {
+		rcpts = append(rcpts, a.Email)
+	}
+	sender := s.SMTP
+	if sender == nil {
+		sender = DefaultSMTPSender
+	}
+	sctx, cancel := context.WithTimeout(ctx, 45*time.Second)
+	defer cancel()
+	if err := sender(sctx, o.mb, pw, o.mb.Email, rcpts, raw); err != nil {
+		return nil, fmt.Errorf("send failed: %w", err)
+	}
+	return sm, nil
+}
+
+// recordOutbound stores a delivered message and its attachments on a ticket.
+func recordOutbound(ctx context.Context, tx pgx.Tx, ticketID int64, mb *Mailbox, sm *sentMail) (int64, error) {
+	toJ, _ := json.Marshal(nonNil(sm.to))
+	ccJ, _ := json.Marshal(nonNil(sm.cc))
+	var id int64
+	if err := tx.QueryRow(ctx, `INSERT INTO messages (ticket_id, mailbox_id, direction, message_id, in_reply_to, refs,
+		from_email, from_name, to_addrs, cc_addrs, subject, text_body, html_body, sent_at)
+		VALUES ($1,$2,'out',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`,
+		ticketID, mb.ID, sm.msgID, sm.inReplyTo, nonNilS(sm.refs), mb.Email, mb.DisplayName, toJ, ccJ, sm.subject,
+		sm.text, textToHTML(sm.text), sm.at).Scan(&id); err != nil {
+		return 0, err
+	}
+	for _, u := range sm.uploads {
+		if _, err := tx.Exec(ctx, `INSERT INTO attachments (message_id, file_sha256, filename, content_type, size)
+			VALUES ($1,$2,$3,$4,$5)`, id, u.sha, u.Filename, u.ContentType, u.Size); err != nil {
+			return 0, err
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM uploads WHERE id=$1`, u.ID); err != nil {
+			return 0, err
+		}
+	}
+	return id, nil
+}
+
+func followUpAt(now time.Time, days int) *time.Time {
+	if days <= 0 {
+		return nil
+	}
+	t := now.AddDate(0, 0, days)
+	return &t
+}
+
 // Reply sends an email on a ticket from its mailbox, threaded onto the
-// conversation, and records it. The send happens before the insert: if SMTP
-// fails nothing is stored and the caller sees the error.
+// conversation, and records it.
 func (s *Service) Reply(ctx context.Context, ticketID int64, in ReplyInput) (*Message, error) {
-	body := strings.TrimSpace(in.Body)
-	if body == "" {
+	if strings.TrimSpace(in.Body) == "" {
 		return nil, ErrEmptyBody
 	}
 	if in.FollowUpDays < 0 || in.FollowUpDays > 90 {
@@ -194,10 +322,6 @@ func (s *Service) Reply(ctx context.Context, ticketID int64, in ReplyInput) (*Me
 	if err != nil {
 		return nil, err
 	}
-	pw, err := s.password(mb)
-	if err != nil {
-		return nil, err
-	}
 
 	// Thread onto the newest real email in the conversation.
 	var lastID string
@@ -214,88 +338,24 @@ func (s *Service) Reply(ctx context.Context, ticketID int64, in ReplyInput) (*Me
 	if len(refs) > 20 { // keep the root and the most recent ones (RFC 5322 §3.6.4 guidance)
 		refs = append([]string{refs[0]}, refs[len(refs)-19:]...)
 	}
-
-	text := body
-	if sig := strings.TrimSpace(mb.Signature); sig != "" {
-		text += "\n\n-- \n" + sig
-	}
-	from := Address{Name: mb.DisplayName, Email: mb.Email}
-	to := []Address{{Name: reqName, Email: reqEmail}}
-	var cc []Address
-	for _, c := range in.Cc {
-		if c = strings.TrimSpace(strings.ToLower(c)); c != "" {
-			if !strings.Contains(c, "@") {
-				return nil, fmt.Errorf("invalid cc address %q", c)
-			}
-			cc = append(cc, Address{Email: c})
-		}
-	}
-	uploads, err := s.loadUploads(ctx, in.AttachmentIDs)
-	if err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrInvalidPatch, err)
-	}
-	var atts []outAttachment
-	for _, u := range uploads {
-		f, err := s.Files.Open(u.sha)
-		if err != nil {
-			return nil, err
-		}
-		data, err := io.ReadAll(io.LimitReader(f, maxUpload+1))
-		f.Close()
-		if err != nil {
-			return nil, err
-		}
-		atts = append(atts, outAttachment{Name: u.Filename, ContentType: u.ContentType, Data: data})
-	}
-
-	now := s.now()
-	msgID := newMessageID(mb.Email)
-	subj := replySubject(subject)
-	raw, err := buildMIME(from, to, cc, subj, msgID, lastID, refs, text, now, atts)
+	cc, err := parseAddrs(in.Cc)
 	if err != nil {
 		return nil, err
 	}
-	rcpts := []string{reqEmail}
-	for _, c := range cc {
-		rcpts = append(rcpts, c.Email)
+	sm, err := s.send(ctx, outgoing{mb: mb, to: []Address{{Name: reqName, Email: reqEmail}}, cc: cc,
+		subject: replySubject(subject), body: in.Body, inReplyTo: lastID, refs: refs, attachmentIDs: in.AttachmentIDs})
+	if err != nil {
+		return nil, err
 	}
-	sender := s.SMTP
-	if sender == nil {
-		sender = DefaultSMTPSender
-	}
-	sctx, cancel := context.WithTimeout(ctx, 45*time.Second)
-	defer cancel()
-	if err := sender(sctx, mb, pw, mb.Email, rcpts, raw); err != nil {
-		return nil, fmt.Errorf("send failed: %w", err)
-	}
-
-	toJ, _ := json.Marshal(to)
-	ccJ, _ := json.Marshal(nonNil(cc))
 	var id int64
 	err = pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
-		if err := tx.QueryRow(ctx, `INSERT INTO messages (ticket_id, mailbox_id, direction, message_id, in_reply_to, refs,
-			from_email, from_name, to_addrs, cc_addrs, subject, text_body, html_body, sent_at)
-			VALUES ($1,$2,'out',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`,
-			ticketID, mb.ID, msgID, lastID, nonNilS(refs), mb.Email, mb.DisplayName, toJ, ccJ, subj, text, textToHTML(text), now).Scan(&id); err != nil {
+		var err error
+		if id, err = recordOutbound(ctx, tx, ticketID, mb, sm); err != nil {
 			return err
-		}
-		for _, u := range uploads {
-			if _, err := tx.Exec(ctx, `INSERT INTO attachments (message_id, file_sha256, filename, content_type, size)
-				VALUES ($1,$2,$3,$4,$5)`, id, u.sha, u.Filename, u.ContentType, u.Size); err != nil {
-				return err
-			}
-			if _, err := tx.Exec(ctx, `DELETE FROM uploads WHERE id=$1`, u.ID); err != nil {
-				return err
-			}
-		}
-		var followUp *time.Time
-		if in.FollowUpDays > 0 {
-			t := now.AddDate(0, 0, in.FollowUpDays)
-			followUp = &t
 		}
 		if _, err := tx.Exec(ctx, `UPDATE tickets SET message_count = message_count + 1, last_message_at=$2, last_outbound_at=$2,
 			unread=false, status = CASE WHEN status IN ('new','open') THEN 'pending' ELSE status END,
-			follow_up_at=$3, sla_due_at=NULL, updated_at=now() WHERE id=$1`, ticketID, now, followUp); err != nil {
+			follow_up_at=$3, sla_due_at=NULL, updated_at=now() WHERE id=$1`, ticketID, sm.at, followUpAt(sm.at, in.FollowUpDays)); err != nil {
 			return err
 		}
 		return activity.Record(ctx, tx, "ticket", ticketID, "replied", map[string]any{"to": reqEmail})
@@ -305,6 +365,61 @@ func (s *Service) Reply(ctx context.Context, ticketID int64, in ReplyInput) (*Me
 		return nil, fmt.Errorf("reply was sent but could not be saved: %w", err)
 	}
 	return s.message(ctx, id)
+}
+
+type ComposeInput struct {
+	MailboxID     int64    `json:"mailbox_id"`
+	To            []string `json:"to"`
+	Cc            []string `json:"cc"`
+	Subject       string   `json:"subject"`
+	Body          string   `json:"body"`
+	AttachmentIDs []int64  `json:"attachment_ids"`
+	FollowUpDays  int      `json:"follow_up_days"`
+}
+
+// Compose sends a brand-new email and opens a ticket for the conversation
+// (status pending: waiting on them). Their reply threads back into it.
+func (s *Service) Compose(ctx context.Context, in ComposeInput) (int64, error) {
+	if in.FollowUpDays < 0 || in.FollowUpDays > 90 {
+		return 0, fmt.Errorf("%w: follow-up must be 0-90 days", ErrInvalidPatch)
+	}
+	subject := strings.TrimSpace(in.Subject)
+	if subject == "" {
+		return 0, fmt.Errorf("%w: subject is required", ErrInvalidPatch)
+	}
+	mb, err := s.Mailbox(ctx, in.MailboxID)
+	if err != nil {
+		return 0, err
+	}
+	to, err := parseAddrs(in.To)
+	if err != nil {
+		return 0, err
+	}
+	cc, err := parseAddrs(in.Cc)
+	if err != nil {
+		return 0, err
+	}
+	sm, err := s.send(ctx, outgoing{mb: mb, to: to, cc: cc, subject: subject, body: in.Body, attachmentIDs: in.AttachmentIDs})
+	if err != nil {
+		return 0, err
+	}
+	var ticketID int64
+	err = pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+		if err := tx.QueryRow(ctx, `INSERT INTO tickets (mailbox_id, subject, requester_email, requester_name, status, unread,
+			message_count, last_message_at, last_outbound_at, follow_up_at, created_at)
+			VALUES ($1,$2,$3,$4,'pending',false,1,$5,$5,$6,$5) RETURNING id`,
+			mb.ID, subject, to[0].Email, to[0].Name, sm.at, followUpAt(sm.at, in.FollowUpDays)).Scan(&ticketID); err != nil {
+			return err
+		}
+		if _, err := recordOutbound(ctx, tx, ticketID, mb, sm); err != nil {
+			return err
+		}
+		return activity.Record(ctx, tx, "ticket", ticketID, "composed", map[string]any{"to": to[0].Email})
+	})
+	if err != nil {
+		return 0, fmt.Errorf("email was sent but could not be saved: %w", err)
+	}
+	return ticketID, nil
 }
 
 // AddNote stores an internal note; it never leaves workdesk.

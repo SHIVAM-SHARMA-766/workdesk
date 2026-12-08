@@ -1,10 +1,11 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertCircle, AlarmClock, Archive, Bell, Bookmark, BookmarkPlus, Clock, Inbox as InboxIcon, Layers, Mail, RefreshCw, Search, ShieldOff, X } from 'lucide-react'
+import { AlertCircle, AlarmClock, Archive, Bell, Bookmark, BookmarkPlus, Clock, Inbox as InboxIcon, Layers, Mail, PenSquare, RefreshCw, Search, ShieldOff, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { del, get, post } from '../../lib/api'
 import { initials, relTime, slaClass, slaLabel } from '../../lib/format'
 import type { Mailbox, SavedView, Ticket } from '../../lib/types'
+import { ComposeDialog } from './ComposeDialog'
 import { TicketView } from './TicketView'
 
 const VIEWS = [
@@ -26,6 +27,7 @@ export function Inbox() {
   const tag = params.get('tag') ?? ''
   const selected = Number(params.get('t')) || null
   const [search, setSearch] = useState(q)
+  const [composing, setComposing] = useState(false)
 
   const set = (patch: Record<string, string | null>) => {
     const next = new URLSearchParams(params)
@@ -80,6 +82,11 @@ export function Inbox() {
         searchRef.current?.focus()
         return
       }
+      if (e.key === 'c') {
+        e.preventDefault()
+        setComposing(true)
+        return
+      }
       if (e.key !== 'j' && e.key !== 'k') return
       if (!tickets.length) return
       const idx = tickets.findIndex((x) => x.id === selected)
@@ -97,6 +104,9 @@ export function Inbox() {
     <div className="flex h-full">
       {/* Folders */}
       <div className="flex w-52 shrink-0 flex-col border-r border-zinc-200 bg-white/50 p-2 dark:border-zinc-800 dark:bg-zinc-900/50">
+        <button className="btn-primary mb-3 w-full" onClick={() => setComposing(true)} title="New email (c)">
+          <PenSquare size={15} />New email
+        </button>
         {VIEWS.map((v) => (
           <button key={v.key} onClick={() => set({ view: v.key === 'inbox' ? null : v.key, t: null })}
             className={`flex items-center gap-2 rounded-md px-2 py-1.5 text-sm ${view === v.key
@@ -210,6 +220,16 @@ export function Inbox() {
           )}
         </div>
       </div>
+
+      {composing && (
+        <ComposeDialog defaultMailbox={mailbox ? Number(mailbox) : undefined} onClose={() => setComposing(false)}
+          onSent={(id) => {
+            setComposing(false)
+            qc.invalidateQueries({ queryKey: ['tickets'] })
+            qc.invalidateQueries({ queryKey: ['ticket-counts'] })
+            set({ view: 'pending', t: String(id) })
+          }} />
+      )}
 
       {/* Detail */}
       <div className="min-w-0 flex-1">

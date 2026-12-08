@@ -22,6 +22,7 @@ import (
 
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/auth"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/files"
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/settings"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/helpdesk"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/platform/config"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/platform/db"
@@ -150,7 +151,7 @@ func run(ctx context.Context, cfg *config.Config, args []string) error {
 			return fmt.Errorf("migrate: %w", err)
 		}
 		hd := &helpdesk.Service{DB: pool, Box: box, Files: &files.Store{Dir: filepath.Join(cfg.DataDir, "files")},
-			ProxyKey: deriveKey(cfg.MasterKey, "image-proxy")}
+			ProxyKey: deriveKey(cfg.MasterKey, "image-proxy"), Settings: &settings.Store{DB: pool}}
 		runner := helpdesk.NewRunner(hd, time.Minute)
 		go runner.Run(ctx)
 		return serve(ctx, cfg, server.Deps{Cfg: cfg, DB: pool, Auth: authSvc, Helpdesk: hd, Runner: runner, Web: web.FS()})

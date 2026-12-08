@@ -12,6 +12,7 @@ import (
 
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/activity"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/auth"
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/settings"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/tags"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/helpdesk"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/platform/config"
@@ -63,6 +64,8 @@ func New(d Deps) http.Handler {
 
 	actH := &activity.Handler{DB: d.DB}
 	mux.HandleFunc("GET /api/activity", auth.Require(actH.List))
+
+	(&settings.Store{DB: d.DB}).Routes(mux, auth.Require)
 
 	if d.Helpdesk != nil {
 		(&helpdesk.Handler{Svc: d.Helpdesk, Runner: d.Runner}).Routes(mux)

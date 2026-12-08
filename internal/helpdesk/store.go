@@ -16,6 +16,7 @@ import (
 
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/activity"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/files"
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/settings"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/platform/secret"
 )
 
@@ -26,6 +27,8 @@ type Service struct {
 	Now   func() time.Time
 	// ProxyKey signs image-proxy URLs (derived from the master key).
 	ProxyKey []byte
+	// Settings is optional; nil means defaults (images load through the proxy).
+	Settings *settings.Store
 	// Dialers are swappable for tests (in-memory IMAP, fake SMTP).
 	IMAP IMAPDialer
 	SMTP SMTPSender

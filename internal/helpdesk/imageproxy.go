@@ -17,6 +17,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/settings"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/platform/httpx"
 )
 
@@ -51,9 +52,25 @@ func (s *Service) MessageHTMLWithImages(ctx context.Context, id int64) (string, 
 	if err != nil {
 		return "", err
 	}
-	return remoteSrcRe.ReplaceAllStringFunc(m.HTML, func(match string) string {
+	return s.proxyImages(m.HTML), nil
+}
+
+func (s *Service) proxyImages(html string) string {
+	return remoteSrcRe.ReplaceAllStringFunc(html, func(match string) string {
 		return `src="` + s.proxied(remoteSrcRe.FindStringSubmatch(match)[1]) + `"`
-	}), nil
+	})
+}
+
+// loadImages reports the owner's "load remote images automatically" choice.
+func (s *Service) loadImages(ctx context.Context) bool {
+	if s.Settings == nil {
+		return settings.Defaults().LoadRemoteImages
+	}
+	st, err := s.Settings.Get(ctx)
+	if err != nil {
+		return false // fail closed: no remote fetches if preferences are unreadable
+	}
+	return st.LoadRemoteImages
 }
 
 func publicAddr(a netip.Addr) bool {

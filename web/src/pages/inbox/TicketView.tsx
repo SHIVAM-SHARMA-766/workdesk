@@ -186,7 +186,7 @@ function MailCard({ m }: { m: Message }) {
         <time className="shrink-0 text-xs text-zinc-500" dateTime={m.sent_at}>{fullTime(m.sent_at)}</time>
       </div>
       {m.html ? <MailFrame html={withImages ?? m.html} /> : <p className="whitespace-pre-wrap px-4 py-3 text-sm">{m.text}</p>}
-      {m.has_remote_images && !withImages && (
+      {m.has_remote_images && !withImages && !m.images_loaded && (
         <p className="flex items-center gap-1.5 border-t border-zinc-100 px-4 py-1.5 text-xs text-zinc-500 dark:border-zinc-800">
           <ImageOff size={12} />Remote images blocked to stop tracking.
           <button className="text-brand-600 hover:underline" disabled={loadImages.isPending} onClick={() => loadImages.mutate()}>
@@ -215,14 +215,31 @@ function MailFrame({ html }: { html: string }) {
   const ref = useRef<HTMLIFrameElement>(null)
   const [height, setHeight] = useState(120)
   const doc = `<!doctype html><html><head><meta charset="utf-8"><base target="_blank"><style>
-    body{margin:0;padding:12px 16px;font:14px/1.5 system-ui,sans-serif;color:#18181b;background:#fff;word-wrap:break-word}
+    html{overflow-x:hidden} body{margin:0;padding:12px 16px;font:14px/1.5 system-ui,sans-serif;color:#18181b;background:#fff;overflow-wrap:anywhere}
     img{max-width:100%;height:auto} img[data-remote-src]{display:none} table{max-width:100%}
     blockquote{margin:0 0 0 .5em;padding-left:.75em;border-left:2px solid #d4d4d8;color:#52525b}
   </style></head><body>${html}</body></html>`
+  // Newsletters are usually fixed 600px tables; scale them down to the pane
+  // instead of clipping the right side.
   const measure = () => {
-    const b = ref.current?.contentDocument?.body
-    if (b) setHeight(Math.min(Math.max(b.scrollHeight + 4, 60), 4000))
+    const f = ref.current
+    const doc = f?.contentDocument
+    const b = doc?.body
+    if (!f || !doc || !b) return
+    b.style.zoom = '1'
+    const avail = f.clientWidth
+    const wide = doc.documentElement.scrollWidth
+    if (wide > avail + 2) b.style.zoom = String(Math.max(avail / wide, 0.5))
+    const z = Number(b.style.zoom) || 1
+    setHeight(Math.min(Math.max(Math.ceil(b.scrollHeight * z) + 8, 60), 6000))
   }
+  useEffect(() => {
+    const f = ref.current
+    if (!f) return
+    const ro = new ResizeObserver(() => measure())
+    ro.observe(f)
+    return () => ro.disconnect()
+  })
   return (
     <iframe ref={ref} title="Message" srcDoc={doc} onLoad={measure} style={{ height }}
       sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" className="block w-full border-0 bg-white" />

@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/files"
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/settings"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/platform/secret"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/platform/testdb"
 )
@@ -186,6 +188,55 @@ Date: `+now.Format(time.RFC1123Z)+`
 		if publicAddr(netip.MustParseAddr(addr)) != want {
 			t.Errorf("publicAddr(%s) != %v", addr, want)
 		}
+	}
+
+	// Remote images load through the proxy by default; the setting turns it off.
+	if d, _ := svc.GetTicket(ctx, li.ID, false); !d.Messages[0].ImagesLoaded || !strings.Contains(d.Messages[0].HTML, "/api/image-proxy?u=") {
+		t.Fatalf("images should auto-load: %+v", d.Messages[0])
+	}
+	svc.Settings = &settings.Store{DB: pool}
+	if _, err := pool.Exec(ctx, `INSERT INTO app_settings (key, value) VALUES ('load_remote_images', 'false')`); err != nil {
+		t.Fatal(err)
+	}
+	if d, _ := svc.GetTicket(ctx, li.ID, false); d.Messages[0].ImagesLoaded || strings.Contains(d.Messages[0].HTML, "image-proxy") {
+		t.Fatalf("images should stay blocked: %+v", d.Messages[0])
+	}
+
+	// Compose a new email: validation, delivery, ticket, and the answer threads back.
+	if _, err := svc.Compose(ctx, ComposeInput{MailboxID: mb.ID, To: []string{"not-an-address"}, Subject: "x", Body: "y"}); !errors.Is(err, ErrInvalidPatch) {
+		t.Fatalf("bad address accepted: %v", err)
+	}
+	if _, err := svc.Compose(ctx, ComposeInput{MailboxID: mb.ID, To: []string{"a@b.com"}, Body: "y"}); !errors.Is(err, ErrInvalidPatch) {
+		t.Fatalf("missing subject accepted: %v", err)
+	}
+	newID, err := svc.Compose(ctx, ComposeInput{MailboxID: mb.ID, To: []string{"Priya Nair <Priya@Acme.io>", "hr@acme.io"},
+		Cc: []string{"me2@example.com"}, Subject: "Application: DevOps Engineer", Body: "Hi Priya,\n\nPlease find my CV.", FollowUpDays: 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, _ := Parse(outbox[len(outbox)-1])
+	if out.Subject != "Application: DevOps Engineer" || len(out.To) != 2 || out.To[0].Email != "priya@acme.io" || len(out.Cc) != 1 || out.InReplyTo != "" {
+		t.Fatalf("composed mail: %+v", out)
+	}
+	nd, _ := svc.GetTicket(ctx, newID, false)
+	if nd.Ticket.Status != "pending" || nd.Ticket.RequesterEmail != "priya@acme.io" || nd.Ticket.RequesterName != "Priya Nair" ||
+		nd.Ticket.FollowUpAt == nil || len(nd.Messages) != 1 || nd.Messages[0].Direction != "out" {
+		t.Fatalf("composed ticket: %+v", nd.Ticket)
+	}
+	appendMsg(t, imapUser, `From: Priya Nair <priya@acme.io>
+To: me@gmail.com
+Subject: Re: Application: DevOps Engineer
+Message-ID: <p1@acme.io>
+In-Reply-To: <`+out.MessageID+`>
+Date: `+time.Now().UTC().Format(time.RFC1123Z)+`
+
+Thanks, shortlisted!`, time.Now())
+	mb, _ = svc.Mailbox(ctx, mb.ID)
+	if _, err := svc.SyncMailbox(ctx, mb); err != nil {
+		t.Fatal(err)
+	}
+	if nd, _ := svc.GetTicket(ctx, newID, false); nd.Ticket.Status != "open" || nd.Ticket.MessageCount != 2 || nd.Ticket.FollowUpAt != nil {
+		t.Fatalf("answer to composed mail did not thread: %+v", nd.Ticket)
 	}
 
 	// Saved views: unknown params are dropped.

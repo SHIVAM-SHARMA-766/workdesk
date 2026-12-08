@@ -30,6 +30,9 @@ Tick items as they merge.
 - [x] Automated mail (lists, bounces, auto-replies) filed under **Updates**
 - [x] Views (Inbox, Waiting on them, Snoozed, Updates, Resolved, All, Spam), per-mailbox filter, keyboard triage (j/k, e, r, /, Esc)
 - [x] Search: FTS over subject, requester and message bodies
+- [x] Compose new email (opens a ticket in Waiting on them; the answer threads back)
+- [x] Remote images load through the proxy by default (Preferences toggle); wide newsletters scale to the pane
+- [x] Verified in a real browser (headless Chromium E2E): login + 2FA, images, compose with real Gmail SMTP
 - [x] Outbound attachments (upload endpoint, 20 MB per reply)
 - [x] Sync Gmail "Sent" folder (replies written in Gmail itself; only mail that threads into an existing ticket)
 - [x] Remote-image proxy ("show images" per message; signed URLs, public IPs only, images only)

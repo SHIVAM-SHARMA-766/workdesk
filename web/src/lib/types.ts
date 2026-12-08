@@ -93,6 +93,7 @@ export interface Message {
   text: string
   html: string
   has_remote_images: boolean
+  images_loaded: boolean
   auto_submitted: boolean
   sent_at: string
   attachments: Attachment[]
