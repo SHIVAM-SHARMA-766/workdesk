@@ -1,0 +1,10 @@
+[Unit]
+Description=workdesk monthly restore drill
+After=postgresql.service
+Requires=postgresql.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/workdesk/restore-drill.sh
+Nice=10
+IOSchedulingClass=idle

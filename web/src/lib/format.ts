@@ -23,3 +23,18 @@ export function initials(name: string, email: string): string {
   const parts = src.split(/[\s@._-]+/).filter(Boolean)
   return ((parts[0]?.[0] ?? '?') + (parts[1]?.[0] ?? '')).toUpperCase()
 }
+
+// SLA label: "Overdue 3h", "Due in 45m", "Due in 5h".
+export function slaLabel(iso: string): { text: string; level: 'overdue' | 'soon' | 'ok' } {
+  const ms = new Date(iso).getTime() - Date.now()
+  const abs = Math.abs(ms)
+  const span = abs < 3600_000 ? `${Math.max(1, Math.round(abs / 60_000))}m` : abs < 86400_000 ? `${Math.round(abs / 3600_000)}h` : `${Math.round(abs / 86400_000)}d`
+  if (ms < 0) return { text: `Overdue ${span}`, level: 'overdue' }
+  return { text: `Due in ${span}`, level: ms < 2 * 3600_000 ? 'soon' : 'ok' }
+}
+
+export const slaClass = {
+  overdue: 'bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300',
+  soon: 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200',
+  ok: 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300',
+}

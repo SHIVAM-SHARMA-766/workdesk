@@ -83,13 +83,15 @@ fi
 chmod 0750 /etc/workdesk && chgrp workdesk /etc/workdesk
 
 log "systemd units, backup script, Caddy config"
-install -m 0644 "$DEPLOY_DIR/workdesk.service" "$DEPLOY_DIR/workdesk-backup.service" "$DEPLOY_DIR/workdesk-backup.timer" /etc/systemd/system/
+install -m 0644 "$DEPLOY_DIR/workdesk.service" "$DEPLOY_DIR/workdesk-backup.service" "$DEPLOY_DIR/workdesk-backup.timer" \
+  "$DEPLOY_DIR/workdesk-restore-drill.service" "$DEPLOY_DIR/workdesk-restore-drill.timer" /etc/systemd/system/
 install -m 0755 "$DEPLOY_DIR/backup.sh" /opt/workdesk/backup.sh
+install -m 0755 "$DEPLOY_DIR/restore-drill.sh" /opt/workdesk/restore-drill.sh
 install -m 0644 "$DEPLOY_DIR/Caddyfile" /etc/caddy/Caddyfile
 install -d -o caddy -g caddy /var/log/caddy
 systemctl daemon-reload
-systemctl enable workdesk.service workdesk-backup.timer >/dev/null
-systemctl start workdesk-backup.timer
+systemctl enable workdesk.service workdesk-backup.timer workdesk-restore-drill.timer >/dev/null
+systemctl start workdesk-backup.timer workdesk-restore-drill.timer
 sudo -u caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null
 chown -R caddy:caddy /var/log/caddy
 systemctl reload caddy || systemctl restart caddy

@@ -16,7 +16,7 @@ Tick items as they merge.
 - [x] DNS: `desk` A record → 129.146.47.130 at Hostinger
 - [x] `make bootstrap` on e2-micro-1, then `make deploy` (live 2026-12-08, Let's Encrypt cert)
 - [x] First backup lands in the bucket
-- [ ] Restore drill (script + monthly run)
+- [x] Restore drill: monthly timer takes a fresh backup, restores it into a scratch DB, compares row counts
 - **Done when:** login with 2FA works at `https://desk.dev2ops.in`, backup lands in bucket.
 
 ## Phase 1 — Helpdesk (4 Gmail inboxes)
@@ -30,13 +30,13 @@ Tick items as they merge.
 - [x] Automated mail (lists, bounces, auto-replies) filed under **Updates**
 - [x] Views (Inbox, Waiting on them, Snoozed, Updates, Resolved, All, Spam), per-mailbox filter, keyboard triage (j/k, e, r, /, Esc)
 - [x] Search: FTS over subject, requester and message bodies
-- [ ] Outbound attachments
+- [x] Outbound attachments (upload endpoint, 20 MB per reply)
 - [x] Sync Gmail "Sent" folder (replies written in Gmail itself; only mail that threads into an existing ticket)
-- [ ] Remote-image proxy ("show images" per message)
-- [ ] SLA timer
-- [ ] Saved filters
+- [x] Remote-image proxy ("show images" per message; signed URLs, public IPs only, images only)
+- [x] SLA timer (first response: urgent 1h, high 4h, normal 24h, low 72h) + Overdue view
+- [x] Saved filters (saved views)
 - [x] Reply templates with variables
-- [ ] Automation rules v1 (on mail received)
+- [x] Automation rules v1 (on mail received)
 - [x] Follow-up reminders ("no reply in N days")
 - **Done when:** a real email to any of the 4 addresses becomes a ticket and an in-app reply lands in the same Gmail thread.
 

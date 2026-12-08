@@ -2,10 +2,10 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Bell, Check, CornerUpLeft, ImageOff, Paperclip, StickyNote, Tag as TagIcon, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { FormError } from '../../auth/AuthLayout'
-import { del, get, patch, post, put } from '../../lib/api'
-import { bytes, fullTime, initials } from '../../lib/format'
+import { del, get, patch, post, put, upload } from '../../lib/api'
+import { bytes, fullTime, initials, slaClass, slaLabel } from '../../lib/format'
 import { renderTemplate } from '../../lib/templateVars'
-import type { Message, Priority, ReplyTemplate, Tag, Ticket, TicketDetail, TicketStatus } from '../../lib/types'
+import type { Message, Priority, ReplyTemplate, Tag, Ticket, TicketDetail, TicketStatus, Upload } from '../../lib/types'
 
 const STATUSES: TicketStatus[] = ['new', 'open', 'pending', 'resolved', 'closed', 'spam']
 const PRIORITIES: Priority[] = ['low', 'normal', 'high', 'urgent']
@@ -125,6 +125,10 @@ export function TicketView({ id, onClose }: { id: number; onClose: () => void })
           {t.tags.map((g) => (
             <span key={g.id} className="rounded px-1.5 py-0.5 text-xs text-white" style={{ background: g.color }}>{g.name}</span>
           ))}
+          {t.sla_due_at && (() => {
+            const s = slaLabel(t.sla_due_at)
+            return <span className={`rounded px-1.5 py-0.5 text-xs font-medium ${slaClass[s.level]}`} title="First-response target for this priority">{s.text}</span>
+          })()}
           {t.follow_up_at && (
             <span className="rounded bg-sky-100 px-1.5 py-0.5 text-xs text-sky-800 dark:bg-sky-950 dark:text-sky-200" title="Reopens if they have not replied">
               Follow up {fullTime(t.follow_up_at)}
@@ -144,18 +148,28 @@ export function TicketView({ id, onClose }: { id: number; onClose: () => void })
 }
 
 function MessageCard({ m }: { m: Message }) {
-  if (m.direction === 'note') {
-    return (
-      <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm dark:border-amber-900 dark:bg-amber-950/30">
-        <p className="mb-1 flex items-center gap-1.5 text-xs font-medium text-amber-700 dark:text-amber-300">
-          <StickyNote size={12} />Internal note · {fullTime(m.sent_at)}
-        </p>
-        <p className="whitespace-pre-wrap">{m.text}</p>
-      </div>
-    )
-  }
+  return m.direction === 'note' ? <NoteCard m={m} /> : <MailCard m={m} />
+}
+
+function NoteCard({ m }: { m: Message }) {
+  return (
+    <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm dark:border-amber-900 dark:bg-amber-950/30">
+      <p className="mb-1 flex items-center gap-1.5 text-xs font-medium text-amber-700 dark:text-amber-300">
+        <StickyNote size={12} />Internal note · {fullTime(m.sent_at)}
+      </p>
+      <p className="whitespace-pre-wrap">{m.text}</p>
+    </div>
+  )
+}
+
+function MailCard({ m }: { m: Message }) {
   const out = m.direction === 'out'
   const files = m.attachments.filter((a) => !a.inline)
+  const [withImages, setWithImages] = useState<string | null>(null)
+  const loadImages = useMutation({
+    mutationFn: () => get<{ html: string }>(`/api/messages/${m.id}/html?images=1`),
+    onSuccess: (r) => setWithImages(r.html),
+  })
   return (
     <div className={`card overflow-hidden ${out ? 'ml-10 border-brand-200 dark:border-brand-500/30' : 'mr-10'}`}>
       <div className="flex items-center gap-3 border-b border-zinc-100 px-4 py-2.5 dark:border-zinc-800">
@@ -171,10 +185,14 @@ function MessageCard({ m }: { m: Message }) {
         {m.auto_submitted && <span className="rounded bg-zinc-100 px-1.5 text-[10px] text-zinc-500 dark:bg-zinc-800">automated</span>}
         <time className="shrink-0 text-xs text-zinc-500" dateTime={m.sent_at}>{fullTime(m.sent_at)}</time>
       </div>
-      {m.html ? <MailFrame html={m.html} /> : <p className="whitespace-pre-wrap px-4 py-3 text-sm">{m.text}</p>}
-      {m.has_remote_images && (
+      {m.html ? <MailFrame html={withImages ?? m.html} /> : <p className="whitespace-pre-wrap px-4 py-3 text-sm">{m.text}</p>}
+      {m.has_remote_images && !withImages && (
         <p className="flex items-center gap-1.5 border-t border-zinc-100 px-4 py-1.5 text-xs text-zinc-500 dark:border-zinc-800">
           <ImageOff size={12} />Remote images blocked to stop tracking.
+          <button className="text-brand-600 hover:underline" disabled={loadImages.isPending} onClick={() => loadImages.mutate()}>
+            {loadImages.isPending ? 'Loading…' : 'Show images'}
+          </button>
+          <span className="text-zinc-400">(fetched by the server, so your IP stays hidden)</span>
         </p>
       )}
       {files.length > 0 && (
@@ -218,13 +236,23 @@ function Composer({ ticket, onSent }: { ticket: Ticket; onSent: () => void }) {
   const [cc, setCc] = useState('')
   const [showCc, setShowCc] = useState(false)
   const [followUp, setFollowUp] = useState(0)
+  const [files, setFiles] = useState<Upload[]>([])
+  const fileRef = useRef<HTMLInputElement>(null)
+  const addFiles = useMutation({
+    mutationFn: async (list: FileList) => {
+      const out: Upload[] = []
+      for (const f of Array.from(list)) out.push(await upload<Upload>('/api/uploads', f))
+      return out
+    },
+    onSuccess: (u) => setFiles((cur) => [...cur, ...u]),
+  })
   const ref = useRef<HTMLTextAreaElement>(null)
   const templates = useQuery({ queryKey: ['reply-templates'], queryFn: () => get<{ items: ReplyTemplate[] }>('/api/reply-templates') })
   const send = useMutation({
     mutationFn: () => mode === 'reply'
-      ? post(`/api/tickets/${ticketId}/reply`, { body, cc: cc.split(/[,\s]+/).filter(Boolean), follow_up_days: followUp })
+      ? post(`/api/tickets/${ticketId}/reply`, { body, cc: cc.split(/[,\s]+/).filter(Boolean), follow_up_days: followUp, attachment_ids: files.map((f) => f.id) })
       : post(`/api/tickets/${ticketId}/notes`, { body }),
-    onSuccess: () => { setBody(''); setCc(''); setFollowUp(0); onSent() },
+    onSuccess: () => { setBody(''); setCc(''); setFollowUp(0); setFiles([]); onSent() },
   })
   const insertTemplate = (id: string) => {
     const tpl = templates.data?.items.find((x) => String(x.id) === id)
@@ -263,10 +291,28 @@ function Composer({ ticket, onSent }: { ticket: Ticket; onSent: () => void }) {
       <textarea ref={ref} className="input min-h-24 resize-y" placeholder={note ? 'Only you can see notes…' : 'Write a reply…  (r to focus, Ctrl+Enter to send)'}
         value={body} onChange={(e) => setBody(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && body.trim()) send.mutate() }} />
+      {!note && files.length > 0 && (
+        <div className="mt-2 flex flex-wrap gap-2">
+          {files.map((f) => (
+            <span key={f.id} className="flex items-center gap-1.5 rounded-md border border-zinc-200 px-2 py-1 text-xs dark:border-zinc-700">
+              <Paperclip size={12} />{f.filename} <span className="text-zinc-400">{bytes(f.size)}</span>
+              <button aria-label={`Remove ${f.filename}`} onClick={() => setFiles((c) => c.filter((x) => x.id !== f.id))}><X size={12} /></button>
+            </span>
+          ))}
+        </div>
+      )}
       <div className="mt-2 flex items-center gap-3">
         <button className="btn-primary" disabled={!body.trim() || send.isPending} onClick={() => send.mutate()}>
           {send.isPending ? 'Sending…' : note ? 'Add note' : 'Send reply'}
         </button>
+        {!note && (
+          <>
+            <input ref={fileRef} type="file" multiple className="hidden" onChange={(e) => { if (e.target.files?.length) addFiles.mutate(e.target.files); e.target.value = '' }} />
+            <button className="btn-ghost py-1.5" onClick={() => fileRef.current?.click()} disabled={addFiles.isPending} title="Attach files (max 20 MB total)">
+              <Paperclip size={14} />{addFiles.isPending ? 'Uploading…' : 'Attach'}
+            </button>
+          </>
+        )}
         {!note && (
           <select className="input w-auto py-1.5 text-xs" value={followUp} onChange={(e) => setFollowUp(Number(e.target.value))} aria-label="Follow up">
             <option value={0}>No follow-up</option>
@@ -276,7 +322,7 @@ function Composer({ ticket, onSent }: { ticket: Ticket; onSent: () => void }) {
             <option value={14}>Follow up in 2 weeks</option>
           </select>
         )}
-        <FormError error={send.error} />
+        <FormError error={send.error || addFiles.error} />
       </div>
     </div>
   )

@@ -1,14 +1,15 @@
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
-import { AlertCircle, Archive, Bell, Clock, Inbox as InboxIcon, Layers, Mail, RefreshCw, Search, ShieldOff } from 'lucide-react'
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { AlertCircle, AlarmClock, Archive, Bell, Bookmark, BookmarkPlus, Clock, Inbox as InboxIcon, Layers, Mail, RefreshCw, Search, ShieldOff, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { get, post } from '../../lib/api'
-import { initials, relTime } from '../../lib/format'
-import type { Mailbox, Ticket } from '../../lib/types'
+import { del, get, post } from '../../lib/api'
+import { initials, relTime, slaClass, slaLabel } from '../../lib/format'
+import type { Mailbox, SavedView, Ticket } from '../../lib/types'
 import { TicketView } from './TicketView'
 
 const VIEWS = [
   { key: 'inbox', label: 'Inbox', icon: InboxIcon },
+  { key: 'overdue', label: 'Overdue', icon: AlarmClock },
   { key: 'pending', label: 'Waiting on them', icon: Clock },
   { key: 'snoozed', label: 'Snoozed', icon: Bell },
   { key: 'updates', label: 'Updates', icon: Layers },
@@ -22,6 +23,7 @@ export function Inbox() {
   const view = params.get('view') ?? 'inbox'
   const mailbox = params.get('mailbox') ?? ''
   const q = params.get('q') ?? ''
+  const tag = params.get('tag') ?? ''
   const selected = Number(params.get('t')) || null
   const [search, setSearch] = useState(q)
 
@@ -31,6 +33,20 @@ export function Inbox() {
     setParams(next, { replace: true })
   }
 
+  const qc = useQueryClient()
+  const views = useQuery({ queryKey: ['saved-views'], queryFn: () => get<{ items: SavedView[] }>('/api/saved-views') })
+  const saveView = useMutation({
+    mutationFn: (name: string) => post('/api/saved-views', { name, params: { view, mailbox, q, tag } }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['saved-views'] }),
+  })
+  const deleteView = useMutation({
+    mutationFn: (id: number) => del(`/api/saved-views/${id}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['saved-views'] }),
+  })
+  const filtered = view !== 'inbox' || !!mailbox || !!q || !!tag
+  const activeView = views.data?.items.find((v) =>
+    (v.params.view ?? 'inbox') === view && (v.params.mailbox ?? '') === mailbox && (v.params.q ?? '') === q && (v.params.tag ?? '') === tag)
+
   const mailboxes = useQuery({ queryKey: ['mailboxes'], queryFn: () => get<{ items: Mailbox[] }>('/api/mailboxes') })
   const counts = useQuery({
     queryKey: ['ticket-counts'],
@@ -38,11 +54,12 @@ export function Inbox() {
     refetchInterval: 60_000,
   })
   const list = useInfiniteQuery({
-    queryKey: ['tickets', view, mailbox, q],
+    queryKey: ['tickets', view, mailbox, q, tag],
     queryFn: ({ pageParam }) => {
       const sp = new URLSearchParams({ view })
       if (mailbox) sp.set('mailbox', mailbox)
       if (q) sp.set('q', q)
+      if (tag) sp.set('tag', tag)
       if (pageParam) sp.set('cursor', pageParam)
       return get<{ items: Ticket[]; next_cursor?: string }>(`/api/tickets?${sp}`)
     },
@@ -86,9 +103,30 @@ export function Inbox() {
               ? 'bg-zinc-200/70 font-medium dark:bg-zinc-800' : 'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800/60'}`}>
             <v.icon size={15} />
             <span className="flex-1 text-left">{v.label}</span>
-            {!!counts.data?.[v.key] && <span className="text-xs text-zinc-500">{counts.data[v.key]}</span>}
+            {!!counts.data?.[v.key] && (
+              <span className={`text-xs ${v.key === 'overdue' ? 'rounded bg-red-100 px-1.5 font-medium text-red-700 dark:bg-red-950 dark:text-red-300' : 'text-zinc-500'}`}>
+                {counts.data[v.key]}
+              </span>
+            )}
           </button>
         ))}
+        {(views.data?.items.length ?? 0) > 0 && <p className="mb-1 mt-5 px-2 text-[11px] font-medium uppercase tracking-wide text-zinc-400">Saved views</p>}
+        {views.data?.items.map((sv) => (
+          <div key={sv.id} className={`group flex items-center rounded-md text-sm ${activeView?.id === sv.id ? 'bg-zinc-200/70 font-medium dark:bg-zinc-800' : 'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800/60'}`}>
+            <button className="flex flex-1 items-center gap-2 truncate px-2 py-1.5 text-left"
+              onClick={() => { setSearch(sv.params.q ?? ''); set({ view: sv.params.view === 'inbox' ? null : sv.params.view ?? null, mailbox: sv.params.mailbox ?? null, q: sv.params.q ?? null, tag: sv.params.tag ?? null, t: null }) }}>
+              <Bookmark size={14} className="shrink-0" /><span className="truncate">{sv.name}</span>
+            </button>
+            <button className="hidden px-1.5 text-zinc-400 hover:text-red-600 group-hover:block" aria-label={`Delete view ${sv.name}`}
+              onClick={() => confirm(`Delete saved view "${sv.name}"?`) && deleteView.mutate(sv.id)}><X size={13} /></button>
+          </div>
+        ))}
+        {filtered && !activeView && (
+          <button className="mt-1 flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs text-brand-600 hover:bg-zinc-100 dark:hover:bg-zinc-800/60"
+            onClick={() => { const n = prompt('Name this view'); if (n?.trim()) saveView.mutate(n.trim()) }}>
+            <BookmarkPlus size={14} />Save current view
+          </button>
+        )}
         <p className="mb-1 mt-5 px-2 text-[11px] font-medium uppercase tracking-wide text-zinc-400">Mailboxes</p>
         <button onClick={() => set({ mailbox: null, t: null })}
           className={`rounded-md px-2 py-1 text-left text-sm ${!mailbox ? 'font-medium' : 'text-zinc-600 dark:text-zinc-400'}`}>All mailboxes</button>
@@ -151,6 +189,10 @@ export function Inbox() {
                   {t.subject || '(no subject)'}
                 </span>
                 <span className="block truncate text-xs text-zinc-500">{t.snippet}</span>
+                {t.sla_due_at && ['new', 'open'].includes(t.status) && (() => {
+                  const s = slaLabel(t.sla_due_at)
+                  return s.level !== 'ok' && <span className={`mt-1 inline-block rounded px-1.5 text-[10px] font-medium ${slaClass[s.level]}`}>{s.text}</span>
+                })()}
                 {t.tags.length > 0 && (
                   <span className="mt-1 flex flex-wrap gap-1">
                     {t.tags.map((g) => (

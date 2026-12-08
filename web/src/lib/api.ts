@@ -33,3 +33,13 @@ export const post = <T,>(p: string, b?: unknown) => api<T>('POST', p, b)
 export const patch = <T,>(p: string, b?: unknown) => api<T>('PATCH', p, b)
 export const del = <T,>(p: string) => api<T>('DELETE', p)
 export const put = <T,>(p: string, b?: unknown) => api<T>('PUT', p, b)
+
+// Multipart upload (the only non-JSON write the server accepts).
+export async function upload<T>(path: string, file: File): Promise<T> {
+  const fd = new FormData()
+  fd.append('file', file)
+  const res = await fetch(path, { method: 'POST', body: fd, headers: { 'X-Workdesk': '1' }, credentials: 'same-origin' })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) throw new ApiError(res.status, data?.error?.code ?? 'error', data?.error?.message ?? 'Upload failed')
+  return data as T
+}

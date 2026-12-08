@@ -8,6 +8,7 @@ import { del, get, post } from '../lib/api'
 import type { Tag } from '../lib/types'
 import { MailboxesSection } from './MailboxesSection'
 import { Page } from './Page'
+import { RulesSection } from './RulesSection'
 import { TemplatesSection } from './TemplatesSection'
 
 export function Settings() {
@@ -15,6 +16,7 @@ export function Settings() {
     <Page title="Settings">
       <div className="space-y-6">
         <MailboxesSection />
+        <RulesSection />
         <TemplatesSection />
         <TagsSection />
         <SecuritySection />

@@ -60,6 +60,7 @@ export interface Ticket {
   priority: Priority
   snoozed_until: string | null
   follow_up_at: string | null
+  sla_due_at: string | null
   unread: boolean
   automated: boolean
   message_count: number
@@ -100,3 +101,20 @@ export interface Message {
 export interface TicketDetail { ticket: Ticket; messages: Message[] }
 
 export interface ReplyTemplate { id: number; name: string; body: string; created_at: string; updated_at: string }
+
+export interface RuleCondition { field: 'from' | 'to' | 'subject' | 'body' | 'mailbox'; op: 'contains' | 'not_contains' | 'equals' | 'starts_with' | 'ends_with'; value: string }
+export interface RuleAction { type: 'add_tag' | 'set_priority' | 'set_status' | 'mark_read'; value: string }
+export interface Rule {
+  id: number
+  name: string
+  enabled: boolean
+  position: number
+  mailbox_id: number | null
+  conditions: RuleCondition[]
+  actions: RuleAction[]
+  stop: boolean
+  hits: number
+  last_hit_at: string | null
+}
+export interface SavedView { id: number; name: string; params: Record<string, string>; position: number }
+export interface Upload { id: number; filename: string; content_type: string; size: number }
