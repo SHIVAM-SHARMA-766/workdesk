@@ -29,6 +29,7 @@ import (
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/search"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/settings"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/timetrack"
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/crm"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/helpdesk"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/kb"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/platform/config"
@@ -164,11 +165,14 @@ func run(ctx context.Context, cfg *config.Config, args []string) error {
 		bd := &boards.Service{DB: pool, Tickets: hd}
 		kbs := &kb.Service{DB: pool, Tickets: hd, IssueIDByKey: bd.IssueIDByKey, PublicURL: cfg.PublicURL}
 		cv := &canvas.Service{DB: pool, Files: hd.Files}
-		ents := entity.Registry{"ticket": hd.ResolveTicket, "issue": bd.ResolveIssue, "page": kbs.ResolvePage, "drawing": cv.ResolveDrawing}
+		cr := &crm.Service{DB: pool, Files: hd.Files, Mail: hd, Due: bd, PublicURL: cfg.PublicURL}
+		ents := entity.Registry{"ticket": hd.ResolveTicket, "issue": bd.ResolveIssue, "page": kbs.ResolvePage, "drawing": cv.ResolveDrawing,
+			"contact": cr.ResolveContact, "company": cr.ResolveCompany, "application": cr.ResolveApplication}
 		return serve(ctx, cfg, server.Deps{Cfg: cfg, DB: pool, Auth: authSvc, Helpdesk: hd, Runner: runner,
 			Boards: bd, Time: &timetrack.Service{DB: pool, Entities: ents}, Links: &links.Service{DB: pool, Entities: ents},
-			KB: kbs, Canvas: cv, Search: map[string]search.Searcher{"ticket": hd.Search, "issue": bd.Search, "page": kbs.Search, "drawing": cv.Search},
-			Web: web.FS()})
+			KB: kbs, Canvas: cv, CRM: cr,
+			Search: map[string]search.Searcher{"ticket": hd.Search, "issue": bd.Search, "page": kbs.Search, "drawing": cv.Search, "crm": cr.Search},
+			Web:    web.FS()})
 
 	default:
 		return fmt.Errorf("unknown command %q\n\n%s", args[0], usage)

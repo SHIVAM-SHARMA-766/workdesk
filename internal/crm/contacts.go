@@ -1,0 +1,614 @@
+// Package crm tracks people and job hunting: companies, contacts with a
+// timeline (notes plus live helpdesk email), an application pipeline with
+// interview rounds, a question bank, offers and a calendar/ICS feed.
+package crm
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/mail"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/boards"
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/activity"
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/entity"
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/files"
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/links"
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/helpdesk"
+)
+
+// What this module may read from others.
+type MailSource interface {
+	MailWith(ctx context.Context, emails []string, limit int) ([]helpdesk.MailRef, error)
+	TicketBrief(ctx context.Context, id int64) (*helpdesk.TicketBrief, error)
+}
+
+type DueSource interface {
+	DueBetween(ctx context.Context, from, to string) ([]boards.DueRef, error)
+}
+
+type Service struct {
+	DB        *pgxpool.Pool
+	Files     *files.Store
+	Mail      MailSource
+	Due       DueSource
+	PublicURL string
+	Now       func() time.Time
+}
+
+func (s *Service) now() time.Time {
+	if s.Now != nil {
+		return s.Now()
+	}
+	return time.Now()
+}
+
+var (
+	ErrInvalid  = errors.New("invalid")
+	ErrConflict = errors.New("conflict")
+)
+
+func invalid(format string, a ...any) error {
+	return fmt.Errorf("%w: %s", ErrInvalid, fmt.Sprintf(format, a...))
+}
+
+func clean(s string, max int, field string) (string, error) {
+	s = strings.TrimSpace(s)
+	if len([]rune(s)) > max {
+		return "", invalid("%s is too long (%d characters max)", field, max)
+	}
+	return s, nil
+}
+
+// --- companies ---
+
+type Company struct {
+	ID           int64     `json:"id"`
+	Name         string    `json:"name"`
+	Domain       string    `json:"domain"`
+	Website      string    `json:"website"`
+	Location     string    `json:"location"`
+	Notes        string    `json:"notes"`
+	CreatedAt    time.Time `json:"created_at"`
+	UpdatedAt    time.Time `json:"updated_at"`
+	Contacts     int       `json:"contacts"`
+	Applications int       `json:"applications"`
+}
+
+const companySelect = `SELECT c.id, c.name, c.domain, c.website, c.location, c.notes, c.created_at, c.updated_at,
+	(SELECT count(*) FROM contacts x WHERE x.company_id = c.id), (SELECT count(*) FROM applications a WHERE a.company_id = c.id)
+	FROM companies c`
+
+func scanCompany(row pgx.Row) (Company, error) {
+	var c Company
+	err := row.Scan(&c.ID, &c.Name, &c.Domain, &c.Website, &c.Location, &c.Notes, &c.CreatedAt, &c.UpdatedAt, &c.Contacts, &c.Applications)
+	return c, err
+}
+
+func (s *Service) Companies(ctx context.Context, q string) ([]Company, error) {
+	rows, err := s.DB.Query(ctx, companySelect+` WHERE $1 = '' OR c.name ILIKE '%' || $1 || '%' OR c.domain ILIKE '%' || $1 || '%'
+		ORDER BY lower(c.name) LIMIT 500`, strings.TrimSpace(q))
+	if err != nil {
+		return nil, err
+	}
+	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Company, error) { return scanCompany(r) })
+	if out == nil {
+		out = []Company{}
+	}
+	return out, err
+}
+
+func (s *Service) Company(ctx context.Context, id int64) (Company, error) {
+	return scanCompany(s.DB.QueryRow(ctx, companySelect+` WHERE c.id=$1`, id))
+}
+
+type CompanyInput struct {
+	Name     *string `json:"name"`
+	Domain   *string `json:"domain"`
+	Website  *string `json:"website"`
+	Location *string `json:"location"`
+	Notes    *string `json:"notes"`
+}
+
+func normDomain(d string) string {
+	d = strings.ToLower(strings.TrimSpace(d))
+	d = strings.TrimPrefix(strings.TrimPrefix(d, "https://"), "http://")
+	d = strings.TrimPrefix(d, "www.")
+	if i := strings.IndexAny(d, "/?#"); i >= 0 {
+		d = d[:i]
+	}
+	return d
+}
+
+func (s *Service) SaveCompany(ctx context.Context, id int64, in CompanyInput) (Company, error) {
+	f := map[string]*string{"name": in.Name, "domain": in.Domain, "website": in.Website, "location": in.Location, "notes": in.Notes}
+	limits := map[string]int{"name": 120, "domain": 120, "website": 300, "location": 120, "notes": 20000}
+	for k, p := range f {
+		if p != nil {
+			v, err := clean(*p, limits[k], k)
+			if err != nil {
+				return Company{}, err
+			}
+			if k == "domain" {
+				v = normDomain(v)
+			}
+			*p = v
+		}
+	}
+	if id == 0 && (in.Name == nil || *in.Name == "") {
+		return Company{}, invalid("company name is required")
+	}
+	if id != 0 && in.Name != nil && *in.Name == "" {
+		return Company{}, invalid("company name cannot be empty")
+	}
+	var err error
+	if id == 0 {
+		err = s.DB.QueryRow(ctx, `INSERT INTO companies (name, domain, website, location, notes)
+			VALUES ($1, coalesce($2,''), coalesce($3,''), coalesce($4,''), coalesce($5,'')) RETURNING id`,
+			in.Name, in.Domain, in.Website, in.Location, in.Notes).Scan(&id)
+	} else {
+		var tag pgconn.CommandTag
+		tag, err = s.DB.Exec(ctx, `UPDATE companies SET name=coalesce($2,name), domain=coalesce($3,domain), website=coalesce($4,website),
+			location=coalesce($5,location), notes=coalesce($6,notes), updated_at=now() WHERE id=$1`,
+			id, in.Name, in.Domain, in.Website, in.Location, in.Notes)
+		if err == nil && tag.RowsAffected() == 0 {
+			err = pgx.ErrNoRows
+		}
+	}
+	if err != nil {
+		if strings.Contains(err.Error(), "companies_name_key") {
+			return Company{}, fmt.Errorf("%w: a company with that name exists", ErrConflict)
+		}
+		return Company{}, err
+	}
+	return s.Company(ctx, id)
+}
+
+// companyFor resolves a company id, or finds/creates one by name.
+func (s *Service) companyFor(ctx context.Context, q interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}, id *int64, name string) (*int64, error) {
+	if id != nil && *id != 0 {
+		var ok bool
+		if err := q.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM companies WHERE id=$1)`, *id).Scan(&ok); err != nil {
+			return nil, err
+		}
+		if !ok {
+			return nil, invalid("company not found")
+		}
+		return id, nil
+	}
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return nil, nil
+	}
+	if len([]rune(name)) > 120 {
+		return nil, invalid("company name too long")
+	}
+	var cid int64
+	err := q.QueryRow(ctx, `WITH ins AS (INSERT INTO companies (name) VALUES ($1) ON CONFLICT DO NOTHING RETURNING id)
+		SELECT id FROM ins UNION ALL SELECT id FROM companies WHERE lower(name)=lower($1) LIMIT 1`, name).Scan(&cid)
+	return &cid, err
+}
+
+func (s *Service) DeleteCompany(ctx context.Context, id int64) error {
+	c, err := s.Company(ctx, id)
+	if err != nil {
+		return err
+	}
+	if c.Applications > 0 {
+		return fmt.Errorf("%w: delete its %d application(s) first", ErrConflict, c.Applications)
+	}
+	_, err = s.DB.Exec(ctx, `DELETE FROM companies WHERE id=$1`, id)
+	return err
+}
+
+// --- contacts ---
+
+type Contact struct {
+	ID          int64      `json:"id"`
+	CompanyID   *int64     `json:"company_id"`
+	CompanyName string     `json:"company_name"`
+	Name        string     `json:"name"`
+	Emails      []string   `json:"emails"`
+	Title       string     `json:"title"`
+	Phone       string     `json:"phone"`
+	LinkedIn    string     `json:"linkedin"`
+	Source      string     `json:"source"`
+	Notes       string     `json:"notes"`
+	CreatedAt   time.Time  `json:"created_at"`
+	UpdatedAt   time.Time  `json:"updated_at"`
+	LastContact *time.Time `json:"last_contact"`
+}
+
+const contactSelect = `SELECT x.id, x.company_id, coalesce(c.name, ''), x.name,
+	coalesce((SELECT array_agg(e.email ORDER BY e.email) FROM contact_emails e WHERE e.contact_id = x.id), '{}'),
+	x.title, x.phone, x.linkedin, x.source, x.notes, x.created_at, x.updated_at,
+	(SELECT max(i.at) FROM interactions i WHERE i.contact_id = x.id)
+	FROM contacts x LEFT JOIN companies c ON c.id = x.company_id`
+
+func scanContact(row pgx.Row) (Contact, error) {
+	var c Contact
+	err := row.Scan(&c.ID, &c.CompanyID, &c.CompanyName, &c.Name, &c.Emails, &c.Title, &c.Phone, &c.LinkedIn, &c.Source, &c.Notes,
+		&c.CreatedAt, &c.UpdatedAt, &c.LastContact)
+	return c, err
+}
+
+func (s *Service) Contacts(ctx context.Context, q string, companyID int64) ([]Contact, error) {
+	q = strings.TrimSpace(q)
+	rows, err := s.DB.Query(ctx, contactSelect+` WHERE ($1 = '' OR x.name ILIKE '%' || $1 || '%' OR x.title ILIKE '%' || $1 || '%'
+		OR c.name ILIKE '%' || $1 || '%' OR EXISTS (SELECT 1 FROM contact_emails e WHERE e.contact_id = x.id AND e.email ILIKE '%' || $1 || '%'))
+		AND ($2 = 0 OR x.company_id = $2) ORDER BY lower(x.name) LIMIT 1000`, q, companyID)
+	if err != nil {
+		return nil, err
+	}
+	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Contact, error) { return scanContact(r) })
+	if out == nil {
+		out = []Contact{}
+	}
+	return out, err
+}
+
+func (s *Service) Contact(ctx context.Context, id int64) (Contact, error) {
+	return scanContact(s.DB.QueryRow(ctx, contactSelect+` WHERE x.id=$1`, id))
+}
+
+func (s *Service) ContactByEmail(ctx context.Context, email string) (Contact, error) {
+	return scanContact(s.DB.QueryRow(ctx, contactSelect+` WHERE x.id = (SELECT contact_id FROM contact_emails WHERE email=lower($1))`, strings.TrimSpace(email)))
+}
+
+type ContactInput struct {
+	Name        *string   `json:"name"`
+	Emails      *[]string `json:"emails"`
+	CompanyID   *int64    `json:"company_id"` // 0 clears
+	CompanyName *string   `json:"company_name"`
+	Title       *string   `json:"title"`
+	Phone       *string   `json:"phone"`
+	LinkedIn    *string   `json:"linkedin"`
+	Source      *string   `json:"source"`
+	Notes       *string   `json:"notes"`
+}
+
+func normEmails(in []string) ([]string, error) {
+	seen := map[string]bool{}
+	var out []string
+	for _, e := range in {
+		e = strings.ToLower(strings.TrimSpace(e))
+		if e == "" || seen[e] {
+			continue
+		}
+		a, err := mail.ParseAddress(e)
+		if err != nil || a.Address != e || !strings.Contains(e[strings.Index(e, "@"):], ".") {
+			return nil, invalid("invalid email %q", e)
+		}
+		seen[e] = true
+		out = append(out, e)
+	}
+	if len(out) > 10 {
+		return nil, invalid("at most 10 emails per contact")
+	}
+	return out, nil
+}
+
+func (s *Service) SaveContact(ctx context.Context, id int64, in ContactInput) (Contact, error) {
+	limits := map[string]int{"name": 120, "title": 120, "phone": 40, "linkedin": 300, "source": 120, "notes": 20000}
+	for k, p := range map[string]*string{"name": in.Name, "title": in.Title, "phone": in.Phone, "linkedin": in.LinkedIn, "source": in.Source, "notes": in.Notes} {
+		if p != nil {
+			v, err := clean(*p, limits[k], k)
+			if err != nil {
+				return Contact{}, err
+			}
+			*p = v
+		}
+	}
+	if (id == 0 && (in.Name == nil || *in.Name == "")) || (in.Name != nil && *in.Name == "") {
+		return Contact{}, invalid("name is required")
+	}
+	var emails []string
+	if in.Emails != nil {
+		var err error
+		if emails, err = normEmails(*in.Emails); err != nil {
+			return Contact{}, err
+		}
+	}
+	err := pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+		cname := ""
+		if in.CompanyName != nil {
+			cname = *in.CompanyName
+		}
+		var company *int64
+		clearCompany := in.CompanyID != nil && *in.CompanyID == 0 && cname == ""
+		if !clearCompany {
+			var err error
+			if company, err = s.companyFor(ctx, tx, in.CompanyID, cname); err != nil {
+				return err
+			}
+		}
+		if id == 0 {
+			if err := tx.QueryRow(ctx, `INSERT INTO contacts (company_id, name, title, phone, linkedin, source, notes)
+				VALUES ($1,$2,coalesce($3,''),coalesce($4,''),coalesce($5,''),coalesce($6,''),coalesce($7,'')) RETURNING id`,
+				company, in.Name, in.Title, in.Phone, in.LinkedIn, in.Source, in.Notes).Scan(&id); err != nil {
+				return err
+			}
+			if err := activity.Record(ctx, tx, "contact", id, "created", nil); err != nil {
+				return err
+			}
+		} else {
+			tag, err := tx.Exec(ctx, `UPDATE contacts SET name=coalesce($2,name), title=coalesce($3,title), phone=coalesce($4,phone),
+				linkedin=coalesce($5,linkedin), source=coalesce($6,source), notes=coalesce($7,notes),
+				company_id = CASE WHEN $8 THEN NULL WHEN $9::bigint IS NOT NULL THEN $9 ELSE company_id END, updated_at=now() WHERE id=$1`,
+				id, in.Name, in.Title, in.Phone, in.LinkedIn, in.Source, in.Notes, clearCompany, company)
+			if err != nil {
+				return err
+			}
+			if tag.RowsAffected() == 0 {
+				return pgx.ErrNoRows
+			}
+		}
+		if in.Emails != nil {
+			if _, err := tx.Exec(ctx, `DELETE FROM contact_emails WHERE contact_id=$1`, id); err != nil {
+				return err
+			}
+			for _, e := range emails {
+				var owner int64
+				err := tx.QueryRow(ctx, `INSERT INTO contact_emails (email, contact_id) VALUES ($1,$2)
+					ON CONFLICT (email) DO UPDATE SET email=EXCLUDED.email RETURNING contact_id`, e, id).Scan(&owner)
+				if err != nil {
+					return err
+				}
+				if owner != id {
+					var name string
+					_ = tx.QueryRow(ctx, `SELECT name FROM contacts WHERE id=$1`, owner).Scan(&name)
+					return fmt.Errorf("%w: %s already belongs to %s", ErrConflict, e, name)
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return Contact{}, err
+	}
+	return s.Contact(ctx, id)
+}
+
+func (s *Service) DeleteContact(ctx context.Context, id int64) error {
+	tag, err := s.DB.Exec(ctx, `DELETE FROM contacts WHERE id=$1`, id)
+	if err == nil && tag.RowsAffected() == 0 {
+		err = pgx.ErrNoRows
+	}
+	if err == nil {
+		_, _ = s.DB.Exec(ctx, `DELETE FROM links WHERE (src_type='contact' AND src_id=$1) OR (dst_type='contact' AND dst_id=$1)`, id)
+	}
+	return err
+}
+
+var freeMail = map[string]bool{"gmail.com": true, "googlemail.com": true, "yahoo.com": true, "yahoo.in": true, "outlook.com": true,
+	"hotmail.com": true, "live.com": true, "icloud.com": true, "me.com": true, "proton.me": true, "protonmail.com": true,
+	"rediffmail.com": true, "aol.com": true, "zoho.com": true, "yandex.com": true, "gmx.com": true}
+
+// FromTicket returns the contact for a ticket's requester, creating it (and a
+// company from a non-free-mail domain) when needed, and links the two.
+func (s *Service) FromTicket(ctx context.Context, ticketID int64) (Contact, bool, error) {
+	b, err := s.Mail.TicketBrief(ctx, ticketID)
+	if err != nil {
+		if errors.Is(err, entity.ErrNotFound) {
+			return Contact{}, false, pgx.ErrNoRows
+		}
+		return Contact{}, false, err
+	}
+	email := strings.ToLower(strings.TrimSpace(b.RequesterEmail))
+	if email == "" {
+		return Contact{}, false, invalid("this ticket has no requester address")
+	}
+	if c, err := s.ContactByEmail(ctx, email); err == nil {
+		_ = links.Add(ctx, s.DB, "ticket", ticketID, "contact", c.ID, "requester")
+		return c, false, nil
+	} else if !errors.Is(err, pgx.ErrNoRows) {
+		return Contact{}, false, err
+	}
+	name := strings.TrimSpace(b.RequesterName)
+	if name == "" {
+		name = email[:strings.Index(email, "@")]
+	}
+	in := ContactInput{Name: &name, Emails: &[]string{email}}
+	if domain := email[strings.Index(email, "@")+1:]; !freeMail[domain] {
+		var cid int64
+		err := s.DB.QueryRow(ctx, `SELECT id FROM companies WHERE lower(domain)=$1 LIMIT 1`, domain).Scan(&cid)
+		switch {
+		case err == nil:
+			in.CompanyID = &cid
+		case errors.Is(err, pgx.ErrNoRows):
+			label := domain[:strings.Index(domain+".", ".")]
+			cname := strings.ToUpper(label[:1]) + label[1:]
+			c, err := s.SaveCompany(ctx, 0, CompanyInput{Name: &cname, Domain: &domain})
+			if err != nil && !errors.Is(err, ErrConflict) {
+				return Contact{}, false, err
+			}
+			if err == nil {
+				in.CompanyID = &c.ID
+			} else {
+				in.CompanyName = &cname // name taken: attach to the existing company
+			}
+		default:
+			return Contact{}, false, err
+		}
+	}
+	c, err := s.SaveContact(ctx, 0, in)
+	if err != nil {
+		return Contact{}, false, err
+	}
+	_ = links.Add(ctx, s.DB, "ticket", ticketID, "contact", c.ID, "requester")
+	return c, true, nil
+}
+
+// --- interactions & timeline ---
+
+type Interaction struct {
+	ID            int64     `json:"id"`
+	ContactID     *int64    `json:"contact_id"`
+	CompanyID     *int64    `json:"company_id"`
+	ApplicationID *int64    `json:"application_id"`
+	Kind          string    `json:"kind"`
+	Body          string    `json:"body"`
+	At            time.Time `json:"at"`
+}
+
+type InteractionInput struct {
+	ContactID     *int64     `json:"contact_id"`
+	CompanyID     *int64     `json:"company_id"`
+	ApplicationID *int64     `json:"application_id"`
+	Kind          string     `json:"kind"`
+	Body          string     `json:"body"`
+	At            *time.Time `json:"at"`
+}
+
+func (s *Service) AddInteraction(ctx context.Context, in InteractionInput) (Interaction, error) {
+	switch in.Kind {
+	case "note", "call", "meeting", "message":
+	default:
+		return Interaction{}, invalid("kind must be note, call, meeting or message")
+	}
+	body, err := clean(in.Body, 20000, "text")
+	if err != nil {
+		return Interaction{}, err
+	}
+	if body == "" {
+		return Interaction{}, invalid("text is empty")
+	}
+	if in.ContactID == nil && in.CompanyID == nil && in.ApplicationID == nil {
+		return Interaction{}, invalid("attach the entry to a contact, company or application")
+	}
+	at := s.now()
+	if in.At != nil {
+		at = *in.At
+	}
+	var it Interaction
+	err = s.DB.QueryRow(ctx, `INSERT INTO interactions (contact_id, company_id, application_id, kind, body, at) VALUES ($1,$2,$3,$4,$5,$6)
+		RETURNING id, contact_id, company_id, application_id, kind, body, at`, in.ContactID, in.CompanyID, in.ApplicationID, in.Kind, body, at).
+		Scan(&it.ID, &it.ContactID, &it.CompanyID, &it.ApplicationID, &it.Kind, &it.Body, &it.At)
+	if err != nil && strings.Contains(err.Error(), "foreign key") {
+		return it, invalid("contact, company or application not found")
+	}
+	return it, err
+}
+
+// TimelineItem merges manual entries, emails and interview rounds.
+type TimelineItem struct {
+	Kind     string    `json:"kind"` // note|call|meeting|message|email_in|email_out|round
+	At       time.Time `json:"at"`
+	Title    string    `json:"title"`
+	Body     string    `json:"body"`
+	Href     string    `json:"href,omitempty"`
+	RefID    int64     `json:"ref_id,omitempty"` // interaction id (deletable) or ticket/round id
+	Editable bool      `json:"editable"`
+}
+
+func (s *Service) interactions(ctx context.Context, where string, arg int64) ([]TimelineItem, error) {
+	rows, err := s.DB.Query(ctx, `SELECT id, kind, body, at FROM interactions WHERE `+where+`=$1 ORDER BY at DESC LIMIT 300`, arg)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (TimelineItem, error) {
+		var t TimelineItem
+		err := r.Scan(&t.RefID, &t.Kind, &t.Body, &t.At)
+		t.Editable = true
+		return t, err
+	})
+}
+
+func (s *Service) mailItems(ctx context.Context, emails []string) ([]TimelineItem, error) {
+	if s.Mail == nil || len(emails) == 0 {
+		return nil, nil
+	}
+	refs, err := s.Mail.MailWith(ctx, emails, 100)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]TimelineItem, 0, len(refs))
+	for _, m := range refs {
+		k := "email_in"
+		if m.Direction == "out" {
+			k = "email_out"
+		}
+		out = append(out, TimelineItem{Kind: k, At: m.SentAt, Title: m.Subject, Body: m.Snippet, Href: fmt.Sprintf("/inbox?view=all&t=%d", m.TicketID), RefID: m.TicketID})
+	}
+	return out, nil
+}
+
+func sortTimeline(items []TimelineItem) []TimelineItem {
+	sort.SliceStable(items, func(i, j int) bool { return items[i].At.After(items[j].At) })
+	if items == nil {
+		items = []TimelineItem{}
+	}
+	return items
+}
+
+type ContactDetail struct {
+	Contact      Contact        `json:"contact"`
+	Timeline     []TimelineItem `json:"timeline"`
+	Applications []AppCard      `json:"applications"` // where this contact is the recruiter
+}
+
+func (s *Service) ContactDetail(ctx context.Context, id int64) (*ContactDetail, error) {
+	c, err := s.Contact(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	items, err := s.interactions(ctx, "contact_id", id)
+	if err != nil {
+		return nil, err
+	}
+	mailItems, err := s.mailItems(ctx, c.Emails)
+	if err != nil {
+		return nil, err
+	}
+	apps, err := s.appCards(ctx, `a.recruiter_contact_id = $1`, id)
+	if err != nil {
+		return nil, err
+	}
+	return &ContactDetail{Contact: c, Timeline: sortTimeline(append(items, mailItems...)), Applications: apps}, nil
+}
+
+type CompanyDetail struct {
+	Company      Company        `json:"company"`
+	Contacts     []Contact      `json:"contacts"`
+	Applications []AppCard      `json:"applications"`
+	Timeline     []TimelineItem `json:"timeline"`
+	Questions    int            `json:"questions"`
+}
+
+func (s *Service) CompanyDetail(ctx context.Context, id int64) (*CompanyDetail, error) {
+	c, err := s.Company(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	d := &CompanyDetail{Company: c}
+	if d.Contacts, err = s.Contacts(ctx, "", id); err != nil {
+		return nil, err
+	}
+	if d.Applications, err = s.appCards(ctx, `a.company_id = $1`, id); err != nil {
+		return nil, err
+	}
+	items, err := s.interactions(ctx, "company_id", id)
+	if err != nil {
+		return nil, err
+	}
+	var emails []string
+	for _, x := range d.Contacts {
+		emails = append(emails, x.Emails...)
+	}
+	mailItems, err := s.mailItems(ctx, emails)
+	if err != nil {
+		return nil, err
+	}
+	d.Timeline = sortTimeline(append(items, mailItems...))
+	err = s.DB.QueryRow(ctx, `SELECT count(*) FROM questions WHERE company_id=$1`, id).Scan(&d.Questions)
+	return d, err
+}

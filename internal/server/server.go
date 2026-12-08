@@ -19,6 +19,7 @@ import (
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/settings"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/tags"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/timetrack"
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/crm"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/helpdesk"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/kb"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/platform/config"
@@ -40,6 +41,7 @@ type Deps struct {
 	Links    *links.Service
 	KB       *kb.Service
 	Canvas   *canvas.Service
+	CRM      *crm.Service
 	Search   map[string]search.Searcher
 	Web      fs.FS // built SPA; nil in API-only mode
 }
@@ -96,7 +98,12 @@ func New(d Deps) http.Handler {
 	}
 	if d.Canvas != nil {
 		(&canvas.Handler{Svc: d.Canvas}).Routes(mux)
-		httpx.RawUploadAllowed = canvas.IsRawUpload
+	}
+	if d.CRM != nil {
+		(&crm.Handler{Svc: d.CRM}).Routes(mux)
+	}
+	httpx.RawUploadAllowed = func(r *http.Request) bool {
+		return (d.Canvas != nil && canvas.IsRawUpload(r)) || (d.CRM != nil && crm.IsRawUpload(r))
 	}
 	if d.Search != nil {
 		(&search.Handler{Searchers: d.Search}).Routes(mux, auth.Require)

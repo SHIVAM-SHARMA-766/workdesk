@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -46,4 +47,35 @@ func (s *Service) TicketBrief(ctx context.Context, id int64) (*TicketBrief, erro
 		return nil, fmt.Errorf("ticket %d: %w", id, entity.ErrNotFound)
 	}
 	return b, err
+}
+
+// MailRef is one email exchanged with an address (for CRM timelines).
+type MailRef struct {
+	TicketID     int64     `json:"ticket_id"`
+	Direction    string    `json:"direction"`
+	Subject      string    `json:"subject"`
+	Snippet      string    `json:"snippet"`
+	MailboxEmail string    `json:"mailbox_email"`
+	SentAt       time.Time `json:"sent_at"`
+}
+
+// MailWith lists recent emails from or to any of the addresses.
+func (s *Service) MailWith(ctx context.Context, emails []string, limit int) ([]MailRef, error) {
+	if len(emails) == 0 {
+		return []MailRef{}, nil
+	}
+	rows, err := s.DB.Query(ctx, `SELECT m.ticket_id, m.direction, m.subject, left(regexp_replace(m.text_body, '\s+', ' ', 'g'), 200),
+		mb.email, m.sent_at
+		FROM messages m JOIN mailboxes mb ON mb.id = m.mailbox_id
+		WHERE m.direction <> 'note' AND (lower(m.from_email) = ANY($1)
+		   OR EXISTS (SELECT 1 FROM jsonb_array_elements(m.to_addrs || m.cc_addrs) a WHERE lower(a->>'email') = ANY($1)))
+		ORDER BY m.sent_at DESC LIMIT $2`, emails, limit)
+	if err != nil {
+		return nil, err
+	}
+	out, err := pgx.CollectRows(rows, pgx.RowToStructByPos[MailRef])
+	if out == nil {
+		out = []MailRef{}
+	}
+	return out, err
 }

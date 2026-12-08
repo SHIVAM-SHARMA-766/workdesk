@@ -752,3 +752,28 @@ func (s *Service) IssueIDByKey(ctx context.Context, key string) (int64, error) {
 	}
 	return id, err
 }
+
+// DueRef is an open issue with a due date (for the CRM calendar and ICS feed).
+type DueRef struct {
+	ID    int64  `json:"id"`
+	Key   string `json:"key"`
+	Title string `json:"title"`
+	Due   string `json:"due"` // YYYY-MM-DD
+	Href  string `json:"href"`
+}
+
+func (s *Service) DueBetween(ctx context.Context, from, to string) ([]DueRef, error) {
+	rows, err := s.DB.Query(ctx, `SELECT i.id, p.key || '-' || i.number, i.title, to_char(i.due_date, 'YYYY-MM-DD'),
+		'/boards/' || i.project_id || '?issue=' || i.id
+		FROM issues i JOIN projects p ON p.id = i.project_id
+		WHERE NOT p.archived AND i.completed_at IS NULL AND i.due_date BETWEEN $1::date AND $2::date
+		ORDER BY i.due_date, i.id`, from, to)
+	if err != nil {
+		return nil, err
+	}
+	out, err := pgx.CollectRows(rows, pgx.RowToStructByPos[DueRef])
+	if out == nil {
+		out = []DueRef{}
+	}
+	return out, err
+}
