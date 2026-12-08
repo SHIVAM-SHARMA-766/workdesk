@@ -19,7 +19,8 @@ Tick items as they merge.
 - **Done when:** login with 2FA works at `https://desk.dev2ops.in`, backup lands in bucket.
 
 ## Phase 1 — Helpdesk (4 Gmail inboxes)
-- [x] Mailbox setup UI (encrypted app passwords), connection test, manual sync, AI on/off per mailbox
+- [x] Mailbox setup UI + admin CLI (`workdesk mailbox add|list|test|sync`), encrypted app passwords, AI on/off per mailbox
+- [x] Verified against real Gmail (support.dev2ops@gmail.com, 2026-12-08): 29 imported, re-sync 0, Sent folder discovered, newsletters → Updates
 - [x] IMAP poller (60 s, read-only, `BODY.PEEK`), first-sync history window, UID checkpoints, UIDVALIDITY reset
 - [x] Threading on `In-Reply-To`/`References` (go-imap v2 has no `X-GM-THRID`), Message-ID dedupe
 - [x] Tickets: statuses, priority, snooze with wake-up, internal notes, tags
@@ -29,13 +30,13 @@ Tick items as they merge.
 - [x] Views (Inbox, Waiting on them, Snoozed, Updates, Resolved, All, Spam), per-mailbox filter, keyboard triage (j/k, e, r, /, Esc)
 - [x] Search: FTS over subject, requester and message bodies
 - [ ] Outbound attachments
-- [ ] Sync Gmail "Sent" folder (replies written in Gmail itself)
+- [x] Sync Gmail "Sent" folder (replies written in Gmail itself; only mail that threads into an existing ticket)
 - [ ] Remote-image proxy ("show images" per message)
 - [ ] SLA timer
 - [ ] Saved filters
-- [ ] Reply templates with variables
+- [x] Reply templates with variables
 - [ ] Automation rules v1 (on mail received)
-- [ ] Follow-up reminders ("no reply in N days")
+- [x] Follow-up reminders ("no reply in N days")
 - **Done when:** a real email to any of the 4 addresses becomes a ticket and an in-app reply lands in the same Gmail thread.
 
 ## Phase 2 — Boards

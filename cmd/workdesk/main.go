@@ -35,6 +35,9 @@ Usage:
   workdesk migrate                   apply database migrations and exit
   workdesk user create  -email E     create the owner account (prompts for password)
   workdesk user reset   -email E     reset password and wipe 2FA (break-glass)
+  workdesk mailbox add  -email E [-name N] [-days 14]   connect a Gmail account
+                                     (app password from WORKDESK_MAILBOX_PASSWORD or prompt)
+  workdesk mailbox list | test -id N | sync -id N
   workdesk version
 
 Configuration comes from WORKDESK_* environment variables (see deploy/workdesk.env.example).
@@ -133,6 +136,13 @@ func run(ctx context.Context, cfg *config.Config, args []string) error {
 		}
 		return nil
 
+	case "mailbox":
+		if err := db.Migrate(ctx, pool); err != nil {
+			return err
+		}
+		hd := &helpdesk.Service{DB: pool, Box: box, Files: &files.Store{Dir: filepath.Join(cfg.DataDir, "files")}}
+		return mailboxCmd(ctx, hd, args[1:])
+
 	case "serve":
 		if err := db.Migrate(ctx, pool); err != nil {
 			return fmt.Errorf("migrate: %w", err)
@@ -218,4 +228,70 @@ func readPassword() (string, error) {
 		return "", errors.New("passwords do not match")
 	}
 	return string(a), nil
+}
+
+func mailboxCmd(ctx context.Context, hd *helpdesk.Service, args []string) error {
+	if len(args) == 0 {
+		return errors.New("usage: workdesk mailbox add|list|test|sync")
+	}
+	fs := flag.NewFlagSet("mailbox", flag.ContinueOnError)
+	email := fs.String("email", "", "Gmail address")
+	name := fs.String("name", "", "display name used in From")
+	days := fs.Int("days", 14, "history to import on first sync")
+	id := fs.Int64("id", 0, "mailbox id")
+	if err := fs.Parse(args[1:]); err != nil {
+		return err
+	}
+	switch args[0] {
+	case "add":
+		if *email == "" {
+			return errors.New("-email is required")
+		}
+		pw := os.Getenv("WORKDESK_MAILBOX_PASSWORD")
+		if pw == "" {
+			fmt.Fprint(os.Stderr, "App password: ")
+			b, err := term.ReadPassword(int(os.Stdin.Fd()))
+			fmt.Fprintln(os.Stderr)
+			if err != nil {
+				return err
+			}
+			pw = string(b)
+		}
+		m, err := hd.CreateMailbox(ctx, helpdesk.MailboxInput{Email: *email, DisplayName: *name, Password: &pw, ImportDays: *days})
+		if err != nil {
+			return err
+		}
+		fmt.Printf("mailbox %d added: %s\n", m.ID, m.Email)
+		return nil
+	case "list":
+		mbs, err := hd.Mailboxes(ctx)
+		if err != nil {
+			return err
+		}
+		for _, m := range mbs {
+			last := "never"
+			if m.LastSyncAt != nil {
+				last = m.LastSyncAt.Format(time.RFC3339)
+			}
+			fmt.Printf("%d\t%s\tenabled=%v\tlast_sync=%s\tsent=%q\terror=%q\n", m.ID, m.Email, m.Enabled, last, m.SentFolder, m.LastError)
+		}
+		return nil
+	case "test", "sync":
+		m, err := hd.Mailbox(ctx, *id)
+		if err != nil {
+			return fmt.Errorf("mailbox %d: %w", *id, err)
+		}
+		if args[0] == "test" {
+			n, err := hd.TestConnection(ctx, m)
+			if err != nil {
+				return err
+			}
+			fmt.Printf("ok: %s has %d messages in INBOX\n", m.Email, n)
+			return nil
+		}
+		n, err := hd.SyncMailbox(ctx, m)
+		fmt.Printf("imported %d messages\n", n)
+		return err
+	}
+	return fmt.Errorf("unknown mailbox command %q", args[0])
 }
