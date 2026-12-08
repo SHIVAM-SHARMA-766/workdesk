@@ -1,0 +1,324 @@
+package helpdesk
+
+import (
+	"errors"
+	"io"
+	"mime"
+	"net/http"
+	"strconv"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/auth"
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/platform/httpx"
+)
+
+type Handler struct {
+	Svc    *Service
+	Runner *Runner
+}
+
+func (h *Handler) Routes(mux *http.ServeMux) {
+	r := func(pattern string, f http.HandlerFunc) { mux.HandleFunc(pattern, auth.Require(f)) }
+	r("GET /api/mailboxes", h.listMailboxes)
+	r("POST /api/mailboxes", h.createMailbox)
+	r("PATCH /api/mailboxes/{id}", h.updateMailbox)
+	r("DELETE /api/mailboxes/{id}", h.deleteMailbox)
+	r("POST /api/mailboxes/{id}/test", h.testMailbox)
+	r("POST /api/mailboxes/{id}/sync", h.syncMailbox)
+
+	r("GET /api/tickets", h.listTickets)
+	r("GET /api/tickets/counts", h.counts)
+	r("GET /api/tickets/{id}", h.getTicket)
+	r("PATCH /api/tickets/{id}", h.updateTicket)
+	r("POST /api/tickets/{id}/reply", h.reply)
+	r("POST /api/tickets/{id}/notes", h.note)
+	r("PUT /api/tickets/{id}/tags/{tag}", h.tag(true))
+	r("DELETE /api/tickets/{id}/tags/{tag}", h.tag(false))
+	r("GET /api/attachments/{id}", h.attachment)
+}
+
+func pathID(r *http.Request, name string) (int64, error) {
+	id, err := strconv.ParseInt(r.PathValue(name), 10, 64)
+	if err != nil || id <= 0 {
+		return 0, httpx.ErrNotFound
+	}
+	return id, nil
+}
+
+// fail maps domain errors to HTTP errors.
+func fail(w http.ResponseWriter, r *http.Request, err error) {
+	var pg *pgconn.PgError
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		err = httpx.ErrNotFound
+	case errors.As(err, &pg) && pg.Code == "23505":
+		err = httpx.NewError(http.StatusConflict, "duplicate", "That mailbox is already connected.")
+	case errors.Is(err, ErrInvalidPatch), errors.Is(err, ErrEmptyBody):
+		err = httpx.NewError(http.StatusBadRequest, "invalid", err.Error())
+	}
+	httpx.Fail(w, r, err)
+}
+
+func badRequest(msg string) error { return httpx.NewError(http.StatusBadRequest, "invalid", msg) }
+
+func (h *Handler) listMailboxes(w http.ResponseWriter, r *http.Request) {
+	mbs, err := h.Svc.Mailboxes(r.Context())
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	if mbs == nil {
+		mbs = []*Mailbox{}
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"items": mbs})
+}
+
+func (h *Handler) createMailbox(w http.ResponseWriter, r *http.Request) {
+	var in MailboxInput
+	if err := httpx.Decode(w, r, &in); err != nil {
+		fail(w, r, err)
+		return
+	}
+	m, err := h.Svc.CreateMailbox(r.Context(), in)
+	if err != nil {
+		var pg *pgconn.PgError
+		if errors.As(err, &pg) {
+			fail(w, r, err)
+		} else {
+			fail(w, r, badRequest(err.Error()))
+		}
+		return
+	}
+	httpx.JSON(w, http.StatusCreated, m)
+}
+
+func (h *Handler) updateMailbox(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r, "id")
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	var in MailboxInput
+	if err := httpx.Decode(w, r, &in); err != nil {
+		fail(w, r, err)
+		return
+	}
+	m, err := h.Svc.UpdateMailbox(r.Context(), id, in)
+	if err != nil {
+		var pg *pgconn.PgError
+		if errors.Is(err, pgx.ErrNoRows) || errors.As(err, &pg) {
+			fail(w, r, err)
+		} else {
+			fail(w, r, badRequest(err.Error()))
+		}
+		return
+	}
+	httpx.JSON(w, http.StatusOK, m)
+}
+
+func (h *Handler) deleteMailbox(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r, "id")
+	if err == nil {
+		err = h.Svc.DeleteMailbox(r.Context(), id)
+	}
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *Handler) testMailbox(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r, "id")
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	m, err := h.Svc.Mailbox(r.Context(), id)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	n, err := h.Svc.TestConnection(r.Context(), m)
+	if err != nil {
+		httpx.JSON(w, http.StatusOK, map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"ok": true, "inbox_messages": n})
+}
+
+func (h *Handler) syncMailbox(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r, "id")
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	if h.Runner != nil {
+		h.Runner.Trigger(id)
+	}
+	httpx.JSON(w, http.StatusAccepted, map[string]any{"queued": true})
+}
+
+func (h *Handler) listTickets(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	mb, _ := strconv.ParseInt(q.Get("mailbox"), 10, 64)
+	tag, _ := strconv.ParseInt(q.Get("tag"), 10, 64)
+	limit, _ := strconv.Atoi(q.Get("limit"))
+	res, err := h.Svc.ListTickets(r.Context(), ListFilter{
+		View: q.Get("view"), MailboxID: mb, TagID: tag, Query: q.Get("q"), Cursor: q.Get("cursor"), Limit: limit,
+	})
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, res)
+}
+
+func (h *Handler) counts(w http.ResponseWriter, r *http.Request) {
+	c, err := h.Svc.Counts(r.Context())
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, c)
+}
+
+func (h *Handler) getTicket(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r, "id")
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	d, err := h.Svc.GetTicket(r.Context(), id, r.URL.Query().Get("peek") != "1")
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, d)
+}
+
+func (h *Handler) updateTicket(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r, "id")
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	var p TicketPatch
+	if err := httpx.Decode(w, r, &p); err != nil {
+		fail(w, r, err)
+		return
+	}
+	t, err := h.Svc.UpdateTicket(r.Context(), id, p)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, t)
+}
+
+func (h *Handler) reply(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r, "id")
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	var in ReplyInput
+	if err := httpx.Decode(w, r, &in); err != nil {
+		fail(w, r, err)
+		return
+	}
+	m, err := h.Svc.Reply(r.Context(), id, in)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, ErrEmptyBody) {
+			fail(w, r, err)
+		} else {
+			fail(w, r, httpx.NewError(http.StatusBadGateway, "send_failed", err.Error()))
+		}
+		return
+	}
+	httpx.JSON(w, http.StatusCreated, m)
+}
+
+func (h *Handler) note(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r, "id")
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	var in struct {
+		Body string `json:"body"`
+	}
+	if err := httpx.Decode(w, r, &in); err != nil {
+		fail(w, r, err)
+		return
+	}
+	m, err := h.Svc.AddNote(r.Context(), id, in.Body)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusCreated, m)
+}
+
+func (h *Handler) tag(on bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id, err := pathID(r, "id")
+		if err != nil {
+			fail(w, r, err)
+			return
+		}
+		tag, err := pathID(r, "tag")
+		if err != nil {
+			fail(w, r, err)
+			return
+		}
+		if err := h.Svc.SetTag(r.Context(), id, tag, on); err != nil {
+			fail(w, r, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+// Content types safe to show inline; everything else is forced to download so
+// an attached HTML/SVG file can never run in our origin.
+var inlineSafe = map[string]bool{
+	"image/png": true, "image/jpeg": true, "image/gif": true, "image/webp": true, "application/pdf": true, "text/plain": true,
+}
+
+func (h *Handler) attachment(w http.ResponseWriter, r *http.Request) {
+	id, err := pathID(r, "id")
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	sha, name, ctype, err := h.Svc.AttachmentFile(r.Context(), id)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	f, err := h.Svc.Files.Open(sha)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	defer f.Close()
+	ctype = strings.ToLower(ctype)
+	disp := "attachment"
+	if inlineSafe[ctype] && r.URL.Query().Get("download") != "1" {
+		disp = "inline"
+	} else {
+		ctype = "application/octet-stream"
+	}
+	if name == "" {
+		name = "attachment-" + strconv.FormatInt(id, 10)
+	}
+	w.Header().Set("Content-Type", ctype)
+	w.Header().Set("Content-Disposition", mime.FormatMediaType(disp, map[string]string{"filename": name}))
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox")
+	w.Header().Set("Cache-Control", "private, max-age=86400")
+	_, _ = io.Copy(w, f)
+}

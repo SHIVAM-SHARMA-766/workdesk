@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -18,6 +19,8 @@ import (
 	"golang.org/x/term"
 
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/auth"
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/files"
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/helpdesk"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/platform/config"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/platform/db"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/platform/secret"
@@ -134,7 +137,10 @@ func run(ctx context.Context, cfg *config.Config, args []string) error {
 		if err := db.Migrate(ctx, pool); err != nil {
 			return fmt.Errorf("migrate: %w", err)
 		}
-		return serve(ctx, cfg, server.Deps{Cfg: cfg, DB: pool, Auth: authSvc, Web: web.FS()})
+		hd := &helpdesk.Service{DB: pool, Box: box, Files: &files.Store{Dir: filepath.Join(cfg.DataDir, "files")}}
+		runner := helpdesk.NewRunner(hd, time.Minute)
+		go runner.Run(ctx)
+		return serve(ctx, cfg, server.Deps{Cfg: cfg, DB: pool, Auth: authSvc, Helpdesk: hd, Runner: runner, Web: web.FS()})
 
 	default:
 		return fmt.Errorf("unknown command %q\n\n%s", args[0], usage)

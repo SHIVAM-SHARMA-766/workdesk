@@ -27,6 +27,9 @@ type Config struct {
 	// AllowedIPs, when non-empty, restricts all access to these networks.
 	AllowedIPs []netip.Prefix
 
+	// DataDir holds attachments and other blobs (files/ subdirectory).
+	DataDir string
+
 	SessionTTL     time.Duration
 	SessionIdleTTL time.Duration
 	LogLevel       string
@@ -54,6 +57,11 @@ func Load() (*Config, error) {
 		errs = append(errs, errors.New("WORKDESK_MASTER_KEY must be 32 bytes encoded as standard base64"))
 	} else {
 		c.MasterKey = k
+	}
+
+	c.DataDir = get("WORKDESK_DATA_DIR", "/var/lib/workdesk")
+	if c.Env == "dev" && os.Getenv("WORKDESK_DATA_DIR") == "" {
+		c.DataDir = "./data"
 	}
 
 	c.SecureCookies = c.Env != "dev"

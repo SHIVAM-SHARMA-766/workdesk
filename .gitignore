@@ -7,3 +7,4 @@ web/dist/*
 .env*
 !deploy/workdesk.env.example
 .dev-master-key
+/data/

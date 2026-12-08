@@ -10,36 +10,21 @@ import (
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/netip"
-	"os"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/auth"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/platform/config"
-	"github.com/SHIVAM-SHARMA-766/workdesk/internal/platform/db"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/platform/secret"
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/platform/testdb"
 )
 
 // Integration test against a real Postgres. Run `make test` (starts the dev DB),
 // or set WORKDESK_TEST_DATABASE_URL yourself.
 func TestAuthFlow(t *testing.T) {
-	url := os.Getenv("WORKDESK_TEST_DATABASE_URL")
-	if url == "" {
-		t.Skip("WORKDESK_TEST_DATABASE_URL not set")
-	}
 	ctx := context.Background()
-	pool, err := db.Open(ctx, url)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer pool.Close()
-	if _, err := pool.Exec(ctx, `DROP SCHEMA public CASCADE; CREATE SCHEMA public;`); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Migrate(ctx, pool); err != nil {
-		t.Fatal(err)
-	}
+	pool := testdb.New(t, "server_auth")
 
 	key := make([]byte, 32)
 	rand.Read(key)

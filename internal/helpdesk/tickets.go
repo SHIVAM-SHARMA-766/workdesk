@@ -1,0 +1,358 @@
+package helpdesk
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/activity"
+)
+
+type TagRef struct {
+	ID    int64  `json:"id"`
+	Name  string `json:"name"`
+	Color string `json:"color"`
+}
+
+type Ticket struct {
+	ID             int64      `json:"id"`
+	MailboxID      int64      `json:"mailbox_id"`
+	MailboxEmail   string     `json:"mailbox_email"`
+	MailboxColor   string     `json:"mailbox_color"`
+	Subject        string     `json:"subject"`
+	RequesterEmail string     `json:"requester_email"`
+	RequesterName  string     `json:"requester_name"`
+	Status         string     `json:"status"`
+	Priority       string     `json:"priority"`
+	SnoozedUntil   *time.Time `json:"snoozed_until"`
+	Unread         bool       `json:"unread"`
+	Automated      bool       `json:"automated"`
+	MessageCount   int        `json:"message_count"`
+	LastMessageAt  time.Time  `json:"last_message_at"`
+	CreatedAt      time.Time  `json:"created_at"`
+	Snippet        string     `json:"snippet"`
+	Tags           []TagRef   `json:"tags"`
+}
+
+type Attachment struct {
+	ID          int64  `json:"id"`
+	Filename    string `json:"filename"`
+	ContentType string `json:"content_type"`
+	ContentID   string `json:"content_id"`
+	Inline      bool   `json:"inline"`
+	Size        int64  `json:"size"`
+}
+
+type Message struct {
+	ID              int64        `json:"id"`
+	TicketID        int64        `json:"ticket_id"`
+	Direction       string       `json:"direction"`
+	FromEmail       string       `json:"from_email"`
+	FromName        string       `json:"from_name"`
+	To              []Address    `json:"to"`
+	Cc              []Address    `json:"cc"`
+	Subject         string       `json:"subject"`
+	Text            string       `json:"text"`
+	HTML            string       `json:"html"`
+	HasRemoteImages bool         `json:"has_remote_images"`
+	AutoSubmitted   bool         `json:"auto_submitted"`
+	SentAt          time.Time    `json:"sent_at"`
+	Attachments     []Attachment `json:"attachments"`
+}
+
+// Views map sidebar folders to status filters. Automated mail (newsletters,
+// bounces) lives in "updates" so it does not bury real conversations.
+var views = map[string]string{
+	"inbox":    `t.status IN ('new','open') AND NOT t.automated`,
+	"pending":  `t.status = 'pending'`,
+	"snoozed":  `t.status = 'snoozed'`,
+	"resolved": `t.status IN ('resolved','closed')`,
+	"updates":  `t.status IN ('new','open') AND t.automated`,
+	"spam":     `t.status = 'spam'`,
+	"all":      `t.status <> 'spam'`,
+}
+
+type ListFilter struct {
+	View      string
+	MailboxID int64
+	Query     string
+	TagID     int64
+	Cursor    string
+	Limit     int
+}
+
+type ListResult struct {
+	Items      []Ticket `json:"items"`
+	NextCursor string   `json:"next_cursor,omitempty"`
+}
+
+func encodeCursor(t time.Time, id int64) string {
+	return base64.RawURLEncoding.EncodeToString([]byte(fmt.Sprintf("%d:%d", t.UnixMicro(), id)))
+}
+
+func decodeCursor(c string) (time.Time, int64, bool) {
+	b, err := base64.RawURLEncoding.DecodeString(c)
+	if err != nil {
+		return time.Time{}, 0, false
+	}
+	parts := strings.SplitN(string(b), ":", 2)
+	if len(parts) != 2 {
+		return time.Time{}, 0, false
+	}
+	us, err1 := strconv.ParseInt(parts[0], 10, 64)
+	id, err2 := strconv.ParseInt(parts[1], 10, 64)
+	if err1 != nil || err2 != nil {
+		return time.Time{}, 0, false
+	}
+	return time.UnixMicro(us), id, true
+}
+
+const ticketSelect = `SELECT t.id, t.mailbox_id, mb.email, mb.color, t.subject, t.requester_email, t.requester_name, t.status,
+	t.priority, t.snoozed_until, t.unread, t.automated, t.message_count, t.last_message_at, t.created_at,
+	coalesce((SELECT left(regexp_replace(m.text_body, '\s+', ' ', 'g'), 180) FROM messages m
+	          WHERE m.ticket_id = t.id AND m.direction <> 'note' ORDER BY m.sent_at DESC, m.id DESC LIMIT 1), ''),
+	coalesce((SELECT json_agg(json_build_object('id', tg.id, 'name', tg.name, 'color', tg.color) ORDER BY lower(tg.name))
+	          FROM entity_tags et JOIN tags tg ON tg.id = et.tag_id
+	          WHERE et.entity_type = 'ticket' AND et.entity_id = t.id), '[]')
+	FROM tickets t JOIN mailboxes mb ON mb.id = t.mailbox_id`
+
+func scanTicket(row pgx.Row) (Ticket, error) {
+	var t Ticket
+	var tags []byte
+	err := row.Scan(&t.ID, &t.MailboxID, &t.MailboxEmail, &t.MailboxColor, &t.Subject, &t.RequesterEmail, &t.RequesterName,
+		&t.Status, &t.Priority, &t.SnoozedUntil, &t.Unread, &t.Automated, &t.MessageCount, &t.LastMessageAt, &t.CreatedAt,
+		&t.Snippet, &tags)
+	if err == nil {
+		err = json.Unmarshal(tags, &t.Tags)
+	}
+	return t, err
+}
+
+func (s *Service) ListTickets(ctx context.Context, f ListFilter) (*ListResult, error) {
+	where, ok := views[f.View]
+	if !ok {
+		where = views["inbox"]
+	}
+	if f.Limit <= 0 || f.Limit > 100 {
+		f.Limit = 50
+	}
+	conds := []string{where}
+	args := []any{}
+	arg := func(v any) string {
+		args = append(args, v)
+		return "$" + strconv.Itoa(len(args))
+	}
+	if f.MailboxID != 0 {
+		conds = append(conds, "t.mailbox_id = "+arg(f.MailboxID))
+	}
+	if f.TagID != 0 {
+		conds = append(conds, "EXISTS (SELECT 1 FROM entity_tags et WHERE et.entity_type='ticket' AND et.entity_id=t.id AND et.tag_id="+arg(f.TagID)+")")
+	}
+	if q := strings.TrimSpace(f.Query); q != "" {
+		p := arg(q)
+		conds = append(conds, "(t.search @@ websearch_to_tsquery('simple', "+p+") OR EXISTS (SELECT 1 FROM messages m WHERE m.ticket_id = t.id AND m.search @@ websearch_to_tsquery('simple', "+p+")) OR t.requester_email ILIKE '%' || "+p+" || '%')")
+	}
+	if f.Cursor != "" {
+		if ts, id, ok := decodeCursor(f.Cursor); ok {
+			conds = append(conds, "(t.last_message_at, t.id) < ("+arg(ts)+", "+arg(id)+")")
+		}
+	}
+	sql := ticketSelect + " WHERE " + strings.Join(conds, " AND ") +
+		" ORDER BY t.last_message_at DESC, t.id DESC LIMIT " + arg(f.Limit+1)
+	rows, err := s.DB.Query(ctx, sql, args...)
+	if err != nil {
+		return nil, err
+	}
+	items, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Ticket, error) { return scanTicket(r) })
+	if err != nil {
+		return nil, err
+	}
+	res := &ListResult{Items: items}
+	if len(items) > f.Limit {
+		res.Items = items[:f.Limit]
+		last := res.Items[f.Limit-1]
+		res.NextCursor = encodeCursor(last.LastMessageAt, last.ID)
+	}
+	if res.Items == nil {
+		res.Items = []Ticket{}
+	}
+	return res, nil
+}
+
+// Counts returns unread-ish counters for the sidebar.
+func (s *Service) Counts(ctx context.Context) (map[string]int, error) {
+	out := map[string]int{}
+	for _, v := range []string{"inbox", "pending", "snoozed", "updates"} {
+		var n int
+		if err := s.DB.QueryRow(ctx, `SELECT count(*) FROM tickets t WHERE `+views[v]).Scan(&n); err != nil {
+			return nil, err
+		}
+		out[v] = n
+	}
+	return out, nil
+}
+
+var cidRe = regexp.MustCompile(`src="cid:([^"]+)"`)
+
+type TicketDetail struct {
+	Ticket   Ticket    `json:"ticket"`
+	Messages []Message `json:"messages"`
+}
+
+func (s *Service) GetTicket(ctx context.Context, id int64, markRead bool) (*TicketDetail, error) {
+	t, err := scanTicket(s.DB.QueryRow(ctx, ticketSelect+` WHERE t.id=$1`, id))
+	if err != nil {
+		return nil, err
+	}
+	msgs, err := s.messages(ctx, `WHERE m.ticket_id=$1 ORDER BY m.sent_at, m.id`, id)
+	if err != nil {
+		return nil, err
+	}
+	if markRead && t.Unread {
+		if _, err := s.DB.Exec(ctx, `UPDATE tickets SET unread=false WHERE id=$1`, id); err != nil {
+			return nil, err
+		}
+		t.Unread = false
+	}
+	return &TicketDetail{Ticket: t, Messages: msgs}, nil
+}
+
+func (s *Service) message(ctx context.Context, id int64) (*Message, error) {
+	ms, err := s.messages(ctx, `WHERE m.id=$1`, id)
+	if err != nil {
+		return nil, err
+	}
+	if len(ms) == 0 {
+		return nil, pgx.ErrNoRows
+	}
+	return &ms[0], nil
+}
+
+func (s *Service) messages(ctx context.Context, where string, args ...any) ([]Message, error) {
+	rows, err := s.DB.Query(ctx, `SELECT m.id, m.ticket_id, m.direction, m.from_email, m.from_name, m.to_addrs, m.cc_addrs,
+		m.subject, m.text_body, m.html_body, m.has_remote_images, m.auto_submitted, m.sent_at,
+		coalesce((SELECT json_agg(json_build_object('id', a.id, 'filename', a.filename, 'content_type', a.content_type,
+		  'content_id', a.content_id, 'inline', a.inline, 'size', a.size) ORDER BY a.id) FROM attachments a WHERE a.message_id = m.id), '[]')
+		FROM messages m `+where, args...)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Message, error) {
+		var m Message
+		var to, cc, atts []byte
+		if err := r.Scan(&m.ID, &m.TicketID, &m.Direction, &m.FromEmail, &m.FromName, &to, &cc, &m.Subject, &m.Text,
+			&m.HTML, &m.HasRemoteImages, &m.AutoSubmitted, &m.SentAt, &atts); err != nil {
+			return m, err
+		}
+		_ = json.Unmarshal(to, &m.To)
+		_ = json.Unmarshal(cc, &m.Cc)
+		_ = json.Unmarshal(atts, &m.Attachments)
+		// Point inline cid: images at our attachment endpoint.
+		if m.HTML != "" && len(m.Attachments) > 0 {
+			byCID := map[string]int64{}
+			for _, a := range m.Attachments {
+				if a.ContentID != "" {
+					byCID[a.ContentID] = a.ID
+				}
+			}
+			m.HTML = cidRe.ReplaceAllStringFunc(m.HTML, func(match string) string {
+				cid := cidRe.FindStringSubmatch(match)[1]
+				if id, ok := byCID[cid]; ok {
+					return fmt.Sprintf(`src="/api/attachments/%d"`, id)
+				}
+				return `src=""`
+			})
+		}
+		return m, nil
+	})
+}
+
+type TicketPatch struct {
+	Status       *string    `json:"status"`
+	Priority     *string    `json:"priority"`
+	SnoozedUntil *time.Time `json:"snoozed_until"`
+	Unread       *bool      `json:"unread"`
+}
+
+var (
+	validStatus   = map[string]bool{"new": true, "open": true, "pending": true, "snoozed": true, "resolved": true, "closed": true, "spam": true}
+	validPriority = map[string]bool{"low": true, "normal": true, "high": true, "urgent": true}
+)
+
+var ErrInvalidPatch = errors.New("invalid ticket update")
+
+func (s *Service) UpdateTicket(ctx context.Context, id int64, p TicketPatch) (*Ticket, error) {
+	changes := map[string]any{}
+	err := pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+		var status, priority string
+		if err := tx.QueryRow(ctx, `SELECT status, priority FROM tickets WHERE id=$1 FOR UPDATE`, id).Scan(&status, &priority); err != nil {
+			return err
+		}
+		var snooze *time.Time
+		if p.Status != nil {
+			if !validStatus[*p.Status] {
+				return fmt.Errorf("%w: unknown status %q", ErrInvalidPatch, *p.Status)
+			}
+			if *p.Status == "snoozed" {
+				if p.SnoozedUntil == nil || !p.SnoozedUntil.After(s.now()) {
+					return fmt.Errorf("%w: snoozing needs a future snoozed_until", ErrInvalidPatch)
+				}
+				snooze = p.SnoozedUntil
+				changes["snoozed_until"] = snooze
+			}
+			if *p.Status != status {
+				changes["status"] = *p.Status
+			}
+			status = *p.Status
+		}
+		if p.Priority != nil {
+			if !validPriority[*p.Priority] {
+				return fmt.Errorf("%w: unknown priority %q", ErrInvalidPatch, *p.Priority)
+			}
+			if *p.Priority != priority {
+				changes["priority"] = *p.Priority
+			}
+			priority = *p.Priority
+		}
+		_, err := tx.Exec(ctx, `UPDATE tickets SET status=$2, priority=$3,
+			snoozed_until = CASE WHEN $2 = 'snoozed' THEN $4::timestamptz ELSE NULL END,
+			unread = coalesce($5::boolean, unread), updated_at=now() WHERE id=$1`, id, status, priority, snooze, p.Unread)
+		if err != nil {
+			return err
+		}
+		if len(changes) > 0 {
+			return activity.Record(ctx, tx, "ticket", id, "updated", changes)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	t, err := scanTicket(s.DB.QueryRow(ctx, ticketSelect+` WHERE t.id=$1`, id))
+	return &t, err
+}
+
+func (s *Service) SetTag(ctx context.Context, ticketID, tagID int64, on bool) error {
+	var err error
+	if on {
+		_, err = s.DB.Exec(ctx, `INSERT INTO entity_tags (tag_id, entity_type, entity_id)
+			SELECT $1, 'ticket', $2 WHERE EXISTS (SELECT 1 FROM tickets WHERE id=$2) ON CONFLICT DO NOTHING`, tagID, ticketID)
+	} else {
+		_, err = s.DB.Exec(ctx, `DELETE FROM entity_tags WHERE tag_id=$1 AND entity_type='ticket' AND entity_id=$2`, tagID, ticketID)
+	}
+	return err
+}
+
+// AttachmentFile resolves an attachment id to its stored blob.
+func (s *Service) AttachmentFile(ctx context.Context, id int64) (sha, name, ctype string, err error) {
+	err = s.DB.QueryRow(ctx, `SELECT file_sha256, filename, content_type FROM attachments WHERE id=$1`, id).Scan(&sha, &name, &ctype)
+	return
+}

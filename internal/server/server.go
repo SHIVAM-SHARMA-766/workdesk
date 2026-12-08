@@ -13,6 +13,7 @@ import (
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/activity"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/auth"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/tags"
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/helpdesk"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/platform/config"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/platform/httpx"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/platform/metrics"
@@ -24,7 +25,10 @@ type Deps struct {
 	Cfg  *config.Config
 	DB   *pgxpool.Pool
 	Auth *auth.Service
-	Web  fs.FS // built SPA; nil in API-only mode
+	// Helpdesk is optional so auth-only tests can run without it.
+	Helpdesk *helpdesk.Service
+	Runner   *helpdesk.Runner
+	Web      fs.FS // built SPA; nil in API-only mode
 }
 
 func New(d Deps) http.Handler {
@@ -59,6 +63,10 @@ func New(d Deps) http.Handler {
 
 	actH := &activity.Handler{DB: d.DB}
 	mux.HandleFunc("GET /api/activity", auth.Require(actH.List))
+
+	if d.Helpdesk != nil {
+		(&helpdesk.Handler{Svc: d.Helpdesk, Runner: d.Runner}).Routes(mux)
+	}
 
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		httpx.Fail(w, r, httpx.ErrNotFound)

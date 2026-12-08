@@ -1,0 +1,391 @@
+// Package helpdesk turns mailboxes into tickets: IMAP ingest, threading,
+// replies over SMTP, notes, statuses and snoozing.
+package helpdesk
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/activity"
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/files"
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/platform/secret"
+)
+
+type Service struct {
+	DB    *pgxpool.Pool
+	Box   *secret.Box
+	Files *files.Store
+	Now   func() time.Time
+	// Dialers are swappable for tests (in-memory IMAP, fake SMTP).
+	IMAP IMAPDialer
+	SMTP SMTPSender
+}
+
+func (s *Service) now() time.Time {
+	if s.Now != nil {
+		return s.Now()
+	}
+	return time.Now()
+}
+
+type Mailbox struct {
+	ID          int64      `json:"id"`
+	Email       string     `json:"email"`
+	DisplayName string     `json:"display_name"`
+	Color       string     `json:"color"`
+	IMAPHost    string     `json:"imap_host"`
+	IMAPPort    int        `json:"imap_port"`
+	SMTPHost    string     `json:"smtp_host"`
+	SMTPPort    int        `json:"smtp_port"`
+	Username    string     `json:"username"`
+	Signature   string     `json:"signature"`
+	Enabled     bool       `json:"enabled"`
+	AIEnabled   bool       `json:"ai_enabled"`
+	ImportDays  int        `json:"import_days"`
+	UIDValidity int64      `json:"-"`
+	LastUID     int64      `json:"-"`
+	LastSyncAt  *time.Time `json:"last_sync_at"`
+	LastError   string     `json:"last_error"`
+	CreatedAt   time.Time  `json:"created_at"`
+
+	passwordEnc []byte
+}
+
+const mailboxCols = `id, email, display_name, color, imap_host, imap_port, smtp_host, smtp_port, username, signature,
+	enabled, ai_enabled, import_days, uidvalidity, last_uid, last_sync_at, last_error, created_at, password_enc`
+
+func scanMailbox(row pgx.Row) (*Mailbox, error) {
+	var m Mailbox
+	err := row.Scan(&m.ID, &m.Email, &m.DisplayName, &m.Color, &m.IMAPHost, &m.IMAPPort, &m.SMTPHost, &m.SMTPPort,
+		&m.Username, &m.Signature, &m.Enabled, &m.AIEnabled, &m.ImportDays, &m.UIDValidity, &m.LastUID,
+		&m.LastSyncAt, &m.LastError, &m.CreatedAt, &m.passwordEnc)
+	return &m, err
+}
+
+func passwordAAD(email string) []byte { return []byte("mailbox-password:" + strings.ToLower(email)) }
+
+func (s *Service) password(m *Mailbox) (string, error) {
+	pt, err := s.Box.Open(m.passwordEnc, passwordAAD(m.Email))
+	if err != nil {
+		return "", fmt.Errorf("decrypt mailbox password: %w", err)
+	}
+	return string(pt), nil
+}
+
+func (s *Service) Mailboxes(ctx context.Context) ([]*Mailbox, error) {
+	rows, err := s.DB.Query(ctx, `SELECT `+mailboxCols+` FROM mailboxes ORDER BY id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []*Mailbox
+	for rows.Next() {
+		m, err := scanMailbox(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	return out, rows.Err()
+}
+
+func (s *Service) Mailbox(ctx context.Context, id int64) (*Mailbox, error) {
+	return scanMailbox(s.DB.QueryRow(ctx, `SELECT `+mailboxCols+` FROM mailboxes WHERE id=$1`, id))
+}
+
+type MailboxInput struct {
+	Email       string  `json:"email"`
+	DisplayName string  `json:"display_name"`
+	Color       string  `json:"color"`
+	Password    *string `json:"password"` // app password; nil on update = keep
+	IMAPHost    string  `json:"imap_host"`
+	IMAPPort    int     `json:"imap_port"`
+	SMTPHost    string  `json:"smtp_host"`
+	SMTPPort    int     `json:"smtp_port"`
+	Username    string  `json:"username"`
+	Signature   string  `json:"signature"`
+	Enabled     *bool   `json:"enabled"`
+	AIEnabled   *bool   `json:"ai_enabled"`
+	ImportDays  int     `json:"import_days"`
+}
+
+func (in *MailboxInput) normalise() error {
+	in.Email = strings.ToLower(strings.TrimSpace(in.Email))
+	if !strings.Contains(in.Email, "@") {
+		return errors.New("a valid email is required")
+	}
+	if in.Username == "" {
+		in.Username = in.Email
+	}
+	if in.IMAPHost == "" {
+		in.IMAPHost = "imap.gmail.com"
+	}
+	if in.IMAPPort == 0 {
+		in.IMAPPort = 993
+	}
+	if in.SMTPHost == "" {
+		in.SMTPHost = "smtp.gmail.com"
+	}
+	if in.SMTPPort == 0 {
+		in.SMTPPort = 587
+	}
+	if in.Color == "" {
+		in.Color = "#6366f1"
+	}
+	if in.ImportDays <= 0 || in.ImportDays > 365 {
+		in.ImportDays = 14
+	}
+	if in.Password != nil {
+		// Google shows app passwords as "abcd efgh ijkl mnop".
+		p := strings.ReplaceAll(strings.TrimSpace(*in.Password), " ", "")
+		in.Password = &p
+	}
+	return nil
+}
+
+func (s *Service) CreateMailbox(ctx context.Context, in MailboxInput) (*Mailbox, error) {
+	if err := in.normalise(); err != nil {
+		return nil, err
+	}
+	if in.Password == nil || *in.Password == "" {
+		return nil, errors.New("app password is required")
+	}
+	enc, err := s.Box.Seal([]byte(*in.Password), passwordAAD(in.Email))
+	if err != nil {
+		return nil, err
+	}
+	enabled, ai := true, false
+	if in.Enabled != nil {
+		enabled = *in.Enabled
+	}
+	if in.AIEnabled != nil {
+		ai = *in.AIEnabled
+	}
+	m, err := scanMailbox(s.DB.QueryRow(ctx, `INSERT INTO mailboxes
+		(email, display_name, color, imap_host, imap_port, smtp_host, smtp_port, username, password_enc, signature, enabled, ai_enabled, import_days)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING `+mailboxCols,
+		in.Email, in.DisplayName, in.Color, in.IMAPHost, in.IMAPPort, in.SMTPHost, in.SMTPPort, in.Username, enc,
+		in.Signature, enabled, ai, in.ImportDays))
+	if err != nil {
+		return nil, err
+	}
+	_ = activity.Record(ctx, s.DB, "mailbox", m.ID, "created", map[string]any{"email": m.Email})
+	return m, nil
+}
+
+func (s *Service) UpdateMailbox(ctx context.Context, id int64, in MailboxInput) (*Mailbox, error) {
+	cur, err := s.Mailbox(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if in.Email == "" {
+		in.Email = cur.Email
+	}
+	if err := in.normalise(); err != nil {
+		return nil, err
+	}
+	enc := cur.passwordEnc
+	switch {
+	case in.Password != nil && *in.Password != "":
+		if enc, err = s.Box.Seal([]byte(*in.Password), passwordAAD(in.Email)); err != nil {
+			return nil, err
+		}
+	case !strings.EqualFold(in.Email, cur.Email):
+		return nil, errors.New("changing the email needs the app password again")
+	}
+	enabled, ai := cur.Enabled, cur.AIEnabled
+	if in.Enabled != nil {
+		enabled = *in.Enabled
+	}
+	if in.AIEnabled != nil {
+		ai = *in.AIEnabled
+	}
+	m, err := scanMailbox(s.DB.QueryRow(ctx, `UPDATE mailboxes SET email=$2, display_name=$3, color=$4, imap_host=$5, imap_port=$6,
+		smtp_host=$7, smtp_port=$8, username=$9, password_enc=$10, signature=$11, enabled=$12, ai_enabled=$13, import_days=$14,
+		last_error = CASE WHEN $10 <> password_enc THEN '' ELSE last_error END
+		WHERE id=$1 RETURNING `+mailboxCols,
+		id, in.Email, in.DisplayName, in.Color, in.IMAPHost, in.IMAPPort, in.SMTPHost, in.SMTPPort, in.Username, enc,
+		in.Signature, enabled, ai, in.ImportDays))
+	if err != nil {
+		return nil, err
+	}
+	_ = activity.Record(ctx, s.DB, "mailbox", id, "updated", nil)
+	return m, nil
+}
+
+func (s *Service) DeleteMailbox(ctx context.Context, id int64) error {
+	tag, err := s.DB.Exec(ctx, `DELETE FROM mailboxes WHERE id=$1`, id)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return pgx.ErrNoRows
+	}
+	return activity.Record(ctx, s.DB, "mailbox", id, "deleted", nil)
+}
+
+// IngestResult describes what happened to one fetched message.
+type IngestResult struct {
+	TicketID  int64
+	MessageID int64
+	Created   bool // new ticket
+	Duplicate bool
+}
+
+// Ingest stores one raw message into the right ticket (threading by
+// In-Reply-To/References), creating or reopening tickets as needed.
+func (s *Service) Ingest(ctx context.Context, mb *Mailbox, uid int64, raw []byte) (*IngestResult, error) {
+	p, err := Parse(raw)
+	if err != nil {
+		return nil, err
+	}
+	// Store attachment bytes first (idempotent, content-addressed) so the
+	// transaction below stays short.
+	type stored struct {
+		Part
+		sha  string
+		size int64
+	}
+	var atts []stored
+	for _, a := range p.Attachments {
+		sha, n, err := s.Files.Put(ctx, s.DB, bytes.NewReader(a.Data), maxPartSize)
+		if err != nil {
+			return nil, fmt.Errorf("store attachment: %w", err)
+		}
+		atts = append(atts, stored{a, sha, n})
+	}
+
+	direction := "in"
+	if strings.EqualFold(p.From.Email, mb.Email) {
+		direction = "out" // sent from Gmail directly, or a copy of our own reply
+	}
+	res := &IngestResult{}
+	err = pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+		var exists bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM messages WHERE mailbox_id=$1 AND message_id=$2)`,
+			mb.ID, p.MessageID).Scan(&exists); err != nil {
+			return err
+		}
+		if exists {
+			res.Duplicate = true
+			return nil
+		}
+
+		candidates := append([]string{}, p.Refs...)
+		if p.InReplyTo != "" {
+			candidates = append(candidates, p.InReplyTo)
+		}
+		var ticketID int64
+		if len(candidates) > 0 {
+			err := tx.QueryRow(ctx, `SELECT ticket_id FROM messages WHERE mailbox_id=$1 AND message_id = ANY($2)
+				ORDER BY sent_at DESC LIMIT 1`, mb.ID, candidates).Scan(&ticketID)
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
+		}
+
+		if ticketID == 0 {
+			req := p.From
+			if direction == "out" && len(p.To) > 0 {
+				req = p.To[0]
+			} else if len(p.ReplyTo) > 0 {
+				req = Address{Name: p.From.Name, Email: p.ReplyTo[0].Email}
+			}
+			status := "new"
+			if direction == "out" {
+				status = "pending"
+			}
+			if err := tx.QueryRow(ctx, `INSERT INTO tickets (mailbox_id, subject, requester_email, requester_name, status,
+				automated, unread, last_message_at, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$8) RETURNING id`,
+				mb.ID, p.Subject, req.Email, req.Name, status, p.AutoSubmitted, direction == "in", p.Date).Scan(&ticketID); err != nil {
+				return err
+			}
+			res.Created = true
+		}
+
+		to, _ := json.Marshal(nonNil(p.To))
+		cc, _ := json.Marshal(nonNil(p.Cc))
+		var msgID int64
+		if err := tx.QueryRow(ctx, `INSERT INTO messages (ticket_id, mailbox_id, direction, message_id, in_reply_to, refs,
+			from_email, from_name, to_addrs, cc_addrs, subject, text_body, html_body, has_remote_images, auto_submitted, imap_uid, sent_at)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING id`,
+			ticketID, mb.ID, direction, p.MessageID, p.InReplyTo, nonNilS(p.Refs), p.From.Email, p.From.Name, to, cc,
+			p.Subject, p.Text, p.HTML, p.RemoteImages, p.AutoSubmitted, nullUID(uid), p.Date).Scan(&msgID); err != nil {
+			return err
+		}
+		for _, a := range atts {
+			if _, err := tx.Exec(ctx, `INSERT INTO attachments (message_id, file_sha256, filename, content_type, content_id, inline, size)
+				VALUES ($1,$2,$3,$4,$5,$6,$7)`, msgID, a.sha, a.Filename, a.ContentType, a.ContentID, a.Inline, a.size); err != nil {
+				return err
+			}
+		}
+
+		// Inbound mail reopens resolved/pending/snoozed tickets; outbound marks them pending.
+		if direction == "in" {
+			_, err = tx.Exec(ctx, `UPDATE tickets SET message_count = message_count + 1, unread = true,
+				last_message_at = GREATEST(last_message_at, $2), last_inbound_at = GREATEST(coalesce(last_inbound_at, $2), $2),
+				status = CASE WHEN status IN ('resolved','closed','pending','snoozed') THEN 'open' ELSE status END,
+				snoozed_until = NULL, updated_at = now() WHERE id=$1`, ticketID, p.Date)
+		} else {
+			_, err = tx.Exec(ctx, `UPDATE tickets SET message_count = message_count + 1,
+				last_message_at = GREATEST(last_message_at, $2), last_outbound_at = GREATEST(coalesce(last_outbound_at, $2), $2),
+				updated_at = now() WHERE id=$1`, ticketID, p.Date)
+		}
+		if err != nil {
+			return err
+		}
+		res.TicketID, res.MessageID = ticketID, msgID
+		action := "message_received"
+		if res.Created {
+			action = "created"
+		}
+		return activity.Record(ctx, tx, "ticket", ticketID, action, map[string]any{"from": p.From.Email, "direction": direction})
+	})
+	return res, err
+}
+
+func nonNil(a []Address) []Address {
+	if a == nil {
+		return []Address{}
+	}
+	return a
+}
+
+func nonNilS(a []string) []string {
+	if a == nil {
+		return []string{}
+	}
+	return a
+}
+
+func nullUID(uid int64) *int64 {
+	if uid <= 0 {
+		return nil
+	}
+	return &uid
+}
+
+// WakeSnoozed reopens tickets whose snooze time has passed.
+func (s *Service) WakeSnoozed(ctx context.Context) (int64, error) {
+	rows, err := s.DB.Query(ctx, `UPDATE tickets SET status='open', unread=true, snoozed_until=NULL, updated_at=now()
+		WHERE status='snoozed' AND snoozed_until <= $1 RETURNING id`, s.now())
+	if err != nil {
+		return 0, err
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	if err != nil {
+		return 0, err
+	}
+	for _, id := range ids {
+		_ = activity.Record(ctx, s.DB, "ticket", id, "snooze_ended", nil)
+	}
+	return int64(len(ids)), nil
+}
