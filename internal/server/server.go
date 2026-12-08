@@ -1,0 +1,100 @@
+// Package server wires modules into one HTTP handler.
+package server
+
+import (
+	"context"
+	"io/fs"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/activity"
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/auth"
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/tags"
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/platform/config"
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/platform/httpx"
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/platform/metrics"
+)
+
+var Version = "dev"
+
+type Deps struct {
+	Cfg  *config.Config
+	DB   *pgxpool.Pool
+	Auth *auth.Service
+	Web  fs.FS // built SPA; nil in API-only mode
+}
+
+func New(d Deps) http.Handler {
+	mux := http.NewServeMux()
+	authH := auth.NewHandler(d.Auth, d.Cfg.SecureCookies)
+
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+		if err := d.DB.Ping(ctx); err != nil {
+			httpx.JSON(w, http.StatusServiceUnavailable, map[string]string{"status": "db_down"})
+			return
+		}
+		httpx.JSON(w, http.StatusOK, map[string]string{"status": "ok", "version": Version})
+	})
+	// Metrics are for the local scraper only; Caddy also refuses /metrics from outside.
+	mux.HandleFunc("GET /metrics", func(w http.ResponseWriter, r *http.Request) {
+		if ip := httpx.ClientIP(r.Context()); !ip.IsLoopback() {
+			http.NotFound(w, r)
+			return
+		}
+		metrics.Handler().ServeHTTP(w, r)
+	})
+
+	authH.Routes(mux)
+
+	tagsH := &tags.Handler{DB: d.DB}
+	mux.HandleFunc("GET /api/tags", auth.Require(tagsH.List))
+	mux.HandleFunc("POST /api/tags", auth.Require(tagsH.Create))
+	mux.HandleFunc("PATCH /api/tags/{id}", auth.Require(tagsH.Update))
+	mux.HandleFunc("DELETE /api/tags/{id}", auth.Require(tagsH.Delete))
+
+	actH := &activity.Handler{DB: d.DB}
+	mux.HandleFunc("GET /api/activity", auth.Require(actH.List))
+
+	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
+		httpx.Fail(w, r, httpx.ErrNotFound)
+	})
+	if d.Web != nil {
+		mux.Handle("/", spa(d.Web))
+	}
+
+	return httpx.Chain(mux,
+		httpx.Base(d.Cfg.TrustedProxies),
+		httpx.AllowIPs(d.Cfg.AllowedIPs),
+		httpx.SecurityHeaders,
+		httpx.RequireJSON,
+		authH.Middleware,
+	)
+}
+
+// spa serves static assets and falls back to index.html for client routes.
+func spa(web fs.FS) http.Handler {
+	files := http.FileServerFS(web)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		p := strings.TrimPrefix(r.URL.Path, "/")
+		if p != "" {
+			if f, err := web.Open(p); err == nil {
+				st, _ := f.Stat()
+				f.Close()
+				if st != nil && !st.IsDir() {
+					if strings.HasPrefix(p, "assets/") {
+						w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+					}
+					files.ServeHTTP(w, r)
+					return
+				}
+			}
+		}
+		w.Header().Set("Cache-Control", "no-cache")
+		http.ServeFileFS(w, r, web, "index.html")
+	})
+}

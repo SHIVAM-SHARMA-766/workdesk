@@ -1,0 +1,30 @@
+{
+	# Let's Encrypt account contact (optional): uncomment and set before first start.
+	# email you@example.com
+}
+
+desk.dev2ops.in {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+
+	# Metrics are for local scraping only.
+	@metrics path /metrics
+	respond @metrics 404
+
+	reverse_proxy 127.0.0.1:8080 {
+		health_uri /healthz
+		health_interval 30s
+	}
+
+	log {
+		output file /var/log/caddy/workdesk.log {
+			roll_size 10MiB
+			roll_keep 5
+		}
+		format json
+	}
+}

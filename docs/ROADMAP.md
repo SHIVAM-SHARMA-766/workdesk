@@ -1,0 +1,105 @@
+# Workdesk — Roadmap
+
+Each phase ends with something usable on `desk.dev2ops.in`. Deploy early, then iterate.
+Tick items as they merge.
+
+## Phase 0 — Foundation & deploy pipeline
+- [x] Repo skeleton (Go module, Vite SPA, Makefile, docker-compose for dev)
+- [x] Config, structured logging, `/healthz`, `/metrics` (loopback only)
+- [x] Postgres + embedded goose migrations
+- [x] Auth: owner bootstrap command, Argon2id, mandatory TOTP 2FA, recovery codes, sessions, rate limit, lockout
+- [x] App shell: sidebar, routing, `Ctrl+K` palette, dark/light
+- [x] Core: tags (API + UI), links table, activity log (API + My Day feed)
+- [ ] Global search (FTS): lands with the first real entities in Phase 1
+- [x] Deploy assets written: systemd unit (hardened), Caddyfile, Postgres tuning, bootstrap, deploy with rollback, backup timer
+- [ ] OCI: NSG 80/443, backup bucket + write-only PAR (`scripts/oci-phoenix-setup.sh`), owner runs it
+- [ ] DNS: `desk` A record → 129.146.47.130 at Hostinger, owner adds it
+- [ ] `make bootstrap` on e2-micro-1, then `make deploy`
+- [ ] First backup lands in the bucket; restore drill
+- **Done when:** login with 2FA works at `https://desk.dev2ops.in`, backup lands in bucket.
+
+## Phase 1 — Helpdesk (4 Gmail inboxes)
+- [ ] Mailbox setup UI (encrypted app passwords), connection test
+- [ ] IMAP poller (60 s), dedupe `X-GM-MSGID`, threading `X-GM-THRID` + headers
+- [ ] Tickets: statuses, priority, SLA timer, snooze, internal notes
+- [ ] Reply/forward via SMTP with threading headers, attachments
+- [ ] HTML sanitize + sandbox, remote images blocked, auto-reply/bounce loop guard
+- [ ] Unified inbox + per-mailbox views, saved filters, keyboard triage
+- [ ] Reply templates with variables
+- [ ] Automation rules v1 (on mail received)
+- [ ] Follow-up reminders ("no reply in N days")
+- **Done when:** a real email to any of the 4 addresses becomes a ticket and an in-app reply lands in the same Gmail thread.
+
+## Phase 2 — Boards
+- [ ] Projects, issues, subtasks, checklists, labels, due dates, estimates
+- [ ] Kanban (drag-drop, WIP limits), list, calendar views
+- [ ] Sprints/milestones
+- [ ] Ticket → issue conversion (linked)
+- [ ] Time tracking (timer + manual) on tickets and issues
+- **Done when:** day-to-day tasks run from the board.
+
+## Phase 3 — Knowledge Hub
+- [ ] Spaces + page tree, TipTap editor, Markdown storage
+- [ ] `[[wiki-links]]`, backlinks, page history
+- [ ] Mermaid blocks, ticket/issue embeds
+- [ ] Page templates (Runbook, Postmortem, ADR, Interview notes, Meeting notes)
+- [ ] Daily log / journal
+- [ ] Web clipper bookmarklet
+- [ ] Ticket → KB article
+- [ ] Read-only share links (signed, expiring)
+- **Done when:** runbooks and notes live here, linked to tickets.
+
+## Phase 4 — Canvas (Excalidraw base + draw.io features)
+- 4a **Embed & persist**
+  - [ ] Excalidraw integration, autosave, versions, image storage
+  - [ ] Multi-page boards, Sketch ↔ Clean toggle
+  - [ ] Embed boards in KB pages and tickets
+- 4b **draw.io features**
+  - [ ] Shape library sidebar (AWS/Azure/GCP/K8s/network/UML/flowchart/BPMN), search
+  - [ ] Connection points + elbow connector improvements
+  - [ ] Containers/swimlanes, layers panel, properties panel
+  - [ ] Auto-layout (elkjs)
+- 4c **Interop**
+  - [ ] `.drawio` import/export (incl. compressed XML)
+  - [ ] Mermaid → canvas
+  - [ ] Export PNG/SVG/PDF
+- **Done when:** an infra architecture diagram can be drawn clean, with AWS icons and auto-layout, and an existing `.drawio` file opens.
+
+## Phase 5 — Contacts & Interviews CRM
+- [ ] Contacts, companies, interactions timeline (auto-attach emails by address)
+- [ ] Applications pipeline (Kanban), rounds, outcomes
+- [ ] JD snapshot, resume version per application
+- [ ] Question bank per company/round
+- [ ] Offer comparison table
+- [ ] Calendar view + private ICS feed
+- **Done when:** every active application and its emails are tracked in one place.
+
+## Phase 6 — AI (Gemini)
+- [ ] AI service: queue, per-key limits, daily cap, cache, model in config
+- [ ] Per-mailbox key mapping + AI on/off per mailbox and per feature
+- [ ] Ticket summary + category/priority/tag suggestions
+- [ ] Draft reply (templates + KB context)
+- [ ] Ticket → KB article draft
+- [ ] Embeddings (pgvector) → semantic search + related items
+- [ ] Interview prep from JD + question bank
+- [ ] Text → diagram
+- **Done when:** triage of a new ticket takes one click to accept AI suggestions.
+
+## Phase 7 — Growth & polish
+- [ ] Goals/skills tracker with milestones and links
+- [ ] Weekly review (activity-based) + AI narrative
+- [ ] In-app notifications + Web Push, daily digest email
+- [ ] PWA (installable, offline read of KB)
+- [ ] Full export (Markdown + JSON + files)
+- [ ] IMAP IDLE (push) instead of polling
+
+## Excluded (decided)
+- Telegram bot notifications.
+
+## Decisions (2026-12-08)
+- Name: **workdesk**.
+- Host: Phoenix `e2-micro-1` (129.146.47.130), domain `desk.dev2ops.in`.
+- Gemini: one key per Gmail account, used only for that mailbox; no key pooling.
+- AI on/off switch per mailbox (Gemini free tier may use prompt data).
+- 2-Step Verification is on for all 4 Gmail accounts, so app passwords work.
+- Order: Helpdesk before CRM (CRM's email timeline and contacts come from helpdesk ingest).

@@ -1,0 +1,11 @@
+[Unit]
+Description=Nightly workdesk backup
+
+[Timer]
+# 02:30 IST = 21:00 UTC (the VM runs in UTC)
+OnCalendar=*-*-* 21:00:00 UTC
+RandomizedDelaySec=10m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

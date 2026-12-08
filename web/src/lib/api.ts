@@ -1,0 +1,34 @@
+export class ApiError extends Error {
+  status: number
+  code: string
+  constructor(status: number, code: string, message: string) {
+    super(message)
+    this.status = status
+    this.code = code
+  }
+}
+
+// All API calls go through here: JSON in/out, the CSRF header the server
+// requires on writes, and typed errors.
+export async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const headers: Record<string, string> = { 'X-Workdesk': '1' }
+  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  const res = await fetch(path, {
+    method,
+    headers,
+    credentials: 'same-origin',
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+  if (res.status === 204) return undefined as T
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) {
+    const e = data?.error ?? {}
+    throw new ApiError(res.status, e.code ?? 'error', e.message ?? `Request failed (${res.status})`)
+  }
+  return data as T
+}
+
+export const get = <T,>(p: string) => api<T>('GET', p)
+export const post = <T,>(p: string, b?: unknown) => api<T>('POST', p, b)
+export const patch = <T,>(p: string, b?: unknown) => api<T>('PATCH', p, b)
+export const del = <T,>(p: string) => api<T>('DELETE', p)

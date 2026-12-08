@@ -1,0 +1,215 @@
+// Command workdesk is the single binary: web server, migrations and admin tasks.
+package main
+
+import (
+	"bufio"
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"strings"
+	"syscall"
+	"time"
+
+	"golang.org/x/term"
+
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/auth"
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/platform/config"
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/platform/db"
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/platform/secret"
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/server"
+	"github.com/SHIVAM-SHARMA-766/workdesk/web"
+)
+
+const usage = `workdesk — personal work OS
+
+Usage:
+  workdesk serve                     run migrations, then the web server
+  workdesk migrate                   apply database migrations and exit
+  workdesk user create  -email E     create the owner account (prompts for password)
+  workdesk user reset   -email E     reset password and wipe 2FA (break-glass)
+  workdesk version
+
+Configuration comes from WORKDESK_* environment variables (see deploy/workdesk.env.example).
+`
+
+func main() {
+	if len(os.Args) < 2 {
+		fmt.Fprint(os.Stderr, usage)
+		os.Exit(2)
+	}
+	if os.Args[1] == "version" {
+		fmt.Println(server.Version)
+		return
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	cfg, err := config.Load()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "config error:\n"+err.Error())
+		os.Exit(1)
+	}
+	setupLogging(cfg)
+
+	if err := run(ctx, cfg, os.Args[1:]); err != nil {
+		slog.Error("fatal", "err", err)
+		os.Exit(1)
+	}
+}
+
+func setupLogging(cfg *config.Config) {
+	var lvl slog.Level
+	_ = lvl.UnmarshalText([]byte(cfg.LogLevel))
+	opts := &slog.HandlerOptions{Level: lvl}
+	var h slog.Handler = slog.NewJSONHandler(os.Stdout, opts)
+	if cfg.IsDev() {
+		h = slog.NewTextHandler(os.Stdout, opts)
+	}
+	slog.SetDefault(slog.New(h))
+}
+
+func run(ctx context.Context, cfg *config.Config, args []string) error {
+	pool, err := db.Open(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+
+	box, err := secret.New(cfg.MasterKey)
+	if err != nil {
+		return err
+	}
+	authSvc := &auth.Service{DB: pool, Box: box, SessionTTL: cfg.SessionTTL, IdleTTL: cfg.SessionIdleTTL}
+
+	switch args[0] {
+	case "migrate":
+		if err := db.Migrate(ctx, pool); err != nil {
+			return fmt.Errorf("migrate: %w", err)
+		}
+		slog.Info("migrations applied")
+		return nil
+
+	case "user":
+		if len(args) < 2 {
+			return errors.New("usage: workdesk user create|reset -email E")
+		}
+		fs := flag.NewFlagSet("user", flag.ContinueOnError)
+		email := fs.String("email", "", "owner email")
+		if err := fs.Parse(args[2:]); err != nil {
+			return err
+		}
+		if *email == "" {
+			return errors.New("-email is required")
+		}
+		if err := db.Migrate(ctx, pool); err != nil {
+			return err
+		}
+		pw, err := readPassword()
+		if err != nil {
+			return err
+		}
+		switch args[1] {
+		case "create":
+			id, err := authSvc.CreateOwner(ctx, *email, pw)
+			if err != nil {
+				return err
+			}
+			fmt.Printf("owner created (id %d). Sign in and set up 2FA.\n", id)
+		case "reset":
+			if err := authSvc.ResetPassword(ctx, *email, pw); err != nil {
+				return err
+			}
+			fmt.Println("password reset, 2FA removed, all sessions revoked. Sign in and set up 2FA again.")
+		default:
+			return fmt.Errorf("unknown user command %q", args[1])
+		}
+		return nil
+
+	case "serve":
+		if err := db.Migrate(ctx, pool); err != nil {
+			return fmt.Errorf("migrate: %w", err)
+		}
+		return serve(ctx, cfg, server.Deps{Cfg: cfg, DB: pool, Auth: authSvc, Web: web.FS()})
+
+	default:
+		return fmt.Errorf("unknown command %q\n\n%s", args[0], usage)
+	}
+}
+
+func serve(ctx context.Context, cfg *config.Config, d server.Deps) error {
+	if d.Web == nil {
+		slog.Warn("no built SPA embedded; serving API only (run `make web` first)")
+	}
+	srv := &http.Server{
+		Addr:              cfg.Addr,
+		Handler:           server.New(d),
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       60 * time.Second,
+		WriteTimeout:      60 * time.Second,
+		IdleTimeout:       120 * time.Second,
+		MaxHeaderBytes:    64 << 10,
+	}
+
+	go func() {
+		t := time.NewTicker(time.Hour)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				if n, err := d.Auth.PurgeExpired(ctx); err != nil {
+					slog.Warn("session purge failed", "err", err)
+				} else if n > 0 {
+					slog.Info("expired sessions purged", "count", n)
+				}
+			}
+		}
+	}()
+
+	errc := make(chan error, 1)
+	go func() {
+		slog.Info("listening", "addr", cfg.Addr, "version", server.Version, "env", cfg.Env)
+		errc <- srv.ListenAndServe()
+	}()
+	select {
+	case err := <-errc:
+		return err
+	case <-ctx.Done():
+	}
+	slog.Info("shutting down")
+	sctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	return srv.Shutdown(sctx)
+}
+
+func readPassword() (string, error) {
+	if pw := os.Getenv("WORKDESK_OWNER_PASSWORD"); pw != "" {
+		return pw, nil
+	}
+	if !term.IsTerminal(int(os.Stdin.Fd())) {
+		line, err := bufio.NewReader(os.Stdin).ReadString('\n')
+		return strings.TrimRight(line, "\r\n"), err
+	}
+	fmt.Fprint(os.Stderr, "Password (min 12 chars): ")
+	a, err := term.ReadPassword(int(os.Stdin.Fd()))
+	fmt.Fprintln(os.Stderr)
+	if err != nil {
+		return "", err
+	}
+	fmt.Fprint(os.Stderr, "Repeat: ")
+	b, err := term.ReadPassword(int(os.Stdin.Fd()))
+	fmt.Fprintln(os.Stderr)
+	if err != nil {
+		return "", err
+	}
+	if string(a) != string(b) {
+		return "", errors.New("passwords do not match")
+	}
+	return string(a), nil
+}

@@ -1,0 +1,233 @@
+# Workdesk — Architecture
+
+> Personal, single-user "work OS": helpdesk over 4 Gmail inboxes,
+> Jira/Trello-style boards, a knowledge hub, a whiteboard/diagram canvas
+> (Excalidraw base + draw.io features), and a contacts & interviews CRM —
+> all cross-linked, with Gemini-powered assists.
+
+## 1. Goals and constraints
+
+| Constraint | Decision |
+|---|---|
+| Users | Exactly one (owner). No multi-tenancy, no roles. |
+| Cost | $0. OCI Always Free (Phoenix tenancy), Gemini free tier, Gmail. |
+| Host | `e2-micro-1` (`VM.Standard.E2.1.Micro`, `us-phoenix-1`, 129.146.47.130): 1 GB RAM, burstable 1/8 OCPU, 45 GB disk. |
+| CI | GitHub Actions unavailable on the personal account → build locally, ship artifacts. |
+| Quality bar | Professional DevOps: IaC, TLS, backups, migrations, tests, observability. |
+| Growth | Core features are hand-built (email sync, ticketing, boards, KB, CRM, canvas extensions). Only the canvas *renderer* is reused (Excalidraw, MIT). |
+
+## 2. System overview
+
+```
+             Browser (React SPA, PWA)
+                     │ HTTPS
+              ┌──────▼──────┐
+              │    Caddy    │  auto TLS (Let's Encrypt), gzip, security headers
+              └──────┬──────┘
+                     │ :8080
+   ┌─────────────────▼──────────────────────────────┐
+   │            workdesk  (one Go binary)              │
+   │  ┌──────────┬─────────┬──────┬────────┬──────┐  │
+   │  │ helpdesk │ boards  │  kb  │ canvas │ crm  │  │  ← feature modules
+   │  └──────────┴─────────┴──────┴────────┴──────┘  │
+   │  ┌───────────────────────────────────────────┐  │
+   │  │ core: auth/2FA, links, tags, activity,    │  │  ← shared kernel
+   │  │ search, reminders, automation, files, ai  │  │
+   │  └───────────────────────────────────────────┘  │
+   │  workers: mail-poller, mail-sender, scheduler,  │
+   │           ai-queue, backup                       │
+   │  embedded SPA (go:embed)                         │
+   └───────┬───────────────┬───────────────┬─────────┘
+           │               │               │
+     PostgreSQL 17    Gmail IMAP/SMTP   Gemini API
+     (+pgvector)      (4 accounts)      (per-account keys)
+           │
+     pg_dump nightly → OCI Object Storage (Always Free 20 GB)
+```
+
+**Modular monolith**, same pattern as Pahredar: one process, one database, hard module
+boundaries (each module owns its tables and exposes a Go interface; no cross-module SQL).
+
+## 3. Tech stack
+
+| Layer | Choice | Why |
+|---|---|---|
+| Backend | Go (latest stable), stdlib `net/http` router, `pgx`, `goose` migrations (embedded) | Low RAM, single 12 MB binary, few deps |
+| DB | PostgreSQL 17 + `pgvector` + built-in full-text search | One store for data, search and embeddings |
+| Frontend | React + TypeScript + Vite, TanStack Query, React Router, Tailwind v4, cmdk | Excalidraw is React; strong ecosystem |
+| Editor (KB) | TipTap (ProseMirror) storing Markdown + JSON | Backlinks, embeds, slash commands |
+| Canvas | `@excalidraw/excalidraw` (package first, pnpm-patched fork only when needed) + `elkjs`, `@excalidraw/mermaid-to-excalidraw` | See §6 |
+| Mail | `emersion/go-imap` v2, `go-message`, `net/smtp`, `bluemonday` sanitizer | Pure Go, IDLE support |
+| AI | Gemini API (REST) | Free tier, 4 keys available |
+| Edge | Caddy | Auto TLS, tiny footprint |
+| Deploy | systemd units (no Docker on 1 GB box), binary via `scp`, symlinked releases | Saves ~150 MB RAM vs Docker |
+| Dev | docker compose (Postgres + app) locally | Parity without prod overhead |
+| IaC | Phoenix tenancy was hand-built by the capacity hunt, so its pieces are scripted (`scripts/oci-phoenix-setup.sh`) until a Phoenix stack exists in `infra` | One state per provider |
+
+### Memory budget (1 GB box)
+
+| Process | Target RSS |
+|---|---|
+| PostgreSQL (`shared_buffers=128MB`, `max_connections=20`) | ~180 MB |
+| workdesk Go binary (`GOMEMLIMIT=200MiB`) | ~80–200 MB |
+| Caddy | ~30 MB |
+| OS + sshd | ~250 MB |
+| **Swap file** | 2 GB (absorbs bursts) |
+
+Frontend is built on the laptop; the VM never runs `npm`. If the Phoenix Ampere hunt
+lands a box, migrate by restoring the latest backup there.
+
+## 4. Modules
+
+### 4.1 Core (shared kernel)
+- **Auth**: single owner account, Argon2id password, TOTP 2FA, recovery codes, session cookies (HttpOnly, SameSite=Strict), login rate limit, optional IP allowlist.
+- **Links**: generic `links(src_type, src_id, dst_type, dst_id, kind)` table → any entity can link to any entity (ticket↔issue↔page↔board↔contact).
+- **Tags**: global tags, colour, usable on every entity.
+- **Activity / audit log**: append-only event stream per entity; powers timelines and the weekly review.
+- **Search**: Postgres FTS (`tsvector` per entity) + optional semantic search (pgvector, Gemini embeddings); `Ctrl+K` command palette.
+- **Reminders & follow-ups**: `remind_at` on any entity; "follow up if no reply in N days" watches a mail thread.
+- **Automation rules**: trigger (mail received, status changed, date reached) → conditions → actions (tag, link contact, move to project, set priority, apply template, snooze).
+- **Files**: attachments on local disk under `/var/lib/workdesk/files`, content-addressed (SHA-256), included in backups.
+- **Notifications**: in-app inbox + browser Web Push (PWA) + optional daily digest email to self.
+- **Templates**: email reply templates (with `{{contact.first_name}}`-style variables) and KB page templates.
+- **Time tracking**: timer/manual entries on tickets and issues.
+- **Export**: whole-account export to Markdown + JSON + attachments (zip).
+
+### 4.2 Helpdesk (Freshdesk-like)
+- 4 mailboxes, each = one Gmail account (IMAP `imap.gmail.com:993`, SMTP `smtp.gmail.com:587`, app password).
+- **Ingest**: poll every 60 s, IMAP IDLE later; dedupe on `X-GM-MSGID`, thread on `X-GM-THRID` + `Message-ID`/`In-Reply-To`/`References`.
+- **Ticket** = one conversation thread. Fields: mailbox, requester (→ contact), subject, status (new/open/pending/snoozed/resolved/closed), priority, tags, SLA due, linked items.
+- **Reply** from the app goes out through the same mailbox with correct threading headers; Gmail files it in Sent automatically. Internal notes never leave the app.
+- Safety: sanitize HTML, render in sandboxed iframe, **remote images blocked by default** (tracking pixels), detect auto-replies/bounces (`Auto-Submitted`, `Precedence`) to avoid loops, outbound rate limit well under Gmail's daily cap.
+- Views: unified inbox, per mailbox, "waiting on them", "snoozed", saved filters, keyboard-driven triage (j/k, e, r, s).
+
+### 4.3 Boards (Jira/Trello-like)
+- Projects → issues (type, status, priority, assignee=me, labels, due date, estimate, subtasks, checklists).
+- Views: Kanban (drag-drop, WIP limits), list, calendar; simple sprints/milestones.
+- "Convert ticket to issue" keeps the link and the thread.
+
+### 4.4 Knowledge Hub (Confluence/Notion-like)
+- Page tree (spaces → pages), TipTap editor, `[[wiki-links]]` + backlinks panel, page history/versions.
+- Embeds: canvas boards, Mermaid blocks (rendered; one-click "open as canvas"), ticket/issue cards.
+- Templates: Runbook, Postmortem, ADR, Interview notes, Meeting notes.
+- **Daily log / journal**: one page per day, quick capture.
+- **Web clipper**: bookmarklet saves URL + readable text into an "Inbox" space.
+- **Read-only share links**: signed, expiring, revocable URL for a page or board.
+
+### 4.5 Canvas — see §6.
+
+### 4.6 CRM — Contacts & Interviews
+- Contacts, companies, interactions timeline (emails auto-attached by address, notes, calls, meetings).
+- **Applications pipeline**: Wishlist → Applied → Screening → Round N → Offer → Accepted/Rejected/Withdrawn (Kanban).
+- Per application: JD snapshot (text + source URL), **resume version sent** (file), recruiter contact, rounds with date/type/interviewer/outcome, follow-up reminder.
+- **Question bank** per company/round: question, my answer, better answer, topic tags.
+- **Offer comparison** table: CTC split, notice, location/remote, joining date, notes.
+- **Calendar**: interviews + due dates; private ICS feed (secret URL) to subscribe from Google Calendar.
+
+### 4.7 Growth
+- **Goals / skills tracker**: goal → milestones → linked KB pages/issues, progress.
+- **Weekly review**: auto-generated from the activity log (tickets closed, issues done, pages written, interviews, time logged) + AI narrative.
+
+## 5. AI (Gemini)
+
+| Feature | Where |
+|---|---|
+| Ticket summary + suggested category/priority/tags | Helpdesk |
+| Draft reply (uses templates + KB context) | Helpdesk |
+| Ticket → KB article draft | Helpdesk → KB |
+| Semantic search & "related items" (embeddings in pgvector) | Core |
+| Interview prep from JD + question bank | CRM |
+| Weekly review narrative | Growth |
+| Text → diagram (prompt → Mermaid → canvas) | Canvas |
+
+Design:
+- One `ai` service in core; all calls go through a **queue with per-key rate limits**, retries with backoff, and a daily request cap; results cached by content hash.
+- **Key mapping**: each mailbox's AI work uses the key of the same Google account; non-mail features use a configured default key. No round-robin pooling to dodge quotas.
+- Model names are config, not code (Gemini model lineup changes often).
+- AI is always **suggest-only**: nothing is sent or changed without a click.
+- Per-feature on/off switch and a "never send this mailbox to AI" flag.
+
+## 6. Canvas: Excalidraw base + draw.io features
+
+Single engine = Excalidraw scene (JSON elements). draw.io capabilities are added on top,
+not run side-by-side.
+
+| draw.io capability | Implementation |
+|---|---|
+| Clean (non-sketch) diagrams | Excalidraw `roughness: 0`, sharp edges, normal font; one "Sketch ↔ Clean" toggle per board |
+| Shape libraries (AWS, Azure, GCP, K8s, network, UML, flowchart, BPMN) | Excalidraw libraries (`.excalidrawlib`) + SVG icon packs as image elements; searchable shape sidebar |
+| Smart connectors with waypoints | Native elbow arrows + bindings; extend with connection points per shape |
+| Containers / swimlanes / groups | Frames + custom container element via `customData` |
+| Layers | `customData.layer` + layer panel (show/hide/lock) |
+| Multiple pages per diagram | Board = N scenes; page tabs |
+| Auto-layout (tree, layered, force) | `elkjs` on selected nodes + arrows |
+| Align / distribute / grid / snap | Mostly native; extend where missing |
+| Properties panel (exact x/y/w/h, styles) | Custom side panel writing element props |
+| `.drawio` import/export | Parse mxGraph XML (incl. deflate-compressed diagrams) → elements; reverse for export |
+| Diagram-as-code | Mermaid → canvas (`mermaid-to-excalidraw`), AI text → diagram |
+| Export | PNG, SVG, PDF, `.excalidraw`, `.drawio` |
+
+Strategy: start with the npm package and its public API (`initialData`, `libraryItems`,
+`renderTopRightUI`, `onChange`, `customData`). Move to a pnpm-patched fork only for
+changes the API cannot express. Scenes autosave (debounced) as JSONB with version history;
+images stored via the Files service.
+
+## 7. Data model (key tables)
+
+```
+users, sessions, totp_secrets, recovery_codes
+mailboxes(id, email, imap/smtp cfg, enc_app_password, gemini_key_ref, last_uid, ai_enabled)
+mail_messages(id, mailbox_id, gm_msgid, gm_thrid, message_id, in_reply_to, from, to, cc,
+              subject, text, html_sanitized, sent_at, direction)
+tickets(id, mailbox_id, thread_key, requester_contact_id, subject, status, priority,
+        sla_due_at, snoozed_until)
+ticket_events(ticket_id, kind, payload, at)          -- replies, notes, status changes
+projects, issues, issue_checklists, sprints
+spaces, pages, page_versions
+boards, board_pages(board_id, idx, scene jsonb), board_versions
+contacts, companies, interactions
+applications, interview_rounds, questions, offers
+tags, entity_tags, links, activity, reminders, automation_rules
+files, time_entries, templates, goals, milestones
+embeddings(entity_type, entity_id, chunk, vector)
+ai_jobs, ai_cache
+```
+
+## 8. Security
+
+- Gmail app passwords and Gemini keys encrypted at rest (AES-256-GCM); master key only in `/etc/workdesk/env` (mode 600), sourced from `~/shivam/creds/.env`. Never in git.
+- TLS via Caddy; HSTS, CSP (strict, nonce-based), `X-Frame-Options`, `Referrer-Policy`.
+- 2FA mandatory; session revoke-all; login attempt lockout.
+- SSH key-only; OCI security list allows 22 (your IP if feasible), 80, 443 only; Ubuntu iptables rules opened to match (OCI images drop by default).
+- Outbound email HTML built server-side from Markdown; inbound HTML sanitized and sandboxed.
+- Note: on the Gemini **free tier Google may use prompts to improve its products** — email content sent to AI is covered by that. Per-mailbox AI toggle exists for this reason.
+
+## 9. Operations
+
+- **Deploy**: `make release` (build SPA → embed → cross-compile `linux/amd64`) → `make deploy` (scp binary into `/opt/workdesk/releases/<version>`, flip the `current` symlink, restart; migrations run at start; `/healthz` must report the new version or the symlink rolls back). Migrations stay backward compatible (expand → contract).
+- **One-time setup**: `scripts/oci-phoenix-setup.sh` (NSG for 80/443, bucket, PAR) and `make bootstrap` (swap, Postgres 17 + pgvector, Caddy, systemd units, iptables). Admin CLI on the VM: `sudo workdesk-admin …`.
+- **Backups**: nightly `pg_dump` + files tarball → OCI Object Storage bucket `workdesk-backups` (Phoenix) through a **write-only PAR** (no OCI CLI or credentials on the VM; the VM cannot read or list old backups). 30-day lifecycle, 3 local copies, and a backup before every deploy.
+- **Observability**: `/healthz`, `/metrics` (Prometheus format), structured JSON logs to journald, mail-sync lag + AI quota gauges on an admin page.
+- **Domain**: `desk.dev2ops.in` (A record at Hostinger → Phoenix VM IP).
+- **Tests**: Go unit + integration (testcontainers Postgres, GreenMail/fake IMAP), Playwright e2e for critical flows; run locally (`make test`) since CI is unavailable.
+
+## 10. Repository layout
+
+```
+workdesk/
+├── cmd/workdesk/            main: serve | migrate | worker | backup | admin
+├── internal/
+│   ├── core/              auth, links, tags, activity, search, reminders, automation, files, ai
+│   ├── helpdesk/          mailbox sync, threading, tickets, sender
+│   ├── boards/
+│   ├── kb/
+│   ├── canvas/
+│   ├── crm/
+│   └── platform/          db, config, http, logging, metrics
+├── migrations/
+├── web/                   React SPA (Vite)
+├── deploy/                systemd units, Caddyfile, postgres.conf, scripts
+├── docs/                  ROADMAP.md, decisions/
+├── Makefile
+└── docker-compose.yml     local dev only
+```

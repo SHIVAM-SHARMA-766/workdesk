@@ -1,0 +1,47 @@
+[Unit]
+Description=workdesk — personal work OS
+After=network-online.target postgresql.service
+Wants=network-online.target
+Requires=postgresql.service
+
+[Service]
+Type=simple
+User=workdesk
+Group=workdesk
+EnvironmentFile=/etc/workdesk/workdesk.env
+ExecStart=/opt/workdesk/current/workdesk serve
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=20
+
+# Hard ceiling so a leak cannot starve Postgres on the 1 GB host.
+MemoryHigh=300M
+MemoryMax=400M
+
+# Sandboxing
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+ReadWritePaths=/var/lib/workdesk
+StateDirectory=workdesk
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
