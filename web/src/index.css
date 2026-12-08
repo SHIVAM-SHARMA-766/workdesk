@@ -33,3 +33,30 @@ body { @apply bg-zinc-50 text-zinc-900 antialiased dark:bg-zinc-950 dark:text-zi
 @utility card { @apply rounded-xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900; }
 
 @utility label { @apply mb-1 block text-xs font-medium text-zinc-600 dark:text-zinc-400; }
+
+/* Rendered Markdown (knowledge hub, descriptions). */
+.prose-wd { @apply text-[15px] leading-7 text-zinc-800 dark:text-zinc-200; overflow-wrap: anywhere; }
+.prose-wd > :first-child { margin-top: 0; }
+.prose-wd h1 { @apply mb-3 mt-8 text-2xl font-semibold; }
+.prose-wd h2 { @apply mb-2 mt-7 border-b border-zinc-200 pb-1 text-xl font-semibold dark:border-zinc-800; }
+.prose-wd h3 { @apply mb-2 mt-5 text-lg font-semibold; }
+.prose-wd p, .prose-wd ul, .prose-wd ol, .prose-wd pre, .prose-wd table, .prose-wd blockquote { @apply my-3; }
+.prose-wd ul { @apply list-disc pl-6; }
+.prose-wd ol { @apply list-decimal pl-6; }
+.prose-wd li > input[type=checkbox] { @apply mr-1.5 align-middle; }
+.prose-wd li:has(> input[type=checkbox]) { list-style: none; margin-left: -1.25rem; }
+.prose-wd a { @apply text-brand-600 underline decoration-brand-500/30 underline-offset-2 hover:decoration-brand-500 dark:text-brand-500; }
+.prose-wd a.wiki { @apply no-underline; background: color-mix(in srgb, var(--color-brand-500) 10%, transparent); border-radius: 3px; padding: 0 2px; }
+.prose-wd a.wiki.missing { @apply text-red-600; background: transparent; text-decoration: underline dashed; }
+.prose-wd a.mention { @apply rounded bg-zinc-100 px-1 font-mono text-[0.85em] no-underline dark:bg-zinc-800; }
+.prose-wd code { @apply rounded bg-zinc-100 px-1 py-0.5 font-mono text-[0.85em] dark:bg-zinc-800; }
+.prose-wd pre { @apply overflow-x-auto rounded-lg bg-zinc-100 p-3 text-sm leading-6 dark:bg-zinc-900; }
+.prose-wd pre code { @apply bg-transparent p-0; }
+.prose-wd blockquote { @apply border-l-4 border-zinc-200 pl-4 text-zinc-600 dark:border-zinc-700 dark:text-zinc-400; }
+.prose-wd table { @apply w-full border-collapse text-sm; }
+.prose-wd th, .prose-wd td { @apply border border-zinc-200 px-2 py-1 text-left dark:border-zinc-700; }
+.prose-wd th { @apply bg-zinc-50 dark:bg-zinc-900; }
+.prose-wd hr { @apply my-6 border-zinc-200 dark:border-zinc-800; }
+.prose-wd img { @apply max-w-full rounded; }
+.prose-wd .mermaid-src { @apply my-4 flex justify-center overflow-x-auto; }
+.prose-wd .mermaid-error { @apply text-red-600; }

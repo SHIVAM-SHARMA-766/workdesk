@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bell, Check, Clock, CornerUpLeft, ImageOff, KanbanSquare, Paperclip, StickyNote, Tag as TagIcon, X } from 'lucide-react'
+import { Bell, BookOpen, Check, Clock, CornerUpLeft, ImageOff, KanbanSquare, Paperclip, StickyNote, Tag as TagIcon, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { FormError } from '../../auth/AuthLayout'
 import { LinkedItems } from '../../components/LinkedItems'
@@ -7,7 +7,7 @@ import { TimePanel } from '../../components/Timer'
 import { del, get, patch, post, put, upload } from '../../lib/api'
 import { bytes, fullTime, initials, slaClass, slaLabel } from '../../lib/format'
 import { renderTemplate } from '../../lib/templateVars'
-import type { Message, Priority, Project, ReplyTemplate, Tag, Ticket, TicketDetail, TicketStatus, Upload } from '../../lib/types'
+import type { KBSpace, Message, Priority, Project, ReplyTemplate, Tag, Ticket, TicketDetail, TicketStatus, Upload } from '../../lib/types'
 import { useNavigate } from 'react-router-dom'
 
 const STATUSES: TicketStatus[] = ['new', 'open', 'pending', 'resolved', 'closed', 'spam']
@@ -55,6 +55,12 @@ export function TicketView({ id, onClose }: { id: number; onClose: () => void })
   })
   const [showSnooze, setShowSnooze] = useState(false)
   const [showIssue, setShowIssue] = useState(false)
+  const [showArticle, setShowArticle] = useState(false)
+  const kbSpaces = useQuery({ queryKey: ['kb-spaces'], queryFn: () => get<{ items: KBSpace[] }>('/api/kb/spaces'), enabled: showArticle })
+  const toArticle = useMutation({
+    mutationFn: (spaceId: number) => post<{ id: number }>(`/api/tickets/${id}/article`, { space_id: spaceId }),
+    onSuccess: (p) => { setShowArticle(false); qc.invalidateQueries({ queryKey: ['links'] }); nav(`/kb/${p.id}?edit=1`) },
+  })
   const [showWork, setShowWork] = useState(false)
   const nav = useNavigate()
   const projects = useQuery({ queryKey: ['projects'], queryFn: () => get<{ items: Project[] }>('/api/projects'), enabled: showIssue })
@@ -133,6 +139,20 @@ export function TicketView({ id, onClose }: { id: number; onClose: () => void })
               </div>
             )}
           </div>
+          <div className="relative">
+            <button className="btn-ghost py-1" onClick={() => setShowArticle((v) => !v)}><BookOpen size={14} />Article</button>
+            {showArticle && (
+              <div className="card absolute left-0 top-9 z-10 w-56 p-1 shadow-lg">
+                <p className="px-2 py-1 text-xs text-zinc-500">Draft a KB article from this ticket in:</p>
+                {kbSpaces.data?.items.filter((s) => s.kind === 'normal').map((s) => (
+                  <button key={s.id} className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                    disabled={toArticle.isPending} onClick={() => toArticle.mutate(s.id)}>
+                    <span className="h-2 w-2 rounded-full" style={{ background: s.color }} />{s.name}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
           <button className={`btn-ghost py-1 ${showWork ? 'bg-zinc-200 dark:bg-zinc-800' : ''}`} onClick={() => setShowWork((v) => !v)}><Clock size={14} />Time &amp; links</button>
           <div className="relative">
             <button className="btn-ghost py-1" onClick={() => setShowTags((v) => !v)}><TagIcon size={14} />Tags</button>
@@ -161,7 +181,7 @@ export function TicketView({ id, onClose }: { id: number; onClose: () => void })
             </span>
           )}
         </div>
-        <FormError error={update.error || toIssue.error} />
+        <FormError error={update.error || toIssue.error || toArticle.error} />
         {showWork && (
           <div className="mt-3 grid gap-4 rounded-lg border border-zinc-200 p-3 sm:grid-cols-2 dark:border-zinc-800">
             <TimePanel type="ticket" id={id} />

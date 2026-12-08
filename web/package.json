@@ -10,9 +10,18 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/lang-markdown": "^6.5.3",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.2",
+    "@lezer/highlight": "^1.2.5",
     "@tanstack/react-query": "^5.108.7",
     "cmdk": "^1.1.1",
+    "dompurify": "^3.5.1",
     "lucide-react": "^1.89.0",
+    "marked": "^18.4.1",
+    "mermaid": "^11.17.2",
     "qrcode": "^1.5.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -28,5 +37,8 @@
     "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2",
     "vite": "^8.4.2"
+  },
+  "overrides": {
+    "katex": "^0.19.1"
   }
 }

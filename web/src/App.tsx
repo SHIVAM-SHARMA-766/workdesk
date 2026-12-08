@@ -1,4 +1,4 @@
-import { Route, Routes } from 'react-router-dom'
+import { Route, Routes, useParams } from 'react-router-dom'
 import { Shell } from './app/Shell'
 import { LoginPage } from './auth/LoginPage'
 import { MfaPage } from './auth/MfaPage'
@@ -6,6 +6,8 @@ import { TotpSetupPage } from './auth/TotpSetupPage'
 import { useMe } from './auth/useMe'
 import { BoardsHome, ProjectPage } from './pages/boards/Boards'
 import { Home } from './pages/Home'
+import { Clip, GoIssue, KBHome, KBLayout, WikiResolve } from './pages/kb/KB'
+import { PageView } from './pages/kb/PageView'
 import { Inbox } from './pages/inbox/Inbox'
 import { Placeholder } from './pages/Placeholder'
 import { Settings } from './pages/Settings'
@@ -28,7 +30,13 @@ export function App() {
         <Route path="inbox" element={<Inbox />} />
         <Route path="boards" element={<BoardsHome />} />
         <Route path="boards/:id" element={<ProjectPage />} />
-        <Route path="kb/*" element={<Placeholder title="Knowledge" phase={3} blurb="Wiki pages with backlinks, templates and a daily log." />} />
+        <Route path="kb/clip" element={<Clip />} />
+        <Route path="kb/w/:title" element={<WikiResolve />} />
+        <Route path="go/issue/:key" element={<GoIssue />} />
+        <Route path="kb" element={<KBLayout />}>
+          <Route index element={<KBHome />} />
+          <Route path=":id" element={<KeyedPage />} />
+        </Route>
         <Route path="canvas/*" element={<Placeholder title="Canvas" phase={4} blurb="Excalidraw-based sketches and clean diagrams with draw.io features." />} />
         <Route path="contacts/*" element={<Placeholder title="Contacts" phase={5} blurb="Contacts, interview pipeline, question bank and offers." />} />
         <Route path="settings" element={<Settings />} />
@@ -36,4 +44,10 @@ export function App() {
       </Route>
     </Routes>
   )
+}
+
+// Remount per page so drafts and autosave timers never leak between pages.
+function KeyedPage() {
+  const { id } = useParams()
+  return <PageView key={id} />
 }

@@ -7,6 +7,7 @@ import { useMe } from '../auth/useMe'
 import { del, get, post } from '../lib/api'
 import type { Tag } from '../lib/types'
 import { MailboxesSection } from './MailboxesSection'
+import { ClipperSection } from './ClipperSection'
 import { Page } from './Page'
 import { PreferencesSection } from './PreferencesSection'
 import { RulesSection } from './RulesSection'
@@ -21,6 +22,7 @@ export function Settings() {
         <RulesSection />
         <TemplatesSection />
         <TagsSection />
+        <ClipperSection />
         <SecuritySection />
       </div>
     </Page>

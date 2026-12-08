@@ -209,3 +209,33 @@ export interface TimeEntry {
 }
 
 export interface LinkItem { id: number; kind: string; type: string; entity_id: number; label: string; href: string; created_at: string }
+
+export interface KBSpace { id: number; key: string; name: string; color: string; kind: 'normal' | 'journal' | 'inbox'; position: number; pages: number }
+export interface KBTreeNode { id: number; parent_id: number | null; title: string; position: number; daily_date: string | null; updated_at: string }
+export interface KBPage {
+  id: number
+  space_id: number
+  parent_id: number | null
+  title: string
+  body: string
+  position: number
+  daily_date: string | null
+  source_url: string
+  version: number
+  created_at: string
+  updated_at: string
+}
+export interface PageRef { id: number; title: string; space_id: number }
+export interface KBPageDetail {
+  page: KBPage
+  space: KBSpace
+  path: PageRef[]
+  children: PageRef[]
+  backlinks: PageRef[]
+  missing: string[]
+  resolved: Record<string, number>
+}
+export interface KBTemplate { key: string; name: string; description: string; body: string }
+export interface KBVersion { id: number; version: number; title: string; body?: string; created_at: string; updated_at: string }
+export interface ShareLink { id: number; page_id: number; url?: string; expires_at: string; revoked_at: string | null; views: number; last_viewed_at: string | null; created_at: string }
+export interface SearchResult { type: 'ticket' | 'issue' | 'page'; id: number; title: string; snippet: string; href: string }

@@ -1,0 +1,263 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { ArrowLeftRight, Check, Eye, FolderInput, History, Link2, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { FormError } from '../../auth/AuthLayout'
+import { LinkedItems } from '../../components/LinkedItems'
+import { MarkdownView } from '../../components/MarkdownView'
+import { ApiError, del, get, patch } from '../../lib/api'
+import { relTime } from '../../lib/format'
+import { toggleTask } from '../../lib/markdown'
+import type { KBPage, KBPageDetail, KBSpace } from '../../lib/types'
+import { HistoryDialog, MoveDialog, ShareDialog } from './KBDialogs'
+
+const Editor = lazy(() => import('./Editor'))
+
+type SaveState = 'idle' | 'dirty' | 'saving' | 'saved' | 'conflict' | 'error'
+
+export function PageView() {
+  const { id } = useParams()
+  const pageId = Number(id)
+  const [params, setParams] = useSearchParams()
+  const editing = params.get('edit') === '1'
+  const qc = useQueryClient()
+  const nav = useNavigate()
+  const detail = useQuery({ queryKey: ['kb-page', pageId], queryFn: () => get<KBPageDetail>(`/api/kb/pages/${pageId}`) })
+  const spaces = useQuery({ queryKey: ['kb-spaces'], queryFn: () => get<{ items: KBSpace[] }>('/api/kb/spaces') })
+
+  // Draft state lives here so view <-> edit switches never lose text.
+  const [title, setTitle] = useState('')
+  const [body, setBody] = useState('')
+  const [state, setStateRaw] = useState<SaveState>('idle')
+  // The ref is read inside async save logic, so it must update synchronously
+  // (a ref synced on render lagged behind and caused a 409 retry storm).
+  const stateRef = useRef<SaveState>('idle')
+  const setState = useCallback((s: SaveState) => { stateRef.current = s; setStateRaw(s) }, [])
+  const [error, setError] = useState<unknown>(null)
+  const [split, setSplit] = useState(true)
+  const [dialog, setDialog] = useState<'history' | 'share' | 'move' | null>(null)
+  const [menu, setMenu] = useState(false)
+  const version = useRef(0)
+  const saving = useRef<Promise<void> | null>(null)
+  const pending = useRef<{ title: string; body: string } | null>(null)
+  const loadedFor = useRef<number | null>(null)
+
+  // Load the server copy once per page (not on every refetch, which would clobber typing).
+  useEffect(() => {
+    const p = detail.data?.page
+    if (!p || loadedFor.current === p.id) return
+    loadedFor.current = p.id
+    setTitle(p.title)
+    setBody(p.body)
+    version.current = p.version
+    setState('idle')
+  }, [detail.data])
+
+  const refreshSide = useCallback(() => {
+    qc.invalidateQueries({ queryKey: ['kb-tree'] })
+    qc.invalidateQueries({ queryKey: ['kb-spaces'] })
+  }, [qc])
+
+  const flush = useCallback(async (): Promise<void> => {
+    if (saving.current) { await saving.current; return flush() }
+    const next = pending.current
+    if (!next) return
+    pending.current = null
+    setState('saving')
+    saving.current = (async () => {
+      try {
+        const p = await patch<KBPage>(`/api/kb/pages/${pageId}`, { title: next.title, body: next.body, version: version.current })
+        version.current = p.version
+        setState(pending.current ? 'dirty' : 'saved')
+        setError(null)
+        // Refetch so missing links, backlinks and mentions reflect what was just saved
+        // (the draft is not reloaded: loadedFor guards it).
+        qc.invalidateQueries({ queryKey: ['kb-page', pageId] })
+        qc.invalidateQueries({ queryKey: ['links', 'page', pageId] })
+        if (next.title !== detail.data?.page.title) refreshSide()
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 409) {
+          setState(e.code === 'conflict' ? 'conflict' : 'error')
+          pending.current = pending.current ?? next
+        } else {
+          setState('error')
+          pending.current = pending.current ?? next
+        }
+        setError(e)
+      } finally {
+        saving.current = null
+      }
+    })()
+    await saving.current
+    // Only continue with newer edits after a success; errors wait for the user.
+    if (pending.current && stateRef.current === 'dirty') return flush()
+  }, [pageId, qc, refreshSide, detail.data?.page.title, setState])
+
+  // Debounced autosave.
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const schedule = (t: string, b: string, delay = 1200) => {
+    pending.current = { title: t, body: b }
+    if (stateRef.current !== 'conflict') setState('dirty')
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => { if (stateRef.current !== 'conflict') flush() }, delay)
+  }
+
+  // Warn before leaving with unsaved edits; save when switching pages.
+  useEffect(() => {
+    const onBefore = (e: BeforeUnloadEvent) => { if (pending.current || saving.current) e.preventDefault() }
+    window.addEventListener('beforeunload', onBefore)
+    return () => { window.removeEventListener('beforeunload', onBefore); clearTimeout(timer.current); if (pending.current) flush() }
+  }, [flush])
+
+  const keepMine = async () => {
+    const fresh = await get<KBPageDetail>(`/api/kb/pages/${pageId}`)
+    version.current = fresh.page.version
+    setState('dirty')
+    pending.current = { title, body }
+    flush()
+  }
+  const loadLatest = async () => {
+    try { await navigator.clipboard.writeText(body) } catch { /* clipboard may be unavailable */ }
+    loadedFor.current = null
+    pending.current = null
+    await qc.invalidateQueries({ queryKey: ['kb-page', pageId] })
+  }
+
+  const setEditing = (on: boolean) => {
+    if (!on) flush()
+    const next = new URLSearchParams(params)
+    on ? next.set('edit', '1') : next.delete('edit')
+    setParams(next, { replace: true })
+  }
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement).closest('input, textarea, .cm-editor, select') || e.metaKey || e.ctrlKey || e.altKey) {
+        if (e.key === 'Escape' && editing && (e.target as HTMLElement).closest('.cm-editor')) setEditing(false)
+        return
+      }
+      if (e.key === 'e' && !editing) { e.preventDefault(); setEditing(true) }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
+
+  const remove = useMutation({
+    mutationFn: () => del<{ deleted: number }>(`/api/kb/pages/${pageId}`),
+    onSuccess: () => { pending.current = null; refreshSide(); nav(detail.data?.path.length ? `/kb/${detail.data.path.at(-1)!.id}` : '/kb') },
+  })
+
+  if (detail.isError) return <div className="p-8"><FormError error={detail.error} /></div>
+  if (!detail.data) return <p className="p-8 text-sm text-zinc-500">Loading…</p>
+  const d = detail.data
+  const isDaily = !!d.page.daily_date
+
+  const status = { idle: '', dirty: 'Unsaved…', saving: 'Saving…', saved: 'Saved', conflict: 'Conflict', error: 'Not saved' }[state]
+
+  return (
+    <div className={`flex flex-col ${editing ? 'h-full' : 'min-h-full'}`}>
+      <div className="sticky top-0 z-10 flex items-center gap-2 border-b border-zinc-200 bg-zinc-50/90 px-6 py-2 text-sm backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/90">
+        <nav className="flex min-w-0 flex-1 items-center gap-1 truncate text-zinc-500">
+          <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: d.space.color }} />
+          <span>{d.space.name}</span>
+          {d.path.map((p) => <span key={p.id} className="truncate"> / <Link to={`/kb/${p.id}`} className="hover:underline">{p.title}</Link></span>)}
+        </nav>
+        <span className={`text-xs ${state === 'error' || state === 'conflict' ? 'text-red-600' : 'text-zinc-400'}`}>{status}</span>
+        {editing && <button className="btn-ghost py-1" onClick={() => setSplit((v) => !v)} title="Toggle preview"><ArrowLeftRight size={14} />{split ? 'Hide preview' : 'Preview'}</button>}
+        {editing
+          ? <button className="btn-primary py-1" onClick={() => setEditing(false)}><Check size={14} />Done</button>
+          : <button className="btn-ghost py-1" onClick={() => setEditing(true)} title="Edit (e)"><Pencil size={14} />Edit</button>}
+        <div className="relative">
+          <button className="btn-ghost p-1.5" onClick={() => setMenu((v) => !v)} aria-label="More"><MoreHorizontal size={16} /></button>
+          {menu && (
+            <div className="card absolute right-0 top-9 z-20 w-44 p-1 shadow-lg" onMouseLeave={() => setMenu(false)}>
+              {[
+                { label: 'History', icon: History, fn: () => setDialog('history') },
+                { label: 'Share link', icon: Link2, fn: () => setDialog('share') },
+                ...(!isDaily ? [{ label: 'Move', icon: FolderInput, fn: () => setDialog('move') }] : []),
+              ].map((m) => (
+                <button key={m.label} className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-zinc-100 dark:hover:bg-zinc-800" onClick={() => { setMenu(false); m.fn() }}>
+                  <m.icon size={14} />{m.label}
+                </button>
+              ))}
+              <button className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-red-600 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                onClick={() => { setMenu(false); if (confirm(`Delete "${d.page.title}"${d.children.length ? ' and its subpages' : ''}? History is deleted too.`)) remove.mutate() }}>
+                <Trash2 size={14} />Delete
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {state === 'conflict' && (
+        <div className="flex flex-wrap items-center gap-3 bg-amber-50 px-6 py-2 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+          This page was changed in another tab or device.
+          <button className="underline" onClick={loadLatest}>Load latest (your text is copied to the clipboard)</button>
+          <button className="underline" onClick={keepMine}>Keep mine (overwrite)</button>
+        </div>
+      )}
+      {state === 'error' && <div className="px-6 pt-2"><FormError error={error} /></div>}
+
+      {editing ? (
+        <div className="flex min-h-0 flex-1">
+          <div className={`flex min-w-0 flex-col ${split ? 'w-1/2 border-r border-zinc-200 dark:border-zinc-800' : 'flex-1'}`}>
+            <input className="border-b border-zinc-200 bg-transparent px-6 py-3 text-2xl font-semibold outline-none dark:border-zinc-800" value={title}
+              disabled={isDaily} aria-label="Title" maxLength={200}
+              onChange={(e) => { setTitle(e.target.value); if (e.target.value.trim()) schedule(e.target.value, body) }} />
+            <div className="min-h-0 flex-1">
+              <Suspense fallback={<p className="p-6 text-sm text-zinc-500">Loading editor…</p>}>
+                <Editor value={body} autoFocus onChange={(v) => { setBody(v); schedule(title, v) }} />
+              </Suspense>
+            </div>
+          </div>
+          {split && (
+            <div className="min-w-0 flex-1 overflow-y-auto px-8 py-6">
+              <p className="mb-4 flex items-center gap-1.5 text-xs uppercase tracking-wide text-zinc-400"><Eye size={12} />Preview</p>
+              <MarkdownView source={body} missing={d.missing} />
+            </div>
+          )}
+        </div>
+      ) : (
+        <article className="mx-auto w-full max-w-3xl px-8 py-8">
+          {!body.trimStart().startsWith('# ') && <h1 className="mb-6 text-3xl font-semibold tracking-tight">{title}</h1>}
+          {d.page.source_url && <p className="mb-4 truncate text-sm"><a className="text-brand-600 hover:underline" href={d.page.source_url} target="_blank" rel="noopener noreferrer">{d.page.source_url}</a></p>}
+          {body.trim()
+            ? <MarkdownView source={body} missing={d.missing} onToggleTask={(i) => { const b = toggleTask(body, i); setBody(b); schedule(title, b, 300) }} />
+            : <button className="text-sm text-zinc-400 hover:text-zinc-600" onClick={() => setEditing(true)}>Empty page. Press <kbd>e</kbd> or click to write.</button>}
+
+          {d.children.length > 0 && (
+            <section className="mt-10">
+              <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-zinc-500">Subpages</h3>
+              <ul className="grid gap-1 sm:grid-cols-2">
+                {d.children.map((c) => <li key={c.id}><Link className="text-sm text-brand-600 hover:underline" to={`/kb/${c.id}`}>{c.title}</Link></li>)}
+              </ul>
+            </section>
+          )}
+          <section className="mt-10 grid gap-6 border-t border-zinc-200 pt-6 text-sm sm:grid-cols-2 dark:border-zinc-800">
+            <div>
+              <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-zinc-500">Linked from</h3>
+              {d.backlinks.length === 0 ? <p className="text-zinc-400">No pages link here yet.</p> : (
+                <ul className="space-y-1">{d.backlinks.map((b) => <li key={b.id}><Link className="text-brand-600 hover:underline" to={`/kb/${b.id}`}>{b.title}</Link></li>)}</ul>
+              )}
+              {d.missing.length > 0 && (
+                <p className="mt-3 text-xs text-zinc-500">Links to pages that don't exist yet: {d.missing.map((m, i) => <span key={m}>{i ? ', ' : ''}<Link className="text-red-600 hover:underline" to={`/kb/w/${encodeURIComponent(m)}`}>{m}</Link></span>)}</p>
+              )}
+            </div>
+            <div>
+              <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-zinc-500">Tickets &amp; issues</h3>
+              <LinkedItems type="page" id={pageId} />
+            </div>
+          </section>
+          <p className="mt-8 text-xs text-zinc-400">Updated {relTime(d.page.updated_at)} ago · v{d.page.version}</p>
+        </article>
+      )}
+
+      {dialog === 'history' && <HistoryDialog pageId={pageId} onClose={() => setDialog(null)}
+        onRestored={() => { loadedFor.current = null; qc.invalidateQueries({ queryKey: ['kb-page', pageId] }); refreshSide() }} />}
+      {dialog === 'share' && <ShareDialog pageId={pageId} onClose={() => setDialog(null)} />}
+      {dialog === 'move' && <MoveDialog page={d.page} spaces={spaces.data?.items ?? []} onClose={() => setDialog(null)}
+        onMoved={() => { qc.invalidateQueries({ queryKey: ['kb-page', pageId] }); refreshSide() }} />}
+      <FormError error={remove.error} />
+    </div>
+  )
+}

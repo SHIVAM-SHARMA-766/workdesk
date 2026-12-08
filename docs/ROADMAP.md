@@ -57,14 +57,21 @@ Tick items as they merge.
 - **Done when:** day-to-day tasks run from the board.
 
 ## Phase 3 — Knowledge Hub
-- [ ] Spaces + page tree, TipTap editor, Markdown storage
-- [ ] `[[wiki-links]]`, backlinks, page history
-- [ ] Mermaid blocks, ticket/issue embeds
-- [ ] Page templates (Runbook, Postmortem, ADR, Interview notes, Meeting notes)
-- [ ] Daily log / journal
-- [ ] Web clipper bookmarklet
-- [ ] Ticket → KB article
-- [ ] Read-only share links (signed, expiring)
+- [x] Spaces (Notes, Journal, Clipped + your own) and page tree with subpages, move, delete
+- [x] CodeMirror Markdown editor (lazy) with live preview, toolbar, autosave, conflict detection
+- [x] `[[wiki-links]]`, backlinks, missing-page links (click to create), links survive renames
+- [x] `[[ticket:N]]` / `[[issue:KEY-N]]` mentions linked both ways; Mermaid diagrams (lazy)
+- [x] Clickable task checkboxes in view mode
+- [x] Version history (autosaves coalesce for 10 min) with restore
+- [x] Page templates (Runbook, Postmortem, ADR, Interview notes, Meeting notes, KB article)
+- [x] Daily log / journal (one page per day)
+- [x] Web clipper bookmarklet (Settings) -> Clipped space
+- [x] Ticket -> KB article draft (problem from first message, solution from last reply)
+- [x] Read-only share links (hashed token, expiry, revoke, views; server-rendered, strict CSP)
+- [x] Global search in Ctrl+K across tickets, issues and pages (prefix matching)
+- [x] Verified in a real browser (headless Chromium): templates, autosave, Mermaid, checkboxes, backlinks, history, public share, daily, search, two-tab conflict, clip, ticket -> article
+- [ ] Drag & drop in the page tree
+- [ ] Image paste/upload into pages
 - **Done when:** runbooks and notes live here, linked to tickets.
 
 ## Phase 4 — Canvas (Excalidraw base + draw.io features)

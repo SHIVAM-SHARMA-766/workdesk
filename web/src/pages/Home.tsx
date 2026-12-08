@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { ShieldAlert } from 'lucide-react'
+import { CalendarDays, ShieldAlert } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useMe } from '../auth/useMe'
 import { get } from '../lib/api'
@@ -26,7 +26,7 @@ export function Home() {
   const lowCodes = (me?.recovery_codes_remaining ?? 10) <= 3
 
   return (
-    <Page title={greeting()}>
+    <Page title={greeting()} actions={<Link to="/kb" onClick={async (e) => { e.preventDefault(); const p = await get<{ id: number }>('/api/kb/daily'); window.history.pushState({}, '', `/kb/${p.id}`); window.dispatchEvent(new PopStateEvent('popstate')) }} className="btn-ghost"><CalendarDays size={15} />Today's log</Link>}>
       {lowCodes && (
         <Link to="/settings" className="mb-6 flex items-center gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200">
           <ShieldAlert size={18} />

@@ -1,8 +1,19 @@
+import { useQuery } from '@tanstack/react-query'
 import { Command } from 'cmdk'
-import { LogOut, Moon } from 'lucide-react'
-import { useEffect } from 'react'
+import { BookOpen, CalendarDays, KanbanSquare, LogOut, Mail, Moon } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { get } from '../lib/api'
+import type { KBPage, SearchResult } from '../lib/types'
 import { NAV } from './nav'
+
+const RESULT_ICON = { ticket: Mail, issue: KanbanSquare, page: BookOpen }
+
+function useDebounced<T>(v: T, ms: number) {
+  const [d, setD] = useState(v)
+  useEffect(() => { const t = setTimeout(() => setD(v), ms); return () => clearTimeout(t) }, [v, ms])
+  return d
+}
 
 interface Props {
   open: boolean
@@ -13,6 +24,15 @@ interface Props {
 
 export function CommandPalette({ open, setOpen, onToggleTheme, onLogout }: Props) {
   const navigate = useNavigate()
+  const [query, setQuery] = useState('')
+  const q = useDebounced(query.trim(), 200)
+  const results = useQuery({
+    queryKey: ['search', q],
+    queryFn: () => get<{ items: SearchResult[] }>(`/api/search?q=${encodeURIComponent(q)}`),
+    enabled: open && q.length >= 2,
+    placeholderData: (prev) => prev,
+  })
+  useEffect(() => { if (!open) setQuery('') }, [open])
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -30,14 +50,28 @@ export function CommandPalette({ open, setOpen, onToggleTheme, onLogout }: Props
   }
 
   return (
-    <Command.Dialog open={open} onOpenChange={setOpen} label="Command palette"
+    <Command.Dialog open={open} onOpenChange={setOpen} label="Command palette" shouldFilter={false}
       overlayClassName="fixed inset-0 bg-black/40"
       contentClassName="fixed left-1/2 top-[15%] w-full max-w-lg -translate-x-1/2 overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-2xl dark:border-zinc-800 dark:bg-zinc-900">
-      <Command.Input placeholder="Search or jump to…" className="w-full border-b border-zinc-200 bg-transparent px-4 py-3 text-sm outline-none dark:border-zinc-800" />
+      <Command.Input value={query} onValueChange={setQuery} placeholder="Search tickets, issues, pages… or jump to" className="w-full border-b border-zinc-200 bg-transparent px-4 py-3 text-sm outline-none dark:border-zinc-800" />
       <Command.List className="max-h-80 overflow-y-auto p-2">
-        <Command.Empty className="px-3 py-6 text-center text-sm text-zinc-500">No results.</Command.Empty>
+        {q.length >= 2 && results.isFetched && !results.data?.items.length && <p className="px-3 py-3 text-center text-sm text-zinc-500">No matches for "{q}".</p>}
+        {q.length >= 2 && (results.data?.items.length ?? 0) > 0 && (
+          <Command.Group heading="Results" className="text-xs text-zinc-500 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1">
+            {results.data!.items.map((r) => {
+              const Icon = RESULT_ICON[r.type]
+              return (
+                <Command.Item key={`${r.type}-${r.id}`} value={`${r.type}-${r.id}`} onSelect={run(() => navigate(r.href))}
+                  className="flex cursor-pointer items-start gap-2 rounded-md px-2 py-2 text-sm text-zinc-800 data-[selected=true]:bg-zinc-100 dark:text-zinc-200 dark:data-[selected=true]:bg-zinc-800">
+                  <Icon size={16} className="mt-0.5 shrink-0 text-zinc-400" />
+                  <span className="min-w-0"><span className="block truncate">{r.title}</span>{r.snippet && <span className="block truncate text-xs text-zinc-500">{r.snippet}</span>}</span>
+                </Command.Item>
+              )
+            })}
+          </Command.Group>
+        )}
         <Command.Group heading="Go to" className="text-xs text-zinc-500 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1">
-          {NAV.map((n) => (
+          {NAV.filter((n) => !query || n.label.toLowerCase().includes(query.toLowerCase())).map((n) => (
             <Command.Item key={n.to} value={n.label} onSelect={run(() => navigate(n.to))}
               className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-2 text-sm text-zinc-800 data-[selected=true]:bg-zinc-100 dark:text-zinc-200 dark:data-[selected=true]:bg-zinc-800">
               <n.icon size={16} />{n.label}
@@ -45,6 +79,10 @@ export function CommandPalette({ open, setOpen, onToggleTheme, onLogout }: Props
           ))}
         </Command.Group>
         <Command.Group heading="Actions" className="text-xs text-zinc-500 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1">
+          <Command.Item value="today journal daily log" onSelect={run(async () => { const p = await get<KBPage>('/api/kb/daily'); navigate(`/kb/${p.id}`) })}
+            className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-2 text-sm text-zinc-800 data-[selected=true]:bg-zinc-100 dark:text-zinc-200 dark:data-[selected=true]:bg-zinc-800">
+            <CalendarDays size={16} />Today's log
+          </Command.Item>
           <Command.Item value="Toggle theme dark light" onSelect={run(onToggleTheme)}
             className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-2 text-sm text-zinc-800 data-[selected=true]:bg-zinc-100 dark:text-zinc-200 dark:data-[selected=true]:bg-zinc-800">
             <Moon size={16} />Toggle theme

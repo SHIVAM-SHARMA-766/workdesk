@@ -37,7 +37,7 @@ How to confirm it worked.
 How to undo.
 
 ## Related
-- [[ ]]
+<!-- Link pages with [[Page title]], work with [[ticket:12]] or [[issue:WD-3]]. -->
 `},
 	{"postmortem", "Postmortem", "Blameless incident review", `# {{title}}
 
@@ -63,7 +63,8 @@ Who/what was affected and for how long.
 ## What went wrong
 
 ## Action items
-- [ ] … (issue: [[issue:KEY-1]])
+- [ ] …
+<!-- Track each action as an issue and mention it here, e.g. [[issue:WD-3]]. -->
 `},
 	{"adr", "ADR", "Architecture decision record", `# {{title}}
 

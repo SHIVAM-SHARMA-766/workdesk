@@ -4,7 +4,7 @@ export const NAV = [
   { to: '/', label: 'My Day', icon: Home, phase: null },
   { to: '/inbox', label: 'Inbox', icon: Inbox, phase: null },
   { to: '/boards', label: 'Boards', icon: KanbanSquare, phase: null },
-  { to: '/kb', label: 'Knowledge', icon: BookOpen, phase: 3 },
+  { to: '/kb', label: 'Knowledge', icon: BookOpen, phase: null },
   { to: '/canvas', label: 'Canvas', icon: PenTool, phase: 4 },
   { to: '/contacts', label: 'Contacts', icon: Users, phase: 5 },
   { to: '/settings', label: 'Settings', icon: Settings, phase: null },

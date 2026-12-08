@@ -55,7 +55,7 @@ boundaries (each module owns its tables and exposes a Go interface; no cross-mod
 | Backend | Go (latest stable), stdlib `net/http` router, `pgx`, `goose` migrations (embedded) | Low RAM, single 12 MB binary, few deps |
 | DB | PostgreSQL 17 + `pgvector` + built-in full-text search | One store for data, search and embeddings |
 | Frontend | React + TypeScript + Vite, TanStack Query, React Router, Tailwind v4, cmdk | Excalidraw is React; strong ecosystem |
-| Editor (KB) | TipTap (ProseMirror) storing Markdown + JSON | Backlinks, embeds, slash commands |
+| Editor (KB) | CodeMirror 6 (Markdown mode) + live preview (marked + DOMPurify), lazy-loaded; Mermaid lazy-loaded | Markdown stays the source of truth (rich-text round-trips are lossy) |
 | Canvas | `@excalidraw/excalidraw` (package first, pnpm-patched fork only when needed) + `elkjs`, `@excalidraw/mermaid-to-excalidraw` | See §6 |
 | Mail | `emersion/go-imap` v2, `go-message`, `net/smtp`, `bluemonday` sanitizer | Pure Go, IDLE support |
 | AI | Gemini API (REST) | Free tier, 4 keys available |
@@ -107,12 +107,12 @@ lands a box, migrate by restoring the latest backup there.
 - "Convert ticket to issue" keeps the link and the thread.
 
 ### 4.4 Knowledge Hub (Confluence/Notion-like)
-- Page tree (spaces → pages), TipTap editor, `[[wiki-links]]` + backlinks panel, page history/versions.
+- Page tree (spaces → pages), CodeMirror Markdown editor with preview and autosave, optimistic concurrency (stale tabs get a conflict, never overwrite), `[[wiki-links]]` + backlinks, version history with restore.
 - Embeds: canvas boards, Mermaid blocks (rendered; one-click "open as canvas"), ticket/issue cards.
 - Templates: Runbook, Postmortem, ADR, Interview notes, Meeting notes.
 - **Daily log / journal**: one page per day, quick capture.
 - **Web clipper**: bookmarklet saves URL + readable text into an "Inbox" space.
-- **Read-only share links**: signed, expiring, revocable URL for a page or board.
+- **Read-only share links**: random token (only its hash stored), 1–90 day expiry, revocable, view count; rendered server-side (goldmark + bluemonday) under a strict CSP; links to private pages become plain text.
 
 ### 4.5 Canvas — see §6.
 
