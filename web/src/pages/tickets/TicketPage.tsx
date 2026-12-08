@@ -29,6 +29,13 @@ export function TicketPage() {
   const prevId = pos > 0 ? ids[pos - 1] : undefined
   const nextId = pos >= 0 && pos < ids.length - 1 ? ids[pos + 1] : undefined
   const go = (tid: number) => nav(`/tickets/${tid}`, { state: navState, replace: true })
+  // Keys can arrive before React re-renders after a move, so neighbours are
+  // worked out from the URL at the moment of the key press, not the closure.
+  const neighbour = (step: 1 | -1) => {
+    const cur = Number(window.location.pathname.split('/').pop())
+    const i = ids.indexOf(cur)
+    return i >= 0 ? ids[i + step] : undefined
+  }
   // After resolving or marking spam, move on to the next ticket (triage flow).
   const advance = () => (nextId ? go(nextId) : nav(back))
   const key = ['ticket', id]
@@ -40,9 +47,16 @@ export function TicketPage() {
   }, [detail.isSuccess, qc])
 
   const update = useMutation({ mutationFn: (body: Record<string, unknown>) => patch(`/api/tickets/${id}`, body), onSuccess: refresh })
+  // Resolve/spam the ticket that is on screen at the moment of the action
+  // (keys can fire before a re-render), then open its next neighbour.
   const closeOut = useMutation({
-    mutationFn: (status: 'resolved' | 'spam') => patch(`/api/tickets/${id}`, { status }),
-    onSuccess: () => { refresh(); advance() },
+    mutationFn: async ({ status, tid }: { status: 'resolved' | 'spam'; tid: number }) => { await patch(`/api/tickets/${tid}`, { status }); return tid },
+    onSuccess: (tid) => {
+      refresh()
+      const i = ids.indexOf(tid)
+      const next = i >= 0 ? ids[i + 1] : undefined
+      if (next) go(next); else nav(back)
+    },
   })
   const activity = useQuery({
     queryKey: ['ticket-activity', id],
@@ -81,9 +95,9 @@ export function TicketPage() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest('input, textarea, select, [contenteditable]') || e.metaKey || e.ctrlKey) return
-      if (e.key === 'e') closeOut.mutate('resolved')
-      if (e.key === 'j' && nextId) go(nextId)
-      if (e.key === 'k' && prevId) go(prevId)
+      if (e.key === 'e') closeOut.mutate({ status: 'resolved', tid: Number(window.location.pathname.split('/').pop()) })
+      if (e.key === 'j') { const n = neighbour(1); if (n) go(n) }
+      if (e.key === 'k') { const n = neighbour(-1); if (n) go(n) }
       if (e.key === 'Escape' && !document.querySelector('[role=dialog], .card.absolute')) nav(back)
     }
     window.addEventListener('keydown', onKey)
@@ -228,8 +242,8 @@ export function TicketPage() {
                   onClick={() => { close(); update.mutate({ status: 'snoozed', snoozed_until: o.at.toISOString() }) }}>{o.label}</button>
               ))}
             </Popover>
-            <button className="btn-ghost hidden py-1.5 text-red-600 sm:flex" onClick={() => closeOut.mutate('spam')} title="Mark as spam and open the next ticket"><ShieldOff size={14} /></button>
-            <button className="btn-primary py-1.5" onClick={() => closeOut.mutate('resolved')} title={nextId ? 'Resolve and open the next ticket (e)' : 'Resolve (e)'}><CheckCircle2 size={14} /><span className="hidden sm:inline">Resolve</span></button>
+            <button className="btn-ghost hidden py-1.5 text-red-600 sm:flex" onClick={() => closeOut.mutate({ status: 'spam', tid: id })} title="Mark as spam and open the next ticket"><ShieldOff size={14} /></button>
+            <button className="btn-primary py-1.5" onClick={() => closeOut.mutate({ status: 'resolved', tid: id })} title={nextId ? 'Resolve and open the next ticket (e)' : 'Resolve (e)'}><CheckCircle2 size={14} /><span className="hidden sm:inline">Resolve</span></button>
             {ids.length > 1 && pos >= 0 && (
               <div className="ml-1 hidden items-center rounded-md border border-zinc-200 md:flex dark:border-zinc-700">
                 <button className="p-1.5 text-zinc-500 hover:text-zinc-900 disabled:opacity-30 dark:hover:text-zinc-100" disabled={!prevId} onClick={() => prevId && go(prevId)} aria-label="Previous ticket" title="Previous (k)"><ChevronLeft size={15} /></button>

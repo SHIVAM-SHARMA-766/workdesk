@@ -12,7 +12,7 @@ import { AboutSection, AppearanceSection, ShortcutsSection, useVersion } from '.
 import { ClipperSection } from './ClipperSection'
 import { MailboxesSection } from './MailboxesSection'
 import { ProjectsSection } from './ProjectsSection'
-import { RulesSection } from './RulesSection'
+import { RulesList } from './rules/RulesList'
 import { SecuritySection } from './SecuritySection'
 import { TagsSection } from './TagsSection'
 import { TemplatesSection } from './TemplatesSection'
@@ -60,7 +60,7 @@ export const GROUPS: SettingGroup[] = [
         key: 'rules', help: { title: 'Writing good rules', points: [<>Order matters: rules run top to bottom. Put specific rules above broad ones.</>, <>Tick “Stop” on routing rules so a later, broader rule cannot override them.</>, <>Use “contains any of” with commas: github.com, gitlab.com.</>, <>Click Preview before saving to see which existing tickets match.</>, <>“Run on existing” applies a rule to tickets already here.</>] }, title: 'Automation rules', icon: Workflow, keywords: 'automation filter triage priority status tag condition action',
         desc: 'Tag, prioritise or close incoming email automatically',
         about: 'Every incoming email runs through these rules, top to bottom. Each rule matches when all (or any) of its conditions hold, then moves, tags or prioritises the ticket.',
-        element: () => <RulesSection />,
+        element: () => <RulesList />,
       },
       {
         key: 'templates', help: { title: 'Replies you send often', points: [<>Insert a template from the reply box in any ticket.</>, <>Variables like {'{{requester.first_name}}'} are filled from the ticket.</>, <>Keep one template per situation: confirm a slot, ask for details, close the loop.</>] }, title: 'Reply templates', icon: MessageSquareText, keywords: 'canned responses snippets macros reply',
@@ -148,7 +148,7 @@ export function useStatuses(): Record<string, Status | undefined> {
   const theme = useTheme()
   const version = useVersion()
   const mbs = useQuery({ queryKey: ['mailboxes'], queryFn: () => get<{ items: { enabled: boolean }[] }>('/api/mailboxes') })
-  const rules = useQuery({ queryKey: ['rules'], queryFn: () => get<{ items: { enabled?: boolean }[] }>('/api/automation-rules') })
+  const rules = useQuery({ queryKey: ['rules'], queryFn: () => get<{ items: { enabled: boolean }[] }>('/api/automation-rules') })
   const tpl = useQuery({ queryKey: ['reply-templates'], queryFn: () => get<{ items: unknown[] }>('/api/reply-templates') })
   const tags = useQuery({ queryKey: ['tags'], queryFn: () => get<{ items: unknown[] }>('/api/tags') })
   const projects = useQuery({ queryKey: ['project-counts'], queryFn: () => get<{ items: unknown[] }>('/api/tickets/project-counts') })
@@ -160,7 +160,7 @@ export function useStatuses(): Record<string, Status | undefined> {
     mailboxes: nMb === undefined ? undefined : nMb === 0
       ? { text: 'No mailbox connected', warn: true }
       : { text: `${nMb} connected${mbs.data!.items.some((m) => !m.enabled) ? ' · some paused' : ''}`, ok: true },
-    rules: rules.data && { text: rules.data.items.length ? count(rules.data.items.length, 'rule') : 'No rules yet', ok: rules.data.items.length > 0 },
+    rules: rules.data && { text: rules.data.items.length ? `${count(rules.data.items.length, 'rule')} · ${rules.data.items.filter((r) => r.enabled).length} on` : 'No rules yet', ok: rules.data.items.length > 0 },
     templates: tpl.data && { text: tpl.data.items.length ? count(tpl.data.items.length, 'template') : 'No templates yet', ok: tpl.data.items.length > 0 },
     projects: projects.data && groups.data && { text: `${count(projects.data.items.length, 'project')} · ${count(groups.data.items.length, 'group')}`, ok: groups.data.items.length > 0 },
     tags: tags.data && { text: tags.data.items.length ? count(tags.data.items.length, 'tag') : 'No tags yet', ok: tags.data.items.length > 0 },

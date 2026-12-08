@@ -16,6 +16,7 @@ import { NewTicket } from './pages/tickets/NewTicket'
 import { TicketPage } from './pages/tickets/TicketPage'
 import { Tickets } from './pages/tickets/Tickets'
 import { NotFound } from './pages/NotFound'
+import { RuleEditor } from './pages/settings/rules/RuleEditor'
 import { SettingsHome, SettingsLayout, SettingsPage } from './pages/settings/Settings'
 
 // Excalidraw is large: load it only when a drawing is opened.
@@ -56,6 +57,8 @@ export function App() {
         <Route path="contacts/:tab" element={<CRM />} />
         <Route path="settings" element={<SettingsLayout />}>
           <Route index element={<SettingsHome />} />
+          <Route path="rules/new" element={<RuleEditor />} />
+          <Route path="rules/:ruleId" element={<RuleEditor />} />
           <Route path=":key" element={<SettingsPage />} />
         </Route>
         <Route path="*" element={<NotFound />} />

@@ -84,15 +84,22 @@ function MailFrame({ html }: { html: string }) {
   </style></head><body>${html}</body></html>`
   // Newsletters are usually fixed 600px tables; scale them down to the pane
   // instead of clipping the right side.
-  const measure = () => {
+  // Zoom is recomputed only when the frame width changes or content (images)
+  // arrives; every other call just updates the height. Recomputing on each
+  // resize let wide newsletters ping-pong between two zoom levels forever.
+  const lastAvail = useRef(0)
+  const measure = (force = false) => {
     const f = ref.current
     const doc = f?.contentDocument
     const b = doc?.body
     if (!f || !doc || !b) return
-    b.style.zoom = '1'
     const avail = f.clientWidth
-    const wide = doc.documentElement.scrollWidth
-    if (wide > avail + 2) b.style.zoom = String(Math.max(avail / wide, 0.5))
+    if (force || avail !== lastAvail.current) {
+      lastAvail.current = avail
+      b.style.zoom = '1' // measured and set in one task: observers only see the result
+      const natural = doc.documentElement.scrollWidth
+      b.style.zoom = natural > avail + 2 ? String(Math.max(avail / natural, 0.5)) : '1'
+    }
     const z = Number(b.style.zoom) || 1
     setHeight(Math.min(Math.max(Math.ceil(b.scrollHeight * z) + 8, 60), 60000))
   }
@@ -106,12 +113,13 @@ function MailFrame({ html }: { html: string }) {
   // Images and web fonts arrive after "load" and grow the content: watch the
   // body itself and every image so the frame never cuts the email short.
   const onLoad = () => {
-    measure()
+    measure(true)
     const d = ref.current?.contentDocument
     if (!d?.body) return
     new ResizeObserver(() => measure()).observe(d.body)
-    d.querySelectorAll('img').forEach((img) => { if (!img.complete) { img.addEventListener('load', measure); img.addEventListener('error', measure) } })
-    setTimeout(measure, 1500)
+    const again = () => measure(true)
+    d.querySelectorAll('img').forEach((img) => { if (!img.complete) { img.addEventListener('load', again); img.addEventListener('error', again) } })
+    setTimeout(again, 1500)
   }
   return (
     <iframe ref={ref} title="Message" srcDoc={doc} onLoad={onLoad} style={{ height }}

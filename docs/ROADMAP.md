@@ -151,6 +151,8 @@ Tick items as they merge.
 - [x] Ops: `workdesk rules apply -f triage.json` (idempotent groups + rules) and `workdesk rules run [-ungrouped]`
 - [x] Freshdesk-style tickets list: view switcher menu, card rows (avatar, state badges, timing) with priority/group/status editable in place, staged Filters panel (keywords, projects, groups, status, priority, response due, created, Gmail tab, mailbox, tag, unread) with Apply
 - [x] No popups: New ticket is a page (/tickets/new) with properties; search is a page (/search) reached from a global header search box (Ctrl+K focuses it); "+ New" menu in the header
+- [x] Automation rules, Freshdesk-style: list page (order, plain-words summary, on/off switch, stats, duplicate, run, delete) and a dedicated editor page (/settings/rules/new, /settings/rules/:id) with templates, Basics/When/Then/Options sections, live preview of matching tickets, inline validation and a sticky save bar; two-step buttons replace confirm() popups there
+- [x] Fixes found while testing: j/k and e acted on the previous ticket when pressed quickly (stale key handler); wide email frames could loop on resize; the "new tickets" pill blocked clicks on the top rows; the "template" query param defaulted to the first template
 - [x] Backend ready, UI pending: Gmail tabs read at sync (rule field "category", non-primary counts as automated; high/urgent automated mail still shows in Open), unsubscribe (one-click/email/link), per-group response target and auto-resolve, shared group rules (`set_group_by_name`), `workdesk mailbox backfill`
 
 ## Polish pass B — Small gaps

@@ -245,8 +245,9 @@ export function Tickets() {
         <div className="min-h-0 flex-1 overflow-y-auto bg-zinc-50 dark:bg-zinc-950">
           {list.isError && <div className="p-4"><FormError error={list.error} /></div>}
           {changed > 0 && (
-            <div className="sticky top-0 z-20 flex justify-center py-2">
-              <button className="rounded-full bg-brand-600 px-4 py-1.5 text-xs font-medium text-white shadow-lg hover:bg-brand-700" onClick={() => { list.refetch(); refreshAll() }}>
+            // Floats over the list (zero height) so rows never shift under the cursor.
+            <div className="pointer-events-none sticky top-0 z-20 flex h-0 justify-center overflow-visible">
+              <button className="pointer-events-auto mt-2 rounded-full bg-brand-600 px-4 py-1.5 text-xs font-medium text-white shadow-lg hover:bg-brand-700" onClick={() => { list.refetch(); refreshAll() }}>
                 {changed} new or updated ticket{changed === 1 ? '' : 's'} · Show
               </button>
             </div>

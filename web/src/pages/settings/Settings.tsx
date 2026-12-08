@@ -6,10 +6,14 @@ import { findItem, GROUPS, ITEMS, pushRecent, recentKeys, useStatuses, type Sett
 // Settings is a hub of cards grouped by area (like Freshdesk's admin); each
 // setting has its own page at /settings/:key with the area list on the left.
 export function SettingsLayout() {
-  const { key } = useParams()
+  // /settings/rules/12 still belongs to "rules" in the area list.
+  const parts = useLocation().pathname.split('/')
+  const key = parts[2] || undefined
+  // Editors (e.g. /settings/rules/new) get the full width to work in.
+  const focus = parts.length > 3
   return (
     <div className="flex min-h-full">
-      <aside className="sticky top-0 hidden h-[100dvh] w-72 shrink-0 overflow-y-auto border-r border-zinc-200 bg-white px-3 py-6 lg:block dark:border-zinc-800 dark:bg-zinc-900">
+      <aside className={`sticky top-0 hidden ${focus ? '' : 'lg:block'} h-[100dvh] w-72 shrink-0 overflow-y-auto border-r border-zinc-200 bg-white px-3 py-6 dark:border-zinc-800 dark:bg-zinc-900`}>
         <Link to="/settings" className="mb-4 block px-3 text-xs font-semibold uppercase tracking-wide text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200">Settings</Link>
         <nav className="space-y-1" aria-label="Settings areas">
           {GROUPS.map((g) => {
@@ -208,10 +212,21 @@ export function SettingsPage() {
           {status && <StatusLine s={status} />}
         </div>
       </header>
-      <div className={item.help ? 'grid gap-6 xl:grid-cols-[minmax(0,1fr)_18rem]' : ''}>
+      {/* Narrower screens: help folds into a bar above the content. */}
+      {item.help && (
+        <details className="group mb-4 rounded-xl border border-zinc-200 bg-zinc-50/80 text-sm 2xl:hidden dark:border-zinc-800 dark:bg-zinc-900/50">
+          <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-2.5 font-medium">
+            <Lightbulb size={15} className="text-amber-500" />{item.help.title}<ChevronRight size={14} className="ml-auto text-zinc-400 transition-transform group-open:rotate-90" />
+          </summary>
+          <ol className="space-y-2 px-4 pb-4">
+            {item.help.points.map((p, i) => <li key={i} className="flex gap-2.5 text-zinc-600 dark:text-zinc-400"><span className="w-4 shrink-0 text-right text-xs font-semibold text-zinc-400">{i + 1}.</span><span>{p}</span></li>)}
+          </ol>
+        </details>
+      )}
+      <div className={item.help ? 'grid gap-6 2xl:grid-cols-[minmax(0,1fr)_18rem]' : ''}>
         <div className="min-w-0">{item.element()}</div>
         {item.help && (
-          <aside className="h-fit rounded-xl border border-zinc-200 bg-zinc-50/80 p-5 text-sm xl:sticky xl:top-6 dark:border-zinc-800 dark:bg-zinc-900/50" aria-label="Help">
+          <aside className="hidden h-fit rounded-xl border border-zinc-200 bg-zinc-50/80 p-5 text-sm 2xl:sticky 2xl:top-6 2xl:block dark:border-zinc-800 dark:bg-zinc-900/50" aria-label="Help">
             <h2 className="flex items-center gap-2 font-semibold"><Lightbulb size={15} className="text-amber-500" />{item.help.title}</h2>
             <ol className="mt-3 space-y-2.5">
               {item.help.points.map((p, i) => (
