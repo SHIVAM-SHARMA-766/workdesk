@@ -537,7 +537,7 @@ func (s *Service) mailItems(ctx context.Context, emails []string) ([]TimelineIte
 		if m.Direction == "out" {
 			k = "email_out"
 		}
-		out = append(out, TimelineItem{Kind: k, At: m.SentAt, Title: m.Subject, Body: m.Snippet, Href: fmt.Sprintf("/inbox?view=all&t=%d", m.TicketID), RefID: m.TicketID})
+		out = append(out, TimelineItem{Kind: k, At: m.SentAt, Title: m.Subject, Body: m.Snippet, Href: fmt.Sprintf("/tickets/%d", m.TicketID), RefID: m.TicketID})
 	}
 	return out, nil
 }

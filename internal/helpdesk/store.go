@@ -190,7 +190,7 @@ func (s *Service) CreateMailbox(ctx context.Context, in MailboxInput) (*Mailbox,
 		var pid int64
 		if in.ProjectID != nil && *in.ProjectID > 0 {
 			pid = *in.ProjectID
-			if err := tx.QueryRow(ctx, `SELECT id FROM projects WHERE id=$1`, pid).Scan(&pid); err != nil {
+			if err := tx.QueryRow(ctx, `SELECT id FROM ticket_projects WHERE id=$1`, pid).Scan(&pid); err != nil {
 				return badRequest("That project does not exist.")
 			}
 		} else {
@@ -199,7 +199,7 @@ func (s *Service) CreateMailbox(ctx context.Context, in MailboxInput) (*Mailbox,
 				name = strings.SplitN(in.Email, "@", 2)[0]
 			}
 			var err error
-			if pid, err = createProject(ctx, tx, name, "Tickets from "+in.Email, in.Color); err != nil {
+			if pid, err = createProject(ctx, tx, name, "", in.Color); err != nil {
 				return err
 			}
 		}
@@ -255,7 +255,7 @@ func (s *Service) UpdateMailbox(ctx context.Context, id int64, in MailboxInput) 
 	var m *Mailbox
 	err = pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
 		if pid != nil {
-			if err := tx.QueryRow(ctx, `SELECT id FROM projects WHERE id=$1`, *pid).Scan(new(int64)); err != nil {
+			if err := tx.QueryRow(ctx, `SELECT id FROM ticket_projects WHERE id=$1`, *pid).Scan(new(int64)); err != nil {
 				return badRequest("That project does not exist.")
 			}
 		}
@@ -512,7 +512,7 @@ func changedID(a, b *int64) bool {
 
 var keyStrip = regexp.MustCompile(`[^A-Z0-9]`)
 
-// createProject makes a project with the default board columns, picking a
+// createProject makes a ticket project (not a board project), picking a
 // free key from the name ("dev2ops Support" -> DEV2OPS, then DEV2OPS2…).
 func createProject(ctx context.Context, tx pgx.Tx, name, desc, color string) (int64, error) {
 	name = strings.TrimSpace(name)
@@ -538,7 +538,7 @@ func createProject(ctx context.Context, tx pgx.Tx, name, desc, color string) (in
 	key := base
 	for i := 2; ; i++ {
 		var taken bool
-		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM projects WHERE key=$1)`, key).Scan(&taken); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM ticket_projects WHERE key=$1)`, key).Scan(&taken); err != nil {
 			return 0, err
 		}
 		if !taken {
@@ -547,11 +547,7 @@ func createProject(ctx context.Context, tx pgx.Tx, name, desc, color string) (in
 		key = base + strconv.Itoa(i)
 	}
 	var id int64
-	if err := tx.QueryRow(ctx, `INSERT INTO projects (key, name, description, color) VALUES ($1,$2,$3,$4) RETURNING id`,
-		key, name, desc, color).Scan(&id); err != nil {
-		return 0, err
-	}
-	_, err := tx.Exec(ctx, `INSERT INTO board_columns (project_id, name, category, position, wip_limit)
-		VALUES ($1,'Backlog','todo',0,NULL), ($1,'To do','todo',1,NULL), ($1,'In progress','doing',2,3), ($1,'Review','doing',3,NULL), ($1,'Done','done',4,NULL)`, id)
+	err := tx.QueryRow(ctx, `INSERT INTO ticket_projects (key, name, description, color) VALUES ($1,$2,$3,$4) RETURNING id`,
+		key, name, desc, color).Scan(&id)
 	return id, err
 }

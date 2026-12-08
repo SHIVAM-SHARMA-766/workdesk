@@ -5,6 +5,7 @@ import { FormError } from '../../auth/AuthLayout'
 import { del, get, patch, post } from '../../lib/api'
 import { relTime } from '../../lib/format'
 import type { Mailbox } from '../../lib/types'
+import { useProjectCounts } from '../tickets/shared'
 
 const COLORS = ['#6366f1', '#0ea5e9', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6']
 
@@ -30,8 +31,13 @@ export function MailboxesSection() {
 }
 
 function AddMailbox({ nextColor, onDone }: { nextColor: string; onDone: () => void }) {
-  const [f, setF] = useState({ email: '', display_name: '', password: '', signature: '', import_days: 14, ai_enabled: false })
-  const create = useMutation({ mutationFn: () => post<Mailbox>('/api/mailboxes', { ...f, color: nextColor }), onSuccess: onDone })
+  const [f, setF] = useState({ email: '', display_name: '', password: '', signature: '', import_days: 14, ai_enabled: false, project_id: 0 })
+  const projects = useProjectCounts()
+  const qc = useQueryClient()
+  const create = useMutation({
+    mutationFn: () => post<Mailbox>('/api/mailboxes', { ...f, color: nextColor, project_id: f.project_id || null }),
+    onSuccess: () => { ['project-counts', 'projects'].forEach((k) => qc.invalidateQueries({ queryKey: [k] })); onDone() },
+  })
   const submit = (e: FormEvent) => { e.preventDefault(); create.mutate() }
   return (
     <form onSubmit={submit} className="mt-4 grid gap-3 rounded-lg border border-zinc-200 p-4 sm:grid-cols-2 dark:border-zinc-700">
@@ -42,6 +48,14 @@ function AddMailbox({ nextColor, onDone }: { nextColor: string; onDone: () => vo
       <div>
         <label className="label">Display name (From)</label>
         <input className="input" placeholder="Shivam Sharma" value={f.display_name} onChange={(e) => setF({ ...f, display_name: e.target.value })} />
+      </div>
+      <div className="sm:col-span-2">
+        <label className="label" htmlFor="mb-project">Default project</label>
+        <select id="mb-project" className="input" value={f.project_id} onChange={(e) => setF({ ...f, project_id: Number(e.target.value) })}>
+          <option value={0}>New project named after this mailbox</option>
+          {projects.data?.items.map((p) => <option key={p.project_id} value={p.project_id}>{p.name} ({p.key})</option>)}
+        </select>
+        <p className="mt-1 text-xs text-zinc-500">Every mail from this inbox becomes a ticket in this project. Rules can move tickets into groups or other projects.</p>
       </div>
       <div>
         <label className="label">App password</label>
@@ -70,11 +84,16 @@ function AddMailbox({ nextColor, onDone }: { nextColor: string; onDone: () => vo
 }
 
 function MailboxRow({ m, onChange }: { m: Mailbox; onChange: () => void }) {
+  const projects = useProjectCounts()
+  const qc = useQueryClient()
   const [test, setTest] = useState<{ ok: boolean; error?: string; inbox_messages?: number } | null>(null)
   const [newPw, setNewPw] = useState('')
   const doTest = useMutation({ mutationFn: () => post<typeof test>(`/api/mailboxes/${m.id}/test`), onSuccess: setTest })
   const sync = useMutation({ mutationFn: () => post(`/api/mailboxes/${m.id}/sync`), onSuccess: () => setTimeout(onChange, 3000) })
-  const upd = useMutation({ mutationFn: (b: Record<string, unknown>) => patch(`/api/mailboxes/${m.id}`, b), onSuccess: () => { setNewPw(''); onChange() } })
+  const upd = useMutation({
+    mutationFn: (b: Record<string, unknown>) => patch(`/api/mailboxes/${m.id}`, b),
+    onSuccess: () => { setNewPw(''); onChange(); ['project-counts', 'tickets'].forEach((k) => qc.invalidateQueries({ queryKey: [k] })) },
+  })
   const remove = useMutation({ mutationFn: () => del(`/api/mailboxes/${m.id}`), onSuccess: onChange })
 
   return (
@@ -88,6 +107,14 @@ function MailboxRow({ m, onChange }: { m: Mailbox; onChange: () => void }) {
             {m.last_sync_at ? (relTime(m.last_sync_at) === 'now' ? 'Synced just now' : `Synced ${relTime(m.last_sync_at)} ago`) : 'Not synced yet'}
             {!m.enabled && ' · paused'}{m.ai_enabled && ' · AI on'}
           </p>
+          <label className="mt-1.5 flex items-center gap-2 text-xs text-zinc-500">
+            Default project
+            <select className="input w-auto py-0.5 text-xs" value={m.project_id ?? ''} aria-label={`Default project for ${m.email}`}
+              onChange={(e) => { const name = e.target.selectedOptions[0]?.text; if (confirm(`Send new mail from ${m.email} to ${name}? Its tickets still in the old project move too.`)) upd.mutate({ project_id: Number(e.target.value) }) }}>
+              {m.project_id == null && <option value="">None</option>}
+              {projects.data?.items.map((p) => <option key={p.project_id} value={p.project_id}>{p.name}</option>)}
+            </select>
+          </label>
         </div>
         </div>
         <div className="flex flex-wrap items-center gap-2 pl-6 md:pl-0">

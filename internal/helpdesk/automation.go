@@ -231,7 +231,7 @@ func applyAction(ctx context.Context, tx pgx.Tx, ticketID int64, a Action, routi
 		if routing {
 			_, err = tx.Exec(ctx, `UPDATE tickets SET project_id = p.id,
 				group_id = CASE WHEN group_id IN (SELECT id FROM ticket_groups WHERE project_id = p.id) THEN group_id END, updated_at = now()
-				FROM projects p WHERE tickets.id=$1 AND p.id=$2::bigint`, ticketID, a.Value)
+				FROM ticket_projects p WHERE tickets.id=$1 AND p.id=$2::bigint`, ticketID, a.Value)
 		}
 	case "add_tag":
 		_, err = tx.Exec(ctx, `INSERT INTO entity_tags (tag_id, entity_type, entity_id)

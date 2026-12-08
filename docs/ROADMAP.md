@@ -137,6 +137,14 @@ Tick items as they merge.
 - [x] New settings pages: Appearance (light / dark / system), Keyboard shortcuts, About (version, health, backups); Calendar feed moved in from the CRM calendar
 - Touch has no HTML5 drag-and-drop; status/stage dropdowns in the drawers do the same job on phones.
 
+## Ticketing pass (2026-12-09) — a ticketing tool, not a mail client
+- [x] Ticket projects (separate from board projects) with groups inside; each mailbox feeds a default project; no cap on mailboxes
+- [x] Routing rules: move to group/project on new tickets (replies never undo a manual move), match any/all, "contains any of", run a rule on existing tickets
+- [x] Tickets page: views + project/group tree with counts, table with status/priority/project/due, Freshdesk-style filter panel, chips, sort, saved views, bulk status/priority/move/tag/resolve/spam
+- [x] Ticket page at /tickets/:id: conversation plus a properties panel (status, priority, project and group transfer, tags, requester, time, links); a ticket can optionally become a board issue or a knowledge article
+- [x] Emails always render in full, images through the privacy proxy; old /inbox links redirect
+- [x] Fix: partial mailbox updates no longer blank the name, colour or signature
+
 ## Polish pass B — Small gaps
 - [x] Knowledge images: paste, drag & drop or toolbar upload; large photos shrunk to 2400 px in the browser, HEIC/BMP converted; type checked against the bytes on the server; click to zoom; shared pages serve their own images through the share link (2026-12-09)
 - [ ] Markdown preview in issue descriptions and comments

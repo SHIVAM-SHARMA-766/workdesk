@@ -36,7 +36,7 @@ export function Home() {
         </Link>
       )}
       <div className="grid gap-4 md:grid-cols-3">
-        <Link to="/inbox" className="card p-4 hover:border-brand-500">
+        <Link to="/tickets" className="card p-4 hover:border-brand-500">
           <p className="text-xs font-medium uppercase tracking-wide text-zinc-500">Open conversations</p>
           <p className="mt-2 text-2xl font-semibold">{counts.data?.inbox ?? '—'}</p>
           <p className="mt-1 text-xs text-zinc-500">{counts.data ? `${counts.data.pending} waiting on them · ${counts.data.snoozed} snoozed` : 'Loading…'}</p>

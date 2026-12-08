@@ -20,7 +20,7 @@ type SavedView struct {
 	CreatedAt time.Time         `json:"created_at"`
 }
 
-var viewParamKeys = map[string]bool{"view": true, "mailbox": true, "q": true, "tag": true}
+var viewParamKeys = map[string]bool{"view": true, "mailbox": true, "q": true, "tag": true, "project": true, "group": true, "status": true, "priority": true, "from": true, "to": true, "unread": true, "sort": true}
 
 func scanView(row pgx.Row) (SavedView, error) {
 	var v SavedView

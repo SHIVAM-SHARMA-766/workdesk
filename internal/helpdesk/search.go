@@ -32,7 +32,7 @@ func (s *Service) Search(ctx context.Context, q string, limit int) ([]search.Res
 		if res.Title == "" {
 			res.Title = "(no subject)"
 		}
-		res.Href = fmt.Sprintf("/inbox?view=all&t=%d", res.ID)
+		res.Href = fmt.Sprintf("/tickets/%d", res.ID)
 		return res, err
 	})
 }

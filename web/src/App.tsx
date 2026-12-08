@@ -11,7 +11,8 @@ import { CRM } from './pages/crm/CRM'
 import { Home } from './pages/Home'
 import { Clip, GoIssue, KBHome, KBLayout, WikiResolve } from './pages/kb/KB'
 import { PageView } from './pages/kb/PageView'
-import { Inbox } from './pages/inbox/Inbox'
+import { TicketPage } from './pages/tickets/TicketPage'
+import { Tickets } from './pages/tickets/Tickets'
 import { NotFound } from './pages/NotFound'
 import { SettingsHome, SettingsLayout, SettingsPage } from './pages/settings/Settings'
 
@@ -33,7 +34,9 @@ export function App() {
     <Routes>
       <Route element={<Shell />}>
         <Route index element={<Home />} />
-        <Route path="inbox" element={<Inbox />} />
+        <Route path="tickets" element={<Tickets />} />
+        <Route path="tickets/:id" element={<TicketPage />} />
+        <Route path="inbox" element={<InboxRedirect />} />
         <Route path="boards" element={<BoardsHome />} />
         <Route path="boards/:id" element={<ProjectPage />} />
         <Route path="kb/clip" element={<Clip />} />
@@ -61,4 +64,13 @@ export function App() {
 function KeyedPage() {
   const { id } = useParams()
   return <PageView key={id} />
+}
+
+// Old /inbox links (bookmarks, notes, activity) still land on the right ticket.
+function InboxRedirect() {
+  const sp = new URLSearchParams(window.location.search)
+  const t = sp.get('t')
+  sp.delete('t')
+  const rest = sp.toString()
+  return <Navigate to={t ? `/tickets/${t}` : `/tickets${rest ? `?${rest}` : ''}`} replace />
 }

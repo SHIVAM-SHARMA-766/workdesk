@@ -28,7 +28,7 @@ marked.use({
       const low = target.toLowerCase()
       if (low.startsWith('ticket:')) {
         const id = target.slice(7).trim()
-        return `<a class="mention" href="/inbox?view=all&amp;t=${encodeURIComponent(id)}">${esc(alias || `Ticket #${id}`)}</a>`
+        return `<a class="mention" href="/tickets/${encodeURIComponent(id)}">${esc(alias || `Ticket #${id}`)}</a>`
       }
       if (low.startsWith('drawing:')) {
         const id = encodeURIComponent(target.slice(8).trim())

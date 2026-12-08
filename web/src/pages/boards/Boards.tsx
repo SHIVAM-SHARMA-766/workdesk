@@ -4,6 +4,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { FormError } from '../../auth/AuthLayout'
 import { get, post } from '../../lib/api'
+import { suggestKey } from '../../lib/projectKey'
 import type { Board, Project } from '../../lib/types'
 import { Page } from '../Page'
 import { BoardView } from './BoardView'
@@ -48,12 +49,9 @@ function NewProject({ onDone, nextColor }: { onDone: (p?: Project) => void; next
     mutationFn: () => post<Project>('/api/projects', { name, key, description, color: nextColor }),
     onSuccess: (p) => { qc.invalidateQueries({ queryKey: ['projects'] }); onDone(p) },
   })
-  // Suggest a key from the name: "Job Hunt 2027" -> "JH"
-  const suggest = (n: string) => {
-    const words = n.toUpperCase().replace(/[^A-Z0-9 ]/g, '').split(/\s+/).filter(Boolean)
-    const k = words.length > 1 ? words.map((w) => w[0]).join('') : (words[0] ?? '').slice(0, 4)
-    return k.replace(/^[0-9]+/, '').slice(0, 10)
-  }
+  // Suggest a free key from the name: "Job Hunt 2027" -> "JH2"
+  const existing = useQuery({ queryKey: ['projects'], queryFn: () => get<{ items: Project[] }>('/api/projects') })
+  const suggest = (n: string) => suggestKey(n, existing.data?.items.map((p) => p.key))
   const submit = (e: FormEvent) => { e.preventDefault(); create.mutate() }
   return (
     <form onSubmit={submit} className="card mb-6 grid gap-3 p-4 sm:grid-cols-[1fr_8rem]">

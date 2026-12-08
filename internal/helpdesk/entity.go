@@ -24,7 +24,7 @@ func (s *Service) ResolveTicket(ctx context.Context, id int64) (string, string, 
 	if subject == "" {
 		subject = "(no subject)"
 	}
-	return fmt.Sprintf("#%d %s", id, subject), fmt.Sprintf("/inbox?view=all&t=%d", id), nil
+	return fmt.Sprintf("#%d %s", id, subject), fmt.Sprintf("/tickets/%d", id), nil
 }
 
 // TicketBrief is what other modules may read about a ticket.

@@ -20,7 +20,7 @@ function useNavBadges(): Record<string, { count: number; urgent: boolean }> {
   })
   const inbox = counts.data?.inbox ?? 0
   const overdue = counts.data?.overdue ?? 0
-  return { '/inbox': { count: inbox, urgent: overdue > 0 } }
+  return { '/tickets': { count: inbox, urgent: overdue > 0 } }
 }
 
 // Hover label for icon-only items in the collapsed rail.

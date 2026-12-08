@@ -31,16 +31,16 @@ func TestProjectsGroupsRouting(t *testing.T) {
 	h := &Handler{Svc: svc}
 	pw := "pw"
 
-	// A new mailbox gets its own project, with board columns, named after it.
+	// A new mailbox gets its own ticket project named after it, and no board project.
 	mb, err := svc.CreateMailbox(ctx, MailboxInput{Email: "ops@gmail.com", DisplayName: "dev2ops Support", Password: &pw, Signature: "-- Ops"})
 	if err != nil || mb.ProjectID == nil {
 		t.Fatalf("create mailbox: %+v %v", mb, err)
 	}
 	var pkey string
-	var cols int
-	_ = pool.QueryRow(ctx, `SELECT key, (SELECT count(*) FROM board_columns WHERE project_id=p.id) FROM projects p WHERE id=$1`, *mb.ProjectID).Scan(&pkey, &cols)
-	if pkey != "DEV2OPS" || cols != 5 {
-		t.Fatalf("auto project: key=%s cols=%d", pkey, cols)
+	var boardProjects int
+	_ = pool.QueryRow(ctx, `SELECT key, (SELECT count(*) FROM projects) FROM ticket_projects p WHERE id=$1`, *mb.ProjectID).Scan(&pkey, &boardProjects)
+	if pkey != "DEV2OPS" || boardProjects != 0 {
+		t.Fatalf("auto project: key=%s board projects=%d", pkey, boardProjects)
 	}
 	// Mailboxes are not capped at four.
 	for i := 0; i < 5; i++ {
@@ -214,6 +214,24 @@ func TestProjectsGroupsRouting(t *testing.T) {
 		t.Fatalf("group delete: %+v", got)
 	}
 
+	// Project CRUD: key clash, rename, delete only when empty.
+	if _, err := svc.CreateProject(ctx, ProjectInput{Name: sptr("Clash"), Key: sptr("CLIENT")}); err == nil || !strings.Contains(err.Error(), "already used") {
+		t.Fatalf("duplicate key accepted: %v", err)
+	}
+	empty, err := svc.CreateProject(ctx, ProjectInput{Name: sptr("Suzuki Digital")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.UpdateProject(ctx, empty, ProjectInput{Name: sptr("Suzuki"), Color: sptr("#16a34a")}); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.DeleteProject(ctx, project); err == nil {
+		t.Fatal("deleted a project that a mailbox uses")
+	}
+	if err := svc.DeleteProject(ctx, empty); err != nil {
+		t.Fatalf("delete empty project: %v", err)
+	}
+
 	// Moving the mailbox to another project takes its untransferred tickets along.
 	if _, err := svc.UpdateMailbox(ctx, mb.ID, MailboxInput{Email: mb.Email, ProjectID: &otherProject}); err != nil {
 		t.Fatal(err)
@@ -229,7 +247,7 @@ func boolp(b bool) *bool    { return &b }
 func mustProject(t *testing.T, pool *pgxpool.Pool, key, name string) int64 {
 	t.Helper()
 	var id int64
-	if err := pool.QueryRow(context.Background(), `INSERT INTO projects (key, name) VALUES ($1,$2) RETURNING id`, key, name).Scan(&id); err != nil {
+	if err := pool.QueryRow(context.Background(), `INSERT INTO ticket_projects (key, name) VALUES ($1,$2) RETURNING id`, key, name).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
 	return id

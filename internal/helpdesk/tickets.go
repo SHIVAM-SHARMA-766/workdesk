@@ -89,6 +89,8 @@ var views = map[string]string{
 	"updates":  `t.status IN ('new','open') AND t.automated`,
 	"spam":     `t.status = 'spam'`,
 	"all":      `t.status <> 'spam'`,
+	// Project and group queues: everything still in play, automated mail included.
+	"active": `t.status IN ('new','open','pending')`,
 }
 
 type ListFilter struct {
@@ -143,7 +145,7 @@ const ticketSelect = `SELECT t.id, t.mailbox_id, mb.email, mb.color, t.subject, 
 	          WHERE et.entity_type = 'ticket' AND et.entity_id = t.id), '[]'),
 	t.project_id, coalesce(pr.key, ''), coalesce(pr.name, ''), coalesce(pr.color, ''), t.group_id, coalesce(g.name, ''), coalesce(g.color, '')
 	FROM tickets t JOIN mailboxes mb ON mb.id = t.mailbox_id
-	LEFT JOIN projects pr ON pr.id = t.project_id LEFT JOIN ticket_groups g ON g.id = t.group_id`
+	LEFT JOIN ticket_projects pr ON pr.id = t.project_id LEFT JOIN ticket_groups g ON g.id = t.group_id`
 
 func scanTicket(row pgx.Row) (Ticket, error) {
 	var t Ticket
@@ -458,7 +460,7 @@ func transfer(ctx context.Context, tx pgx.Tx, id int64, projectID, groupID *int6
 			return fmt.Errorf("%w: a ticket always belongs to a project", ErrInvalidPatch)
 		}
 		var name string
-		if err := tx.QueryRow(ctx, `SELECT name FROM projects WHERE id=$1`, *projectID).Scan(&name); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT name FROM ticket_projects WHERE id=$1`, *projectID).Scan(&name); err != nil {
 			return fmt.Errorf("%w: unknown project", ErrInvalidPatch)
 		}
 		newProject = projectID
@@ -481,7 +483,7 @@ func transfer(ctx context.Context, tx pgx.Tx, id int64, projectID, groupID *int6
 			if newProject == nil || *newProject != gp {
 				newProject = &gp
 				var pname string
-				_ = tx.QueryRow(ctx, `SELECT name FROM projects WHERE id=$1`, gp).Scan(&pname)
+				_ = tx.QueryRow(ctx, `SELECT name FROM ticket_projects WHERE id=$1`, gp).Scan(&pname)
 				changes["project"] = pname
 			}
 			newGroup = groupID

@@ -40,6 +40,7 @@ export interface Mailbox {
   last_sync_at: string | null
   last_error: string
   sent_folder: string
+  project_id: number | null
   created_at: string
 }
 
@@ -68,6 +69,34 @@ export interface Ticket {
   created_at: string
   snippet: string
   tags: TagRef[]
+  project_id: number | null
+  project_key: string
+  project_name: string
+  project_color: string
+  group_id: number | null
+  group_name: string
+  group_color: string
+}
+
+export interface TicketGroup {
+  id: number
+  project_id: number
+  name: string
+  color: string
+  description: string
+  position: number
+  open: number
+  total: number
+}
+
+export interface ProjectCount {
+  project_id: number
+  key: string
+  name: string
+  color: string
+  open: number
+  ungrouped: number
+  mailboxes: number
 }
 
 export interface Address { name: string; email: string }
@@ -103,14 +132,15 @@ export interface TicketDetail { ticket: Ticket; messages: Message[] }
 
 export interface ReplyTemplate { id: number; name: string; body: string; created_at: string; updated_at: string }
 
-export interface RuleCondition { field: 'from' | 'to' | 'subject' | 'body' | 'mailbox'; op: 'contains' | 'not_contains' | 'equals' | 'starts_with' | 'ends_with'; value: string }
-export interface RuleAction { type: 'add_tag' | 'set_priority' | 'set_status' | 'mark_read'; value: string }
+export interface RuleCondition { field: 'from' | 'to' | 'subject' | 'body' | 'mailbox'; op: 'contains' | 'not_contains' | 'contains_any' | 'equals' | 'starts_with' | 'ends_with'; value: string }
+export interface RuleAction { type: 'set_group' | 'set_project' | 'add_tag' | 'set_priority' | 'set_status' | 'mark_read'; value: string }
 export interface Rule {
   id: number
   name: string
   enabled: boolean
   position: number
   mailbox_id: number | null
+  match_any: boolean
   conditions: RuleCondition[]
   actions: RuleAction[]
   stop: boolean
