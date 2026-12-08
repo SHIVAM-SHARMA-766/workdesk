@@ -10,12 +10,13 @@ Tick items as they merge.
 - [x] Auth: owner bootstrap command, Argon2id, mandatory TOTP 2FA, recovery codes, sessions, rate limit, lockout
 - [x] App shell: sidebar, routing, `Ctrl+K` palette, dark/light
 - [x] Core: tags (API + UI), links table, activity log (API + My Day feed)
-- [ ] Global search (FTS): lands with the first real entities in Phase 1
+- [x] Global search (FTS): tickets/messages in Phase 1
 - [x] Deploy assets written: systemd unit (hardened), Caddyfile, Postgres tuning, bootstrap, deploy with rollback, backup timer
-- [ ] OCI: NSG 80/443, backup bucket + write-only PAR (`scripts/oci-phoenix-setup.sh`), owner runs it
-- [ ] DNS: `desk` A record → 129.146.47.130 at Hostinger, owner adds it
-- [ ] `make bootstrap` on e2-micro-1, then `make deploy`
-- [ ] First backup lands in the bucket; restore drill
+- [x] OCI: NSG 80/443, backup bucket + lifecycle IAM policy + write-only PAR (`scripts/oci-phoenix-setup.sh`)
+- [x] DNS: `desk` A record → 129.146.47.130 at Hostinger
+- [x] `make bootstrap` on e2-micro-1, then `make deploy` (live 2026-12-08, Let's Encrypt cert)
+- [x] First backup lands in the bucket
+- [ ] Restore drill (script + monthly run)
 - **Done when:** login with 2FA works at `https://desk.dev2ops.in`, backup lands in bucket.
 
 ## Phase 1 — Helpdesk (4 Gmail inboxes)
