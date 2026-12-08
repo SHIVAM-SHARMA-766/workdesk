@@ -55,7 +55,9 @@ deploy: release ## ship to the Phoenix VM (scripts/deploy.sh)
 VM_HOST ?= ubuntu@129.146.47.130
 VM_KEY  ?= $(HOME)/.ssh/oci-ampere
 
-bootstrap: ## one-time VM setup (swap, Postgres, Caddy, units, firewall)
+bootstrap: ## one-time VM setup (swap, Postgres, Caddy, units, firewall); survives SSH drops
 	ssh -i $(VM_KEY) $(VM_HOST) 'mkdir -p /tmp/wd'
 	scp -q -i $(VM_KEY) -r deploy scripts/server-bootstrap.sh $(VM_HOST):/tmp/wd/
-	ssh -i $(VM_KEY) $(VM_HOST) 'sudo bash /tmp/wd/server-bootstrap.sh /tmp/wd/deploy'
+	ssh -i $(VM_KEY) $(VM_HOST) 'sudo systemctl reset-failed wd-bootstrap 2>/dev/null; sudo systemd-run --unit=wd-bootstrap --collect -p StandardOutput=file:/var/log/workdesk-bootstrap.log -p StandardError=file:/var/log/workdesk-bootstrap.log bash /tmp/wd/server-bootstrap.sh /tmp/wd/deploy'
+	@echo "Running on the VM as unit wd-bootstrap. Follow with:"
+	@echo "  ssh -i $(VM_KEY) $(VM_HOST) sudo tail -f /var/log/workdesk-bootstrap.log"

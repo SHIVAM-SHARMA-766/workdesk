@@ -10,6 +10,9 @@ set -euo pipefail
 DEPLOY_DIR=${1:?usage: server-bootstrap.sh <path-to-deploy-dir>}
 [ "$(id -u)" -eq 0 ] || { echo "run as root"; exit 1; }
 export DEBIAN_FRONTEND=noninteractive
+# needrestart (Ubuntu 22.04) otherwise restarts services mid-run, which can drop
+# the SSH session driving this script. List only; reboot later if needed.
+export NEEDRESTART_MODE=l
 log() { printf '\n==> %s\n' "$*"; }
 
 log "Timezone UTC, locale fix"

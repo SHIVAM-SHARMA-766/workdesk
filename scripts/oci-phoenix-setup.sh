@@ -41,6 +41,16 @@ NS=$(o os ns get --query data --raw-output)
 if ! o os bucket get --bucket-name workdesk-backups >/dev/null 2>&1; then
   o os bucket create -c "$T" --name workdesk-backups --public-access-type NoPublicAccess --storage-tier Standard >/dev/null
 fi
+# Lifecycle rules run as the Object Storage service itself, which needs an IAM grant.
+REGION_ID=$(sed -n '/^\[oci-phoenix\]/,/^\[/p' ~/.oci/config | grep -E '^region' | cut -d= -f2 | tr -d ' ')
+POL=$(o iam policy list -c "$T" --name workdesk-objectstorage-lifecycle --query 'data[0].id' --raw-output 2>/dev/null || true)
+if [ -z "$POL" ] || [ "$POL" = "None" ]; then
+  o iam policy create -c "$T" --name workdesk-objectstorage-lifecycle \
+    --description "Let Object Storage apply lifecycle rules (workdesk backups retention)" \
+    --statements "[\"Allow service objectstorage-$REGION_ID to manage object-family in tenancy\"]" >/dev/null
+  echo "    created IAM policy workdesk-objectstorage-lifecycle; waiting for it to propagate"
+  sleep 30 # IAM is eventually consistent
+fi
 o os object-lifecycle-policy put --bucket-name workdesk-backups --force --items '[
   {"name":"expire-daily","action":"DELETE","timeAmount":30,"timeUnit":"DAYS","isEnabled":true,
    "objectNameFilter":{"inclusionPrefixes":["daily/"]}}
