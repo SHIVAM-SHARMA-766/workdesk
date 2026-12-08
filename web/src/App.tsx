@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react'
 import { Route, Routes, useParams } from 'react-router-dom'
 import { Shell } from './app/Shell'
 import { LoginPage } from './auth/LoginPage'
@@ -5,12 +6,16 @@ import { MfaPage } from './auth/MfaPage'
 import { TotpSetupPage } from './auth/TotpSetupPage'
 import { useMe } from './auth/useMe'
 import { BoardsHome, ProjectPage } from './pages/boards/Boards'
+import { CanvasList } from './pages/canvas/CanvasList'
 import { Home } from './pages/Home'
 import { Clip, GoIssue, KBHome, KBLayout, WikiResolve } from './pages/kb/KB'
 import { PageView } from './pages/kb/PageView'
 import { Inbox } from './pages/inbox/Inbox'
 import { Placeholder } from './pages/Placeholder'
 import { Settings } from './pages/Settings'
+
+// Excalidraw is large: load it only when a drawing is opened.
+const CanvasEditor = lazy(() => import('./pages/canvas/CanvasEditor'))
 
 export function App() {
   const me = useMe()
@@ -37,7 +42,8 @@ export function App() {
           <Route index element={<KBHome />} />
           <Route path=":id" element={<KeyedPage />} />
         </Route>
-        <Route path="canvas/*" element={<Placeholder title="Canvas" phase={4} blurb="Excalidraw-based sketches and clean diagrams with draw.io features." />} />
+        <Route path="canvas" element={<CanvasList />} />
+        <Route path="canvas/:id" element={<Suspense fallback={<p className="p-6 text-sm text-zinc-500">Loading canvas…</p>}><CanvasEditor /></Suspense>} />
         <Route path="contacts/*" element={<Placeholder title="Contacts" phase={5} blurb="Contacts, interview pipeline, question bank and offers." />} />
         <Route path="settings" element={<Settings />} />
         <Route path="*" element={<Placeholder title="Not found" phase={0} blurb="This page does not exist." />} />

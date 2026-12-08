@@ -61,3 +61,15 @@ export function dueLabel(due: string, done: boolean): { text: string; cls: strin
   if (due === today) return { text: 'Today', cls: 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200' }
   return { text, cls: 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300' }
 }
+
+// Decode a data: URL without fetch() (the CSP's connect-src does not allow data:).
+export function dataURLToBlob(url: string): Blob {
+  const m = /^data:([^;,]+)?(;base64)?,(.*)$/s.exec(url)
+  if (!m) throw new Error('not a data URL')
+  const mime = m[1] || 'application/octet-stream'
+  if (!m[2]) return new Blob([decodeURIComponent(m[3])], { type: mime })
+  const bin = atob(m[3])
+  const bytes = new Uint8Array(bin.length)
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
+  return new Blob([bytes], { type: mime })
+}

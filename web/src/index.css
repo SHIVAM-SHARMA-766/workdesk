@@ -60,3 +60,6 @@ body { @apply bg-zinc-50 text-zinc-900 antialiased dark:bg-zinc-950 dark:text-zi
 .prose-wd img { @apply max-w-full rounded; }
 .prose-wd .mermaid-src { @apply my-4 flex justify-center overflow-x-auto; }
 .prose-wd .mermaid-error { @apply text-red-600; }
+
+.prose-wd a.drawing-embed { @apply my-3 block overflow-hidden rounded-lg border border-zinc-200 bg-white p-2 no-underline hover:border-brand-500 dark:border-zinc-700; }
+.prose-wd a.drawing-embed img { @apply mx-auto max-h-96; min-height: 3rem; }

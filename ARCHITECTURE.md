@@ -56,7 +56,7 @@ boundaries (each module owns its tables and exposes a Go interface; no cross-mod
 | DB | PostgreSQL 17 + `pgvector` + built-in full-text search | One store for data, search and embeddings |
 | Frontend | React + TypeScript + Vite, TanStack Query, React Router, Tailwind v4, cmdk | Excalidraw is React; strong ecosystem |
 | Editor (KB) | CodeMirror 6 (Markdown mode) + live preview (marked + DOMPurify), lazy-loaded; Mermaid lazy-loaded | Markdown stays the source of truth (rich-text round-trips are lossy) |
-| Canvas | `@excalidraw/excalidraw` (package first, pnpm-patched fork only when needed) + `elkjs`, `@excalidraw/mermaid-to-excalidraw` | See §6 |
+| Canvas | `@excalidraw/excalidraw` 0.18 (lazy route chunk) + `elkjs` + `@excalidraw/mermaid-to-excalidraw` + `pako` (draw.io) | See §6 |
 | Mail | `emersion/go-imap` v2, `go-message`, `net/smtp`, `bluemonday` sanitizer | Pure Go, IDLE support |
 | AI | Gemini API (REST) | Free tier, 4 keys available |
 | Edge | Caddy | Auto TLS, tiny footprint |
@@ -167,10 +167,13 @@ not run side-by-side.
 | Diagram-as-code | Mermaid → canvas (`mermaid-to-excalidraw`), AI text → diagram |
 | Export | PNG, SVG, PDF, `.excalidraw`, `.drawio` |
 
-Strategy: start with the npm package and its public API (`initialData`, `libraryItems`,
-`renderTopRightUI`, `onChange`, `customData`). Move to a pnpm-patched fork only for
-changes the API cannot express. Scenes autosave (debounced) as JSONB with version history;
-images stored via the Files service.
+Implementation (no fork needed): the npm package and its public API (`initialData`,
+`excalidrawAPI`, `onChange`, `convertToExcalidrawElements`, `exportToBlob/Svg`). Scenes autosave
+(debounced, version-checked) as JSONB with coalesced history; UI state is stripped server-side.
+Images go to the Files service keyed by Excalidraw file id and are served inert (attachment,
+nosniff, sandbox CSP). Fonts are copied to `/fonts` at build and `window.FontFace` is wrapped to
+drop Excalidraw's hard-coded esm.sh fallback, so no request leaves the origin. Infra icons are
+our own SVGs (vendor icon packs are not bundled for licensing reasons).
 
 ## 7. Data model (key tables)
 

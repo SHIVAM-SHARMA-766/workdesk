@@ -76,19 +76,27 @@ Tick items as they merge.
 
 ## Phase 4 — Canvas (Excalidraw base + draw.io features)
 - 4a **Embed & persist**
-  - [ ] Excalidraw integration, autosave, versions, image storage
-  - [ ] Multi-page boards, Sketch ↔ Clean toggle
-  - [ ] Embed boards in KB pages and tickets
+  - [x] Excalidraw (lazy-loaded), autosave with version check (409 → load latest / keep mine), page history with restore
+  - [x] Multi-page drawings (add, rename, delete, switch)
+  - [x] Images stored server-side by Excalidraw file id; PNG thumbnails
+  - [x] Sketch ↔ Clean style (defaults + restyle existing shapes)
+  - [x] Embed in KB pages with `[[drawing:N]]`; drawings in Ctrl+K search
+  - [x] Fonts self-hosted; CDN fallbacks stripped (no third-party requests, no CSP violations)
 - 4b **draw.io features**
-  - [ ] Shape library sidebar (AWS/Azure/GCP/K8s/network/UML/flowchart/BPMN), search
-  - [ ] Connection points + elbow connector improvements
-  - [ ] Containers/swimlanes, layers panel, properties panel
-  - [ ] Auto-layout (elkjs)
+  - [x] Shape library: infra & network icons (our own SVGs), Kubernetes, flowchart, UML, BPMN, containers; search
+  - [x] Elbow connectors (native) and connector shape
+  - [x] Arrange panel: exact X/Y/width/height, rotation, lock
+  - [x] Auto-layout (elk.js layered, left→right or top→bottom; selection or whole page)
+  - [ ] Layers panel (show/hide/lock groups)
+  - [ ] Official AWS/Azure/GCP icon packs (licensing: import your own as Excalidraw libraries)
 - 4c **Interop**
-  - [ ] `.drawio` import/export (incl. compressed XML)
-  - [ ] Mermaid → canvas
-  - [ ] Export PNG/SVG/PDF
-- **Done when:** an infra architecture diagram can be drawn clean, with AWS icons and auto-layout, and an existing `.drawio` file opens.
+  - [x] `.drawio` import (compressed and plain, multi-page, groups/swimlanes, colours, bound connectors) and export (all pages)
+  - [x] `.excalidraw` import/export
+  - [x] Mermaid → canvas
+  - [x] Export PNG/SVG
+  - [ ] PDF export (use the browser's print-to-PDF on the SVG for now)
+- [x] Verified in a real browser (headless Chromium): library, arrange, Mermaid, auto-layout, restyle, pages, PNG/.drawio export, round-trip import, compressed draw.io import, thumbnail, KB embed, zero CSP violations
+- **Done when:** an infra architecture diagram can be drawn clean, with infra icons and auto-layout, and an existing `.drawio` file opens. ✅
 
 ## Phase 5 — Contacts & Interviews CRM
 - [ ] Contacts, companies, interactions timeline (auto-attach emails by address)

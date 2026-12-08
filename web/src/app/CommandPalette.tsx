@@ -1,13 +1,13 @@
 import { useQuery } from '@tanstack/react-query'
 import { Command } from 'cmdk'
-import { BookOpen, CalendarDays, KanbanSquare, LogOut, Mail, Moon } from 'lucide-react'
+import { BookOpen, CalendarDays, KanbanSquare, LogOut, Mail, Moon, PenTool } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { get } from '../lib/api'
 import type { KBPage, SearchResult } from '../lib/types'
 import { NAV } from './nav'
 
-const RESULT_ICON = { ticket: Mail, issue: KanbanSquare, page: BookOpen }
+const RESULT_ICON = { ticket: Mail, issue: KanbanSquare, page: BookOpen, drawing: PenTool }
 
 function useDebounced<T>(v: T, ms: number) {
   const [d, setD] = useState(v)

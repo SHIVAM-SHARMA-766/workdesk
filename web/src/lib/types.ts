@@ -238,4 +238,18 @@ export interface KBPageDetail {
 export interface KBTemplate { key: string; name: string; description: string; body: string }
 export interface KBVersion { id: number; version: number; title: string; body?: string; created_at: string; updated_at: string }
 export interface ShareLink { id: number; page_id: number; url?: string; expires_at: string; revoked_at: string | null; views: number; last_viewed_at: string | null; created_at: string }
-export interface SearchResult { type: 'ticket' | 'issue' | 'page'; id: number; title: string; snippet: string; href: string }
+export interface SearchResult { type: 'ticket' | 'issue' | 'page' | 'drawing'; id: number; title: string; snippet: string; href: string }
+
+export interface DrawingPageMeta { id: number; name: string; position: number; version: number; updated_at: string }
+export interface Drawing {
+  id: number
+  title: string
+  mode: 'sketch' | 'clean'
+  has_thumb: boolean
+  created_at: string
+  updated_at: string
+  page_count: number
+  pages?: DrawingPageMeta[]
+}
+export interface DrawingPage extends DrawingPageMeta { drawing_id: number; scene: { elements: unknown[]; appState: Record<string, unknown> } }
+export interface DrawingVersion { id: number; version: number; created_at: string; updated_at: string; elements: number; scene?: DrawingPage['scene'] }
