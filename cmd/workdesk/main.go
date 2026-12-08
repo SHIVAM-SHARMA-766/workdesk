@@ -248,6 +248,13 @@ func mailboxCmd(ctx context.Context, hd *helpdesk.Service, args []string) error 
 			return errors.New("-email is required")
 		}
 		pw := os.Getenv("WORKDESK_MAILBOX_PASSWORD")
+		if pw == "" && !term.IsTerminal(int(os.Stdin.Fd())) {
+			line, err := bufio.NewReader(os.Stdin).ReadString('\n')
+			if err != nil && line == "" {
+				return fmt.Errorf("read app password from stdin: %w", err)
+			}
+			pw = strings.TrimRight(line, "\r\n")
+		}
 		if pw == "" {
 			fmt.Fprint(os.Stderr, "App password: ")
 			b, err := term.ReadPassword(int(os.Stdin.Fd()))

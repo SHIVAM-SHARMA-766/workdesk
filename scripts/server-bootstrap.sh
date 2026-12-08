@@ -90,7 +90,8 @@ install -d -o caddy -g caddy /var/log/caddy
 systemctl daemon-reload
 systemctl enable workdesk.service workdesk-backup.timer >/dev/null
 systemctl start workdesk-backup.timer
-caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null
+sudo -u caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null
+chown -R caddy:caddy /var/log/caddy
 systemctl reload caddy || systemctl restart caddy
 
 log "Admin wrapper: sudo workdesk-admin <command> runs the binary as the workdesk user with its env"

@@ -31,9 +31,10 @@ upload() {
   echo "uploaded $f ($(du -h "$f" | cut -f1))"
 }
 upload "$DB"
-[ -n "$FILES" ] && upload "$FILES"
+if [ -n "$FILES" ]; then upload "$FILES"; fi
 
 # Keep a few local copies for fast restores; older ones live only in the bucket.
-ls -1t workdesk-*.dump 2>/dev/null | tail -n +$((LOCAL_KEEP + 1)) | xargs -r rm -f --
-ls -1t files-*.tar.gz 2>/dev/null | tail -n +$((LOCAL_KEEP + 1)) | xargs -r rm -f --
+prune() { find . -maxdepth 1 -name "$1" -printf '%T@ %p\n' | sort -rn | tail -n +$((LOCAL_KEEP + 1)) | cut -d' ' -f2- | xargs -r rm -f --; }
+prune 'workdesk-*.dump'
+prune 'files-*.tar.gz'
 echo "backup $STAMP done"

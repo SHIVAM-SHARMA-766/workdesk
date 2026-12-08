@@ -25,7 +25,8 @@ scp -q -i "$KEY" "$BIN" "$HOST:/tmp/workdesk-$VERSION"
 set -euo pipefail
 VERSION=$1
 REL=/opt/workdesk/releases/$VERSION
-PREV=$(readlink -f /opt/workdesk/current 2>/dev/null || true)
+PREV=""
+[ -L /opt/workdesk/current ] && PREV=$(readlink -f /opt/workdesk/current)
 
 if grep -q '^BACKUP_PAR_URL=.\+' /etc/workdesk/backup.env 2>/dev/null && [ -n "$PREV" ]; then
   echo "==> pre-deploy backup"
