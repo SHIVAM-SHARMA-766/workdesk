@@ -51,6 +51,11 @@ func TestCRM(t *testing.T) {
 	clock := time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
 	svc := &Service{DB: pool, Files: &files.Store{Dir: t.TempDir()}, Mail: fakeMail{}, Due: fakeDue{}, PublicURL: "https://desk.example", Now: func() time.Time { return clock }}
 
+	// Empty state must serialise as [] (the UI calls .find on it).
+	if up, err := svc.Upcoming(ctx); err != nil || up == nil {
+		t.Fatalf("empty upcoming must be non-nil: %v %v", up, err)
+	}
+
 	// Companies and contacts.
 	acmeless, err := svc.SaveCompany(ctx, 0, CompanyInput{Name: sp("Globex"), Domain: sp("https://www.Globex.com/careers")})
 	if err != nil || acmeless.Domain != "globex.com" {

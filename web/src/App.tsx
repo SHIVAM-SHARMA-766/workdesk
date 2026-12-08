@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react'
-import { Route, Routes, useParams } from 'react-router-dom'
+import { Navigate, Route, Routes, useParams } from 'react-router-dom'
 import { Shell } from './app/Shell'
 import { LoginPage } from './auth/LoginPage'
 import { MfaPage } from './auth/MfaPage'
@@ -7,6 +7,7 @@ import { TotpSetupPage } from './auth/TotpSetupPage'
 import { useMe } from './auth/useMe'
 import { BoardsHome, ProjectPage } from './pages/boards/Boards'
 import { CanvasList } from './pages/canvas/CanvasList'
+import { CRM } from './pages/crm/CRM'
 import { Home } from './pages/Home'
 import { Clip, GoIssue, KBHome, KBLayout, WikiResolve } from './pages/kb/KB'
 import { PageView } from './pages/kb/PageView'
@@ -44,7 +45,8 @@ export function App() {
         </Route>
         <Route path="canvas" element={<CanvasList />} />
         <Route path="canvas/:id" element={<Suspense fallback={<p className="p-6 text-sm text-zinc-500">Loading canvas…</p>}><CanvasEditor /></Suspense>} />
-        <Route path="contacts/*" element={<Placeholder title="Contacts" phase={5} blurb="Contacts, interview pipeline, question bank and offers." />} />
+        <Route path="contacts" element={<Navigate to="/contacts/pipeline" replace />} />
+        <Route path="contacts/:tab" element={<CRM />} />
         <Route path="settings" element={<Settings />} />
         <Route path="*" element={<Placeholder title="Not found" phase={0} blurb="This page does not exist." />} />
       </Route>

@@ -1,0 +1,169 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Building2, Mail, Plus, Search, Trash2, UserRound } from 'lucide-react'
+import { useState, type FormEvent } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { FormError } from '../../auth/AuthLayout'
+import { LinkedItems } from '../../components/LinkedItems'
+import { del, get, patch, post } from '../../lib/api'
+import { relTime } from '../../lib/format'
+import type { Company, CompanyDetail, Contact, ContactDetail } from '../../lib/types'
+import { Drawer, Field, Section, StatusBadge, Timeline } from './shared'
+
+export function People() {
+  const [params, setParams] = useSearchParams()
+  const id = Number(params.get('contact')) || null
+  const [q, setQ] = useState('')
+  const [adding, setAdding] = useState(false)
+  const list = useQuery({ queryKey: ['contacts', q], queryFn: () => get<{ items: Contact[] }>(`/api/contacts?q=${encodeURIComponent(q)}`) })
+  const open = (cid: number | null) => { const n = new URLSearchParams(params); cid ? n.set('contact', String(cid)) : n.delete('contact'); setParams(n, { replace: true }) }
+  return (
+    <div className="px-6 py-3">
+      <div className="mb-3 flex items-center gap-2">
+        <div className="relative w-72"><Search size={14} className="absolute left-2.5 top-2.5 text-zinc-400" />
+          <input className="input py-1.5 pl-8" placeholder="Name, email, company, title" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+        <button className="btn-primary ml-auto" onClick={() => setAdding(true)}><Plus size={14} />New contact</button>
+      </div>
+      {adding && <NewContact onDone={(cid) => { setAdding(false); if (cid) open(cid) }} />}
+      <table className="card w-full overflow-hidden text-sm">
+        <thead className="bg-zinc-50 text-left text-xs text-zinc-500 dark:bg-zinc-900"><tr>{['Name', 'Company', 'Email', 'Last touch'].map((h) => <th key={h} className="px-3 py-2 font-medium">{h}</th>)}</tr></thead>
+        <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
+          {list.data?.items.map((c) => (
+            <tr key={c.id} className="cursor-pointer hover:bg-zinc-50 dark:hover:bg-zinc-900" onClick={() => open(c.id)}>
+              <td className="px-3 py-2"><span className="font-medium">{c.name}</span>{c.title && <span className="block text-xs text-zinc-500">{c.title}</span>}</td>
+              <td className="px-3 py-2 text-zinc-600 dark:text-zinc-400">{c.company_name}</td>
+              <td className="px-3 py-2 text-zinc-600 dark:text-zinc-400">{c.emails[0]}{c.emails.length > 1 && <span className="text-xs text-zinc-400"> +{c.emails.length - 1}</span>}</td>
+              <td className="px-3 py-2 text-xs text-zinc-500">{c.last_contact ? `${relTime(c.last_contact)} ago` : '—'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {list.data?.items.length === 0 && <p className="mt-6 text-center text-sm text-zinc-500">No contacts. Add one, or use "Contact" on a ticket to save the sender.</p>}
+      {id && <ContactDrawer key={id} id={id} onClose={() => open(null)} />}
+    </div>
+  )
+}
+
+function NewContact({ onDone }: { onDone: (id?: number) => void }) {
+  const qc = useQueryClient()
+  const companies = useQuery({ queryKey: ['companies', ''], queryFn: () => get<{ items: Company[] }>('/api/companies') })
+  const [f, setF] = useState({ name: '', email: '', company_name: '', title: '' })
+  const create = useMutation({
+    mutationFn: () => post<Contact>('/api/contacts', { name: f.name, emails: f.email ? [f.email] : [], company_name: f.company_name, title: f.title }),
+    onSuccess: (c) => { qc.invalidateQueries({ queryKey: ['contacts'] }); qc.invalidateQueries({ queryKey: ['companies'] }); onDone(c.id) },
+  })
+  return (
+    <form onSubmit={(e: FormEvent) => { e.preventDefault(); create.mutate() }} className="card mb-4 grid gap-2 p-4 sm:grid-cols-4">
+      <input className="input" required autoFocus placeholder="Name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
+      <input className="input" type="email" placeholder="Email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
+      <input className="input" list="people-companies" placeholder="Company" value={f.company_name} onChange={(e) => setF({ ...f, company_name: e.target.value })} />
+      <input className="input" placeholder="Title" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} />
+      <datalist id="people-companies">{companies.data?.items.map((c) => <option key={c.id} value={c.name} />)}</datalist>
+      <div className="flex items-center gap-2 sm:col-span-4"><button className="btn-primary">Add</button><button type="button" className="btn-ghost" onClick={() => onDone()}>Cancel</button><FormError error={create.error} /></div>
+    </form>
+  )
+}
+
+export function ContactDrawer({ id, onClose }: { id: number; onClose: () => void }) {
+  const qc = useQueryClient()
+  const key = ['contact', id]
+  const d = useQuery({ queryKey: key, queryFn: () => get<ContactDetail>(`/api/contacts/${id}`) })
+  const refresh = () => { qc.invalidateQueries({ queryKey: key }); qc.invalidateQueries({ queryKey: ['contacts'] }) }
+  const update = useMutation({ mutationFn: (b: Record<string, unknown>) => patch(`/api/contacts/${id}`, b), onSuccess: refresh })
+  const remove = useMutation({ mutationFn: () => del(`/api/contacts/${id}`), onSuccess: () => { refresh(); onClose() } })
+  if (!d.data) return <Drawer title="…" onClose={onClose}>{d.isError ? <FormError error={d.error} /> : <p className="text-sm text-zinc-500">Loading…</p>}</Drawer>
+  const { contact: c, timeline, applications } = d.data
+  return (
+    <Drawer onClose={onClose} title={<div className="flex items-center gap-2"><UserRound size={16} className="text-zinc-400" /><h2 className="font-semibold">{c.name}</h2>
+      {c.company_id && <Link to={`/contacts/companies?company=${c.company_id}`} className="text-sm text-brand-600 hover:underline">{c.company_name}</Link>}</div>}>
+      <FormError error={update.error} />
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Name" value={c.name} onSave={(v) => v.trim() && update.mutate({ name: v })} />
+        <Field label="Title" value={c.title} onSave={(v) => update.mutate({ title: v })} />
+        <Field label="Company" value={c.company_name} onSave={(v) => update.mutate(v.trim() ? { company_name: v } : { company_id: 0 })} />
+        <Field label="Emails (comma separated)" value={c.emails.join(', ')} onSave={(v) => update.mutate({ emails: v.split(/[,\s]+/).filter(Boolean) })} />
+        <Field label="Phone" value={c.phone} onSave={(v) => update.mutate({ phone: v })} />
+        <Field label="LinkedIn" value={c.linkedin} onSave={(v) => update.mutate({ linkedin: v })} />
+        <Field label="How we met" value={c.source} onSave={(v) => update.mutate({ source: v })} />
+      </div>
+      <div className="mt-3"><Field label="Notes" multiline value={c.notes} onSave={(v) => update.mutate({ notes: v })} /></div>
+      {c.emails.length > 0 && <a href={`mailto:${c.emails[0]}`} className="mt-2 inline-flex items-center gap-1 text-xs text-brand-600 hover:underline"><Mail size={12} />Email {c.emails[0]}</a>}
+      {applications.length > 0 && (
+        <Section title="Recruiter for">
+          {applications.map((a) => <Link key={a.id} to={`/contacts/pipeline?app=${a.id}`} className="flex items-center gap-2 py-1 text-sm hover:underline">{a.company_name}: {a.role} <StatusBadge s={a.status} /></Link>)}
+        </Section>
+      )}
+      <Section title="Timeline"><Timeline items={timeline} target={{ contact_id: id }} onChange={refresh} /></Section>
+      <Section title="Linked"><LinkedItems type="contact" id={id} /></Section>
+      <div className="mt-8 border-t border-zinc-200 pt-3 text-right dark:border-zinc-800">
+        <button className="inline-flex items-center gap-1 text-xs text-red-600 hover:underline" onClick={() => confirm(`Delete ${c.name}?`) && remove.mutate()}><Trash2 size={12} />Delete contact</button>
+      </div>
+    </Drawer>
+  )
+}
+
+export function Companies() {
+  const [params, setParams] = useSearchParams()
+  const id = Number(params.get('company')) || null
+  const qc = useQueryClient()
+  const [q, setQ] = useState('')
+  const [name, setName] = useState('')
+  const list = useQuery({ queryKey: ['companies', q], queryFn: () => get<{ items: Company[] }>(`/api/companies?q=${encodeURIComponent(q)}`) })
+  const create = useMutation({ mutationFn: () => post<Company>('/api/companies', { name }), onSuccess: (c) => { setName(''); qc.invalidateQueries({ queryKey: ['companies'] }); open(c.id) } })
+  const open = (cid: number | null) => { const n = new URLSearchParams(params); cid ? n.set('company', String(cid)) : n.delete('company'); setParams(n, { replace: true }) }
+  return (
+    <div className="px-6 py-3">
+      <div className="mb-3 flex items-center gap-2">
+        <div className="relative w-72"><Search size={14} className="absolute left-2.5 top-2.5 text-zinc-400" />
+          <input className="input py-1.5 pl-8" placeholder="Search companies" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+        <form className="ml-auto flex gap-2" onSubmit={(e) => { e.preventDefault(); if (name.trim()) create.mutate() }}>
+          <input className="input py-1.5" placeholder="New company" value={name} onChange={(e) => setName(e.target.value)} />
+          <button className="btn-primary"><Plus size={14} />Add</button>
+        </form>
+      </div>
+      <FormError error={create.error} />
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {list.data?.items.map((c) => (
+          <button key={c.id} onClick={() => open(c.id)} className="card p-3 text-left hover:border-brand-500">
+            <p className="flex items-center gap-2 font-medium"><Building2 size={14} className="text-zinc-400" />{c.name}</p>
+            <p className="mt-1 text-xs text-zinc-500">{c.domain || c.location || '—'} · {c.contacts} contacts · {c.applications} applications</p>
+          </button>
+        ))}
+      </div>
+      {id && <CompanyDrawer key={id} id={id} onClose={() => open(null)} />}
+    </div>
+  )
+}
+
+function CompanyDrawer({ id, onClose }: { id: number; onClose: () => void }) {
+  const qc = useQueryClient()
+  const key = ['company', id]
+  const d = useQuery({ queryKey: key, queryFn: () => get<CompanyDetail>(`/api/companies/${id}`) })
+  const refresh = () => { qc.invalidateQueries({ queryKey: key }); qc.invalidateQueries({ queryKey: ['companies'] }) }
+  const update = useMutation({ mutationFn: (b: Record<string, unknown>) => patch(`/api/companies/${id}`, b), onSuccess: refresh })
+  const remove = useMutation({ mutationFn: () => del(`/api/companies/${id}`), onSuccess: () => { refresh(); onClose() } })
+  if (!d.data) return <Drawer title="…" onClose={onClose}>{d.isError ? <FormError error={d.error} /> : <p className="text-sm text-zinc-500">Loading…</p>}</Drawer>
+  const { company: c, contacts, applications, timeline, questions } = d.data
+  return (
+    <Drawer onClose={onClose} title={<h2 className="flex items-center gap-2 font-semibold"><Building2 size={16} className="text-zinc-400" />{c.name}</h2>}>
+      <FormError error={update.error || remove.error} />
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Name" value={c.name} onSave={(v) => v.trim() && update.mutate({ name: v })} />
+        <Field label="Email domain" value={c.domain} onSave={(v) => update.mutate({ domain: v })} placeholder="acme.io" />
+        <Field label="Website" value={c.website} onSave={(v) => update.mutate({ website: v })} />
+        <Field label="Location" value={c.location} onSave={(v) => update.mutate({ location: v })} />
+      </div>
+      <div className="mt-3"><Field label="Notes (culture, tech stack, people…)" multiline value={c.notes} onSave={(v) => update.mutate({ notes: v })} /></div>
+      <Section title={`Applications (${applications.length})`}>
+        {applications.map((a) => <Link key={a.id} to={`/contacts/pipeline?app=${a.id}`} className="flex items-center gap-2 py-1 text-sm hover:underline">{a.role} <StatusBadge s={a.status} /></Link>)}
+      </Section>
+      <Section title={`People (${contacts.length})`}>
+        {contacts.map((x) => <Link key={x.id} to={`/contacts/people?contact=${x.id}`} className="block py-1 text-sm hover:underline">{x.name}{x.title && <span className="text-zinc-500"> · {x.title}</span>}</Link>)}
+      </Section>
+      {questions > 0 && <p className="mt-4 text-sm"><Link className="text-brand-600 hover:underline" to={`/contacts/questions?company=${id}`}>{questions} interview questions from {c.name} →</Link></p>}
+      <Section title="Timeline"><Timeline items={timeline} target={{ company_id: id }} onChange={refresh} /></Section>
+      <div className="mt-8 border-t border-zinc-200 pt-3 text-right dark:border-zinc-800">
+        <button className="inline-flex items-center gap-1 text-xs text-red-600 hover:underline" onClick={() => confirm(`Delete ${c.name}?`) && remove.mutate()}><Trash2 size={12} />Delete company</button>
+      </div>
+    </Drawer>
+  )
+}

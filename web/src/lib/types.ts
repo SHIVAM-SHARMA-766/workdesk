@@ -238,7 +238,7 @@ export interface KBPageDetail {
 export interface KBTemplate { key: string; name: string; description: string; body: string }
 export interface KBVersion { id: number; version: number; title: string; body?: string; created_at: string; updated_at: string }
 export interface ShareLink { id: number; page_id: number; url?: string; expires_at: string; revoked_at: string | null; views: number; last_viewed_at: string | null; created_at: string }
-export interface SearchResult { type: 'ticket' | 'issue' | 'page' | 'drawing'; id: number; title: string; snippet: string; href: string }
+export interface SearchResult { type: 'ticket' | 'issue' | 'page' | 'drawing' | 'contact' | 'company' | 'application' | 'question'; id: number; title: string; snippet: string; href: string }
 
 export interface DrawingPageMeta { id: number; name: string; position: number; version: number; updated_at: string }
 export interface Drawing {
@@ -253,3 +253,36 @@ export interface Drawing {
 }
 export interface DrawingPage extends DrawingPageMeta { drawing_id: number; scene: { elements: unknown[]; appState: Record<string, unknown> } }
 export interface DrawingVersion { id: number; version: number; created_at: string; updated_at: string; elements: number; scene?: DrawingPage['scene'] }
+
+export type AppStatus = 'wishlist' | 'applied' | 'screening' | 'interviewing' | 'offer' | 'accepted' | 'rejected' | 'withdrawn'
+export interface Company { id: number; name: string; domain: string; website: string; location: string; notes: string; contacts: number; applications: number; created_at: string; updated_at: string }
+export interface Contact {
+  id: number; company_id: number | null; company_name: string; name: string; emails: string[]; title: string; phone: string
+  linkedin: string; source: string; notes: string; created_at: string; updated_at: string; last_contact: string | null
+}
+export interface TimelineItem { kind: 'note' | 'call' | 'meeting' | 'message' | 'email_in' | 'email_out' | 'round'; at: string; title: string; body: string; href?: string; ref_id?: number; editable: boolean }
+export interface AppCard {
+  id: number; company_id: number; company_name: string; role: string; status: AppStatus; position: number; location: string; source: string
+  recruiter_name: string; applied_at: string | null; follow_up_at: string | null; next_round_at: string | null; next_round_name: string
+  rounds: number; has_offer: boolean; updated_at: string
+}
+export interface Round {
+  id: number; application_id: number; name: string; kind: string; scheduled_at: string | null; duration_min: number
+  location: string; interviewers: string; outcome: 'pending' | 'passed' | 'failed' | 'cancelled'; feedback: string
+}
+export interface Offer {
+  application_id: number; currency: string; base: number; variable: number; joining_bonus: number; equity: string; work_mode: 'onsite' | 'hybrid' | 'remote'
+  location: string; notice_period: string; joining_date: string | null; deadline: string | null; notes: string; updated_at: string
+  first_year: number; company_name?: string; role?: string; status?: AppStatus
+}
+export interface Question {
+  id: number; company_id: number | null; company_name: string; application_id: number | null; round_id: number | null
+  topic: string; question: string; my_answer: string; better_answer: string; confidence: number; updated_at: string
+}
+export interface ApplicationFull extends AppCard {
+  url: string; jd_text: string; salary_range: string; recruiter_contact_id: number | null; resume_name: string; notes: string; closed_at: string | null
+}
+export interface AppDetail { application: ApplicationFull; rounds: Round[]; offer: Offer | null; questions: Question[]; timeline: TimelineItem[] }
+export interface ContactDetail { contact: Contact; timeline: TimelineItem[]; applications: AppCard[] }
+export interface CompanyDetail { company: Company; contacts: Contact[]; applications: AppCard[]; timeline: TimelineItem[]; questions: number }
+export interface CalEvent { uid: string; kind: 'interview' | 'follow_up' | 'due' | 'offer_deadline'; title: string; start: string; end: string; all_day: boolean; where?: string; href: string }

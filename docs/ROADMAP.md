@@ -99,13 +99,18 @@ Tick items as they merge.
 - **Done when:** an infra architecture diagram can be drawn clean, with infra icons and auto-layout, and an existing `.drawio` file opens. ✅
 
 ## Phase 5 — Contacts & Interviews CRM
-- [ ] Contacts, companies, interactions timeline (auto-attach emails by address)
-- [ ] Applications pipeline (Kanban), rounds, outcomes
-- [ ] JD snapshot, resume version per application
-- [ ] Question bank per company/round
-- [ ] Offer comparison table
-- [ ] Calendar view + private ICS feed
-- **Done when:** every active application and its emails are tracked in one place.
+- [x] Companies (domain-aware) and contacts with several emails; one email belongs to one contact
+- [x] Ticket → contact (company derived from non-free-mail domains); contact chip on tickets
+- [x] Timeline: notes, calls, meetings plus helpdesk email matched by address
+- [x] Applications pipeline (Kanban with drag & drop): Wishlist → Applied → Screening → Interviewing → Offer → Closed
+- [x] Rounds (type, time, interviewers, link, outcome, feedback); scheduling a round moves to Interviewing
+- [x] JD snapshot, posting URL, resume version per application (PDF/Word)
+- [x] Question bank (topic, my answer, better answer, confidence stars; weakest first)
+- [x] Offer comparison table (first-year totals, deadlines)
+- [x] Calendar view (interviews, follow-ups, offer deadlines, issue due dates) + private ICS feed (rotate/revoke, 30-min reminders)
+- [x] My Day: upcoming interviews, overdue follow-ups first; CRM records in Ctrl+K
+- [x] Verified in a real browser (headless Chromium): ticket → contact with email timeline, application lifecycle, drag & drop, offers, question confidence, calendar, ICS fetched without login, My Day, search
+- **Done when:** every active application and its emails are tracked in one place. ✅
 
 ## Phase 6 — AI (Gemini)
 - [ ] AI service: queue, per-key limits, daily cap, cache, model in config

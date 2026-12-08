@@ -255,7 +255,11 @@ func (s *Service) Upcoming(ctx context.Context) ([]Event, error) {
 		overdue = append(overdue, Event{UID: fmt.Sprintf("followup-%d", id), Kind: "follow_up", Title: "Follow up (overdue): " + comp + ", " + role,
 			Start: at, End: at, Href: fmt.Sprintf("/contacts/pipeline?app=%d", id)})
 	}
-	return append(overdue, out...), rows.Err()
+	res := append(overdue, out...)
+	if res == nil {
+		res = []Event{} // never JSON null: the UI calls .find on it
+	}
+	return res, rows.Err()
 }
 
 // ICS feed: private, token-gated, read-only.

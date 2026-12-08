@@ -6,6 +6,6 @@ export const NAV = [
   { to: '/boards', label: 'Boards', icon: KanbanSquare, phase: null },
   { to: '/kb', label: 'Knowledge', icon: BookOpen, phase: null },
   { to: '/canvas', label: 'Canvas', icon: PenTool, phase: null },
-  { to: '/contacts', label: 'Contacts', icon: Users, phase: 5 },
+  { to: '/contacts', label: 'Contacts', icon: Users, phase: null },
   { to: '/settings', label: 'Settings', icon: Settings, phase: null },
 ] as const

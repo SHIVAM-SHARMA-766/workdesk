@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom'
 import { useMe } from '../auth/useMe'
 import { get } from '../lib/api'
 import { ymd } from '../lib/format'
-import type { ActivityEvent, Issue } from '../lib/types'
+import type { ActivityEvent, CalEvent, Issue } from '../lib/types'
 import { Page } from './Page'
 
 function greeting() {
@@ -22,6 +22,8 @@ export function Home() {
     queryKey: ['issues-due'],
     queryFn: () => get<{ items: Issue[] }>(`/api/issues?open=1&due_to=${ymd()}&limit=50`),
   })
+  const upcoming = useQuery({ queryKey: ['crm-upcoming'], queryFn: () => get<{ items: CalEvent[] }>('/api/crm/upcoming') })
+  const nextInterview = upcoming.data?.items.find((e) => e.kind === 'interview')
   const counts = useQuery({ queryKey: ['ticket-counts'], queryFn: () => get<Record<string, number>>('/api/tickets/counts') })
   const lowCodes = (me?.recovery_codes_remaining ?? 10) <= 3
 
@@ -44,16 +46,25 @@ export function Home() {
           <p className="mt-2 text-2xl font-semibold">{due.data?.items.length ?? '—'}</p>
           <p className="mt-1 truncate text-xs text-zinc-500">{due.data?.items.slice(0, 2).map((i) => i.key).join(', ') || 'Nothing due'}</p>
         </Link>
-        {[
-          ['Upcoming interviews', 'CRM arrives in phase 5'],
-        ].map(([t, s]) => (
-          <div key={t} className="card p-4">
-            <p className="text-xs font-medium uppercase tracking-wide text-zinc-500">{t}</p>
-            <p className="mt-2 text-2xl font-semibold">—</p>
-            <p className="mt-1 text-xs text-zinc-500">{s}</p>
-          </div>
-        ))}
+        <Link to="/contacts/calendar" className="card p-4 hover:border-brand-500">
+          <p className="text-xs font-medium uppercase tracking-wide text-zinc-500">Upcoming interviews</p>
+          <p className="mt-2 text-2xl font-semibold">{upcoming.data ? upcoming.data.items.filter((e) => e.kind === 'interview').length : '—'}</p>
+          <p className="mt-1 truncate text-xs text-zinc-500">{nextInterview ? `Next: ${new Date(nextInterview.start).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}` : 'Next 14 days'}</p>
+        </Link>
       </div>
+      {(upcoming.data?.items.length ?? 0) > 0 && (
+        <>
+          <h2 className="mb-3 mt-8 text-sm font-semibold">Coming up</h2>
+          <div className="card divide-y divide-zinc-100 dark:divide-zinc-800">
+            {upcoming.data!.items.slice(0, 8).map((e) => (
+              <Link key={e.uid} to={e.href} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm hover:bg-zinc-50 dark:hover:bg-zinc-900">
+                <span className={`truncate ${e.title.includes('overdue') ? 'text-amber-700 dark:text-amber-300' : ''}`}>{e.title}</span>
+                <time className="shrink-0 text-xs text-zinc-500" dateTime={e.start}>{new Date(e.start).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</time>
+              </Link>
+            ))}
+          </div>
+        </>
+      )}
       <h2 className="mb-3 mt-8 text-sm font-semibold">Recent activity</h2>
       <div className="card divide-y divide-zinc-100 dark:divide-zinc-800">
         {activity.data?.items.length === 0 && <p className="p-4 text-sm text-zinc-500">Nothing yet.</p>}

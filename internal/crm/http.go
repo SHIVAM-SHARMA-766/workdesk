@@ -103,7 +103,8 @@ func do[T any](status int, f func(ctx context.Context, id int64, in T) (any, err
 			return
 		}
 		var in T
-		if r.Method == http.MethodPost || r.Method == http.MethodPatch || r.Method == http.MethodPut {
+		// An empty body means "no input" (e.g. POST /api/tickets/{id}/contact).
+		if (r.Method == http.MethodPost || r.Method == http.MethodPatch || r.Method == http.MethodPut) && r.ContentLength != 0 {
 			if err := httpx.DecodeLimit(w, r, &in, 1<<20); err != nil {
 				fail(w, r, err)
 				return
@@ -162,8 +163,16 @@ func (h *Handler) contact(w http.ResponseWriter, r *http.Request) {
 	do(200, func(ctx context.Context, id int64, _ none) (any, error) { return h.Svc.ContactDetail(ctx, id) })(w, r)
 }
 func (h *Handler) contactByEmail(w http.ResponseWriter, r *http.Request) {
+	// "Is this sender a contact?" is a normal question: answer null, not 404.
 	do(200, func(ctx context.Context, _ int64, _ none) (any, error) {
-		return h.Svc.ContactByEmail(ctx, r.URL.Query().Get("email"))
+		c, err := h.Svc.ContactByEmail(ctx, r.URL.Query().Get("email"))
+		if errors.Is(err, pgx.ErrNoRows) {
+			return map[string]any{"contact": nil}, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"contact": c}, nil
 	})(w, r)
 }
 func (h *Handler) saveContact(w http.ResponseWriter, r *http.Request) {

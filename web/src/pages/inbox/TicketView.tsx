@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bell, BookOpen, Check, Clock, CornerUpLeft, ImageOff, KanbanSquare, Paperclip, StickyNote, Tag as TagIcon, X } from 'lucide-react'
+import { Bell, BookOpen, Check, Clock, UserPlus, UserRound, CornerUpLeft, ImageOff, KanbanSquare, Paperclip, StickyNote, Tag as TagIcon, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { FormError } from '../../auth/AuthLayout'
 import { LinkedItems } from '../../components/LinkedItems'
@@ -56,6 +56,15 @@ export function TicketView({ id, onClose }: { id: number; onClose: () => void })
   const [showSnooze, setShowSnooze] = useState(false)
   const [showIssue, setShowIssue] = useState(false)
   const [showArticle, setShowArticle] = useState(false)
+  const contact = useQuery({
+    queryKey: ['contact-by-email', detail.data?.ticket.requester_email],
+    queryFn: () => get<{ contact: { id: number; name: string } | null }>(`/api/contacts/by-email?email=${encodeURIComponent(detail.data!.ticket.requester_email)}`).then((r) => r.contact),
+    enabled: !!detail.data?.ticket.requester_email,
+  })
+  const toContact = useMutation({
+    mutationFn: () => post<{ contact: { id: number } }>(`/api/tickets/${id}/contact`),
+    onSuccess: (r) => { qc.invalidateQueries({ queryKey: ['contact-by-email'] }); nav(`/contacts/people?contact=${r.contact.id}`) },
+  })
   const kbSpaces = useQuery({ queryKey: ['kb-spaces'], queryFn: () => get<{ items: KBSpace[] }>('/api/kb/spaces'), enabled: showArticle })
   const toArticle = useMutation({
     mutationFn: (spaceId: number) => post<{ id: number }>(`/api/tickets/${id}/article`, { space_id: spaceId }),
@@ -139,6 +148,9 @@ export function TicketView({ id, onClose }: { id: number; onClose: () => void })
               </div>
             )}
           </div>
+          {contact.data
+            ? <button className="btn-ghost py-1" onClick={() => nav(`/contacts/people?contact=${contact.data!.id}`)} title="Open contact"><UserRound size={14} />{contact.data.name}</button>
+            : <button className="btn-ghost py-1" onClick={() => toContact.mutate()} disabled={toContact.isPending} title="Save the sender as a contact"><UserPlus size={14} />Contact</button>}
           <div className="relative">
             <button className="btn-ghost py-1" onClick={() => setShowArticle((v) => !v)}><BookOpen size={14} />Article</button>
             {showArticle && (
@@ -181,7 +193,7 @@ export function TicketView({ id, onClose }: { id: number; onClose: () => void })
             </span>
           )}
         </div>
-        <FormError error={update.error || toIssue.error || toArticle.error} />
+        <FormError error={update.error || toIssue.error || toArticle.error || toContact.error} />
         {showWork && (
           <div className="mt-3 grid gap-4 rounded-lg border border-zinc-200 p-3 sm:grid-cols-2 dark:border-zinc-800">
             <TimePanel type="ticket" id={id} />
