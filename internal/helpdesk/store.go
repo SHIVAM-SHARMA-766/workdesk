@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -58,6 +60,7 @@ type Mailbox struct {
 	UIDValidity int64  `json:"-"`
 	LastUID     int64  `json:"-"`
 	SentFolder  string `json:"sent_folder"`
+	ProjectID   *int64 `json:"project_id"`
 
 	SentUIDValidity int64      `json:"-"`
 	SentLastUID     int64      `json:"-"`
@@ -70,13 +73,13 @@ type Mailbox struct {
 
 const mailboxCols = `id, email, display_name, color, imap_host, imap_port, smtp_host, smtp_port, username, signature,
 	enabled, ai_enabled, import_days, uidvalidity, last_uid, last_sync_at, last_error, created_at, password_enc,
-	sent_folder, sent_uidvalidity, sent_last_uid`
+	sent_folder, sent_uidvalidity, sent_last_uid, project_id`
 
 func scanMailbox(row pgx.Row) (*Mailbox, error) {
 	var m Mailbox
 	err := row.Scan(&m.ID, &m.Email, &m.DisplayName, &m.Color, &m.IMAPHost, &m.IMAPPort, &m.SMTPHost, &m.SMTPPort,
 		&m.Username, &m.Signature, &m.Enabled, &m.AIEnabled, &m.ImportDays, &m.UIDValidity, &m.LastUID,
-		&m.LastSyncAt, &m.LastError, &m.CreatedAt, &m.passwordEnc, &m.SentFolder, &m.SentUIDValidity, &m.SentLastUID)
+		&m.LastSyncAt, &m.LastError, &m.CreatedAt, &m.passwordEnc, &m.SentFolder, &m.SentUIDValidity, &m.SentLastUID, &m.ProjectID)
 	return &m, err
 }
 
@@ -125,6 +128,9 @@ type MailboxInput struct {
 	Enabled     *bool   `json:"enabled"`
 	AIEnabled   *bool   `json:"ai_enabled"`
 	ImportDays  int     `json:"import_days"`
+	// ProjectID: on create, nil/0 makes a new project named after the mailbox;
+	// on update, nil keeps it and a new id moves the mailbox's tickets along.
+	ProjectID *int64 `json:"project_id"`
 }
 
 func (in *MailboxInput) normalise() error {
@@ -179,11 +185,32 @@ func (s *Service) CreateMailbox(ctx context.Context, in MailboxInput) (*Mailbox,
 	if in.AIEnabled != nil {
 		ai = *in.AIEnabled
 	}
-	m, err := scanMailbox(s.DB.QueryRow(ctx, `INSERT INTO mailboxes
-		(email, display_name, color, imap_host, imap_port, smtp_host, smtp_port, username, password_enc, signature, enabled, ai_enabled, import_days)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING `+mailboxCols,
-		in.Email, in.DisplayName, in.Color, in.IMAPHost, in.IMAPPort, in.SMTPHost, in.SMTPPort, in.Username, enc,
-		in.Signature, enabled, ai, in.ImportDays))
+	var m *Mailbox
+	err = pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+		var pid int64
+		if in.ProjectID != nil && *in.ProjectID > 0 {
+			pid = *in.ProjectID
+			if err := tx.QueryRow(ctx, `SELECT id FROM projects WHERE id=$1`, pid).Scan(&pid); err != nil {
+				return badRequest("That project does not exist.")
+			}
+		} else {
+			name := in.DisplayName
+			if name == "" {
+				name = strings.SplitN(in.Email, "@", 2)[0]
+			}
+			var err error
+			if pid, err = createProject(ctx, tx, name, "Tickets from "+in.Email, in.Color); err != nil {
+				return err
+			}
+		}
+		var err error
+		m, err = scanMailbox(tx.QueryRow(ctx, `INSERT INTO mailboxes
+			(email, display_name, color, imap_host, imap_port, smtp_host, smtp_port, username, password_enc, signature, enabled, ai_enabled, import_days, project_id)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING `+mailboxCols,
+			in.Email, in.DisplayName, in.Color, in.IMAPHost, in.IMAPPort, in.SMTPHost, in.SMTPPort, in.Username, enc,
+			in.Signature, enabled, ai, in.ImportDays, pid))
+		return err
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -218,12 +245,35 @@ func (s *Service) UpdateMailbox(ctx context.Context, id int64, in MailboxInput) 
 	if in.AIEnabled != nil {
 		ai = *in.AIEnabled
 	}
-	m, err := scanMailbox(s.DB.QueryRow(ctx, `UPDATE mailboxes SET email=$2, display_name=$3, color=$4, imap_host=$5, imap_port=$6,
-		smtp_host=$7, smtp_port=$8, username=$9, password_enc=$10, signature=$11, enabled=$12, ai_enabled=$13, import_days=$14,
-		last_error = CASE WHEN $10 <> password_enc THEN '' ELSE last_error END
-		WHERE id=$1 RETURNING `+mailboxCols,
-		id, in.Email, in.DisplayName, in.Color, in.IMAPHost, in.IMAPPort, in.SMTPHost, in.SMTPPort, in.Username, enc,
-		in.Signature, enabled, ai, in.ImportDays))
+	pid := cur.ProjectID
+	if in.ProjectID != nil {
+		pid = in.ProjectID
+		if *pid <= 0 {
+			pid = nil
+		}
+	}
+	var m *Mailbox
+	err = pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+		if pid != nil {
+			if err := tx.QueryRow(ctx, `SELECT id FROM projects WHERE id=$1`, *pid).Scan(new(int64)); err != nil {
+				return badRequest("That project does not exist.")
+			}
+		}
+		var err error
+		m, err = scanMailbox(tx.QueryRow(ctx, `UPDATE mailboxes SET email=$2, display_name=$3, color=$4, imap_host=$5, imap_port=$6,
+			smtp_host=$7, smtp_port=$8, username=$9, password_enc=$10, signature=$11, enabled=$12, ai_enabled=$13, import_days=$14,
+			project_id=$15, last_error = CASE WHEN $10 <> password_enc THEN '' ELSE last_error END
+			WHERE id=$1 RETURNING `+mailboxCols,
+			id, in.Email, in.DisplayName, in.Color, in.IMAPHost, in.IMAPPort, in.SMTPHost, in.SMTPPort, in.Username, enc,
+			in.Signature, enabled, ai, in.ImportDays, pid))
+		if err != nil || !changedID(cur.ProjectID, pid) {
+			return err
+		}
+		// Tickets that still sit in the old project (never transferred) follow the mailbox.
+		_, err = tx.Exec(ctx, `UPDATE tickets SET project_id=$2, group_id=NULL, updated_at=now()
+			WHERE mailbox_id=$1 AND (project_id IS NULL OR project_id IS NOT DISTINCT FROM $3)`, id, pid, cur.ProjectID)
+		return err
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -340,8 +390,8 @@ func (s *Service) Ingest(ctx context.Context, mb *Mailbox, uid int64, raw []byte
 				status = "pending"
 			}
 			if err := tx.QueryRow(ctx, `INSERT INTO tickets (mailbox_id, subject, requester_email, requester_name, status,
-				automated, unread, last_message_at, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$8) RETURNING id`,
-				mb.ID, p.Subject, req.Email, req.Name, status, p.AutoSubmitted, direction == "in", p.Date).Scan(&ticketID); err != nil {
+				automated, unread, last_message_at, created_at, project_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$8,$9) RETURNING id`,
+				mb.ID, p.Subject, req.Email, req.Name, status, p.AutoSubmitted, direction == "in", p.Date, mb.ProjectID).Scan(&ticketID); err != nil {
 				return err
 			}
 			res.Created = true
@@ -383,7 +433,7 @@ func (s *Service) Ingest(ctx context.Context, mb *Mailbox, uid int64, raw []byte
 			return err
 		}
 		if direction == "in" {
-			if err := applyRules(ctx, tx, mb, ticketID, p); err != nil {
+			if err := applyRules(ctx, tx, mb, ticketID, p, res.Created); err != nil {
 				return err
 			}
 		}
@@ -451,4 +501,57 @@ func (s *Service) DueFollowUps(ctx context.Context) (int64, error) {
 		_ = activity.Record(ctx, s.DB, "ticket", id, "follow_up_due", nil)
 	}
 	return int64(len(ids)), nil
+}
+
+func changedID(a, b *int64) bool {
+	if a == nil || b == nil {
+		return a != b
+	}
+	return *a != *b
+}
+
+var keyStrip = regexp.MustCompile(`[^A-Z0-9]`)
+
+// createProject makes a project with the default board columns, picking a
+// free key from the name ("dev2ops Support" -> DEV2OPS, then DEV2OPS2…).
+func createProject(ctx context.Context, tx pgx.Tx, name, desc, color string) (int64, error) {
+	name = strings.TrimSpace(name)
+	if r := []rune(name); len(r) > 100 {
+		name = string(r[:100])
+	}
+	if name == "" {
+		name = "Inbox"
+	}
+	if color == "" || !regexp.MustCompile(`^#[0-9a-fA-F]{6}$`).MatchString(color) {
+		color = "#6366f1"
+	}
+	base := keyStrip.ReplaceAllString(strings.ToUpper(strings.Fields(name + " X")[0]), "")
+	if base == "" || base[0] < 'A' || base[0] > 'Z' {
+		base = "P" + base
+	}
+	if len(base) > 8 {
+		base = base[:8]
+	}
+	if len(base) < 2 {
+		base += "X"
+	}
+	key := base
+	for i := 2; ; i++ {
+		var taken bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM projects WHERE key=$1)`, key).Scan(&taken); err != nil {
+			return 0, err
+		}
+		if !taken {
+			break
+		}
+		key = base + strconv.Itoa(i)
+	}
+	var id int64
+	if err := tx.QueryRow(ctx, `INSERT INTO projects (key, name, description, color) VALUES ($1,$2,$3,$4) RETURNING id`,
+		key, name, desc, color).Scan(&id); err != nil {
+		return 0, err
+	}
+	_, err := tx.Exec(ctx, `INSERT INTO board_columns (project_id, name, category, position, wip_limit)
+		VALUES ($1,'Backlog','todo',0,NULL), ($1,'To do','todo',1,NULL), ($1,'In progress','doing',2,3), ($1,'Review','doing',3,NULL), ($1,'Done','done',4,NULL)`, id)
+	return id, err
 }

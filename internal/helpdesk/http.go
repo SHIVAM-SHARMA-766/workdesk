@@ -34,6 +34,12 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 	r("GET /api/tickets", h.listTickets)
 	r("POST /api/tickets", h.compose)
 	r("GET /api/tickets/counts", h.counts)
+	r("GET /api/tickets/project-counts", h.projectCounts)
+	r("POST /api/tickets/bulk", h.bulk)
+	r("GET /api/ticket-groups", h.listGroups)
+	r("POST /api/ticket-groups", h.createGroup)
+	r("PATCH /api/ticket-groups/{id}", h.updateGroup)
+	r("DELETE /api/ticket-groups/{id}", h.deleteGroup)
 	r("GET /api/tickets/{id}", h.getTicket)
 	r("PATCH /api/tickets/{id}", h.updateTicket)
 	r("POST /api/tickets/{id}/reply", h.reply)
@@ -48,6 +54,7 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 	r("GET /api/automation-rules", h.listRules)
 	r("POST /api/automation-rules", h.saveRule)
 	r("PATCH /api/automation-rules/{id}", h.saveRule)
+	r("POST /api/automation-rules/{id}/run", h.runRule)
 	r("DELETE /api/automation-rules/{id}", h.deleteRule)
 
 	r("GET /api/saved-views", h.listViews)
@@ -121,7 +128,15 @@ func (h *Handler) updateMailbox(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, err)
 		return
 	}
-	var in MailboxInput
+	cur, err := h.Svc.Mailbox(r.Context(), id)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	// PATCH: start from the current values so a partial body (say, only
+	// "enabled") never blanks the name, colour or signature.
+	in := MailboxInput{Email: cur.Email, DisplayName: cur.DisplayName, Color: cur.Color, IMAPHost: cur.IMAPHost, IMAPPort: cur.IMAPPort,
+		SMTPHost: cur.SMTPHost, SMTPPort: cur.SMTPPort, Username: cur.Username, Signature: cur.Signature, ImportDays: cur.ImportDays}
 	if err := httpx.Decode(w, r, &in); err != nil {
 		fail(w, r, err)
 		return
@@ -187,8 +202,29 @@ func (h *Handler) listTickets(w http.ResponseWriter, r *http.Request) {
 	mb, _ := strconv.ParseInt(q.Get("mailbox"), 10, 64)
 	tag, _ := strconv.ParseInt(q.Get("tag"), 10, 64)
 	limit, _ := strconv.Atoi(q.Get("limit"))
+	project, _ := strconv.ParseInt(q.Get("project"), 10, 64)
+	group, _ := strconv.ParseInt(q.Get("group"), 10, 64)
+	if q.Get("group") == "none" {
+		group = -1
+	}
+	split := func(k string) []string {
+		if v := q.Get(k); v != "" {
+			return strings.Split(v, ",")
+		}
+		return nil
+	}
+	day := func(k string, plus int) *time.Time {
+		t, err := time.ParseInLocation("2006-01-02", q.Get(k), time.Local)
+		if err != nil {
+			return nil
+		}
+		t = t.AddDate(0, 0, plus)
+		return &t
+	}
 	res, err := h.Svc.ListTickets(r.Context(), ListFilter{
 		View: q.Get("view"), MailboxID: mb, TagID: tag, Query: q.Get("q"), Cursor: q.Get("cursor"), Limit: limit,
+		ProjectID: project, GroupID: group, Statuses: split("status"), Priorities: split("priority"),
+		CreatedGTE: day("from", 0), CreatedLT: day("to", 1), Unread: q.Get("unread") == "1", Sort: q.Get("sort"),
 	})
 	if err != nil {
 		fail(w, r, err)

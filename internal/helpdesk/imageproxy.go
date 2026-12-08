@@ -17,7 +17,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/settings"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/platform/httpx"
 )
 
@@ -61,17 +60,9 @@ func (s *Service) proxyImages(html string) string {
 	})
 }
 
-// loadImages reports the owner's "load remote images automatically" choice.
-func (s *Service) loadImages(ctx context.Context) bool {
-	if s.Settings == nil {
-		return settings.Defaults().LoadRemoteImages
-	}
-	st, err := s.Settings.Get(ctx)
-	if err != nil {
-		return false // fail closed: no remote fetches if preferences are unreadable
-	}
-	return st.LoadRemoteImages
-}
+// loadImages: emails are always shown in full. Remote images still go
+// through the proxy, so senders never see the reader's IP or browser.
+func (s *Service) loadImages(context.Context) bool { return true }
 
 func publicAddr(a netip.Addr) bool {
 	a = a.Unmap()

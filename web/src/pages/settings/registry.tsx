@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import {
-  CalendarClock, Image, Info, Keyboard, KanbanSquare, Mail, MessageSquareText, Palette, Rss, Scissors, ShieldCheck, Tags, Workflow,
+  CalendarClock, Info, Keyboard, KanbanSquare, Mail, MessageSquareText, Palette, Rss, Scissors, ShieldCheck, Tags, Workflow,
   type LucideIcon,
 } from 'lucide-react'
 import type { ReactNode } from 'react'
@@ -11,7 +11,6 @@ import { FeedPanel } from '../crm/Calendar'
 import { AboutSection, AppearanceSection, ShortcutsSection, useVersion } from './ExtraSections'
 import { ClipperSection } from './ClipperSection'
 import { MailboxesSection } from './MailboxesSection'
-import { PreferencesSection } from './PreferencesSection'
 import { RulesSection } from './RulesSection'
 import { SecuritySection } from './SecuritySection'
 import { TagsSection } from './TagsSection'
@@ -36,18 +35,13 @@ export interface SettingGroup { key: string; title: string; desc: string; icon: 
 
 export const GROUPS: SettingGroup[] = [
   {
-    key: 'channels', title: 'Channels', desc: 'Gmail accounts and how email is shown', icon: Mail,
+    key: 'channels', title: 'Channels', desc: 'Gmail accounts that turn email into tickets', icon: Mail,
     items: [
       {
         key: 'mailboxes', title: 'Mailboxes', icon: Mail, keywords: 'gmail imap smtp app password sla signature sync email account',
-        desc: 'Connect Gmail accounts, set SLAs, signatures and sync',
+        desc: 'Connect Gmail accounts; each one feeds a project',
         about: <>Gmail accounts connected over IMAP/SMTP with an app password (Google Account → Security → App passwords). Mail stays in Gmail and is never marked read here.</>,
         element: () => <MailboxesSection />,
-      },
-      {
-        key: 'email-display', title: 'Email display', icon: Image, keywords: 'images remote tracking privacy pixels preferences',
-        desc: 'Choose whether images in emails load automatically',
-        element: () => <PreferencesSection />,
       },
     ],
   },
@@ -146,7 +140,6 @@ export function useStatuses(): Record<string, Status | undefined> {
   const theme = useTheme()
   const version = useVersion()
   const mbs = useQuery({ queryKey: ['mailboxes'], queryFn: () => get<{ items: { enabled: boolean }[] }>('/api/mailboxes') })
-  const prefs = useQuery({ queryKey: ['settings'], queryFn: () => get<{ load_remote_images: boolean }>('/api/settings') })
   const rules = useQuery({ queryKey: ['rules'], queryFn: () => get<{ items: { enabled?: boolean }[] }>('/api/automation-rules') })
   const tpl = useQuery({ queryKey: ['reply-templates'], queryFn: () => get<{ items: unknown[] }>('/api/reply-templates') })
   const tags = useQuery({ queryKey: ['tags'], queryFn: () => get<{ items: unknown[] }>('/api/tags') })
@@ -156,8 +149,7 @@ export function useStatuses(): Record<string, Status | undefined> {
   return {
     mailboxes: nMb === undefined ? undefined : nMb === 0
       ? { text: 'No mailbox connected', warn: true }
-      : { text: `${nMb} of 4 connected${mbs.data!.items.some((m) => !m.enabled) ? ' · some paused' : ''}`, ok: true },
-    'email-display': prefs.data && { text: prefs.data.load_remote_images ? 'Images load automatically' : 'Images blocked until you ask', ok: true },
+      : { text: `${nMb} connected${mbs.data!.items.some((m) => !m.enabled) ? ' · some paused' : ''}`, ok: true },
     rules: rules.data && { text: rules.data.items.length ? count(rules.data.items.length, 'rule') : 'No rules yet', ok: rules.data.items.length > 0 },
     templates: tpl.data && { text: tpl.data.items.length ? count(tpl.data.items.length, 'template') : 'No templates yet', ok: tpl.data.items.length > 0 },
     tags: tags.data && { text: tags.data.items.length ? count(tags.data.items.length, 'tag') : 'No tags yet', ok: tags.data.items.length > 0 },

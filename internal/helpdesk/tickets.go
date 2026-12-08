@@ -42,6 +42,13 @@ type Ticket struct {
 	CreatedAt      time.Time  `json:"created_at"`
 	Snippet        string     `json:"snippet"`
 	Tags           []TagRef   `json:"tags"`
+	ProjectID      *int64     `json:"project_id"`
+	ProjectKey     string     `json:"project_key"`
+	ProjectName    string     `json:"project_name"`
+	ProjectColor   string     `json:"project_color"`
+	GroupID        *int64     `json:"group_id"`
+	GroupName      string     `json:"group_name"`
+	GroupColor     string     `json:"group_color"`
 }
 
 type Attachment struct {
@@ -85,12 +92,20 @@ var views = map[string]string{
 }
 
 type ListFilter struct {
-	View      string
-	MailboxID int64
-	Query     string
-	TagID     int64
-	Cursor    string
-	Limit     int
+	View       string
+	MailboxID  int64
+	ProjectID  int64
+	GroupID    int64 // -1 = ungrouped
+	Statuses   []string
+	Priorities []string
+	CreatedGTE *time.Time
+	CreatedLT  *time.Time
+	Unread     bool
+	Sort       string // activity (default) | created | due | priority
+	Query      string
+	TagID      int64
+	Cursor     string
+	Limit      int
 }
 
 type ListResult struct {
@@ -125,15 +140,17 @@ const ticketSelect = `SELECT t.id, t.mailbox_id, mb.email, mb.color, t.subject, 
 	          WHERE m.ticket_id = t.id AND m.direction <> 'note' ORDER BY m.sent_at DESC, m.id DESC LIMIT 1), ''),
 	coalesce((SELECT json_agg(json_build_object('id', tg.id, 'name', tg.name, 'color', tg.color) ORDER BY lower(tg.name))
 	          FROM entity_tags et JOIN tags tg ON tg.id = et.tag_id
-	          WHERE et.entity_type = 'ticket' AND et.entity_id = t.id), '[]')
-	FROM tickets t JOIN mailboxes mb ON mb.id = t.mailbox_id`
+	          WHERE et.entity_type = 'ticket' AND et.entity_id = t.id), '[]'),
+	t.project_id, coalesce(pr.key, ''), coalesce(pr.name, ''), coalesce(pr.color, ''), t.group_id, coalesce(g.name, ''), coalesce(g.color, '')
+	FROM tickets t JOIN mailboxes mb ON mb.id = t.mailbox_id
+	LEFT JOIN projects pr ON pr.id = t.project_id LEFT JOIN ticket_groups g ON g.id = t.group_id`
 
 func scanTicket(row pgx.Row) (Ticket, error) {
 	var t Ticket
 	var tags []byte
 	err := row.Scan(&t.ID, &t.MailboxID, &t.MailboxEmail, &t.MailboxColor, &t.Subject, &t.RequesterEmail, &t.RequesterName,
 		&t.Status, &t.Priority, &t.SnoozedUntil, &t.FollowUpAt, &t.SLADueAt, &t.Unread, &t.Automated, &t.MessageCount, &t.LastMessageAt, &t.CreatedAt,
-		&t.Snippet, &tags)
+		&t.Snippet, &tags, &t.ProjectID, &t.ProjectKey, &t.ProjectName, &t.ProjectColor, &t.GroupID, &t.GroupName, &t.GroupColor)
 	if err == nil {
 		err = json.Unmarshal(tags, &t.Tags)
 	}
@@ -148,6 +165,10 @@ func (s *Service) ListTickets(ctx context.Context, f ListFilter) (*ListResult, e
 	if f.Limit <= 0 || f.Limit > 100 {
 		f.Limit = 50
 	}
+	// Explicit statuses replace the view's status rule (Freshdesk-style filters).
+	if len(f.Statuses) > 0 {
+		where = "true"
+	}
 	conds := []string{where}
 	args := []any{}
 	arg := func(v any) string {
@@ -157,6 +178,30 @@ func (s *Service) ListTickets(ctx context.Context, f ListFilter) (*ListResult, e
 	if f.MailboxID != 0 {
 		conds = append(conds, "t.mailbox_id = "+arg(f.MailboxID))
 	}
+	if f.ProjectID != 0 {
+		conds = append(conds, "t.project_id = "+arg(f.ProjectID))
+	}
+	switch {
+	case f.GroupID == -1:
+		conds = append(conds, "t.group_id IS NULL")
+	case f.GroupID > 0:
+		conds = append(conds, "t.group_id = "+arg(f.GroupID))
+	}
+	if st := keep(f.Statuses, validStatus); len(st) > 0 {
+		conds = append(conds, "t.status = ANY("+arg(st)+")")
+	}
+	if pr := keep(f.Priorities, validPriority); len(pr) > 0 {
+		conds = append(conds, "t.priority = ANY("+arg(pr)+")")
+	}
+	if f.CreatedGTE != nil {
+		conds = append(conds, "t.created_at >= "+arg(*f.CreatedGTE))
+	}
+	if f.CreatedLT != nil {
+		conds = append(conds, "t.created_at < "+arg(*f.CreatedLT))
+	}
+	if f.Unread {
+		conds = append(conds, "t.unread")
+	}
 	if f.TagID != 0 {
 		conds = append(conds, "EXISTS (SELECT 1 FROM entity_tags et WHERE et.entity_type='ticket' AND et.entity_id=t.id AND et.tag_id="+arg(f.TagID)+")")
 	}
@@ -164,13 +209,27 @@ func (s *Service) ListTickets(ctx context.Context, f ListFilter) (*ListResult, e
 		p := arg(q)
 		conds = append(conds, "(t.search @@ websearch_to_tsquery('simple', "+p+") OR EXISTS (SELECT 1 FROM messages m WHERE m.ticket_id = t.id AND m.search @@ websearch_to_tsquery('simple', "+p+")) OR t.requester_email ILIKE '%' || "+p+" || '%')")
 	}
+	order, offset := "t.last_message_at DESC, t.id DESC", 0
+	switch f.Sort {
+	case "created":
+		order = "t.created_at DESC, t.id DESC"
+	case "due":
+		order = "t.sla_due_at ASC NULLS LAST, t.last_message_at DESC, t.id DESC"
+	case "priority":
+		order = "CASE t.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END, t.last_message_at DESC, t.id DESC"
+	}
+	keyset := f.Sort == "" || f.Sort == "activity"
 	if f.Cursor != "" {
-		if ts, id, ok := decodeCursor(f.Cursor); ok {
-			conds = append(conds, "(t.last_message_at, t.id) < ("+arg(ts)+", "+arg(id)+")")
+		if keyset {
+			if ts, id, ok := decodeCursor(f.Cursor); ok {
+				conds = append(conds, "(t.last_message_at, t.id) < ("+arg(ts)+", "+arg(id)+")")
+			}
+		} else if n, err := strconv.Atoi(strings.TrimPrefix(f.Cursor, "o")); err == nil && n > 0 && n < 100000 {
+			offset = n
 		}
 	}
 	sql := ticketSelect + " WHERE " + strings.Join(conds, " AND ") +
-		" ORDER BY t.last_message_at DESC, t.id DESC LIMIT " + arg(f.Limit+1)
+		" ORDER BY " + order + " LIMIT " + arg(f.Limit+1) + " OFFSET " + arg(offset)
 	rows, err := s.DB.Query(ctx, sql, args...)
 	if err != nil {
 		return nil, err
@@ -183,7 +242,11 @@ func (s *Service) ListTickets(ctx context.Context, f ListFilter) (*ListResult, e
 	if len(items) > f.Limit {
 		res.Items = items[:f.Limit]
 		last := res.Items[f.Limit-1]
-		res.NextCursor = encodeCursor(last.LastMessageAt, last.ID)
+		if keyset {
+			res.NextCursor = encodeCursor(last.LastMessageAt, last.ID)
+		} else {
+			res.NextCursor = "o" + strconv.Itoa(offset+f.Limit)
+		}
 	}
 	if res.Items == nil {
 		res.Items = []Ticket{}
@@ -292,6 +355,10 @@ type TicketPatch struct {
 	Priority     *string    `json:"priority"`
 	SnoozedUntil *time.Time `json:"snoozed_until"`
 	Unread       *bool      `json:"unread"`
+	// Transfer: a group implies its project; a new project drops a group
+	// that does not belong to it. GroupID 0 = ungrouped.
+	ProjectID *int64 `json:"project_id"`
+	GroupID   *int64 `json:"group_id"`
 }
 
 var (
@@ -334,6 +401,11 @@ func (s *Service) UpdateTicket(ctx context.Context, id int64, p TicketPatch) (*T
 			}
 			priority = *p.Priority
 		}
+		if p.ProjectID != nil || p.GroupID != nil {
+			if err := transfer(ctx, tx, id, p.ProjectID, p.GroupID, changes); err != nil {
+				return err
+			}
+		}
 		_, err := tx.Exec(ctx, `UPDATE tickets SET status=$2, priority=$3,
 			snoozed_until = CASE WHEN $2 = 'snoozed' THEN $4::timestamptz ELSE NULL END,
 			sla_due_at = CASE WHEN $2 IN ('resolved','closed','spam') THEN NULL
@@ -371,4 +443,70 @@ func (s *Service) SetTag(ctx context.Context, ticketID, tagID int64, on bool) er
 func (s *Service) AttachmentFile(ctx context.Context, id int64) (sha, name, ctype string, err error) {
 	err = s.DB.QueryRow(ctx, `SELECT file_sha256, filename, content_type FROM attachments WHERE id=$1`, id).Scan(&sha, &name, &ctype)
 	return
+}
+
+// transfer moves a ticket between projects and groups inside UpdateTicket's
+// transaction and notes what changed (by name) for the activity log.
+func transfer(ctx context.Context, tx pgx.Tx, id int64, projectID, groupID *int64, changes map[string]any) error {
+	var curProject, curGroup *int64
+	if err := tx.QueryRow(ctx, `SELECT project_id, group_id FROM tickets WHERE id=$1`, id).Scan(&curProject, &curGroup); err != nil {
+		return err
+	}
+	newProject, newGroup := curProject, curGroup
+	if projectID != nil {
+		if *projectID <= 0 {
+			return fmt.Errorf("%w: a ticket always belongs to a project", ErrInvalidPatch)
+		}
+		var name string
+		if err := tx.QueryRow(ctx, `SELECT name FROM projects WHERE id=$1`, *projectID).Scan(&name); err != nil {
+			return fmt.Errorf("%w: unknown project", ErrInvalidPatch)
+		}
+		newProject = projectID
+		if changedID(curProject, newProject) {
+			changes["project"] = name
+		}
+	}
+	if groupID != nil {
+		if *groupID == 0 {
+			newGroup = nil
+		} else {
+			var gp int64
+			var name string
+			if err := tx.QueryRow(ctx, `SELECT project_id, name FROM ticket_groups WHERE id=$1`, *groupID).Scan(&gp, &name); err != nil {
+				return fmt.Errorf("%w: unknown group", ErrInvalidPatch)
+			}
+			if projectID != nil && gp != *projectID {
+				return fmt.Errorf("%w: that group belongs to another project", ErrInvalidPatch)
+			}
+			if newProject == nil || *newProject != gp {
+				newProject = &gp
+				var pname string
+				_ = tx.QueryRow(ctx, `SELECT name FROM projects WHERE id=$1`, gp).Scan(&pname)
+				changes["project"] = pname
+			}
+			newGroup = groupID
+			if changedID(curGroup, newGroup) {
+				changes["group"] = name
+			}
+		}
+	}
+	// A group from the old project does not travel to the new one.
+	if newGroup != nil && changedID(curProject, newProject) && (groupID == nil || *groupID == 0) {
+		newGroup = nil
+	}
+	if changedID(curGroup, newGroup) && newGroup == nil {
+		changes["group"] = nil
+	}
+	_, err := tx.Exec(ctx, `UPDATE tickets SET project_id=$2, group_id=$3 WHERE id=$1`, id, newProject, newGroup)
+	return err
+}
+
+func keep(in []string, ok map[string]bool) []string {
+	var out []string
+	for _, v := range in {
+		if v = strings.TrimSpace(v); ok[v] {
+			out = append(out, v)
+		}
+	}
+	return out
 }

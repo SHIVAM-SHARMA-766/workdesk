@@ -190,16 +190,15 @@ Date: `+now.Format(time.RFC1123Z)+`
 		}
 	}
 
-	// Remote images load through the proxy by default; the setting turns it off.
-	if d, _ := svc.GetTicket(ctx, li.ID, false); !d.Messages[0].ImagesLoaded || !strings.Contains(d.Messages[0].HTML, "/api/image-proxy?u=") {
-		t.Fatalf("images should auto-load: %+v", d.Messages[0])
-	}
+	// Emails are always shown in full: remote images load through the proxy,
+	// even if an old "block images" preference is still stored.
 	svc.Settings = &settings.Store{DB: pool}
 	if _, err := pool.Exec(ctx, `INSERT INTO app_settings (key, value) VALUES ('load_remote_images', 'false')`); err != nil {
 		t.Fatal(err)
 	}
-	if d, _ := svc.GetTicket(ctx, li.ID, false); d.Messages[0].ImagesLoaded || strings.Contains(d.Messages[0].HTML, "image-proxy") {
-		t.Fatalf("images should stay blocked: %+v", d.Messages[0])
+	if d, _ := svc.GetTicket(ctx, li.ID, false); !d.Messages[0].ImagesLoaded || !strings.Contains(d.Messages[0].HTML, "/api/image-proxy?u=") ||
+		strings.Contains(d.Messages[0].HTML, "media.licdn.com/x.png\"") {
+		t.Fatalf("images should always load through the proxy: %+v", d.Messages[0])
 	}
 
 	// Compose a new email: validation, delivery, ticket, and the answer threads back.
