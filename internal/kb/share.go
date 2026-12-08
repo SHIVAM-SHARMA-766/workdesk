@@ -10,6 +10,7 @@ import (
 	"html/template"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -98,7 +99,8 @@ var sharePolicy = func() *bluemonday.Policy {
 // become plain text so titles leak, but not URLs or other content.
 var mentionRe = regexp.MustCompile(`\[\[([^\[\]|\n]+)(?:\|([^\[\]\n]*))?\]\]`)
 
-func renderPublic(body string) template.HTML {
+func renderPublic(body, token string) template.HTML {
+	body = publicAssets(body, token)
 	body = mentionRe.ReplaceAllStringFunc(body, func(m string) string {
 		parts := mentionRe.FindStringSubmatch(m)
 		if strings.TrimSpace(parts[2]) != "" {
@@ -144,7 +146,7 @@ var goneTpl = `<!doctype html><meta charset="utf-8"><meta name="robots" content=
 func (s *Service) ServeShare(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Robots-Tag", "noindex, nofollow")
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src https: data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' https: data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
 	token := r.PathValue("token")
 	gone := func() {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -176,8 +178,33 @@ func (s *Service) ServeShare(w http.ResponseWriter, r *http.Request) {
 	_ = shareTpl.Execute(w, map[string]any{
 		"Title":     p.Title,
 		"ShowTitle": !strings.HasPrefix(strings.TrimSpace(p.Body), "# "),
-		"Body":      renderPublic(p.Body),
+		"Body":      renderPublic(p.Body, token),
 		"Updated":   p.UpdatedAt.Format("2 Jan 2006"),
 		"Expires":   expires.Format("2 Jan 2006"),
 	})
+}
+
+// ServeShareAsset serves an image of a shared page through its share link.
+// Only assets of that page are reachable, and a dead link serves nothing.
+func (s *Service) ServeShareAsset(w http.ResponseWriter, r *http.Request) {
+	token := r.PathValue("token")
+	aid, err := strconv.ParseInt(r.PathValue("aid"), 10, 64)
+	if err != nil || aid <= 0 || len(token) < 20 || len(token) > 64 {
+		http.NotFound(w, r)
+		return
+	}
+	var pageID int64
+	err = s.DB.QueryRow(r.Context(), `SELECT page_id FROM share_links WHERE token_hash=$1 AND revoked_at IS NULL AND expires_at > $2`,
+		hashToken(token), s.now()).Scan(&pageID)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	sha, mt, err := s.asset(r.Context(), aid, pageID)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("X-Robots-Tag", "noindex, nofollow")
+	s.serveAsset(w, r, sha, mt)
 }

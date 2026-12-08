@@ -163,7 +163,7 @@ func run(ctx context.Context, cfg *config.Config, args []string) error {
 		runner := helpdesk.NewRunner(hd, time.Minute)
 		go runner.Run(ctx)
 		bd := &boards.Service{DB: pool, Tickets: hd}
-		kbs := &kb.Service{DB: pool, Tickets: hd, IssueIDByKey: bd.IssueIDByKey, PublicURL: cfg.PublicURL}
+		kbs := &kb.Service{DB: pool, Tickets: hd, IssueIDByKey: bd.IssueIDByKey, PublicURL: cfg.PublicURL, Files: hd.Files}
 		cv := &canvas.Service{DB: pool, Files: hd.Files}
 		cr := &crm.Service{DB: pool, Files: hd.Files, Mail: hd, Due: bd, PublicURL: cfg.PublicURL}
 		ents := entity.Registry{"ticket": hd.ResolveTicket, "issue": bd.ResolveIssue, "page": kbs.ResolvePage, "drawing": cv.ResolveDrawing,

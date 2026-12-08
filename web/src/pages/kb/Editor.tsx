@@ -4,8 +4,9 @@ import { HighlightStyle, syntaxHighlighting } from '@codemirror/language'
 import { EditorState } from '@codemirror/state'
 import { EditorView, keymap, placeholder } from '@codemirror/view'
 import { tags as t } from '@lezer/highlight'
-import { Bold, Code, Heading2, Italic, Link2, ListChecks, Network, SquareDashed } from 'lucide-react'
+import { Bold, Code, Heading2, ImagePlus, Italic, Link2, ListChecks, Network, SquareDashed } from 'lucide-react'
 import { useEffect, useRef } from 'react'
+import { isImageFile } from '../../lib/images'
 
 const highlight = HighlightStyle.define([
   { tag: t.heading1, fontSize: '1.35em', fontWeight: '700' },
@@ -46,11 +47,56 @@ function linePrefix(view: EditorView, prefix: string) {
   view.focus()
 }
 
-export default function Editor({ value, onChange, autoFocus }: { value: string; onChange: (v: string) => void; autoFocus?: boolean }) {
+export type ImageUploader = (file: File) => Promise<{ url: string; name: string }>
+
+let uploadSeq = 0
+
+// Inserts a placeholder at `pos`, uploads, then swaps in the real image link.
+// The placeholder is found by its text, so typing elsewhere meanwhile is safe.
+async function insertImages(view: EditorView, files: File[], pos: number, upload: ImageUploader, onError: (msg: string) => void) {
+  const jobs = files.map((f) => ({ f, tag: `![Uploading ${f.name.replace(/[[\]()]/g, '') || 'image'}…](uploading-${++uploadSeq})` }))
+  const line = view.state.doc.lineAt(pos)
+  const lead = pos > line.from ? '\n' : ''
+  const text = lead + jobs.map((j) => j.tag).join('\n') + '\n'
+  view.dispatch({ changes: { from: pos, insert: text }, selection: { anchor: pos + text.length } })
+  view.focus()
+  await Promise.all(jobs.map(async ({ f, tag }) => {
+    let replacement = ''
+    try {
+      const r = await upload(f)
+      const alt = /^pasted-/.test(r.name) ? 'Pasted image' : r.name.replace(/\.[a-z0-9]+$/i, '').replace(/[[\]]/g, '') || 'image'
+      replacement = `![${alt}](${r.url})`
+    } catch (e) {
+      onError(`${f.name || 'Image'}: ${(e as Error).message}`)
+    }
+    const at = view.state.doc.toString().indexOf(tag)
+    if (at < 0) return
+    let to = at + tag.length
+    if (!replacement && view.state.sliceDoc(to, to + 1) === '\n') to++
+    view.dispatch({ changes: { from: at, to, insert: replacement } })
+  }))
+}
+
+export default function Editor({ value, onChange, autoFocus, onUpload, onUploadError }: {
+  value: string; onChange: (v: string) => void; autoFocus?: boolean
+  onUpload?: ImageUploader; onUploadError?: (msg: string) => void
+}) {
   const host = useRef<HTMLDivElement>(null)
   const view = useRef<EditorView | null>(null)
+  const fileInput = useRef<HTMLInputElement>(null)
   const changeRef = useRef(onChange)
   changeRef.current = onChange
+  const uploadRef = useRef(onUpload)
+  uploadRef.current = onUpload
+  const errRef = useRef(onUploadError)
+  errRef.current = onUploadError
+  const startUpload = (v: EditorView, files: File[], pos: number) => {
+    const up = uploadRef.current
+    const imgs = files.filter(isImageFile)
+    if (!up || imgs.length === 0) return false
+    void insertImages(v, imgs, pos, up, (m) => errRef.current?.(m))
+    return true
+  }
 
   useEffect(() => {
     const v = new EditorView({
@@ -71,6 +117,22 @@ export default function Editor({ value, onChange, autoFocus }: { value: string; 
           ]),
           theme,
           EditorView.updateListener.of((u) => { if (u.docChanged) changeRef.current(u.state.doc.toString()) }),
+          EditorView.domEventHandlers({
+            paste: (e, vw) => {
+              const files = Array.from(e.clipboardData?.files ?? [])
+              if (!files.some(isImageFile)) return false
+              e.preventDefault()
+              return startUpload(vw, files, vw.state.selection.main.from)
+            },
+            dragover: (e) => { if (e.dataTransfer?.types.includes('Files')) { e.preventDefault(); return true } return false },
+            drop: (e, vw) => {
+              const files = Array.from(e.dataTransfer?.files ?? [])
+              if (!files.some(isImageFile)) return false
+              e.preventDefault()
+              const pos = vw.posAtCoords({ x: e.clientX, y: e.clientY }) ?? vw.state.selection.main.from
+              return startUpload(vw, files, pos)
+            },
+          }),
         ],
       }),
     })
@@ -103,6 +165,15 @@ export default function Editor({ value, onChange, autoFocus }: { value: string; 
         {btn('Wiki link (Ctrl+K)', Link2, (v) => wrap(v, '[[', ']]', 'Page'))}
         {btn('Code block', SquareDashed, (v) => wrap(v, '\n```bash\n', '\n```\n', 'command'))}
         {btn('Mermaid diagram', Network, (v) => wrap(v, '\n```mermaid\n', '\n```\n', 'flowchart LR\n  A[User] --> B[Caddy] --> C[workdesk]'))}
+        {onUpload && btn('Image (or paste / drop one)', ImagePlus, () => fileInput.current?.click())}
+        {onUpload && (
+          <input ref={fileInput} type="file" accept="image/*,.heic,.heif" multiple hidden
+            onChange={(e) => {
+              const files = Array.from(e.target.files ?? [])
+              e.target.value = ''
+              if (view.current && files.length) startUpload(view.current, files, view.current.state.selection.main.from)
+            }} />
+        )}
       </div>
       <div ref={host} className="min-h-0 flex-1 overflow-auto" />
     </div>

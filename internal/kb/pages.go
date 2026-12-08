@@ -16,6 +16,7 @@ import (
 
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/activity"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/entity"
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/files"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/links"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/helpdesk"
 )
@@ -30,6 +31,7 @@ type Service struct {
 	// IssueIDByKey maps "WD-12" to an issue id (provided by boards).
 	IssueIDByKey func(ctx context.Context, key string) (int64, error)
 	PublicURL    string
+	Files        *files.Store
 	Now          func() time.Time
 }
 

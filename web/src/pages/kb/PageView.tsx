@@ -1,11 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeftRight, Check, Eye, FolderInput, History, Link2, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
+import { ArrowLeftRight, Check, Eye, ImageOff, X, FolderInput, History, Link2, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { FormError } from '../../auth/AuthLayout'
 import { LinkedItems } from '../../components/LinkedItems'
 import { MarkdownView } from '../../components/MarkdownView'
-import { ApiError, del, get, patch } from '../../lib/api'
+import { ApiError, del, get, patch, uploadRaw } from '../../lib/api'
+import { prepareImage } from '../../lib/images'
 import { relTime } from '../../lib/format'
 import { toggleTask } from '../../lib/markdown'
 import type { KBPage, KBPageDetail, KBSpace } from '../../lib/types'
@@ -38,6 +39,13 @@ export function PageView() {
   const [split, setSplit] = useState(() => window.matchMedia('(min-width: 768px)').matches)
   const [dialog, setDialog] = useState<'history' | 'share' | 'move' | null>(null)
   const [menu, setMenu] = useState(false)
+  // Pasted / dropped images go to this page's assets; failures are listed above the editor.
+  const [uploadErrors, setUploadErrors] = useState<string[]>([])
+  const uploadImage = useCallback(async (file: File) => {
+    const p = await prepareImage(file)
+    return uploadRaw<{ url: string; name: string }>(`/api/kb/pages/${pageId}/assets`, p.blob, p.name)
+  }, [pageId])
+  const onUploadError = useCallback((m: string) => setUploadErrors((list) => [...list.slice(-2), m]), [])
   const version = useRef(0)
   const saving = useRef<Promise<void> | null>(null)
   const pending = useRef<{ title: string; body: string } | null>(null)
@@ -198,6 +206,13 @@ export function PageView() {
         </div>
       )}
       {state === 'error' && <div className="px-6 pt-2"><FormError error={error} /></div>}
+      {editing && uploadErrors.length > 0 && (
+        <div role="alert" className="flex items-start gap-2 bg-red-50 px-4 py-2 text-sm text-red-800 md:px-6 dark:bg-red-950/40 dark:text-red-200">
+          <ImageOff size={15} className="mt-0.5 shrink-0" />
+          <ul className="min-w-0 flex-1">{uploadErrors.map((m, i) => <li key={i} className="truncate">{m}</li>)}</ul>
+          <button className="rounded p-0.5 hover:bg-red-100 dark:hover:bg-red-900" aria-label="Dismiss" onClick={() => setUploadErrors([])}><X size={14} /></button>
+        </div>
+      )}
 
       {editing ? (
         <div className="flex min-h-0 flex-1">
@@ -207,7 +222,7 @@ export function PageView() {
               onChange={(e) => { setTitle(e.target.value); if (e.target.value.trim()) schedule(e.target.value, body) }} />
             <div className="min-h-0 flex-1">
               <Suspense fallback={<p className="p-6 text-sm text-zinc-500">Loading editor…</p>}>
-                <Editor value={body} autoFocus onChange={(v) => { setBody(v); schedule(title, v) }} />
+                <Editor value={body} autoFocus onChange={(v) => { setBody(v); schedule(title, v) }} onUpload={uploadImage} onUploadError={onUploadError} />
               </Suspense>
             </div>
           </div>

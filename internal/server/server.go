@@ -103,7 +103,7 @@ func New(d Deps) http.Handler {
 		(&crm.Handler{Svc: d.CRM}).Routes(mux)
 	}
 	httpx.RawUploadAllowed = func(r *http.Request) bool {
-		return (d.Canvas != nil && canvas.IsRawUpload(r)) || (d.CRM != nil && crm.IsRawUpload(r))
+		return (d.Canvas != nil && canvas.IsRawUpload(r)) || (d.CRM != nil && crm.IsRawUpload(r)) || (d.KB != nil && kb.IsRawUpload(r))
 	}
 	if d.Search != nil {
 		(&search.Handler{Searchers: d.Search}).Routes(mux, auth.Require)

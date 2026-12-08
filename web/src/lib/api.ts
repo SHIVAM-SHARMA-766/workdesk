@@ -43,3 +43,13 @@ export async function upload<T>(path: string, file: File): Promise<T> {
   if (!res.ok) throw new ApiError(res.status, data?.error?.code ?? 'error', data?.error?.message ?? 'Upload failed')
   return data as T
 }
+
+// Raw binary upload (images): the body is the file itself, typed by Content-Type.
+export async function uploadRaw<T>(path: string, blob: Blob, filename = ''): Promise<T> {
+  const headers: Record<string, string> = { 'X-Workdesk': '1', 'Content-Type': blob.type }
+  if (filename) headers['X-Filename'] = encodeURIComponent(filename)
+  const res = await fetch(path, { method: 'POST', body: blob, headers, credentials: 'same-origin' })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) throw new ApiError(res.status, data?.error?.code ?? 'error', data?.error?.message ?? `Upload failed (${res.status})`)
+  return data as T
+}

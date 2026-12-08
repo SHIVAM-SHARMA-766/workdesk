@@ -35,8 +35,12 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 	r("GET /api/kb/daily", h.daily)
 	r("POST /api/kb/clip", h.clip)
 	r("POST /api/tickets/{id}/article", h.fromTicket)
+	r("POST /api/kb/pages/{id}/assets", h.uploadAsset)
+	r("GET /api/kb/pages/{id}/assets", h.listAssets)
+	r("GET /api/kb/assets/{id}", h.getAsset)
 	// Public, read-only, token-gated.
 	mux.HandleFunc("GET /s/{token}", h.Svc.ServeShare)
+	mux.HandleFunc("GET /s/{token}/a/{aid}", h.Svc.ServeShareAsset)
 }
 
 func fail(w http.ResponseWriter, r *http.Request, err error) {

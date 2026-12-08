@@ -38,6 +38,8 @@ body { @apply bg-zinc-50 text-zinc-900 antialiased dark:bg-zinc-950 dark:text-zi
 /* Rendered Markdown (knowledge hub, descriptions). */
 .prose-wd { @apply text-[15px] leading-7 text-zinc-800 dark:text-zinc-200; overflow-wrap: anywhere; }
 .prose-wd > :first-child { margin-top: 0; }
+.prose-wd img { @apply my-3 h-auto max-w-full rounded-lg border border-zinc-200 dark:border-zinc-800; }
+.prose-wd img.zoomable { cursor: zoom-in; }
 .prose-wd h1 { @apply mb-3 mt-8 text-2xl font-semibold; }
 .prose-wd h2 { @apply mb-2 mt-7 border-b border-zinc-200 pb-1 text-xl font-semibold dark:border-zinc-800; }
 .prose-wd h3 { @apply mb-2 mt-5 text-lg font-semibold; }

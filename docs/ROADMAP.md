@@ -137,6 +137,12 @@ Tick items as they merge.
 - [x] New settings pages: Appearance (light / dark / system), Keyboard shortcuts, About (version, health, backups); Calendar feed moved in from the CRM calendar
 - Touch has no HTML5 drag-and-drop; status/stage dropdowns in the drawers do the same job on phones.
 
+## Polish pass B — Small gaps
+- [x] Knowledge images: paste, drag & drop or toolbar upload; large photos shrunk to 2400 px in the browser, HEIC/BMP converted; type checked against the bytes on the server; click to zoom; shared pages serve their own images through the share link (2026-12-09)
+- [ ] Markdown preview in issue descriptions and comments
+- [ ] Drag & drop in the Knowledge page tree
+- [ ] Clean up uploaded files nothing refers to any more
+
 ## Phase 7 — Growth & polish
 - [ ] Goals/skills tracker with milestones and links
 - [ ] Weekly review (activity-based) + AI narrative
