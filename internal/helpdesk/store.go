@@ -24,6 +24,8 @@ type Service struct {
 	Box   *secret.Box
 	Files *files.Store
 	Now   func() time.Time
+	// ProxyKey signs image-proxy URLs (derived from the master key).
+	ProxyKey []byte
 	// Dialers are swappable for tests (in-memory IMAP, fake SMTP).
 	IMAP IMAPDialer
 	SMTP SMTPSender
@@ -364,14 +366,23 @@ func (s *Service) Ingest(ctx context.Context, mb *Mailbox, uid int64, raw []byte
 			_, err = tx.Exec(ctx, `UPDATE tickets SET message_count = message_count + 1, unread = true,
 				last_message_at = GREATEST(last_message_at, $2), last_inbound_at = GREATEST(coalesce(last_inbound_at, $2), $2),
 				status = CASE WHEN status IN ('resolved','closed','pending','snoozed') THEN 'open' ELSE status END,
-				snoozed_until = NULL, follow_up_at = NULL, updated_at = now() WHERE id=$1`, ticketID, p.Date)
+				snoozed_until = NULL, follow_up_at = NULL,
+				sla_due_at = CASE WHEN automated OR status = 'spam' THEN NULL
+				                  WHEN sla_due_at IS NULL THEN $2::timestamptz + `+fmt.Sprintf(slaIntervalSQL, "priority")+`
+				                  ELSE sla_due_at END,
+				updated_at = now() WHERE id=$1`, ticketID, p.Date)
 		} else {
 			_, err = tx.Exec(ctx, `UPDATE tickets SET message_count = message_count + 1,
 				last_message_at = GREATEST(last_message_at, $2), last_outbound_at = GREATEST(coalesce(last_outbound_at, $2), $2),
-				updated_at = now() WHERE id=$1`, ticketID, p.Date)
+				sla_due_at = NULL, updated_at = now() WHERE id=$1`, ticketID, p.Date)
 		}
 		if err != nil {
 			return err
+		}
+		if direction == "in" {
+			if err := applyRules(ctx, tx, mb, ticketID, p); err != nil {
+				return err
+			}
 		}
 		res.TicketID, res.MessageID = ticketID, msgID
 		action := "message_received"

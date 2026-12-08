@@ -38,6 +38,18 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 	r("PUT /api/tickets/{id}/tags/{tag}", h.tag(true))
 	r("DELETE /api/tickets/{id}/tags/{tag}", h.tag(false))
 	r("GET /api/attachments/{id}", h.attachment)
+	r("POST /api/uploads", h.upload)
+	r("GET /api/messages/{id}/html", h.messageHTML)
+	r("GET /api/image-proxy", h.imageProxy)
+
+	r("GET /api/automation-rules", h.listRules)
+	r("POST /api/automation-rules", h.saveRule)
+	r("PATCH /api/automation-rules/{id}", h.saveRule)
+	r("DELETE /api/automation-rules/{id}", h.deleteRule)
+
+	r("GET /api/saved-views", h.listViews)
+	r("POST /api/saved-views", h.createView)
+	r("DELETE /api/saved-views/{id}", h.deleteView)
 
 	r("GET /api/reply-templates", h.listTemplates)
 	r("POST /api/reply-templates", h.saveTemplate)

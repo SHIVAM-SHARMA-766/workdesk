@@ -241,7 +241,8 @@ func RequireJSON(next http.Handler) http.Handler {
 		default:
 			if r.ContentLength != 0 || r.Header.Get("Content-Type") != "" {
 				mt, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
-				if mt != "application/json" {
+				upload := r.URL.Path == "/api/uploads" && mt == "multipart/form-data"
+				if mt != "application/json" && !upload {
 					Fail(w, r, NewError(http.StatusUnsupportedMediaType, "unsupported_media_type", "Use application/json."))
 					return
 				}

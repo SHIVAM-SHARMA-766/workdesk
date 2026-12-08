@@ -4,6 +4,8 @@ package main
 import (
 	"bufio"
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
 	"errors"
 	"flag"
 	"fmt"
@@ -147,7 +149,8 @@ func run(ctx context.Context, cfg *config.Config, args []string) error {
 		if err := db.Migrate(ctx, pool); err != nil {
 			return fmt.Errorf("migrate: %w", err)
 		}
-		hd := &helpdesk.Service{DB: pool, Box: box, Files: &files.Store{Dir: filepath.Join(cfg.DataDir, "files")}}
+		hd := &helpdesk.Service{DB: pool, Box: box, Files: &files.Store{Dir: filepath.Join(cfg.DataDir, "files")},
+			ProxyKey: deriveKey(cfg.MasterKey, "image-proxy")}
 		runner := helpdesk.NewRunner(hd, time.Minute)
 		go runner.Run(ctx)
 		return serve(ctx, cfg, server.Deps{Cfg: cfg, DB: pool, Auth: authSvc, Helpdesk: hd, Runner: runner, Web: web.FS()})
@@ -228,6 +231,13 @@ func readPassword() (string, error) {
 		return "", errors.New("passwords do not match")
 	}
 	return string(a), nil
+}
+
+// deriveKey makes a purpose-specific key so the master key is never reused directly.
+func deriveKey(master []byte, purpose string) []byte {
+	m := hmac.New(sha256.New, master)
+	m.Write([]byte("workdesk/" + purpose))
+	return m.Sum(nil)
 }
 
 func mailboxCmd(ctx context.Context, hd *helpdesk.Service, args []string) error {

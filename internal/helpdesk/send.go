@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"html"
+	"io"
 	"net"
 	"strconv"
 	"strings"
@@ -54,6 +55,13 @@ type ReplyInput struct {
 	Cc   []string `json:"cc"`
 	// FollowUpDays > 0 reopens the ticket after that many days if they have not replied.
 	FollowUpDays int `json:"follow_up_days"`
+	// AttachmentIDs reference rows created by POST /api/uploads.
+	AttachmentIDs []int64 `json:"attachment_ids"`
+}
+
+type outAttachment struct {
+	Name, ContentType string
+	Data              []byte
 }
 
 var ErrEmptyBody = errors.New("message body is empty")
@@ -92,7 +100,7 @@ func textToHTML(s string) string {
 }
 
 // buildMIME renders a multipart/alternative message with threading headers.
-func buildMIME(from Address, to []Address, cc []Address, subject, msgID, inReplyTo string, refs []string, text string, date time.Time) ([]byte, error) {
+func buildMIME(from Address, to []Address, cc []Address, subject, msgID, inReplyTo string, refs []string, text string, date time.Time, atts []outAttachment) ([]byte, error) {
 	var h gomail.Header
 	h.SetDate(date)
 	h.SetAddressList("From", []*gomail.Address{{Name: from.Name, Address: from.Email}})
@@ -143,6 +151,19 @@ func buildMIME(from Address, to []Address, cc []Address, subject, msgID, inReply
 		pw.Close()
 	}
 	alt.Close()
+	for _, a := range atts {
+		var ah gomail.AttachmentHeader
+		ah.SetContentType(a.ContentType, nil)
+		ah.SetFilename(a.Name)
+		aw, err := w.CreateAttachment(ah)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := aw.Write(a.Data); err != nil {
+			return nil, err
+		}
+		aw.Close()
+	}
 	w.Close()
 	return buf.Bytes(), nil
 }
@@ -209,10 +230,28 @@ func (s *Service) Reply(ctx context.Context, ticketID int64, in ReplyInput) (*Me
 			cc = append(cc, Address{Email: c})
 		}
 	}
+	uploads, err := s.loadUploads(ctx, in.AttachmentIDs)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrInvalidPatch, err)
+	}
+	var atts []outAttachment
+	for _, u := range uploads {
+		f, err := s.Files.Open(u.sha)
+		if err != nil {
+			return nil, err
+		}
+		data, err := io.ReadAll(io.LimitReader(f, maxUpload+1))
+		f.Close()
+		if err != nil {
+			return nil, err
+		}
+		atts = append(atts, outAttachment{Name: u.Filename, ContentType: u.ContentType, Data: data})
+	}
+
 	now := s.now()
 	msgID := newMessageID(mb.Email)
 	subj := replySubject(subject)
-	raw, err := buildMIME(from, to, cc, subj, msgID, lastID, refs, text, now)
+	raw, err := buildMIME(from, to, cc, subj, msgID, lastID, refs, text, now, atts)
 	if err != nil {
 		return nil, err
 	}
@@ -240,6 +279,15 @@ func (s *Service) Reply(ctx context.Context, ticketID int64, in ReplyInput) (*Me
 			ticketID, mb.ID, msgID, lastID, nonNilS(refs), mb.Email, mb.DisplayName, toJ, ccJ, subj, text, textToHTML(text), now).Scan(&id); err != nil {
 			return err
 		}
+		for _, u := range uploads {
+			if _, err := tx.Exec(ctx, `INSERT INTO attachments (message_id, file_sha256, filename, content_type, size)
+				VALUES ($1,$2,$3,$4,$5)`, id, u.sha, u.Filename, u.ContentType, u.Size); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, `DELETE FROM uploads WHERE id=$1`, u.ID); err != nil {
+				return err
+			}
+		}
 		var followUp *time.Time
 		if in.FollowUpDays > 0 {
 			t := now.AddDate(0, 0, in.FollowUpDays)
@@ -247,7 +295,7 @@ func (s *Service) Reply(ctx context.Context, ticketID int64, in ReplyInput) (*Me
 		}
 		if _, err := tx.Exec(ctx, `UPDATE tickets SET message_count = message_count + 1, last_message_at=$2, last_outbound_at=$2,
 			unread=false, status = CASE WHEN status IN ('new','open') THEN 'pending' ELSE status END,
-			follow_up_at=$3, updated_at=now() WHERE id=$1`, ticketID, now, followUp); err != nil {
+			follow_up_at=$3, sla_due_at=NULL, updated_at=now() WHERE id=$1`, ticketID, now, followUp); err != nil {
 			return err
 		}
 		return activity.Record(ctx, tx, "ticket", ticketID, "replied", map[string]any{"to": reqEmail})

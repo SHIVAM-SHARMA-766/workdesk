@@ -34,6 +34,7 @@ type Ticket struct {
 	Priority       string     `json:"priority"`
 	SnoozedUntil   *time.Time `json:"snoozed_until"`
 	FollowUpAt     *time.Time `json:"follow_up_at"`
+	SLADueAt       *time.Time `json:"sla_due_at"`
 	Unread         bool       `json:"unread"`
 	Automated      bool       `json:"automated"`
 	MessageCount   int        `json:"message_count"`
@@ -74,6 +75,7 @@ type Message struct {
 var views = map[string]string{
 	"inbox":    `t.status IN ('new','open') AND NOT t.automated`,
 	"pending":  `t.status = 'pending'`,
+	"overdue":  `t.sla_due_at < now() AND t.status IN ('new','open')`,
 	"snoozed":  `t.status = 'snoozed'`,
 	"resolved": `t.status IN ('resolved','closed')`,
 	"updates":  `t.status IN ('new','open') AND t.automated`,
@@ -117,7 +119,7 @@ func decodeCursor(c string) (time.Time, int64, bool) {
 }
 
 const ticketSelect = `SELECT t.id, t.mailbox_id, mb.email, mb.color, t.subject, t.requester_email, t.requester_name, t.status,
-	t.priority, t.snoozed_until, t.follow_up_at, t.unread, t.automated, t.message_count, t.last_message_at, t.created_at,
+	t.priority, t.snoozed_until, t.follow_up_at, t.sla_due_at, t.unread, t.automated, t.message_count, t.last_message_at, t.created_at,
 	coalesce((SELECT left(regexp_replace(m.text_body, '\s+', ' ', 'g'), 180) FROM messages m
 	          WHERE m.ticket_id = t.id AND m.direction <> 'note' ORDER BY m.sent_at DESC, m.id DESC LIMIT 1), ''),
 	coalesce((SELECT json_agg(json_build_object('id', tg.id, 'name', tg.name, 'color', tg.color) ORDER BY lower(tg.name))
@@ -129,7 +131,7 @@ func scanTicket(row pgx.Row) (Ticket, error) {
 	var t Ticket
 	var tags []byte
 	err := row.Scan(&t.ID, &t.MailboxID, &t.MailboxEmail, &t.MailboxColor, &t.Subject, &t.RequesterEmail, &t.RequesterName,
-		&t.Status, &t.Priority, &t.SnoozedUntil, &t.FollowUpAt, &t.Unread, &t.Automated, &t.MessageCount, &t.LastMessageAt, &t.CreatedAt,
+		&t.Status, &t.Priority, &t.SnoozedUntil, &t.FollowUpAt, &t.SLADueAt, &t.Unread, &t.Automated, &t.MessageCount, &t.LastMessageAt, &t.CreatedAt,
 		&t.Snippet, &tags)
 	if err == nil {
 		err = json.Unmarshal(tags, &t.Tags)
@@ -191,7 +193,7 @@ func (s *Service) ListTickets(ctx context.Context, f ListFilter) (*ListResult, e
 // Counts returns unread-ish counters for the sidebar.
 func (s *Service) Counts(ctx context.Context) (map[string]int, error) {
 	out := map[string]int{}
-	for _, v := range []string{"inbox", "pending", "snoozed", "updates"} {
+	for _, v := range []string{"inbox", "pending", "snoozed", "updates", "overdue"} {
 		var n int
 		if err := s.DB.QueryRow(ctx, `SELECT count(*) FROM tickets t WHERE `+views[v]).Scan(&n); err != nil {
 			return nil, err
@@ -325,6 +327,10 @@ func (s *Service) UpdateTicket(ctx context.Context, id int64, p TicketPatch) (*T
 		}
 		_, err := tx.Exec(ctx, `UPDATE tickets SET status=$2, priority=$3,
 			snoozed_until = CASE WHEN $2 = 'snoozed' THEN $4::timestamptz ELSE NULL END,
+			sla_due_at = CASE WHEN $2 IN ('resolved','closed','spam') THEN NULL
+			                  WHEN sla_due_at IS NOT NULL AND $3 <> priority
+			                    THEN coalesce(last_inbound_at, created_at) + `+fmt.Sprintf(slaIntervalSQL, "$3")+`
+			                  ELSE sla_due_at END,
 			unread = coalesce($5::boolean, unread), updated_at=now() WHERE id=$1`, id, status, priority, snooze, p.Unread)
 		if err != nil {
 			return err
