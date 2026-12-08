@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { BookOpen, CalendarDays, ChevronDown, ChevronRight, FilePlus2, FolderPlus, Scissors } from 'lucide-react'
+import { BookOpen, CalendarDays, ChevronDown, ChevronRight, FilePlus2, FolderPlus, ListTree, Scissors } from 'lucide-react'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { Link, Outlet, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Link, Outlet, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { FormError } from '../../auth/AuthLayout'
 import { get, post } from '../../lib/api'
 import type { KBPage, KBPageDetail, KBSpace, KBTreeNode } from '../../lib/types'
@@ -16,6 +16,9 @@ export function KBLayout() {
   const qc = useQueryClient()
   const [newPage, setNewPage] = useState<{ spaceId: number; parentId?: number } | null>(null)
   const [newSpace, setNewSpace] = useState(false)
+  const [treeOpen, setTreeOpen] = useState(false)
+  const loc = useLocation()
+  useEffect(() => { setTreeOpen(false) }, [loc.pathname])
   const today = useMutation({
     mutationFn: () => get<KBPage>('/api/kb/daily'),
     onSuccess: (p) => { qc.invalidateQueries({ queryKey: ['kb-tree'] }); qc.invalidateQueries({ queryKey: ['kb-spaces'] }); nav(`/kb/${p.id}`) },
@@ -25,9 +28,16 @@ export function KBLayout() {
   const notes = spaces.data?.items.find((s) => s.kind === 'normal')
 
   return (
-    <div className="flex h-full">
-      <aside className="flex w-64 shrink-0 flex-col border-r border-zinc-200 bg-white/50 dark:border-zinc-800 dark:bg-zinc-900/50">
-        <div className="flex gap-1 p-2">
+    <div className="flex h-full flex-col md:flex-row">
+      {/* Phone toolbar */}
+      <div className="flex items-center gap-1 border-b border-zinc-200 px-2 py-1.5 md:hidden dark:border-zinc-800">
+        <button className="btn-ghost py-1" onClick={() => setTreeOpen(true)}><ListTree size={15} />Pages</button>
+        <button className="btn-ghost py-1" onClick={() => today.mutate()}><CalendarDays size={15} />Today</button>
+        <button className="btn-ghost ml-auto py-1" onClick={() => notes && setNewPage({ spaceId: activeSpace ?? notes.id })}><FilePlus2 size={15} />New</button>
+      </div>
+      {treeOpen && <div className="fixed inset-0 z-40 bg-black/40 md:hidden" onClick={() => setTreeOpen(false)} />}
+      <aside className={`${treeOpen ? 'fixed inset-y-0 left-0 z-50 flex w-80 max-w-[85vw] shadow-2xl' : 'hidden'} shrink-0 flex-col border-r border-zinc-200 bg-white md:static md:z-auto md:flex md:w-64 md:max-w-none md:bg-white/50 md:shadow-none dark:border-zinc-800 dark:bg-zinc-900 md:dark:bg-zinc-900/50`}>
+        <div className="flex gap-1 p-2 pt-[max(0.5rem,env(safe-area-inset-top))] md:pt-2">
           <button className="btn-primary flex-1 py-1.5" onClick={() => notes && setNewPage({ spaceId: activeSpace ?? notes.id })}><FilePlus2 size={14} />New page</button>
           <button className="btn-ghost py-1.5" title="Today's log" onClick={() => today.mutate()}><CalendarDays size={15} />Today</button>
         </div>
@@ -43,7 +53,7 @@ export function KBLayout() {
           )}
         </div>
       </aside>
-      <div className="min-w-0 flex-1 overflow-y-auto"><Outlet /></div>
+      <div className="min-h-0 min-w-0 flex-1 overflow-y-auto"><Outlet /></div>
       {newPage && <NewPageDialog {...newPage} spaces={spaces.data?.items ?? []} onClose={() => setNewPage(null)}
         onCreated={(p) => { setNewPage(null); nav(`/kb/${p.id}?edit=1`) }} />}
     </div>

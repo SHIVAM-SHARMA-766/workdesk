@@ -9,8 +9,8 @@ export function ListView({ board, onOpen }: { board: Board; onOpen: (id: number)
     Number(!!a.completed_at) - Number(!!b.completed_at) || (a.due_date ?? '9999').localeCompare(b.due_date ?? '9999') || b.id - a.id)
   if (rows.length === 0) return <p className="p-6 text-sm text-zinc-500">No issues match.</p>
   return (
-    <div className="p-6">
-      <table className="card w-full overflow-hidden text-sm">
+    <div className="overflow-x-auto p-3 md:p-6">
+      <table className="card w-full min-w-[640px] overflow-hidden text-sm">
         <thead className="bg-zinc-50 text-left text-xs text-zinc-500 dark:bg-zinc-900">
           <tr>{['Key', 'Title', 'Status', 'Priority', 'Due', 'Estimate', 'Sprint'].map((h) => <th key={h} className="px-3 py-2 font-medium">{h}</th>)}</tr>
         </thead>

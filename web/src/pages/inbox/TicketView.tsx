@@ -1,11 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bell, BookOpen, Check, Clock, UserPlus, UserRound, CornerUpLeft, ImageOff, KanbanSquare, Paperclip, StickyNote, Tag as TagIcon, X } from 'lucide-react'
+import { ArrowLeft, Bell, BookOpen, Check, Clock, MoreHorizontal, UserPlus, UserRound, CornerUpLeft, ImageOff, KanbanSquare, Paperclip, StickyNote, Tag as TagIcon, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { FormError } from '../../auth/AuthLayout'
 import { LinkedItems } from '../../components/LinkedItems'
 import { TimePanel } from '../../components/Timer'
 import { del, get, patch, post, put, upload } from '../../lib/api'
 import { bytes, fullTime, initials, slaClass, slaLabel } from '../../lib/format'
+import { usePhone } from '../../lib/media'
 import { renderTemplate } from '../../lib/templateVars'
 import type { KBSpace, Message, Priority, Project, ReplyTemplate, Tag, Ticket, TicketDetail, TicketStatus, Upload } from '../../lib/types'
 import { useNavigate } from 'react-router-dom'
@@ -54,6 +55,7 @@ export function TicketView({ id, onClose }: { id: number; onClose: () => void })
     onSuccess: refresh,
   })
   const [showSnooze, setShowSnooze] = useState(false)
+  const [moreOpen, setMoreOpen] = useState(false)
   const [showIssue, setShowIssue] = useState(false)
   const [showArticle, setShowArticle] = useState(false)
   const contact = useQuery({
@@ -97,8 +99,9 @@ export function TicketView({ id, onClose }: { id: number; onClose: () => void })
 
   return (
     <div className="flex h-full flex-col">
-      <div className="border-b border-zinc-200 px-6 py-4 dark:border-zinc-800">
-        <div className="flex items-start gap-3">
+      <div className="border-b border-zinc-200 px-4 py-3 md:px-6 md:py-4 dark:border-zinc-800">
+        <div className="flex items-start gap-2 md:gap-3">
+          <button className="btn-ghost -ml-2 p-1.5 md:hidden" onClick={onClose} aria-label="Back to list"><ArrowLeft size={18} /></button>
           <div className="min-w-0 flex-1">
             <h2 className="text-lg font-semibold leading-snug">{t.subject || '(no subject)'}</h2>
             <p className="mt-0.5 text-sm text-zinc-500">
@@ -106,19 +109,21 @@ export function TicketView({ id, onClose }: { id: number; onClose: () => void })
               &lt;{t.requester_email}&gt; · via <span style={{ color: t.mailbox_color }}>{t.mailbox_email}</span>
             </p>
           </div>
-          <button className="btn-ghost p-1.5" onClick={onClose} aria-label="Close"><X size={16} /></button>
+          <button className="btn-ghost hidden p-1.5 md:block" onClick={onClose} aria-label="Close"><X size={16} /></button>
         </div>
-        <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+        <div className="mt-3 flex flex-wrap items-center gap-1.5 text-sm md:gap-2">
           <select className="input w-auto py-1" value={t.status === 'snoozed' ? 'open' : t.status}
             onChange={(e) => update.mutate({ status: e.target.value })} aria-label="Status">
             {STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
           </select>
-          <select className="input w-auto py-1" value={t.priority} onChange={(e) => update.mutate({ priority: e.target.value })} aria-label="Priority">
-            {PRIORITIES.map((p) => <option key={p} value={p}>{p} priority</option>)}
-          </select>
           <button className="btn-primary py-1" onClick={() => update.mutate({ status: 'resolved' })} title="Resolve (e)">
             <Check size={14} />Resolve
           </button>
+          <button className="btn-ghost px-2 py-1 md:hidden" onClick={() => setMoreOpen((v) => !v)} aria-label="More actions" aria-expanded={moreOpen}><MoreHorizontal size={16} /></button>
+          <div className={`${moreOpen ? 'flex' : 'hidden'} w-full flex-wrap items-center gap-1.5 md:contents`}>
+          <select className="input w-auto py-1" value={t.priority} onChange={(e) => update.mutate({ priority: e.target.value })} aria-label="Priority">
+            {PRIORITIES.map((p) => <option key={p} value={p}>{p} priority</option>)}
+          </select>
           <div className="relative">
             <button className="btn-ghost py-1" onClick={() => setShowSnooze((v) => !v)}><Bell size={14} />
               {t.status === 'snoozed' && t.snoozed_until ? `Until ${fullTime(t.snoozed_until)}` : 'Snooze'}
@@ -192,6 +197,7 @@ export function TicketView({ id, onClose }: { id: number; onClose: () => void })
               Follow up {fullTime(t.follow_up_at)}
             </span>
           )}
+          </div>
         </div>
         <FormError error={update.error || toIssue.error || toArticle.error || toContact.error} />
         {showWork && (
@@ -202,7 +208,7 @@ export function TicketView({ id, onClose }: { id: number; onClose: () => void })
         )}
       </div>
 
-      <div className="flex-1 space-y-4 overflow-y-auto bg-zinc-50 px-6 py-5 dark:bg-zinc-950">
+      <div className="flex-1 space-y-4 overflow-y-auto bg-zinc-50 px-3 py-4 md:px-6 md:py-5 dark:bg-zinc-950">
         {messages.map((m) => <MessageCard key={m.id} m={m} />)}
       </div>
 
@@ -235,7 +241,7 @@ function MailCard({ m }: { m: Message }) {
     onSuccess: (r) => setWithImages(r.html),
   })
   return (
-    <div className={`card overflow-hidden ${out ? 'ml-10 border-brand-200 dark:border-brand-500/30' : 'mr-10'}`}>
+    <div className={`card overflow-hidden ${out ? 'border-brand-200 md:ml-10 dark:border-brand-500/30' : 'md:mr-10'}`}>
       <div className="flex items-center gap-3 border-b border-zinc-100 px-4 py-2.5 dark:border-zinc-800">
         <span className={`flex h-7 w-7 items-center justify-center rounded-full text-[10px] font-semibold ${out ? 'bg-brand-600 text-white' : 'bg-zinc-200 dark:bg-zinc-700'}`}>
           {initials(m.from_name, m.from_email)}
@@ -312,6 +318,8 @@ function MailFrame({ html }: { html: string }) {
 
 function Composer({ ticket, onSent }: { ticket: Ticket; onSent: () => void }) {
   const ticketId = ticket.id
+  const phone = usePhone()
+  const [expanded, setExpanded] = useState(false)
   const [mode, setMode] = useState<'reply' | 'note'>('reply')
   const [body, setBody] = useState('')
   const [cc, setCc] = useState('')
@@ -355,8 +363,17 @@ function Composer({ ticket, onSent }: { ticket: Ticket; onSent: () => void }) {
   }, [])
 
   const note = mode === 'note'
+  // Phones: a slim bar until the user starts a reply, so the conversation keeps the screen.
+  if (phone && !expanded && !body) {
+    return (
+      <div className="flex gap-2 border-t border-zinc-200 px-3 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] dark:border-zinc-800">
+        <button className="btn-primary flex-1" onClick={() => { setMode('reply'); setExpanded(true); setTimeout(() => ref.current?.focus(), 50) }}><CornerUpLeft size={15} />Reply</button>
+        <button className="btn-ghost border border-zinc-200 dark:border-zinc-700" onClick={() => { setMode('note'); setExpanded(true); setTimeout(() => ref.current?.focus(), 50) }}><StickyNote size={15} />Note</button>
+      </div>
+    )
+  }
   return (
-    <div className={`border-t px-6 py-3 ${note ? 'border-amber-200 bg-amber-50/60 dark:border-amber-900 dark:bg-amber-950/20' : 'border-zinc-200 dark:border-zinc-800'}`}>
+    <div className={`border-t px-3 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:px-6 ${note ? 'border-amber-200 bg-amber-50/60 dark:border-amber-900 dark:bg-amber-950/20' : 'border-zinc-200 dark:border-zinc-800'}`}>
       <div className="mb-2 flex items-center gap-1 text-sm">
         <button className={`btn py-1 ${!note ? 'bg-zinc-200 dark:bg-zinc-800' : 'text-zinc-500'}`} onClick={() => setMode('reply')}><CornerUpLeft size={14} />Reply</button>
         <button className={`btn py-1 ${note ? 'bg-amber-200/70 dark:bg-amber-900/50' : 'text-zinc-500'}`} onClick={() => setMode('note')}><StickyNote size={14} />Note</button>
@@ -367,9 +384,10 @@ function Composer({ ticket, onSent }: { ticket: Ticket; onSent: () => void }) {
           </select>
         )}
         {!note && !showCc && <button className={`${(templates.data?.items.length ?? 0) > 0 ? '' : 'ml-auto '}text-xs text-zinc-500 hover:underline`} onClick={() => setShowCc(true)}>Add Cc</button>}
+        {phone && <button className="ml-1 text-xs text-zinc-500" onClick={() => setExpanded(false)} aria-label="Collapse composer">Hide</button>}
       </div>
       {!note && showCc && <input className="input mb-2 py-1.5" placeholder="Cc (comma separated)" value={cc} onChange={(e) => setCc(e.target.value)} />}
-      <textarea ref={ref} className="input min-h-24 resize-y" placeholder={note ? 'Only you can see notes…' : 'Write a reply…  (r to focus, Ctrl+Enter to send)'}
+      <textarea ref={ref} className="input min-h-24 resize-y" placeholder={note ? 'Only you can see notes…' : phone ? 'Write a reply…' : 'Write a reply…  (r to focus, Ctrl+Enter to send)'}
         value={body} onChange={(e) => setBody(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && body.trim()) send.mutate() }} />
       {!note && files.length > 0 && (

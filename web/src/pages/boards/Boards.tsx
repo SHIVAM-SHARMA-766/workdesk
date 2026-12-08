@@ -102,13 +102,13 @@ export function ProjectPage() {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex flex-wrap items-center gap-3 border-b border-zinc-200 px-6 py-3 dark:border-zinc-800">
+      <div className="flex flex-wrap items-center gap-2 border-b border-zinc-200 px-3 py-2 md:gap-3 md:px-6 md:py-3 dark:border-zinc-800">
         <Link to="/boards" className="text-sm text-zinc-500 hover:underline">Boards</Link>
         <span className="text-zinc-300">/</span>
         {p && <span className="rounded px-1.5 py-0.5 font-mono text-xs font-semibold text-white" style={{ background: p.color }}>{p.key}</span>}
         <h1 className="font-semibold">{p?.name ?? '…'}</h1>
-        <div className="ml-4 flex gap-1">{tab('board', 'Board', Columns3)}{tab('list', 'List', List)}{tab('calendar', 'Calendar', CalendarDays)}</div>
-        <div className="ml-auto flex items-center gap-2">
+        <div className="flex gap-1 md:ml-4">{tab('board', 'Board', Columns3)}{tab('list', 'List', List)}{tab('calendar', 'Calendar', CalendarDays)}</div>
+        <div className="flex w-full flex-wrap items-center gap-2 md:ml-auto md:w-auto">
           {view !== 'calendar' && (
             <select className="input w-auto py-1 text-sm" value={sprint || board.data?.sprint || 'all'} onChange={(e) => set({ sprint: e.target.value })} aria-label="Sprint">
               <option value="all">All issues</option>
@@ -120,7 +120,7 @@ export function ProjectPage() {
           )}
           <form onSubmit={(e) => { e.preventDefault(); set({ q: search || null }) }} className="relative">
             <Search size={14} className="absolute left-2.5 top-2 text-zinc-400" />
-            <input className="input w-48 py-1 pl-8 text-sm" placeholder="Filter issues" value={search} onChange={(e) => setSearch(e.target.value)} />
+            <input className="input w-40 py-1 pl-8 text-sm md:w-48" placeholder="Filter issues" value={search} onChange={(e) => setSearch(e.target.value)} />
           </form>
           <button className="btn-ghost py-1" onClick={() => setSettings(true)}><Settings2 size={14} />Settings</button>
         </div>

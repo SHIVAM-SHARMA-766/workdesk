@@ -123,6 +123,17 @@ Tick items as they merge.
 - [ ] Text → diagram
 - **Done when:** triage of a new ticket takes one click to accept AI suggestions.
 
+## Polish pass A — Mobile (2026-12-09)
+- [x] Phone shell: top bar (menu, running timer pill, search), slide-over menu, bottom tabs (Today, Inbox, Boards, Notes, People), safe-area insets
+- [x] Inbox: chip row for views + mailbox picker, full-screen ticket with back arrow, compact actions (Status, Resolve, ⋯), collapsible composer, "New email" button
+- [x] Knowledge: page tree as a drawer, Edit/Preview toggle instead of split view
+- [x] Boards and pipeline: snap-scrolling columns sized to the screen; list and calendar views scroll sideways
+- [x] Contacts: people as cards, interview calendar as an agenda list, sticky labels in the offers table
+- [x] Canvas: side panels become overlays; shorter header on phones
+- [x] Settings: mailbox row wraps cleanly; proper 404 page
+- [x] Verified at iPhone 13 size (390×844): no horizontal overflow on any page; desktop E2E suites still pass
+- Touch has no HTML5 drag-and-drop; status/stage dropdowns in the drawers do the same job on phones.
+
 ## Phase 7 — Growth & polish
 - [ ] Goals/skills tracker with milestones and links
 - [ ] Weekly review (activity-based) + AI narrative

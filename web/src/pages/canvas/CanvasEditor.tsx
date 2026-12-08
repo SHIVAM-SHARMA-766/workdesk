@@ -345,7 +345,7 @@ export default function CanvasEditor() {
     <div className="flex h-full flex-col">
       <div className="flex flex-wrap items-center gap-2 border-b border-zinc-200 px-3 py-1.5 text-sm dark:border-zinc-800">
         <Link to="/canvas" className="btn-ghost p-1.5" aria-label="All drawings"><ArrowLeft size={16} /></Link>
-        {d && <input key={d.title} className="w-56 rounded bg-transparent px-1.5 py-1 font-semibold outline-none hover:bg-zinc-100 focus:bg-zinc-100 dark:hover:bg-zinc-800 dark:focus:bg-zinc-800"
+        {d && <input key={d.title} className="w-40 rounded md:w-56 bg-transparent px-1.5 py-1 font-semibold outline-none hover:bg-zinc-100 focus:bg-zinc-100 dark:hover:bg-zinc-800 dark:focus:bg-zinc-800"
           defaultValue={d.title} aria-label="Title" onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== d.title) updateDrawing.mutate({ title: v }) }}
           onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} />}
         <div className="flex items-center gap-0.5 overflow-x-auto">
@@ -421,7 +421,7 @@ export default function CanvasEditor() {
           setPanel(null)
         }} onClose={() => setPanel(null)} />}
         {menu === 'mermaid' && (
-          <div className="card absolute right-4 top-4 z-50 w-[28rem] p-4 shadow-xl">
+          <div className="card absolute left-2 right-2 top-2 z-50 p-4 shadow-xl md:left-auto md:right-4 md:top-4 md:w-[28rem]">
             <div className="mb-2 flex items-center justify-between"><h3 className="font-semibold">Mermaid → canvas</h3><button onClick={() => setMenu(null)} aria-label="Close"><X size={16} /></button></div>
             <p className="mb-2 text-xs text-zinc-500">Flowcharts become editable shapes; other diagram types are added as an image.</p>
             <textarea className="input min-h-40 font-mono text-xs" value={mermaidSrc} onChange={(e) => setMermaidSrc(e.target.value)} />
@@ -448,7 +448,7 @@ function Tool({ icon: Icon, label, onClick, active, disabled, title }: { icon: t
 function ShapePanel({ onPick, onClose }: { onPick: (s: ShapeDef) => void; onClose: () => void }) {
   const [q, setQ] = useState('')
   return (
-    <aside className="z-10 flex w-64 shrink-0 flex-col border-r border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950">
+    <aside className="absolute inset-y-0 left-0 z-20 flex w-64 shrink-0 flex-col border-r border-zinc-200 bg-white shadow-xl md:static md:shadow-none dark:border-zinc-800 dark:bg-zinc-950">
       <div className="flex items-center gap-2 border-b border-zinc-200 p-2 dark:border-zinc-800">
         <input className="input py-1 text-sm" placeholder="Search shapes" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
         <button className="btn-ghost p-1" onClick={onClose} aria-label="Close shapes"><X size={14} /></button>
@@ -513,7 +513,7 @@ function ArrangePanel({ api, selection, onClose }: { api: API; selection: any[];
     </label>
   )
   return (
-    <aside className="z-10 w-56 shrink-0 border-l border-zinc-200 bg-white p-3 text-sm dark:border-zinc-800 dark:bg-zinc-950">
+    <aside className="absolute inset-y-0 right-0 z-20 w-56 shrink-0 border-l border-zinc-200 bg-white p-3 text-sm shadow-xl md:static md:shadow-none dark:border-zinc-800 dark:bg-zinc-950">
       <div className="mb-3 flex items-center justify-between"><h3 className="font-semibold">Arrange</h3><button onClick={onClose} aria-label="Close arrange"><X size={14} /></button></div>
       {!one ? <p className="text-xs text-zinc-500">{selection.length ? `${selection.length} elements selected. Select one to edit its geometry. Use Layout → / ↓ to arrange several.` : 'Select a shape.'}</p> : (
         <div className="space-y-2">
@@ -540,7 +540,7 @@ function HistoryPanel({ pageId, onRestore, onClose }: { pageId: number; onRestor
     onSuccess: (v) => v.scene && onRestore(v.scene),
   })
   return (
-    <aside className="z-10 w-64 shrink-0 overflow-y-auto border-l border-zinc-200 bg-white p-3 text-sm dark:border-zinc-800 dark:bg-zinc-950">
+    <aside className="absolute inset-y-0 right-0 z-20 w-64 shrink-0 overflow-y-auto border-l border-zinc-200 bg-white p-3 text-sm shadow-xl md:static md:shadow-none dark:border-zinc-800 dark:bg-zinc-950">
       <div className="mb-3 flex items-center justify-between"><h3 className="font-semibold">Page history</h3><button onClick={onClose} aria-label="Close history"><X size={14} /></button></div>
       <p className="mb-2 text-xs text-zinc-500">Restoring replaces the canvas (undo with Ctrl+Z) and saves as a new version.</p>
       <ul className="space-y-1">

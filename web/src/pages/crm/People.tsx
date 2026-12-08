@@ -17,14 +17,23 @@ export function People() {
   const list = useQuery({ queryKey: ['contacts', q], queryFn: () => get<{ items: Contact[] }>(`/api/contacts?q=${encodeURIComponent(q)}`) })
   const open = (cid: number | null) => { const n = new URLSearchParams(params); cid ? n.set('contact', String(cid)) : n.delete('contact'); setParams(n, { replace: true }) }
   return (
-    <div className="px-6 py-3">
-      <div className="mb-3 flex items-center gap-2">
-        <div className="relative w-72"><Search size={14} className="absolute left-2.5 top-2.5 text-zinc-400" />
+    <div className="px-3 py-3 md:px-6">
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <div className="relative w-full sm:w-72"><Search size={14} className="absolute left-2.5 top-2.5 text-zinc-400" />
           <input className="input py-1.5 pl-8" placeholder="Name, email, company, title" value={q} onChange={(e) => setQ(e.target.value)} /></div>
         <button className="btn-primary ml-auto" onClick={() => setAdding(true)}><Plus size={14} />New contact</button>
       </div>
       {adding && <NewContact onDone={(cid) => { setAdding(false); if (cid) open(cid) }} />}
-      <table className="card w-full overflow-hidden text-sm">
+      {/* Phones: cards */}
+      <div className="space-y-2 md:hidden">
+        {list.data?.items.map((c) => (
+          <button key={c.id} onClick={() => open(c.id)} className="card block w-full p-3 text-left">
+            <p className="font-medium">{c.name}{c.title && <span className="font-normal text-zinc-500"> · {c.title}</span>}</p>
+            <p className="truncate text-xs text-zinc-500">{[c.company_name, c.emails[0]].filter(Boolean).join(' · ')}</p>
+          </button>
+        ))}
+      </div>
+      <table className="card hidden w-full overflow-hidden text-sm md:table">
         <thead className="bg-zinc-50 text-left text-xs text-zinc-500 dark:bg-zinc-900"><tr>{['Name', 'Company', 'Email', 'Last touch'].map((h) => <th key={h} className="px-3 py-2 font-medium">{h}</th>)}</tr></thead>
         <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
           {list.data?.items.map((c) => (
@@ -111,11 +120,11 @@ export function Companies() {
   const create = useMutation({ mutationFn: () => post<Company>('/api/companies', { name }), onSuccess: (c) => { setName(''); qc.invalidateQueries({ queryKey: ['companies'] }); open(c.id) } })
   const open = (cid: number | null) => { const n = new URLSearchParams(params); cid ? n.set('company', String(cid)) : n.delete('company'); setParams(n, { replace: true }) }
   return (
-    <div className="px-6 py-3">
-      <div className="mb-3 flex items-center gap-2">
-        <div className="relative w-72"><Search size={14} className="absolute left-2.5 top-2.5 text-zinc-400" />
+    <div className="px-3 py-3 md:px-6">
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <div className="relative w-full sm:w-72"><Search size={14} className="absolute left-2.5 top-2.5 text-zinc-400" />
           <input className="input py-1.5 pl-8" placeholder="Search companies" value={q} onChange={(e) => setQ(e.target.value)} /></div>
-        <form className="ml-auto flex gap-2" onSubmit={(e) => { e.preventDefault(); if (name.trim()) create.mutate() }}>
+        <form className="flex w-full gap-2 sm:ml-auto sm:w-auto" onSubmit={(e) => { e.preventDefault(); if (name.trim()) create.mutate() }}>
           <input className="input py-1.5" placeholder="New company" value={name} onChange={(e) => setName(e.target.value)} />
           <button className="btn-primary"><Plus size={14} />Add</button>
         </form>

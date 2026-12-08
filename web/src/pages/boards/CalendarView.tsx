@@ -23,14 +23,14 @@ export function CalendarView({ projectId, onOpen }: { projectId?: number; onOpen
   const shift = (n: number) => setMonth(new Date(month.getFullYear(), month.getMonth() + n, 1))
 
   return (
-    <div className="p-6">
+    <div className="overflow-x-auto p-3 md:p-6">
       <div className="mb-3 flex items-center gap-2">
         <button className="btn-ghost p-1.5" onClick={() => shift(-1)} aria-label="Previous month"><ChevronLeft size={16} /></button>
         <h2 className="w-40 text-center font-semibold">{month.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</h2>
         <button className="btn-ghost p-1.5" onClick={() => shift(1)} aria-label="Next month"><ChevronRight size={16} /></button>
         <button className="btn-ghost py-1 text-sm" onClick={() => { const d = new Date(); setMonth(new Date(d.getFullYear(), d.getMonth(), 1)) }}>Today</button>
       </div>
-      <div className="card grid grid-cols-7 overflow-hidden text-xs">
+      <div className="card grid min-w-[640px] grid-cols-7 overflow-hidden text-xs">
         {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => (
           <div key={d} className="border-b border-zinc-200 bg-zinc-50 px-2 py-1.5 font-medium text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900">{d}</div>
         ))}

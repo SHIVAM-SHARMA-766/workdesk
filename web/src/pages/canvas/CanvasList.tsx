@@ -60,8 +60,8 @@ export function CanvasList() {
     <Page title="Canvas" actions={
       <div className="flex gap-2">
         <input ref={fileRef} type="file" accept=".drawio,.xml,.excalidraw,.json" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) importFile.mutate(f); e.target.value = '' }} />
-        <button className="btn-ghost" onClick={() => fileRef.current?.click()} disabled={importFile.isPending}><FileUp size={14} />{importFile.isPending ? 'Importing…' : 'Import .drawio / .excalidraw'}</button>
-        <button className="btn-primary" onClick={() => setCreating(true)}><Plus size={14} />New drawing</button>
+        <button className="btn-ghost" onClick={() => fileRef.current?.click()} disabled={importFile.isPending}><FileUp size={14} />{importFile.isPending ? 'Importing…' : <><span className="sm:hidden">Import</span><span className="hidden sm:inline">Import .drawio / .excalidraw</span></>}</button>
+        <button className="btn-primary" onClick={() => setCreating(true)}><Plus size={14} /><span className="whitespace-nowrap">New drawing</span></button>
       </div>
     }>
       <FormError error={importFile.error} />
@@ -92,7 +92,7 @@ export function CanvasList() {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {list.data?.items.map((d) => (
           <div key={d.id} className="card group overflow-hidden">
-            <Link to={`/canvas/${d.id}`} className="block aspect-[16/10] bg-zinc-50 dark:bg-zinc-900">
+            <Link to={`/canvas/${d.id}`} className="block aspect-[2/1] sm:aspect-[16/10] bg-zinc-50 dark:bg-zinc-900">
               {d.has_thumb
                 ? <img src={`/api/drawings/${d.id}/thumbnail?v=${encodeURIComponent(d.updated_at)}`} alt="" className="h-full w-full object-contain p-2" loading="lazy" />
                 : <div className="flex h-full items-center justify-center text-zinc-300"><PenTool size={28} /></div>}

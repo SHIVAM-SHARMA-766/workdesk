@@ -12,7 +12,7 @@ import { Home } from './pages/Home'
 import { Clip, GoIssue, KBHome, KBLayout, WikiResolve } from './pages/kb/KB'
 import { PageView } from './pages/kb/PageView'
 import { Inbox } from './pages/inbox/Inbox'
-import { Placeholder } from './pages/Placeholder'
+import { NotFound } from './pages/NotFound'
 import { Settings } from './pages/Settings'
 
 // Excalidraw is large: load it only when a drawing is opened.
@@ -48,7 +48,7 @@ export function App() {
         <Route path="contacts" element={<Navigate to="/contacts/pipeline" replace />} />
         <Route path="contacts/:tab" element={<CRM />} />
         <Route path="settings" element={<Settings />} />
-        <Route path="*" element={<Placeholder title="Not found" phase={0} blurb="This page does not exist." />} />
+        <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>
   )

@@ -30,15 +30,29 @@ export function Calendar() {
   }
   const today = ymd()
   return (
-    <div className="grid gap-4 px-6 py-3 lg:grid-cols-[1fr_18rem]">
+    <div className="grid gap-4 px-3 py-3 md:px-6 lg:grid-cols-[1fr_18rem]">
       <div>
         <div className="mb-3 flex items-center gap-2">
           <button className="btn-ghost p-1.5" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))} aria-label="Previous month"><ChevronLeft size={16} /></button>
           <h2 className="w-40 text-center font-semibold">{month.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</h2>
           <button className="btn-ghost p-1.5" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))} aria-label="Next month"><ChevronRight size={16} /></button>
-          <div className="ml-auto flex gap-2 text-[11px]">{Object.entries({ interview: 'Interview', follow_up: 'Follow-up', due: 'Issue due', offer_deadline: 'Offer deadline' }).map(([k, l]) => <span key={k} className={`rounded px-1.5 ${KIND[k as keyof typeof KIND]}`}>{l}</span>)}</div>
+          <div className="ml-auto hidden gap-2 text-[11px] sm:flex">{Object.entries({ interview: 'Interview', follow_up: 'Follow-up', due: 'Issue due', offer_deadline: 'Offer deadline' }).map(([k, l]) => <span key={k} className={`rounded px-1.5 ${KIND[k as keyof typeof KIND]}`}>{l}</span>)}</div>
         </div>
-        <div className="card grid grid-cols-7 overflow-hidden text-xs">
+        {/* Phones: agenda */}
+        <div className="space-y-1 md:hidden">
+          {[...byDay.entries()].filter(([k]) => k.slice(0, 7) === ymd(month).slice(0, 7)).sort(([a], [b]) => a.localeCompare(b)).map(([k, evs]) => (
+            <div key={k} className="card p-2">
+              <p className={`mb-1 text-xs font-medium ${k === today ? 'text-brand-600' : 'text-zinc-500'}`}>{new Date(k + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}</p>
+              {evs.map((e) => (
+                <Link key={e.uid} to={e.href} className={`mb-1 block rounded px-2 py-1.5 text-sm ${KIND[e.kind]}`}>
+                  {!e.all_day && <b>{new Date(e.start).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })} </b>}{e.title}
+                </Link>
+              ))}
+            </div>
+          ))}
+          {events.isSuccess && ![...byDay.keys()].some((k) => k.slice(0, 7) === ymd(month).slice(0, 7)) && <p className="py-6 text-center text-sm text-zinc-500">Nothing scheduled this month.</p>}
+        </div>
+        <div className="card hidden grid-cols-7 overflow-hidden text-xs md:grid">
           {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => <div key={d} className="border-b border-zinc-200 bg-zinc-50 px-2 py-1.5 font-medium text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900">{d}</div>)}
           {days.map((d) => {
             const k = ymd(d)

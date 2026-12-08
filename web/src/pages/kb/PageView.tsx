@@ -34,7 +34,8 @@ export function PageView() {
   const stateRef = useRef<SaveState>('idle')
   const setState = useCallback((s: SaveState) => { stateRef.current = s; setStateRaw(s) }, [])
   const [error, setError] = useState<unknown>(null)
-  const [split, setSplit] = useState(true)
+  // Desktop: editor + preview side by side. Phone: one at a time (split = show preview).
+  const [split, setSplit] = useState(() => window.matchMedia('(min-width: 768px)').matches)
   const [dialog, setDialog] = useState<'history' | 'share' | 'move' | null>(null)
   const [menu, setMenu] = useState(false)
   const version = useRef(0)
@@ -156,14 +157,14 @@ export function PageView() {
 
   return (
     <div className={`flex flex-col ${editing ? 'h-full' : 'min-h-full'}`}>
-      <div className="sticky top-0 z-10 flex items-center gap-2 border-b border-zinc-200 bg-zinc-50/90 px-6 py-2 text-sm backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/90">
+      <div className="sticky top-0 z-10 flex items-center gap-2 border-b border-zinc-200 bg-zinc-50/90 px-3 py-2 text-sm backdrop-blur md:px-6 dark:border-zinc-800 dark:bg-zinc-950/90">
         <nav className="flex min-w-0 flex-1 items-center gap-1 truncate text-zinc-500">
           <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: d.space.color }} />
           <span>{d.space.name}</span>
           {d.path.map((p) => <span key={p.id} className="truncate"> / <Link to={`/kb/${p.id}`} className="hover:underline">{p.title}</Link></span>)}
         </nav>
         <span className={`text-xs ${state === 'error' || state === 'conflict' ? 'text-red-600' : 'text-zinc-400'}`}>{status}</span>
-        {editing && <button className="btn-ghost py-1" onClick={() => setSplit((v) => !v)} title="Toggle preview"><ArrowLeftRight size={14} />{split ? 'Hide preview' : 'Preview'}</button>}
+        {editing && <button className="btn-ghost py-1" onClick={() => setSplit((v) => !v)} title="Toggle preview"><ArrowLeftRight size={14} /><span className="hidden md:inline">{split ? 'Hide preview' : 'Preview'}</span><span className="md:hidden">{split ? 'Edit' : 'Preview'}</span></button>}
         {editing
           ? <button className="btn-primary py-1" onClick={() => setEditing(false)}><Check size={14} />Done</button>
           : <button className="btn-ghost py-1" onClick={() => setEditing(true)} title="Edit (e)"><Pencil size={14} />Edit</button>}
@@ -200,8 +201,8 @@ export function PageView() {
 
       {editing ? (
         <div className="flex min-h-0 flex-1">
-          <div className={`flex min-w-0 flex-col ${split ? 'w-1/2 border-r border-zinc-200 dark:border-zinc-800' : 'flex-1'}`}>
-            <input className="border-b border-zinc-200 bg-transparent px-6 py-3 text-2xl font-semibold outline-none dark:border-zinc-800" value={title}
+          <div className={`min-w-0 flex-col ${split ? 'hidden border-r border-zinc-200 md:flex md:w-1/2 dark:border-zinc-800' : 'flex flex-1'}`}>
+            <input className="border-b border-zinc-200 bg-transparent px-4 py-3 text-xl font-semibold outline-none md:px-6 md:text-2xl dark:border-zinc-800" value={title}
               disabled={isDaily} aria-label="Title" maxLength={200}
               onChange={(e) => { setTitle(e.target.value); if (e.target.value.trim()) schedule(e.target.value, body) }} />
             <div className="min-h-0 flex-1">
@@ -211,15 +212,15 @@ export function PageView() {
             </div>
           </div>
           {split && (
-            <div className="min-w-0 flex-1 overflow-y-auto px-8 py-6">
+            <div className="min-w-0 flex-1 overflow-y-auto px-4 py-4 md:px-8 md:py-6">
               <p className="mb-4 flex items-center gap-1.5 text-xs uppercase tracking-wide text-zinc-400"><Eye size={12} />Preview</p>
               <MarkdownView source={body} missing={d.missing} />
             </div>
           )}
         </div>
       ) : (
-        <article className="mx-auto w-full max-w-3xl px-8 py-8">
-          {!body.trimStart().startsWith('# ') && <h1 className="mb-6 text-3xl font-semibold tracking-tight">{title}</h1>}
+        <article className="mx-auto w-full max-w-3xl px-4 py-5 md:px-8 md:py-8">
+          {!body.trimStart().startsWith('# ') && <h1 className="mb-6 text-2xl font-semibold tracking-tight md:text-3xl">{title}</h1>}
           {d.page.source_url && <p className="mb-4 truncate text-sm"><a className="text-brand-600 hover:underline" href={d.page.source_url} target="_blank" rel="noopener noreferrer">{d.page.source_url}</a></p>}
           {body.trim()
             ? <MarkdownView source={body} missing={d.missing} onToggleTask={(i) => { const b = toggleTask(body, i); setBody(b); schedule(title, b, 300) }} />

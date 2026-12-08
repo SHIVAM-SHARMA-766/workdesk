@@ -85,15 +85,18 @@ function MailboxRow({ m, onChange }: { m: Mailbox; onChange: () => void }) {
 
   return (
     <div className="py-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <span className="h-3 w-3 rounded-full" style={{ background: m.color }} />
+      <div className="flex flex-col gap-2 md:flex-row md:items-center md:gap-3">
+        <div className="flex min-w-0 flex-1 items-start gap-3">
+        <span className="mt-1.5 h-3 w-3 shrink-0 rounded-full" style={{ background: m.color }} />
         <div className="min-w-0 flex-1">
-          <p className="font-medium">{m.email} {m.display_name && <span className="font-normal text-zinc-500">· {m.display_name}</span>}</p>
+          <p className="break-words font-medium">{m.email} {m.display_name && <span className="font-normal text-zinc-500">· {m.display_name}</span>}</p>
           <p className="text-xs text-zinc-500">
-            {m.last_sync_at ? `Synced ${relTime(m.last_sync_at)} ago` : 'Not synced yet'}
+            {m.last_sync_at ? (relTime(m.last_sync_at) === 'now' ? 'Synced just now' : `Synced ${relTime(m.last_sync_at)} ago`) : 'Not synced yet'}
             {!m.enabled && ' · paused'}{m.ai_enabled && ' · AI on'}
           </p>
         </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 pl-6 md:pl-0">
         <button className="btn-ghost py-1" onClick={() => doTest.mutate()} disabled={doTest.isPending}>Test</button>
         <button className="btn-ghost py-1" onClick={() => sync.mutate()} disabled={sync.isPending || !m.enabled}><RefreshCw size={13} />Sync</button>
         <label className="flex items-center gap-1.5 text-xs">
@@ -106,6 +109,7 @@ function MailboxRow({ m, onChange }: { m: Mailbox; onChange: () => void }) {
           onClick={() => confirm(`Disconnect ${m.email}? Its tickets and messages are deleted from workdesk (Gmail is untouched).`) && remove.mutate()}>
           <Trash2 size={14} />
         </button>
+        </div>
       </div>
       {test && (
         <p className={`mt-2 flex items-center gap-1.5 text-xs ${test.ok ? 'text-emerald-600' : 'text-red-600'}`}>

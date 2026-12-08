@@ -75,12 +75,12 @@ export function BoardView({ board, queryKey, onOpen }: { board: Board; queryKey:
           {wipWarn} <button className="ml-2 underline" onClick={() => setWipWarn(null)}>Dismiss</button>
         </div>
       )}
-      <div className="flex min-h-0 flex-1 gap-4 overflow-x-auto p-6">
+      <div className="flex min-h-0 flex-1 snap-x snap-mandatory gap-3 overflow-x-auto p-3 md:snap-none md:gap-4 md:p-6">
         {board.columns.map((col) => {
           const cards = byCol.get(col.id) ?? []
           const over = col.wip_limit != null && cards.length > col.wip_limit
           return (
-            <div key={col.id} className="flex w-72 shrink-0 flex-col rounded-xl bg-zinc-100/80 dark:bg-zinc-900/60"
+            <div key={col.id} className="flex w-[82vw] shrink-0 snap-start flex-col rounded-xl bg-zinc-100/80 md:w-72 dark:bg-zinc-900/60"
               onDragOver={(e) => onDragOver(e, col)} onDrop={(e) => onDrop(e, col)} onDragLeave={(e) => {
                 if (!e.currentTarget.contains(e.relatedTarget as Node)) setDrop(null)
               }}>

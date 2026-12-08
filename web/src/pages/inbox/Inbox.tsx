@@ -101,9 +101,9 @@ export function Inbox() {
   const failing = mailboxes.data?.items.filter((m) => m.enabled && m.last_error) ?? []
 
   return (
-    <div className="flex h-full">
-      {/* Folders */}
-      <div className="flex w-52 shrink-0 flex-col border-r border-zinc-200 bg-white/50 p-2 dark:border-zinc-800 dark:bg-zinc-900/50">
+    <div className="relative flex h-full">
+      {/* Folders (desktop) */}
+      <div className="hidden w-52 shrink-0 flex-col border-r border-zinc-200 bg-white/50 p-2 md:flex dark:border-zinc-800 dark:bg-zinc-900/50">
         <button className="btn-primary mb-3 w-full" onClick={() => setComposing(true)} title="New email (c)">
           <PenSquare size={15} />New email
         </button>
@@ -151,8 +151,31 @@ export function Inbox() {
         <Link to="/settings#mailboxes" className="mt-1 px-2 py-1 text-xs text-brand-600 hover:underline">Manage mailboxes</Link>
       </div>
 
-      {/* List */}
-      <div className="flex w-96 shrink-0 flex-col border-r border-zinc-200 dark:border-zinc-800">
+      {/* List: full width on phones, hidden while a conversation is open there */}
+      <div className={`${selected ? 'hidden md:flex' : 'flex'} w-full shrink-0 flex-col border-r border-zinc-200 md:w-80 lg:w-96 dark:border-zinc-800`}>
+        {/* Folder chips (phones) */}
+        <div className="flex gap-1.5 overflow-x-auto border-b border-zinc-200 px-2 py-2 md:hidden dark:border-zinc-800">
+          {VIEWS.map((v) => (
+            <button key={v.key} onClick={() => set({ view: v.key === 'inbox' ? null : v.key, t: null })}
+              className={`flex shrink-0 items-center gap-1 rounded-full border px-3 py-1 text-xs ${view === v.key ? 'border-brand-500 bg-brand-50 font-medium text-brand-700 dark:bg-brand-500/15 dark:text-brand-50' : 'border-zinc-200 text-zinc-600 dark:border-zinc-700 dark:text-zinc-300'}`}>
+              {v.label}{!!counts.data?.[v.key] && <span className="opacity-70">{counts.data[v.key]}</span>}
+            </button>
+          ))}
+          {views.data?.items.map((sv) => (
+            <button key={sv.id} onClick={() => { setSearch(sv.params.q ?? ''); set({ view: sv.params.view === 'inbox' ? null : sv.params.view ?? null, mailbox: sv.params.mailbox ?? null, q: sv.params.q ?? null, tag: sv.params.tag ?? null, t: null }) }}
+              className={`flex shrink-0 items-center gap-1 rounded-full border px-3 py-1 text-xs ${activeView?.id === sv.id ? 'border-brand-500 bg-brand-50 text-brand-700 dark:bg-brand-500/15' : 'border-zinc-200 text-zinc-600 dark:border-zinc-700 dark:text-zinc-300'}`}>
+              <Bookmark size={11} />{sv.name}
+            </button>
+          ))}
+        </div>
+        {(mailboxes.data?.items.length ?? 0) > 1 && (
+          <div className="border-b border-zinc-200 px-2 py-1.5 md:hidden dark:border-zinc-800">
+            <select className="input py-1 text-xs" value={mailbox} onChange={(e) => set({ mailbox: e.target.value || null, t: null })} aria-label="Mailbox">
+              <option value="">All mailboxes</option>
+              {mailboxes.data?.items.map((m) => <option key={m.id} value={m.id}>{m.display_name || m.email}</option>)}
+            </select>
+          </div>
+        )}
         <form className="flex items-center gap-2 border-b border-zinc-200 p-2 dark:border-zinc-800"
           onSubmit={(e) => { e.preventDefault(); set({ q: search || null, t: null }) }}>
           <div className="relative flex-1">
@@ -180,7 +203,7 @@ export function Inbox() {
           )}
           {list.isSuccess && tickets.length === 0 && !noMailboxes && <p className="p-6 text-center text-sm text-zinc-500">Nothing here.</p>}
           {tickets.map((t) => (
-            <button key={t.id} onClick={() => set({ t: String(t.id) })}
+            <button key={t.id} data-ticket={t.id} onClick={() => set({ t: String(t.id) })}
               className={`flex w-full gap-3 border-b border-zinc-100 px-3 py-2.5 text-left dark:border-zinc-800/70 ${selected === t.id
                 ? 'bg-brand-50 dark:bg-brand-500/10' : 'hover:bg-zinc-50 dark:hover:bg-zinc-900'}`}>
               <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold text-white"
@@ -221,6 +244,14 @@ export function Inbox() {
         </div>
       </div>
 
+      {/* New email (phones) */}
+      {!selected && (
+        <button onClick={() => setComposing(true)} aria-label="New email"
+          className="absolute bottom-4 right-4 z-10 flex h-14 w-14 items-center justify-center rounded-full bg-brand-600 text-white shadow-lg md:hidden">
+          <PenSquare size={22} />
+        </button>
+      )}
+
       {composing && (
         <ComposeDialog defaultMailbox={mailbox ? Number(mailbox) : undefined} onClose={() => setComposing(false)}
           onSent={(id) => {
@@ -231,8 +262,8 @@ export function Inbox() {
           }} />
       )}
 
-      {/* Detail */}
-      <div className="min-w-0 flex-1">
+      {/* Detail: full screen on phones */}
+      <div className={`${selected ? 'flex' : 'hidden md:flex'} min-w-0 flex-1 flex-col`}>
         {selected ? (
           <TicketView key={selected} id={selected} onClose={() => set({ t: null })} />
         ) : (

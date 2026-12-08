@@ -63,19 +63,19 @@ export function Pipeline() {
   const all = apps.data?.items ?? []
   return (
     <div className="flex h-full flex-col">
-      <div className="flex items-center gap-2 px-6 py-3">
-        <div className="relative w-72">
+      <div className="flex flex-wrap items-center gap-2 px-3 py-2 md:px-6 md:py-3">
+        <div className="relative w-full sm:w-72">
           <Search size={14} className="absolute left-2.5 top-2.5 text-zinc-400" />
           <input className="input py-1.5 pl-8" placeholder="Filter by company or role" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
         <span className="text-xs text-zinc-500">{all.filter((a) => !['accepted', 'rejected', 'withdrawn', 'wishlist'].includes(a.status)).length} active</span>
         <button className="btn-primary ml-auto" onClick={() => setAdding(true)}><Plus size={14} />New application</button>
       </div>
-      <div className="flex min-h-0 flex-1 gap-3 overflow-x-auto px-6 pb-6">
+      <div className="flex min-h-0 flex-1 snap-x snap-mandatory gap-3 overflow-x-auto px-3 pb-4 md:snap-none md:px-6 md:pb-6">
         {COLUMNS.map((col) => {
           const cards = all.filter((a) => col.statuses.includes(a.status))
           return (
-            <div key={col.key} className={`flex w-64 shrink-0 flex-col rounded-xl ${over === col.key ? 'bg-brand-50 dark:bg-brand-500/10' : 'bg-zinc-100/80 dark:bg-zinc-900/60'}`}
+            <div key={col.key} className={`flex w-[80vw] shrink-0 snap-start flex-col rounded-xl md:w-64 ${over === col.key ? 'bg-brand-50 dark:bg-brand-500/10' : 'bg-zinc-100/80 dark:bg-zinc-900/60'}`}
               onDragOver={(e) => { e.preventDefault(); if (over !== col.key) setOver(col.key) }} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(null) }}
               onDrop={(e) => onDrop(e, col, cards)}>
               <div className="flex items-center gap-2 px-3 py-2.5 text-sm">

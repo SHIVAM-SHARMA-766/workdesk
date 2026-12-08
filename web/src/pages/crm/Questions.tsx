@@ -22,9 +22,9 @@ export function Questions() {
   const refresh = () => { qc.invalidateQueries({ queryKey: ['questions'] }); qc.invalidateQueries({ queryKey: ['question-topics'] }) }
   const add = useMutation({ mutationFn: () => post('/api/questions', { question: 'New question', topic, company_id: company || undefined }), onSuccess: refresh })
   return (
-    <div className="px-6 py-3">
+    <div className="px-3 py-3 md:px-6">
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <div className="relative w-72"><Search size={14} className="absolute left-2.5 top-2.5 text-zinc-400" />
+        <div className="relative w-full sm:w-72"><Search size={14} className="absolute left-2.5 top-2.5 text-zinc-400" />
           <input className="input py-1.5 pl-8" placeholder="Search questions and answers" value={q} onChange={(e) => setQ(e.target.value)} /></div>
         <select className="input w-auto py-1.5" value={topic} onChange={(e) => setTopic(e.target.value)} aria-label="Topic">
           <option value="">All topics</option>{topics.data?.items.map((t) => <option key={t}>{t}</option>)}
