@@ -8,3 +8,4 @@ web/dist/*
 !deploy/workdesk.env.example
 .dev-master-key
 /data/
+web/public/fonts/

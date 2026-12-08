@@ -21,6 +21,7 @@ import (
 	"golang.org/x/term"
 
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/boards"
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/canvas"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/auth"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/entity"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/files"
@@ -162,10 +163,11 @@ func run(ctx context.Context, cfg *config.Config, args []string) error {
 		go runner.Run(ctx)
 		bd := &boards.Service{DB: pool, Tickets: hd}
 		kbs := &kb.Service{DB: pool, Tickets: hd, IssueIDByKey: bd.IssueIDByKey, PublicURL: cfg.PublicURL}
-		ents := entity.Registry{"ticket": hd.ResolveTicket, "issue": bd.ResolveIssue, "page": kbs.ResolvePage}
+		cv := &canvas.Service{DB: pool, Files: hd.Files}
+		ents := entity.Registry{"ticket": hd.ResolveTicket, "issue": bd.ResolveIssue, "page": kbs.ResolvePage, "drawing": cv.ResolveDrawing}
 		return serve(ctx, cfg, server.Deps{Cfg: cfg, DB: pool, Auth: authSvc, Helpdesk: hd, Runner: runner,
 			Boards: bd, Time: &timetrack.Service{DB: pool, Entities: ents}, Links: &links.Service{DB: pool, Entities: ents},
-			KB: kbs, Search: map[string]search.Searcher{"ticket": hd.Search, "issue": bd.Search, "page": kbs.Search},
+			KB: kbs, Canvas: cv, Search: map[string]search.Searcher{"ticket": hd.Search, "issue": bd.Search, "page": kbs.Search, "drawing": cv.Search},
 			Web: web.FS()})
 
 	default:

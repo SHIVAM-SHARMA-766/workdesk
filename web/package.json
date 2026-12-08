@@ -4,8 +4,8 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc -b && vite build && touch dist/.gitkeep",
+    "dev": "node copy-assets.mjs && vite",
+    "build": "node copy-assets.mjs && tsc -b && vite build && touch dist/.gitkeep",
     "typecheck": "tsc -b",
     "preview": "vite preview"
   },
@@ -15,13 +15,17 @@
     "@codemirror/language": "^6.13.1",
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.44.2",
+    "@excalidraw/excalidraw": "^0.18.1",
+    "@excalidraw/mermaid-to-excalidraw": "^3.6.0",
     "@lezer/highlight": "^1.2.5",
     "@tanstack/react-query": "^5.108.7",
     "cmdk": "^1.1.1",
     "dompurify": "^3.5.1",
+    "elkjs": "^0.12.2",
     "lucide-react": "^1.89.0",
     "marked": "^18.4.1",
     "mermaid": "^11.17.2",
+    "pako": "^3.0.3",
     "qrcode": "^1.5.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -30,6 +34,7 @@
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^26.6.11",
+    "@types/pako": "^2.0.4",
     "@types/qrcode": "^1.5.6",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
@@ -39,6 +44,9 @@
     "vite": "^8.4.2"
   },
   "overrides": {
-    "katex": "^0.19.1"
+    "katex": "^0.19.1",
+    "lodash-es": "^4.18.1",
+    "nanoid@<3.3.20": "3.3.20",
+    "nanoid@>=4.0.0 <5.1.16": "^5.1.16"
   }
 }

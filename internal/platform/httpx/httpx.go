@@ -60,7 +60,12 @@ func Fail(w http.ResponseWriter, r *http.Request, err error) {
 
 // Decode reads a JSON body into dst, rejecting unknown fields and oversized bodies.
 func Decode(w http.ResponseWriter, r *http.Request, dst any) error {
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody))
+	return DecodeLimit(w, r, dst, maxBody)
+}
+
+// DecodeLimit is Decode with a custom size limit (e.g. drawing scenes).
+func DecodeLimit(w http.ResponseWriter, r *http.Request, dst any, limit int64) error {
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(dst); err != nil {
 		return NewError(http.StatusBadRequest, "bad_request", "Invalid JSON body.")
@@ -232,6 +237,10 @@ func SecurityHeaders(next http.Handler) http.Handler {
 	})
 }
 
+// RawUploadAllowed lets specific endpoints accept non-JSON bodies (images).
+// The X-Workdesk header is still required, which is what stops CSRF.
+var RawUploadAllowed = func(*http.Request) bool { return false }
+
 // RequireJSON blocks cross-site form posts: state-changing API calls must send
 // application/json, which a plain HTML form cannot do without a CORS preflight.
 func RequireJSON(next http.Handler) http.Handler {
@@ -241,7 +250,7 @@ func RequireJSON(next http.Handler) http.Handler {
 		default:
 			if r.ContentLength != 0 || r.Header.Get("Content-Type") != "" {
 				mt, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
-				upload := r.URL.Path == "/api/uploads" && mt == "multipart/form-data"
+				upload := (r.URL.Path == "/api/uploads" && mt == "multipart/form-data") || RawUploadAllowed(r)
 				if mt != "application/json" && !upload {
 					Fail(w, r, NewError(http.StatusUnsupportedMediaType, "unsupported_media_type", "Use application/json."))
 					return

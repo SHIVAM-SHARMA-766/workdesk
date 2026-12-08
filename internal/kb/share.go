@@ -105,7 +105,7 @@ func renderPublic(body string) template.HTML {
 			return parts[2]
 		}
 		t := parts[1]
-		if i := strings.Index(t, ":"); i > 0 && (strings.EqualFold(t[:i], "ticket") || strings.EqualFold(t[:i], "issue")) {
+		if i := strings.Index(t, ":"); i > 0 && (strings.EqualFold(t[:i], "ticket") || strings.EqualFold(t[:i], "issue") || strings.EqualFold(t[:i], "drawing")) {
 			return strings.ToUpper(t[:1]) + t[1:i] + " " + strings.TrimSpace(t[i+1:])
 		}
 		return t

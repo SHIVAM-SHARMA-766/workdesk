@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/boards"
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/canvas"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/activity"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/auth"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/links"
@@ -38,6 +39,7 @@ type Deps struct {
 	Time     *timetrack.Service
 	Links    *links.Service
 	KB       *kb.Service
+	Canvas   *canvas.Service
 	Search   map[string]search.Searcher
 	Web      fs.FS // built SPA; nil in API-only mode
 }
@@ -91,6 +93,10 @@ func New(d Deps) http.Handler {
 	}
 	if d.KB != nil {
 		(&kb.Handler{Svc: d.KB}).Routes(mux)
+	}
+	if d.Canvas != nil {
+		(&canvas.Handler{Svc: d.Canvas}).Routes(mux)
+		httpx.RawUploadAllowed = canvas.IsRawUpload
 	}
 	if d.Search != nil {
 		(&search.Handler{Searchers: d.Search}).Routes(mux, auth.Require)

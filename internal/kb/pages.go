@@ -112,9 +112,10 @@ func (s *Service) Tree(ctx context.Context, spaceID int64) ([]TreeNode, error) {
 var wikiRe = regexp.MustCompile(`\[\[([^\[\]|\n]{1,200})(?:\|[^\[\]\n]{0,200})?\]\]`)
 
 type parsedLinks struct {
-	titles  []string // wiki page titles
-	tickets []int64
-	issues  []string // keys like WD-12
+	titles   []string // wiki page titles
+	tickets  []int64
+	issues   []string // keys like WD-12
+	drawings []int64
 }
 
 func parseLinks(body string) parsedLinks {
@@ -142,6 +143,11 @@ func parseLinks(body string) parsedLinks {
 				var id int64
 				if _, err := fmt.Sscanf(strings.TrimSpace(target[7:]), "%d", &id); err == nil && id > 0 {
 					out.tickets = append(out.tickets, id)
+				}
+			case strings.HasPrefix(low, "drawing:"):
+				var id int64
+				if _, err := fmt.Sscanf(strings.TrimSpace(target[8:]), "%d", &id); err == nil && id > 0 {
+					out.drawings = append(out.drawings, id)
 				}
 			case strings.HasPrefix(low, "issue:"):
 				out.issues = append(out.issues, strings.ToUpper(strings.TrimSpace(target[6:])))
@@ -175,6 +181,17 @@ func (s *Service) syncLinks(ctx context.Context, tx pgx.Tx, pageID int64, body s
 		}
 		if _, err := s.Tickets.TicketBrief(ctx, id); err == nil {
 			if err := links.Add(ctx, tx, "page", pageID, "ticket", id, "mention"); err != nil {
+				return err
+			}
+		}
+	}
+	for _, id := range pl.drawings {
+		var ok bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM drawings WHERE id=$1)`, id).Scan(&ok); err != nil {
+			return err
+		}
+		if ok {
+			if err := links.Add(ctx, tx, "page", pageID, "drawing", id, "mention"); err != nil {
 				return err
 			}
 		}
