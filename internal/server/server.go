@@ -10,10 +10,13 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/boards"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/activity"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/auth"
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/links"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/settings"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/tags"
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/timetrack"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/helpdesk"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/platform/config"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/platform/httpx"
@@ -29,6 +32,9 @@ type Deps struct {
 	// Helpdesk is optional so auth-only tests can run without it.
 	Helpdesk *helpdesk.Service
 	Runner   *helpdesk.Runner
+	Boards   *boards.Service
+	Time     *timetrack.Service
+	Links    *links.Service
 	Web      fs.FS // built SPA; nil in API-only mode
 }
 
@@ -69,6 +75,15 @@ func New(d Deps) http.Handler {
 
 	if d.Helpdesk != nil {
 		(&helpdesk.Handler{Svc: d.Helpdesk, Runner: d.Runner}).Routes(mux)
+	}
+	if d.Boards != nil {
+		(&boards.Handler{Svc: d.Boards}).Routes(mux)
+	}
+	if d.Time != nil {
+		(&timetrack.Handler{Svc: d.Time}).Routes(mux, auth.Require)
+	}
+	if d.Links != nil {
+		(&links.Handler{Svc: d.Links}).Routes(mux, auth.Require)
 	}
 
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
