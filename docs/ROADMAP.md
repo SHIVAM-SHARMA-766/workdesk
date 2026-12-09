@@ -181,7 +181,7 @@ Direction: a professional, self-hosted ticket and task product (one company, man
 - [ ] Hide write controls for viewers in the UI (the API already refuses)
 - [x] Item scopes: limit an agent to some ticket projects (clients), boards and knowledge spaces; enforced on every list and by-id endpoint (2026-12-09)
 - [x] Browser checks live in the repo (`e2e/`), not in a scratch folder
-- [ ] Saved views and the journal are shared by everyone today: make "My views" and daily logs per person
+- [x] "My views" and the journal are personal: views belong to their maker; journal pages have an owner and are private to them, admins included (2026-12-09)
 - [ ] Time entries list across scopes (time logs on items outside a person's scope)
 
 ## Polish pass B — Small gaps

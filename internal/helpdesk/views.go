@@ -10,10 +10,12 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/access"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/platform/httpx"
 )
 
-// SavedView is a named inbox filter (folder + mailbox + search + tag).
+// SavedView is a named ticket filter ("My views"). Each person has their
+// own; nobody else sees, changes or deletes them.
 type SavedView struct {
 	ID        int64             `json:"id"`
 	Name      string            `json:"name"`
@@ -36,7 +38,7 @@ func scanView(row pgx.Row) (SavedView, error) {
 }
 
 func (h *Handler) listViews(w http.ResponseWriter, r *http.Request) {
-	rows, err := h.Svc.DB.Query(r.Context(), `SELECT id, name, params, position, created_at FROM saved_views ORDER BY position, id`)
+	rows, err := h.Svc.DB.Query(r.Context(), `SELECT id, name, params, position, created_at FROM saved_views WHERE user_id=$1 ORDER BY position, id`, access.User(r.Context()))
 	if err != nil {
 		fail(w, r, err)
 		return
@@ -73,8 +75,13 @@ func (h *Handler) createView(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	params, _ := json.Marshal(cleanParams(in.Params))
-	v, err := scanView(h.Svc.DB.QueryRow(r.Context(), `INSERT INTO saved_views (name, params, position)
-		VALUES ($1, $2, coalesce((SELECT max(position) + 1 FROM saved_views), 0)) RETURNING id, name, params, position, created_at`, in.Name, params))
+	uid := access.User(r.Context())
+	if uid == 0 {
+		fail(w, r, httpx.ErrUnauthorized)
+		return
+	}
+	v, err := scanView(h.Svc.DB.QueryRow(r.Context(), `INSERT INTO saved_views (name, params, position, user_id)
+		VALUES ($1, $2, coalesce((SELECT max(position) + 1 FROM saved_views WHERE user_id=$3), 0), $3) RETURNING id, name, params, position, created_at`, in.Name, params, uid))
 	if err != nil {
 		fail(w, r, err)
 		return
@@ -88,7 +95,7 @@ func (h *Handler) deleteView(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, err)
 		return
 	}
-	tag, err := h.Svc.DB.Exec(r.Context(), `DELETE FROM saved_views WHERE id=$1`, id)
+	tag, err := h.Svc.DB.Exec(r.Context(), `DELETE FROM saved_views WHERE id=$1 AND user_id=$2`, id, access.User(r.Context()))
 	if err != nil {
 		fail(w, r, err)
 		return
@@ -149,7 +156,7 @@ func (h *Handler) updateView(w http.ResponseWriter, r *http.Request) {
 		params, _ = json.Marshal(cleanParams(*in.Params))
 	}
 	v, err := scanView(h.Svc.DB.QueryRow(r.Context(), `UPDATE saved_views SET name=coalesce($2, name), params=coalesce($3::jsonb, params),
-		position=coalesce($4, position) WHERE id=$1 RETURNING id, name, params, position, created_at`, id, name, params, in.Position))
+		position=coalesce($4, position) WHERE id=$1 AND user_id=$5 RETURNING id, name, params, position, created_at`, id, name, params, in.Position, access.User(r.Context())))
 	if errors.Is(err, pgx.ErrNoRows) {
 		fail(w, r, httpx.ErrNotFound)
 		return

@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/access"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/activity"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/entity"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/files"
@@ -84,8 +85,8 @@ func (s *Service) Page(ctx context.Context, id int64) (Page, error) {
 // PageByTitle resolves a [[wiki link]] target (case-insensitive, oldest wins).
 func (s *Service) PageByTitle(ctx context.Context, title string) (Page, error) {
 	scope, journal := spaceScope(ctx)
-	return scanPage(s.DB.QueryRow(ctx, `SELECT `+pageCols+` FROM pages WHERE lower(title)=lower($1)
-		AND space_id IN (SELECT s.id FROM spaces s WHERE `+spaceVisible("s", "$2", "$3")+`) ORDER BY id LIMIT 1`, strings.TrimSpace(title), scope, journal))
+	return scanPage(s.DB.QueryRow(ctx, `SELECT `+pageCols+` FROM pages WHERE lower(title)=lower($1) AND `+ownVisible("$4")+`
+		AND space_id IN (SELECT s.id FROM spaces s WHERE `+spaceVisible("s", "$2", "$3")+`) ORDER BY id LIMIT 1`, strings.TrimSpace(title), scope, journal, access.User(ctx)))
 }
 
 type TreeNode struct {
@@ -100,7 +101,7 @@ type TreeNode struct {
 // Tree returns a space's pages flat; the client nests them by parent_id.
 func (s *Service) Tree(ctx context.Context, spaceID int64) ([]TreeNode, error) {
 	rows, err := s.DB.Query(ctx, `SELECT id, parent_id, title, position, to_char(daily_date, 'YYYY-MM-DD'), updated_at
-		FROM pages WHERE space_id=$1 ORDER BY daily_date DESC NULLS LAST, position, lower(title)`, spaceID)
+		FROM pages WHERE space_id=$1 AND `+ownVisible("$2")+` ORDER BY daily_date DESC NULLS LAST, position, lower(title)`, spaceID, access.User(ctx))
 	if err != nil {
 		return nil, err
 	}
@@ -171,7 +172,8 @@ func (s *Service) syncLinks(ctx context.Context, tx pgx.Tx, pageID int64, body s
 	}
 	for _, t := range pl.titles {
 		if _, err := tx.Exec(ctx, `INSERT INTO page_links (src_page_id, dst_title, dst_page_id)
-			VALUES ($1, $2, (SELECT id FROM pages WHERE lower(title)=lower($2) AND id <> $1 ORDER BY id LIMIT 1))
+			VALUES ($1, $2, (SELECT id FROM pages WHERE lower(title)=lower($2) AND id <> $1
+				AND (owner_id IS NULL OR owner_id = (SELECT owner_id FROM pages WHERE id=$1)) ORDER BY id LIMIT 1))
 			ON CONFLICT DO NOTHING`, pageID, t); err != nil {
 			return err
 		}
@@ -295,10 +297,12 @@ func (s *Service) insertPage(ctx context.Context, tx pgx.Tx, spaceID int64, pare
 		}
 	}
 	var id int64
-	err := tx.QueryRow(ctx, `INSERT INTO pages (space_id, parent_id, title, body, daily_date, source_url, position)
+	// Pages in the journal belong to their writer; everything else is shared.
+	err := tx.QueryRow(ctx, `INSERT INTO pages (space_id, parent_id, title, body, daily_date, source_url, position, owner_id)
 		VALUES ($1, $2, $3, $4, $5::date, $6,
-		        coalesce((SELECT max(position) FROM pages WHERE space_id=$1 AND parent_id IS NOT DISTINCT FROM $2), 0) + 1024)
-		RETURNING id`, spaceID, parentID, title, body, daily, source).Scan(&id)
+		        coalesce((SELECT max(position) FROM pages WHERE space_id=$1 AND parent_id IS NOT DISTINCT FROM $2), 0) + 1024,
+		        CASE WHEN (SELECT kind FROM spaces WHERE id=$1) = 'journal' THEN nullif($7::bigint, 0) END)
+		RETURNING id`, spaceID, parentID, title, body, daily, source, access.User(ctx)).Scan(&id)
 	if err != nil {
 		if strings.Contains(err.Error(), "foreign key") {
 			return 0, invalid("space not found")
@@ -391,6 +395,15 @@ func (s *Service) UpdatePage(ctx context.Context, id int64, in PageInput) (Page,
 			updated_at = CASE WHEN $8 THEN now() ELSE updated_at END WHERE id=$1`,
 			id, title, body, spaceID, parentID, pos, next, changed); err != nil {
 			return err
+		}
+		if spaceID != cur.SpaceID {
+			// Into the journal: the mover owns it (private). Out of it: shared again.
+			if _, err := tx.Exec(ctx, `WITH RECURSIVE sub AS (SELECT id FROM pages WHERE id=$1
+				UNION ALL SELECT p.id FROM pages p JOIN sub ON p.parent_id = sub.id)
+				UPDATE pages SET owner_id = CASE WHEN (SELECT kind FROM spaces WHERE id=$2) = 'journal' THEN nullif($3::bigint, 0) END
+				WHERE id IN (SELECT id FROM sub)`, id, spaceID, access.User(ctx)); err != nil {
+				return err
+			}
 		}
 		if !changed {
 			return nil
@@ -502,12 +515,12 @@ func (s *Service) Detail(ctx context.Context, id int64) (*PageDetail, error) {
 		SELECT id, title, space_id FROM up ORDER BY depth DESC`, id); err != nil {
 		return nil, err
 	}
-	if d.Children, err = refs(`SELECT id, title, space_id FROM pages WHERE parent_id=$1 ORDER BY position, lower(title)`, id); err != nil {
+	if d.Children, err = refs(`SELECT id, title, space_id FROM pages WHERE parent_id=$1 AND `+ownVisible("$2")+` ORDER BY position, lower(title)`, id, access.User(ctx)); err != nil {
 		return nil, err
 	}
 	scope, journal := spaceScope(ctx)
 	if d.Backlinks, err = refs(`SELECT DISTINCT p.id, p.title, p.space_id FROM page_links l JOIN pages p ON p.id = l.src_page_id
-		WHERE l.dst_page_id=$1 AND p.space_id IN (SELECT s.id FROM spaces s WHERE `+spaceVisible("s", "$2", "$3")+`) ORDER BY p.title`, id, scope, journal); err != nil {
+		WHERE l.dst_page_id=$1 AND (p.owner_id IS NULL OR p.owner_id = $4) AND p.space_id IN (SELECT s.id FROM spaces s WHERE `+spaceVisible("s", "$2", "$3")+`) ORDER BY p.title`, id, scope, journal, access.User(ctx)); err != nil {
 		return nil, err
 	}
 	rows, err := s.DB.Query(ctx, `SELECT dst_title, dst_page_id FROM page_links WHERE src_page_id=$1`, id)

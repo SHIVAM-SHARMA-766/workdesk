@@ -102,25 +102,25 @@ var adminPaths = regexp.MustCompile(`^/api/(projects|projects/\d+|projects/\d+/c
 type itemRoute struct {
 	re     *regexp.Regexp
 	module string
-	// sql returns (ref id, is the journal space) for the captured key.
+	// sql returns (ref id, is the journal space, journal page owner) for the captured key.
 	sql string
 }
 
 var itemRoutes = []itemRoute{
-	{regexp.MustCompile(`^/api/tickets/(\d+)(?:/|$)`), access.Tickets, `SELECT project_id, false FROM tickets WHERE id=$1`},
-	{regexp.MustCompile(`^/api/messages/(\d+)(?:/|$)`), access.Tickets, `SELECT t.project_id, false FROM messages m JOIN tickets t ON t.id=m.ticket_id WHERE m.id=$1`},
-	{regexp.MustCompile(`^/api/attachments/(\d+)(?:/|$)`), access.Tickets, `SELECT t.project_id, false FROM attachments a JOIN messages m ON m.id=a.message_id JOIN tickets t ON t.id=m.ticket_id WHERE a.id=$1`},
-	{regexp.MustCompile(`^/api/projects/(\d+)(?:/|$)`), access.Boards, `SELECT id, false FROM projects WHERE id=$1`},
-	{regexp.MustCompile(`^/api/issues/(\d+)(?:/|$)`), access.Boards, `SELECT project_id, false FROM issues WHERE id=$1`},
-	{regexp.MustCompile(`^/api/issues/by-key/([^/]+)$`), access.Boards, `SELECT id, false FROM projects WHERE upper(key) = upper(split_part($1::text, '-', 1))`},
-	{regexp.MustCompile(`^/api/columns/(\d+)(?:/|$)`), access.Boards, `SELECT project_id, false FROM board_columns WHERE id=$1`},
-	{regexp.MustCompile(`^/api/sprints/(\d+)(?:/|$)`), access.Boards, `SELECT project_id, false FROM sprints WHERE id=$1`},
-	{regexp.MustCompile(`^/api/checklist/(\d+)(?:/|$)`), access.Boards, `SELECT i.project_id, false FROM issue_checklist c JOIN issues i ON i.id=c.issue_id WHERE c.id=$1`},
-	{regexp.MustCompile(`^/api/comments/(\d+)(?:/|$)`), access.Boards, `SELECT i.project_id, false FROM issue_comments c JOIN issues i ON i.id=c.issue_id WHERE c.id=$1`},
-	{regexp.MustCompile(`^/api/kb/spaces/(\d+)(?:/|$)`), access.KB, `SELECT id, kind='journal' FROM spaces WHERE id=$1`},
-	{regexp.MustCompile(`^/api/kb/pages/(\d+)(?:/|$)`), access.KB, `SELECT s.id, s.kind='journal' FROM pages p JOIN spaces s ON s.id=p.space_id WHERE p.id=$1`},
-	{regexp.MustCompile(`^/api/kb/shares/(\d+)(?:/|$)`), access.KB, `SELECT s.id, s.kind='journal' FROM share_links l JOIN pages p ON p.id=l.page_id JOIN spaces s ON s.id=p.space_id WHERE l.id=$1`},
-	{regexp.MustCompile(`^/api/kb/assets/(\d+)(?:/|$)`), access.KB, `SELECT s.id, s.kind='journal' FROM page_assets a JOIN pages p ON p.id=a.page_id JOIN spaces s ON s.id=p.space_id WHERE a.id=$1`},
+	{regexp.MustCompile(`^/api/tickets/(\d+)(?:/|$)`), access.Tickets, `SELECT project_id, false, NULL::bigint FROM tickets WHERE id=$1`},
+	{regexp.MustCompile(`^/api/messages/(\d+)(?:/|$)`), access.Tickets, `SELECT t.project_id, false, NULL::bigint FROM messages m JOIN tickets t ON t.id=m.ticket_id WHERE m.id=$1`},
+	{regexp.MustCompile(`^/api/attachments/(\d+)(?:/|$)`), access.Tickets, `SELECT t.project_id, false, NULL::bigint FROM attachments a JOIN messages m ON m.id=a.message_id JOIN tickets t ON t.id=m.ticket_id WHERE a.id=$1`},
+	{regexp.MustCompile(`^/api/projects/(\d+)(?:/|$)`), access.Boards, `SELECT id, false, NULL::bigint FROM projects WHERE id=$1`},
+	{regexp.MustCompile(`^/api/issues/(\d+)(?:/|$)`), access.Boards, `SELECT project_id, false, NULL::bigint FROM issues WHERE id=$1`},
+	{regexp.MustCompile(`^/api/issues/by-key/([^/]+)$`), access.Boards, `SELECT id, false, NULL::bigint FROM projects WHERE upper(key) = upper(split_part($1::text, '-', 1))`},
+	{regexp.MustCompile(`^/api/columns/(\d+)(?:/|$)`), access.Boards, `SELECT project_id, false, NULL::bigint FROM board_columns WHERE id=$1`},
+	{regexp.MustCompile(`^/api/sprints/(\d+)(?:/|$)`), access.Boards, `SELECT project_id, false, NULL::bigint FROM sprints WHERE id=$1`},
+	{regexp.MustCompile(`^/api/checklist/(\d+)(?:/|$)`), access.Boards, `SELECT i.project_id, false, NULL::bigint FROM issue_checklist c JOIN issues i ON i.id=c.issue_id WHERE c.id=$1`},
+	{regexp.MustCompile(`^/api/comments/(\d+)(?:/|$)`), access.Boards, `SELECT i.project_id, false, NULL::bigint FROM issue_comments c JOIN issues i ON i.id=c.issue_id WHERE c.id=$1`},
+	{regexp.MustCompile(`^/api/kb/spaces/(\d+)(?:/|$)`), access.KB, `SELECT id, kind='journal', NULL::bigint FROM spaces WHERE id=$1`},
+	{regexp.MustCompile(`^/api/kb/pages/(\d+)(?:/|$)`), access.KB, `SELECT s.id, s.kind='journal', p.owner_id FROM pages p JOIN spaces s ON s.id=p.space_id WHERE p.id=$1`},
+	{regexp.MustCompile(`^/api/kb/shares/(\d+)(?:/|$)`), access.KB, `SELECT s.id, s.kind='journal', p.owner_id FROM share_links l JOIN pages p ON p.id=l.page_id JOIN spaces s ON s.id=p.space_id WHERE l.id=$1`},
+	{regexp.MustCompile(`^/api/kb/assets/(\d+)(?:/|$)`), access.KB, `SELECT s.id, s.kind='journal', p.owner_id FROM page_assets a JOIN pages p ON p.id=a.page_id JOIN spaces s ON s.id=p.space_id WHERE a.id=$1`},
 }
 
 // Gate enforces roles, module access and item scopes for every /api/ route
@@ -135,6 +135,7 @@ func (h *Handler) Gate(next http.Handler) http.Handler {
 			return
 		}
 		u := s.User
+		r = r.WithContext(access.WithUser(r.Context(), u.ID))
 		if !u.IsAdmin() {
 			r = r.WithContext(access.With(r.Context(), &access.Scope{Limits: u.Scopes, Modules: u.EffectiveModules()}))
 		}
@@ -165,11 +166,10 @@ func (h *Handler) Gate(next http.Handler) http.Handler {
 				return
 			}
 		}
-		if !u.IsAdmin() {
-			if err := h.checkItem(r.Context(), u, r.URL.Path); err != nil {
-				httpx.Fail(w, r, err)
-				return
-			}
+		// Admins skip scopes but not the journal: daily logs are private to everyone.
+		if err := h.checkItem(r.Context(), u, r.URL.Path); err != nil {
+			httpx.Fail(w, r, err)
+			return
 		}
 		next.ServeHTTP(w, r)
 	})
@@ -183,13 +183,13 @@ func (h *Handler) checkItem(ctx context.Context, u User, path string) error {
 		if m == nil {
 			continue
 		}
-		var ref *int64
+		var ref, owner *int64
 		var journal bool
 		var key any = m[1]
 		if n, err := strconv.ParseInt(m[1], 10, 64); err == nil {
 			key = n
 		}
-		err := h.Svc.DB.QueryRow(ctx, rt.sql, key).Scan(&ref, &journal)
+		err := h.Svc.DB.QueryRow(ctx, rt.sql, key).Scan(&ref, &journal, &owner)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil // the handler answers 404
 		}
@@ -197,8 +197,9 @@ func (h *Handler) checkItem(ctx context.Context, u User, path string) error {
 			return err
 		}
 		if journal {
-			// The journal is its own module, whatever spaces are picked.
-			if !u.Can("journal") {
+			// The journal is its own module, whatever spaces are picked, and
+			// each page in it is private to the person who wrote it.
+			if !u.Can("journal") || (owner != nil && *owner != u.ID) {
 				return httpx.ErrNotFound
 			}
 			return nil

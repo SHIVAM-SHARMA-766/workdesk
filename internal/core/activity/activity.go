@@ -99,10 +99,12 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		       (entity_type = 'sprint' AND entity_id IN (SELECT id FROM sprints WHERE project_id = ANY($10))))))
 		  AND (entity_type <> 'page' OR ($11 AND ($12::bigint[] IS NULL OR entity_id IN (SELECT id FROM pages WHERE space_id = ANY($12)))))
 		  AND (entity_type <> 'drawing' OR $13)
+		  -- Journal pages are private to their writer, admins included.
+		  AND (entity_type <> 'page' OR entity_id NOT IN (SELECT id FROM pages WHERE owner_id IS NOT NULL AND owner_id IS DISTINCT FROM nullif($15::bigint, 0)))
 		  AND (entity_type NOT IN ('contact', 'company', 'application') OR $14)
 		ORDER BY id DESC LIMIT $4`, etype, eid, before, limit, restricted, self,
 		sc.Can("tickets"), limitArg(sc, access.Tickets), sc.Can("boards"), limitArg(sc, access.Boards),
-		sc.Can("kb"), limitArg(sc, access.KB), sc.Can("canvas"), sc.Can("contacts"))
+		sc.Can("kb"), limitArg(sc, access.KB), sc.Can("canvas"), sc.Can("contacts"), access.User(r.Context()))
 	if err != nil {
 		httpx.Fail(w, r, err)
 		return

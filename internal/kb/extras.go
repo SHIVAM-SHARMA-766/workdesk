@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/access"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/activity"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/entity"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/links"
@@ -28,7 +29,8 @@ func (s *Service) Daily(ctx context.Context, date string) (Page, error) {
 	if err != nil {
 		return Page{}, invalid("date must be YYYY-MM-DD")
 	}
-	if p, err := scanPage(s.DB.QueryRow(ctx, `SELECT `+pageCols+` FROM pages WHERE daily_date=$1::date`, date)); err == nil {
+	uid := access.User(ctx)
+	if p, err := scanPage(s.DB.QueryRow(ctx, `SELECT `+pageCols+` FROM pages WHERE daily_date=$1::date AND owner_id IS NOT DISTINCT FROM nullif($2::bigint, 0)`, date, uid)); err == nil {
 		return p, nil
 	} else if !errors.Is(err, pgx.ErrNoRows) {
 		return Page{}, err
@@ -47,7 +49,7 @@ func (s *Service) Daily(ctx context.Context, date string) (Page, error) {
 	if err != nil {
 		// Two tabs opening today at once: the unique index makes one lose; return the winner.
 		if strings.Contains(err.Error(), "pages_daily_key") {
-			return scanPage(s.DB.QueryRow(ctx, `SELECT `+pageCols+` FROM pages WHERE daily_date=$1::date`, date))
+			return scanPage(s.DB.QueryRow(ctx, `SELECT `+pageCols+` FROM pages WHERE daily_date=$1::date AND owner_id IS NOT DISTINCT FROM nullif($2::bigint, 0)`, date, uid))
 		}
 		return Page{}, err
 	}

@@ -151,6 +151,17 @@ func (h *Handler) delete(w http.ResponseWriter, r *http.Request) {
 // visible applies module access and item scopes to the far end of a link, so
 // a link never reveals a ticket, task or page the person cannot open.
 func (s *Service) visible(ctx context.Context, typ string, id int64) (bool, error) {
+	if typ == "page" {
+		// Private journal pages show only to their writer, admins included.
+		var owner *int64
+		err := s.DB.QueryRow(ctx, `SELECT owner_id FROM pages WHERE id=$1`, id).Scan(&owner)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return false, err
+		}
+		if owner != nil && *owner != access.User(ctx) {
+			return false, nil
+		}
+	}
 	sc := access.From(ctx)
 	if sc == nil {
 		return true, nil

@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/access"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/files"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/settings"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/platform/secret"
@@ -244,9 +245,12 @@ Thanks, shortlisted!`, time.Now())
 	}
 
 	// Saved views: unknown params are dropped.
+	var uid int64
+	pool.QueryRow(ctx, `INSERT INTO users (email, password_hash) VALUES ('views@example.com', 'x') RETURNING id`).Scan(&uid)
 	rec = httptest.NewRecorder()
-	h.createView(rec, httptest.NewRequest("POST", "/api/saved-views",
-		strings.NewReader(`{"name":"Jobs","params":{"view":"all","tag":"`+itoa(tagID)+`","evil":"x"}}`)))
+	req = httptest.NewRequest("POST", "/api/saved-views",
+		strings.NewReader(`{"name":"Jobs","params":{"view":"all","tag":"`+itoa(tagID)+`","evil":"x"}}`))
+	h.createView(rec, req.WithContext(access.WithUser(req.Context(), uid)))
 	if rec.Code != 201 || strings.Contains(rec.Body.String(), "evil") {
 		t.Fatalf("saved view: %d %s", rec.Code, rec.Body)
 	}

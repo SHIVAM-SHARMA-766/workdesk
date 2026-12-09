@@ -263,6 +263,10 @@ func TestCategoriesPoliciesSharedGroups(t *testing.T) {
 	// Saved views: counts use the same filter as the list; PATCH renames,
 	// replaces filters and moves; the first list page carries a total.
 	h := &Handler{Svc: svc}
+	var alice, bob int64
+	pool.QueryRow(ctx, `INSERT INTO users (email, password_hash) VALUES ('alice@example.com', 'x') RETURNING id`).Scan(&alice)
+	pool.QueryRow(ctx, `INSERT INTO users (email, password_hash) VALUES ('bob@example.com', 'x') RETURNING id`).Scan(&bob)
+	viewUser = alice
 	var created SavedView
 	if code := callView(t, h, "POST", "/api/saved-views", 0, map[string]any{"name": " Promos ", "params": map[string]string{"view": "all", "category": "promotions", "bogus": "x"}}, &created); code != 201 {
 		t.Fatalf("create view: %d", code)
@@ -284,6 +288,29 @@ func TestCategoriesPoliciesSharedGroups(t *testing.T) {
 	}
 	if code := callView(t, h, "PATCH", "/api/saved-views/x", created.ID+999, map[string]any{"position": 1}, nil); code != 404 {
 		t.Fatalf("missing view: %d", code)
+	}
+	// Views are personal: Bob neither sees nor changes nor deletes Alice's.
+	viewUser = bob
+	var bobs struct{ Items []SavedView }
+	callView(t, h, "GET", "/api/saved-views", 0, nil, &bobs)
+	if len(bobs.Items) != 0 {
+		t.Fatalf("bob sees alice's views: %+v", bobs.Items)
+	}
+	if code := callView(t, h, "PATCH", "/api/saved-views/x", created.ID, map[string]any{"name": "Mine now"}, nil); code != 404 {
+		t.Fatalf("bob renamed alice's view: %d", code)
+	}
+	if code := callView(t, h, "DELETE", "/api/saved-views/x", created.ID, nil, nil); code != 404 {
+		t.Fatalf("bob deleted alice's view: %d", code)
+	}
+	var bobView SavedView
+	if code := callView(t, h, "POST", "/api/saved-views", 0, map[string]any{"name": "Bob's", "params": map[string]string{"view": "all"}}, &bobView); code != 201 || bobView.Position != 0 {
+		t.Fatalf("bob's own view: %d %+v", code, bobView)
+	}
+	viewUser = alice
+	var alices struct{ Items []SavedView }
+	callView(t, h, "GET", "/api/saved-views", 0, nil, &alices)
+	if len(alices.Items) != 1 || alices.Items[0].Name != "Everything" {
+		t.Fatalf("alice's views after bob's: %+v", alices.Items)
 	}
 	if res, _ := svc.ListTickets(ctx, ListFilter{View: "all", Limit: 2}); res.Total != 3 || res.NextCursor == "" {
 		t.Fatalf("total on first page: %d", res.Total)

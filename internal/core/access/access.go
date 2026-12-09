@@ -60,3 +60,11 @@ func LimitFor(ctx context.Context, module string) ([]int64, bool) { return From(
 
 // AllowsIn is Allows read straight from a context.
 func AllowsIn(ctx context.Context, module string, id int64) bool { return From(ctx).Allows(module, id) }
+
+type userKey struct{}
+
+// WithUser records who is making the request (set for everyone, admins too).
+func WithUser(ctx context.Context, id int64) context.Context { return context.WithValue(ctx, userKey{}, id) }
+
+// User is the signed-in person's id, or 0 outside a request (jobs, CLI, tests).
+func User(ctx context.Context) int64 { id, _ := ctx.Value(userKey{}).(int64); return id }
