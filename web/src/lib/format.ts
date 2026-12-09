@@ -41,9 +41,9 @@ export function slaLabel(iso: string): { text: string; level: 'overdue' | 'soon'
 }
 
 export const slaClass = {
-  overdue: 'bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300',
-  soon: 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200',
-  ok: 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300',
+  overdue: 'bg-red-100 text-red-700',
+  soon: 'bg-amber-100 text-amber-800',
+  ok: 'bg-zinc-100 text-zinc-600',
 }
 
 export function minutes(m: number): string {
@@ -64,9 +64,9 @@ export function dueLabel(due: string, done: boolean): { text: string; cls: strin
   const d = new Date(due + 'T00:00:00')
   const text = d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
   if (done) return { text, cls: 'text-zinc-400' }
-  if (due < today) return { text, cls: 'bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300' }
-  if (due === today) return { text: 'Today', cls: 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200' }
-  return { text, cls: 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300' }
+  if (due < today) return { text, cls: 'bg-red-100 text-red-700' }
+  if (due === today) return { text: 'Today', cls: 'bg-amber-100 text-amber-800' }
+  return { text, cls: 'bg-zinc-100 text-zinc-600' }
 }
 
 // Decode a data: URL without fetch() (the CSP's connect-src does not allow data:).

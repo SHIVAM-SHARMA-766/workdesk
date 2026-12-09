@@ -22,7 +22,7 @@ export function MailboxesSection() {
         {!adding && <button className="btn-primary shrink-0" onClick={() => setAdding(true)}><Plus size={14} />Add mailbox</button>}
       </div>
       {adding && <AddMailbox nextColor={COLORS[(mbs.data?.items.length ?? 0) % COLORS.length]} onDone={() => { setAdding(false); refresh() }} />}
-      <div className="mt-4 divide-y divide-zinc-100 dark:divide-zinc-800">
+      <div className="mt-4 divide-y divide-zinc-100">
         {mbs.data?.items.map((m) => <MailboxRow key={m.id} m={m} onChange={refresh} />)}
         {mbs.data?.items.length === 0 && !adding && <p className="py-3 text-sm text-zinc-500">No mailboxes connected yet.</p>}
       </div>
@@ -40,7 +40,7 @@ function AddMailbox({ nextColor, onDone }: { nextColor: string; onDone: () => vo
   })
   const submit = (e: FormEvent) => { e.preventDefault(); create.mutate() }
   return (
-    <form onSubmit={submit} className="mt-4 grid gap-3 rounded-lg border border-zinc-200 p-4 sm:grid-cols-2 dark:border-zinc-700">
+    <form onSubmit={submit} className="mt-4 grid gap-3 rounded-lg border border-zinc-200 p-4 sm:grid-cols-2">
       <div>
         <label className="label">Gmail address</label>
         <input className="input" type="email" required value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
@@ -105,10 +105,10 @@ function MailboxRow({ m, onChange }: { m: Mailbox; onChange: () => void }) {
           <p className="flex flex-wrap items-center gap-x-2 gap-y-1 break-words font-medium">
             {m.email} {m.display_name && <span className="font-normal text-zinc-500">· {m.display_name}</span>}
             {m.last_error
-              ? <span className="rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-medium text-red-700 dark:bg-red-950 dark:text-red-300">Sync error</span>
+              ? <span className="rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-medium text-red-700">Sync error</span>
               : !m.enabled
-                ? <span className="rounded-full bg-zinc-200 px-2 py-0.5 text-[11px] font-medium text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">Paused</span>
-                : <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">Connected</span>}
+                ? <span className="rounded-full bg-zinc-200 px-2 py-0.5 text-[11px] font-medium text-zinc-600">Paused</span>
+                : <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-700">Connected</span>}
           </p>
           <p className="text-xs text-zinc-500">
             {m.last_sync_at ? `Synced ${ago(m.last_sync_at)}` : 'Not synced yet'}
@@ -146,7 +146,7 @@ function MailboxRow({ m, onChange }: { m: Mailbox; onChange: () => void }) {
         </p>
       )}
       {m.last_error && (
-        <div className="mt-2 rounded-md bg-red-50 p-2 text-xs text-red-700 dark:bg-red-950/40 dark:text-red-300">
+        <div className="mt-2 rounded-md bg-red-50 p-2 text-xs text-red-700">
           <p>Last sync failed: {m.last_error}</p>
           <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); upd.mutate({ password: newPw }) }}>
             <input className="input py-1 font-mono" type="password" placeholder="New app password" required value={newPw} onChange={(e) => setNewPw(e.target.value)} />

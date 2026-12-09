@@ -93,14 +93,14 @@ export function ProjectPage() {
   const p = board.data?.project
   const tab = (key: string, label: string, Icon: typeof List) => (
     <button onClick={() => set({ view: key === 'board' ? null : key })}
-      className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-sm ${view === key ? 'bg-zinc-200/70 font-medium dark:bg-zinc-800' : 'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800/60'}`}>
+      className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-sm ${view === key ? 'bg-zinc-200/70 font-medium' : 'text-zinc-600 hover:bg-zinc-100'}`}>
       <Icon size={14} />{label}
     </button>
   )
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex flex-wrap items-center gap-2 border-b border-zinc-200 px-3 py-2 md:gap-3 md:px-6 md:py-3 dark:border-zinc-800">
+      <div className="flex flex-wrap items-center gap-2 border-b border-zinc-200 px-3 py-2 md:gap-3 md:px-6 md:py-3">
         <Link to="/boards" className="text-sm text-zinc-500 hover:underline">Boards</Link>
         <span className="text-zinc-300">/</span>
         {p && <span className="rounded px-1.5 py-0.5 font-mono text-xs font-semibold text-white" style={{ background: p.color }}>{p.key}</span>}

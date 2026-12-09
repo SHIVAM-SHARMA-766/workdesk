@@ -13,8 +13,8 @@ export function SettingsLayout() {
   const focus = parts.length > 3
   return (
     <div className="flex min-h-full">
-      <aside className={`sticky top-0 hidden ${focus ? '' : 'lg:block'} h-[100dvh] w-72 shrink-0 overflow-y-auto border-r border-zinc-200 bg-white px-3 py-6 dark:border-zinc-800 dark:bg-zinc-900`}>
-        <Link to="/settings" className="mb-4 block px-3 text-xs font-semibold uppercase tracking-wide text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200">Settings</Link>
+      <aside className={`sticky top-0 hidden ${focus ? '' : 'lg:block'} h-[100dvh] w-72 shrink-0 overflow-y-auto border-r border-zinc-200 bg-white px-3 py-6`}>
+        <Link to="/settings" className="mb-4 block px-3 text-xs font-semibold uppercase tracking-wide text-zinc-500 hover:text-zinc-800">Settings</Link>
         <nav className="space-y-1" aria-label="Settings areas">
           {GROUPS.map((g) => {
             const open = !!key && g.items.some((i) => i.key === key)
@@ -22,7 +22,7 @@ export function SettingsLayout() {
               <div key={g.key}>
                 <Link to={key ? `/settings/${g.items.find((i) => !i.href)?.key ?? ''}` : `/settings#${g.key}`}
                   onClick={(e) => { if (!key) { e.preventDefault(); document.getElementById(`group-${g.key}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }) } }}
-                  className={`flex gap-3 rounded-lg px-3 py-2.5 hover:bg-zinc-100 dark:hover:bg-zinc-800 ${open ? 'text-brand-700 dark:text-brand-50' : ''}`}>
+                  className={`flex gap-3 rounded-lg px-3 py-2.5 hover:bg-zinc-100 ${open ? 'text-brand-700' : ''}`}>
                   <g.icon size={18} className={`mt-0.5 shrink-0 ${open ? 'text-brand-600' : 'text-zinc-500'}`} />
                   <span className="min-w-0">
                     <span className="block text-sm font-medium">{g.title}</span>
@@ -30,16 +30,16 @@ export function SettingsLayout() {
                   </span>
                 </Link>
                 {key && (
-                  <div className="mb-2 ml-[1.35rem] border-l border-zinc-200 pl-3 dark:border-zinc-800">
+                  <div className="mb-2 ml-[1.35rem] border-l border-zinc-200 pl-3">
                     {g.items.map((i) => i.href ? (
-                      <Link key={i.key} to={i.href} className="flex items-center gap-1 rounded-md px-2 py-1.5 text-sm text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800">
+                      <Link key={i.key} to={i.href} className="flex items-center gap-1 rounded-md px-2 py-1.5 text-sm text-zinc-600 hover:bg-zinc-100">
                         {i.title}<ArrowUpRight size={12} className="text-zinc-400" />
                       </Link>
                     ) : (
                       <NavLink key={i.key} to={`/settings/${i.key}`}
                         className={({ isActive }) => `block rounded-md px-2 py-1.5 text-sm ${isActive
-                          ? 'bg-brand-50 font-medium text-brand-700 dark:bg-brand-500/15 dark:text-brand-50'
-                          : 'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800'}`}>
+                          ? 'bg-brand-50 font-medium text-brand-700'
+                          : 'text-zinc-600 hover:bg-zinc-100'}`}>
                         {i.title}
                       </NavLink>
                     ))}
@@ -58,7 +58,7 @@ export function SettingsLayout() {
 function StatusLine({ s }: { s?: Status }) {
   if (!s) return <span className="block h-4" />
   return (
-    <span className={`mt-2 flex items-center gap-1 text-xs ${s.warn ? 'text-amber-700 dark:text-amber-400' : 'text-zinc-500'}`}>
+    <span className={`mt-2 flex items-center gap-1 text-xs ${s.warn ? 'text-amber-700' : 'text-zinc-500'}`}>
       {s.warn && <AlertCircle size={12} />}{s.text}
     </span>
   )
@@ -68,8 +68,8 @@ function Card({ item, status }: { item: SettingItem; status?: Status }) {
   const to = item.href ?? `/settings/${item.key}`
   return (
     <Link to={to} data-setting={item.key}
-      className="group flex gap-3 rounded-xl border border-transparent p-3 transition-colors hover:border-zinc-200 hover:bg-white hover:shadow-sm dark:hover:border-zinc-800 dark:hover:bg-zinc-900">
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-zinc-100 text-zinc-600 group-hover:bg-brand-50 group-hover:text-brand-600 dark:bg-zinc-800 dark:text-zinc-300 dark:group-hover:bg-brand-500/15">
+      className="group flex gap-3 rounded-xl border border-transparent p-3 transition-colors hover:border-zinc-200 hover:bg-white hover:shadow-sm">
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-zinc-100 text-zinc-600 group-hover:bg-brand-50 group-hover:text-brand-600">
         <item.icon size={18} />
       </span>
       <span className="min-w-0 flex-1">
@@ -147,7 +147,7 @@ export function SettingsHome() {
               <div className="flex flex-wrap gap-2">
                 {recent.map((i) => (
                   <Link key={i.key} to={`/settings/${i.key}`}
-                    className="flex items-center gap-2 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-brand-700 hover:border-brand-300 dark:border-zinc-800 dark:bg-zinc-900 dark:text-brand-50">
+                    className="flex items-center gap-2 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-brand-700 hover:border-brand-300">
                     <i.icon size={15} />{i.title}
                   </Link>
                 ))}
@@ -159,13 +159,13 @@ export function SettingsHome() {
             const done = tracked.filter((i) => statuses[i.key]?.ok).length
             return (
               <section key={g.key} id={`group-${g.key}`} className="mt-10 scroll-mt-6">
-                <div className="mb-2 flex items-baseline justify-between gap-3 border-b border-zinc-200 pb-2 dark:border-zinc-800">
+                <div className="mb-2 flex items-baseline justify-between gap-3 border-b border-zinc-200 pb-2">
                   <div>
                     <h2 className="text-lg font-semibold">{g.title}</h2>
                     <p className="text-xs text-zinc-500 lg:hidden">{g.desc}</p>
                   </div>
                   {tracked.length > 0 && (
-                    <span className={`flex shrink-0 items-center gap-1 text-xs ${done === tracked.length ? 'text-emerald-700 dark:text-emerald-400' : 'text-zinc-500'}`}>
+                    <span className={`flex shrink-0 items-center gap-1 text-xs ${done === tracked.length ? 'text-emerald-700' : 'text-zinc-500'}`}>
                       {done} of {tracked.length} configured{done === tracked.length && <Check size={13} />}
                     </span>
                   )}
@@ -198,12 +198,12 @@ export function SettingsPage() {
   return (
     <div className={`mx-auto px-4 py-5 md:px-8 md:py-8 ${item.help ? 'max-w-6xl' : 'max-w-4xl'}`}>
       <nav className="mb-4 flex items-center gap-1 text-sm text-zinc-500" aria-label="Breadcrumb">
-        <Link to="/settings" className="flex items-center gap-0.5 hover:text-zinc-900 dark:hover:text-zinc-100"><ChevronLeft size={15} className="lg:hidden" />Settings</Link>
+        <Link to="/settings" className="flex items-center gap-0.5 hover:text-zinc-900"><ChevronLeft size={15} className="lg:hidden" />Settings</Link>
         <ChevronRight size={14} className="hidden text-zinc-300 lg:block" />
-        <Link to={`/settings#${item.group.key}`} className="hidden hover:text-zinc-900 lg:inline dark:hover:text-zinc-100">{item.group.title}</Link>
+        <Link to={`/settings#${item.group.key}`} className="hidden hover:text-zinc-900 lg:inline">{item.group.title}</Link>
       </nav>
       <header className="mb-6 flex items-start gap-4">
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600 dark:bg-brand-500/15">
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600">
           <item.icon size={22} />
         </span>
         <div className="min-w-0">
@@ -214,24 +214,24 @@ export function SettingsPage() {
       </header>
       {/* Narrower screens: help folds into a bar above the content. */}
       {item.help && (
-        <details className="group mb-4 rounded-xl border border-zinc-200 bg-zinc-50/80 text-sm 2xl:hidden dark:border-zinc-800 dark:bg-zinc-900/50">
+        <details className="group mb-4 rounded-xl border border-zinc-200 bg-zinc-50/80 text-sm 2xl:hidden">
           <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-2.5 font-medium">
             <Lightbulb size={15} className="text-amber-500" />{item.help.title}<ChevronRight size={14} className="ml-auto text-zinc-400 transition-transform group-open:rotate-90" />
           </summary>
           <ol className="space-y-2 px-4 pb-4">
-            {item.help.points.map((p, i) => <li key={i} className="flex gap-2.5 text-zinc-600 dark:text-zinc-400"><span className="w-4 shrink-0 text-right text-xs font-semibold text-zinc-400">{i + 1}.</span><span>{p}</span></li>)}
+            {item.help.points.map((p, i) => <li key={i} className="flex gap-2.5 text-zinc-600"><span className="w-4 shrink-0 text-right text-xs font-semibold text-zinc-400">{i + 1}.</span><span>{p}</span></li>)}
           </ol>
         </details>
       )}
       <div className={item.help ? 'grid gap-6 2xl:grid-cols-[minmax(0,1fr)_18rem]' : ''}>
         <div className="min-w-0">{item.element()}</div>
         {item.help && (
-          <aside className="hidden h-fit rounded-xl border border-zinc-200 bg-zinc-50/80 p-5 text-sm 2xl:sticky 2xl:top-6 2xl:block dark:border-zinc-800 dark:bg-zinc-900/50" aria-label="Help">
+          <aside className="hidden h-fit rounded-xl border border-zinc-200 bg-zinc-50/80 p-5 text-sm 2xl:sticky 2xl:top-6 2xl:block" aria-label="Help">
             <h2 className="flex items-center gap-2 font-semibold"><Lightbulb size={15} className="text-amber-500" />{item.help.title}</h2>
             <ol className="mt-3 space-y-2.5">
               {item.help.points.map((p, i) => (
-                <li key={i} className="flex gap-2.5 text-zinc-600 dark:text-zinc-400">
-                  <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white text-[11px] font-semibold text-zinc-500 ring-1 ring-zinc-200 dark:bg-zinc-800 dark:ring-zinc-700">{i + 1}</span>
+                <li key={i} className="flex gap-2.5 text-zinc-600">
+                  <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white text-[11px] font-semibold text-zinc-500 ring-1 ring-zinc-200">{i + 1}</span>
                   <span>{p}</span>
                 </li>
               ))}
@@ -239,9 +239,9 @@ export function SettingsPage() {
           </aside>
         )}
       </div>
-      <div className="mt-8 flex justify-between gap-3 border-t border-zinc-200 pt-4 text-sm dark:border-zinc-800">
-        {prev ? <Link to={`/settings/${prev.key}`} className="flex items-center gap-1 text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100"><ChevronLeft size={15} />{prev.title}</Link> : <span />}
-        {next && <Link to={`/settings/${next.key}`} className="flex items-center gap-1 text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100">{next.title}<ChevronRight size={15} /></Link>}
+      <div className="mt-8 flex justify-between gap-3 border-t border-zinc-200 pt-4 text-sm">
+        {prev ? <Link to={`/settings/${prev.key}`} className="flex items-center gap-1 text-zinc-500 hover:text-zinc-900"><ChevronLeft size={15} />{prev.title}</Link> : <span />}
+        {next && <Link to={`/settings/${next.key}`} className="flex items-center gap-1 text-zinc-500 hover:text-zinc-900">{next.title}<ChevronRight size={15} /></Link>}
       </div>
     </div>
   )

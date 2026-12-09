@@ -8,19 +8,14 @@ import { FormError } from '../../auth/AuthLayout'
 import { get, patch, post } from '../../lib/api'
 import { ago, initials, slaLabel } from '../../lib/format'
 import type { Mailbox, SavedView, Tag, Ticket, TicketGroup, TicketStatus } from '../../lib/types'
+import { DUE_LABEL, FILTER_KEYS, FilterPanel, PANEL_KEYS, type Filters } from './TicketFilters'
 import { ViewsColumn, VIEWS } from './TicketViews'
 import {
   MovePicker, Popover, PRIORITIES, PRIORITY_DOT, PRIORITY_LABEL, STATUS_LABEL, STATUSES, useGroups, useProjectCounts,
 } from './shared'
 
 
-const CATEGORIES = [['primary', 'Primary'], ['updates', 'Updates'], ['promotions', 'Promotions'], ['social', 'Social'], ['forums', 'Forums']] as const
 const CATEGORY_LABEL: Record<string, string> = { '': 'Primary', updates: 'Updates', promotions: 'Promotions', social: 'Social', forums: 'Forums' }
-
-// URL params that make up a filter (and a saved view).
-const FILTER_KEYS = ['view', 'projects', 'groups', 'status', 'priority', 'category', 'mailbox', 'tag', 'q', 'from', 'to', 'due', 'unread', 'sort'] as const
-type Filters = Partial<Record<(typeof FILTER_KEYS)[number], string>>
-const PANEL_KEYS = ['q', 'projects', 'groups', 'status', 'priority', 'category', 'mailbox', 'tag', 'from', 'to', 'due', 'unread'] as const
 
 const SORTS = [
   { key: '', label: 'Last activity' }, { key: 'created', label: 'Date created' },
@@ -168,7 +163,7 @@ export function Tickets() {
       )}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Header: view title and state, sort, count, filters */}
-        <div className="border-b border-zinc-200 bg-white px-3 py-2.5 md:px-5 dark:border-zinc-800 dark:bg-zinc-900">
+        <div className="border-b border-zinc-200 bg-white px-3 py-2.5 md:px-5">
           <div className="flex flex-wrap items-center gap-2">
             <div className="mr-auto flex min-w-0 items-center gap-2">
               {!showViews && <button className="btn-ghost hidden p-1.5 lg:flex" onClick={toggleViews} aria-label="Show views" title="Show views"><PanelLeftOpen size={16} /></button>}
@@ -176,7 +171,7 @@ export function Tickets() {
               {/* Phones (and a hidden column): the views as a menu */}
               <div className={showViews ? 'lg:hidden' : ''}>
                 <Popover width="w-72" button={(o, t) => (
-                  <button onClick={t} aria-haspopup="menu" aria-expanded={o} aria-label="Switch view" className="flex min-w-0 items-center gap-1 rounded-md px-1.5 py-1 hover:bg-zinc-100 dark:hover:bg-zinc-800">
+                  <button onClick={t} aria-haspopup="menu" aria-expanded={o} aria-label="Switch view" className="flex min-w-0 items-center gap-1 rounded-md px-1.5 py-1 hover:bg-zinc-100">
                     <ChevronDown size={16} className="shrink-0 text-zinc-400" />
                   </button>
                 )}>
@@ -185,14 +180,14 @@ export function Tickets() {
                       {(views.data?.items.length ?? 0) > 0 && <p className="px-2 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-wide text-zinc-400">My views</p>}
                       {views.data?.items.map((sv) => (
                         <button key={sv.id} role="menuitem" onClick={() => { close(); pickSaved(sv) }}
-                          className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-zinc-100 dark:hover:bg-zinc-800 ${activeView?.id === sv.id ? 'font-medium text-brand-700 dark:text-brand-50' : ''}`}>
+                          className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-zinc-100 ${activeView?.id === sv.id ? 'font-medium text-brand-700' : ''}`}>
                           <Bookmark size={14} className="shrink-0 text-zinc-400" /><span className="flex-1 truncate">{sv.name}</span><span className="text-xs text-zinc-500">{sv.count || ''}</span>
                         </button>
                       ))}
                       <p className="mt-1 px-2 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-wide text-zinc-400">Default views</p>
                       {VIEWS.map((v) => (
                         <button key={v.key} role="menuitem" title={v.hint} onClick={() => { close(); pickDefault(v.key) }}
-                          className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-zinc-100 dark:hover:bg-zinc-800 ${view === v.key && !activeView ? 'font-medium text-brand-700 dark:text-brand-50' : ''}`}>
+                          className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-zinc-100 ${view === v.key && !activeView ? 'font-medium text-brand-700' : ''}`}>
                           <v.icon size={14} className="text-zinc-400" /><span className="flex-1">{v.label}</span>
                           {!!counts.data?.[v.key] && <span className="text-xs text-zinc-500">{counts.data[v.key]}</span>}
                         </button>
@@ -204,10 +199,10 @@ export function Tickets() {
               <h1 className="truncate text-lg font-semibold tracking-tight">
                 {unsaved && <span className="text-amber-600" title="Changed since the view was saved">*</span>}{activeView?.name ?? vdef.label}
               </h1>
-              <span className="shrink-0 rounded-full bg-zinc-800 px-2 py-0.5 text-xs font-semibold tabular-nums text-white dark:bg-zinc-200 dark:text-zinc-900">{list.isPending ? '…' : total}</span>
+              <span className="shrink-0 rounded-full bg-zinc-800 px-2 py-0.5 text-xs font-semibold tabular-nums text-white">{list.isPending ? '…' : total}</span>
               {unsaved && (
                 <>
-                  <span className="shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-200">Unsaved</span>
+                  <span className="shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-800">Unsaved</span>
                   <button className="btn-ghost shrink-0 p-1.5" onClick={() => updateView.mutate()} disabled={updateView.isPending} aria-label="Save changes to this view" title="Save changes to this view"><Check size={15} /></button>
                   <button className="btn-ghost shrink-0 p-1.5" onClick={() => activeView && pickSaved(activeView)} aria-label="Revert to the saved view" title="Revert to the saved view"><X size={15} /></button>
                 </>
@@ -220,7 +215,7 @@ export function Tickets() {
             </div>
             <label className="flex items-center gap-1 text-sm text-zinc-500">
               <span className="hidden sm:inline">Sort by:</span>
-              <select className="rounded-md border-0 bg-transparent py-1 pl-1 pr-6 text-sm font-medium text-zinc-800 hover:bg-zinc-100 focus:ring-2 focus:ring-brand-400 dark:text-zinc-200 dark:hover:bg-zinc-800" value={f.sort ?? ''} onChange={(e) => set({ sort: e.target.value })} aria-label="Sort">
+              <select className="rounded-md border-0 bg-transparent py-1 pl-1 pr-6 text-sm font-medium text-zinc-800 hover:bg-zinc-100 focus:ring-2 focus:ring-brand-400" value={f.sort ?? ''} onChange={(e) => set({ sort: e.target.value })} aria-label="Sort">
                 {SORTS.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
               </select>
             </label>
@@ -228,13 +223,13 @@ export function Tickets() {
             <button className="btn-ghost p-2" onClick={() => sync.mutate()} disabled={sync.isPending} title="Check mail now" aria-label="Check mail now">
               <RefreshCw size={15} className={sync.isPending || list.isFetching ? 'animate-spin' : ''} />
             </button>
-            <button className={`btn-ghost border border-zinc-200 py-1.5 dark:border-zinc-700 ${showFilters ? 'bg-zinc-100 dark:bg-zinc-800' : ''}`} onClick={toggleFilters} aria-pressed={showFilters}>
+            <button className={`btn-ghost border border-zinc-200 py-1.5 ${showFilters ? 'bg-zinc-100' : ''}`} onClick={toggleFilters} aria-pressed={showFilters}>
               <Filter size={15} />Filters{activeFilters > 0 && <span className="text-brand-600">({activeFilters})</span>}
             </button>
           </div>
           <FormError error={updateView.error} />
           {failing.length > 0 && (
-            <Link to="/settings/mailboxes" className="mt-2 flex items-center gap-2 rounded-md bg-red-50 px-3 py-1.5 text-xs text-red-700 dark:bg-red-950/40 dark:text-red-300">
+            <Link to="/settings/mailboxes" className="mt-2 flex items-center gap-2 rounded-md bg-red-50 px-3 py-1.5 text-xs text-red-700">
               <AlertCircle size={13} />{failing.map((m) => m.email).join(', ')} cannot sync. Check the app password.
             </Link>
           )}
@@ -245,7 +240,7 @@ export function Tickets() {
 
         {/* Bulk bar */}
         {selected.size > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5 border-b border-brand-200 bg-brand-50 px-3 py-2 text-sm md:px-5 dark:border-brand-500/30 dark:bg-brand-500/10" role="toolbar" aria-label="Bulk actions">
+          <div className="flex flex-wrap items-center gap-1.5 border-b border-brand-200 bg-brand-50 px-3 py-2 text-sm md:px-5" role="toolbar" aria-label="Bulk actions">
             <span className="mr-2 font-medium">{selected.size} selected</span>
             <select className="input w-auto py-1 text-sm" value="" onChange={(e) => e.target.value && bulk.mutate({ patch: { status: e.target.value } })} aria-label="Set status">
               <option value="">Status…</option>{STATUSES.filter((s) => s !== 'snoozed').map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
@@ -266,7 +261,7 @@ export function Tickets() {
           </div>
         )}
 
-        <div className="min-h-0 flex-1 overflow-y-auto bg-zinc-50 dark:bg-zinc-950">
+        <div className="min-h-0 flex-1 overflow-y-auto bg-zinc-50">
           {list.isError && <div className="p-4"><FormError error={list.error} /></div>}
           {changed > 0 && (
             // Floats over the list (zero height) so rows never shift under the cursor.
@@ -308,7 +303,7 @@ function TicketRow({ t, index, active, selected, onToggle, onOpen, groupsByProje
   const stop = (e: React.SyntheticEvent) => e.stopPropagation()
   return (
     <li data-row={index} data-ticket={t.id} onClick={onOpen}
-      className={`group relative flex cursor-pointer items-center gap-3 overflow-hidden rounded-lg border bg-white py-2 pl-4 pr-2 transition-shadow hover:shadow-md dark:bg-zinc-900 ${selected ? 'border-brand-300 bg-brand-50/50 dark:border-brand-500/40 dark:bg-brand-500/10' : 'border-zinc-200 dark:border-zinc-800'} ${active ? 'ring-2 ring-brand-400' : ''}`}>
+      className={`group relative flex cursor-pointer items-center gap-3 overflow-hidden rounded-lg border bg-white py-2 pl-4 pr-2 transition-shadow hover:shadow-md ${selected ? 'border-brand-300 bg-brand-50/50' : 'border-zinc-200'} ${active ? 'ring-2 ring-brand-400' : ''}`}>
       {(t.priority === 'high' || t.priority === 'urgent') && <span className={`absolute inset-y-0 left-0 w-1 ${PRIORITY_DOT[t.priority]}`} aria-hidden />}
       <input type="checkbox" className="shrink-0" aria-label={`Select ticket ${t.id}`} checked={selected} onClick={stop} onChange={onToggle} />
       <span className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-white sm:flex" style={{ background: avatarColor(t.requester_email) }}>
@@ -316,20 +311,20 @@ function TicketRow({ t, index, active, selected, onToggle, onOpen, groupsByProje
       </span>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-1.5 empty:hidden">
-          {t.unread && t.status !== 'new' && t.message_count > 1 && <Badge cls="bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-200">They replied</Badge>}
-          {sla?.level === 'overdue' && <Badge cls="bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300">Overdue</Badge>}
-          {t.status === 'snoozed' && <Badge cls="bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-200">Snoozed</Badge>}
-          {t.category && <Badge cls="bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">{CATEGORY_LABEL[t.category]}</Badge>}
+          {t.unread && t.status !== 'new' && t.message_count > 1 && <Badge cls="bg-violet-100 text-violet-800">They replied</Badge>}
+          {sla?.level === 'overdue' && <Badge cls="bg-red-100 text-red-700">Overdue</Badge>}
+          {t.status === 'snoozed' && <Badge cls="bg-violet-100 text-violet-800">Snoozed</Badge>}
+          {t.category && <Badge cls="bg-zinc-100 text-zinc-600">{CATEGORY_LABEL[t.category]}</Badge>}
           {t.tags.slice(0, 3).map((g) => <span key={g.id} className="rounded px-1.5 text-[10px] font-medium leading-4 text-white" style={{ background: g.color }}>{g.name}</span>)}
         </div>
         <p className="mt-0.5 flex min-w-0 items-baseline gap-1.5">
-          <span className={`truncate text-[15px] ${t.unread ? 'font-semibold text-zinc-900 dark:text-zinc-50' : 'font-medium text-zinc-800 dark:text-zinc-200'}`}>{t.subject || '(no subject)'}</span>
+          <span className={`truncate text-[15px] ${t.unread ? 'font-semibold text-zinc-900' : 'font-medium text-zinc-800'}`}>{t.subject || '(no subject)'}</span>
           <span className="shrink-0 font-mono text-xs text-zinc-400">#{t.id}</span>
-          {t.message_count > 1 && <span className="shrink-0 rounded bg-zinc-100 px-1 text-[10px] text-zinc-500 dark:bg-zinc-800">{t.message_count}</span>}
+          {t.message_count > 1 && <span className="shrink-0 rounded bg-zinc-100 px-1 text-[10px] text-zinc-500">{t.message_count}</span>}
         </p>
         <p className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 text-xs text-zinc-500">
           <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: t.mailbox_color }} title={`via ${t.mailbox_email}`} />
-          <span className="truncate font-medium text-zinc-600 dark:text-zinc-400">{who}</span>
+          <span className="truncate font-medium text-zinc-600">{who}</span>
           <span>· Created {ago(t.created_at)}</span>
           {t.last_message_at !== t.created_at && <span>· Updated {ago(t.last_message_at)}</span>}
           {sla && <span className={sla.level === 'overdue' ? 'font-medium text-red-600' : sla.level === 'soon' ? 'font-medium text-amber-600' : ''}>· Response {sla.text.toLowerCase()}</span>}
@@ -371,7 +366,7 @@ function Badge({ cls, children }: { cls: string; children: ReactNode }) {
 // A compact property control: shows a label, opens a native select.
 function RowSelect({ label, value, onChange, display, children }: { label: string; value: string; onChange: (v: string) => void; display: ReactNode; children: ReactNode }) {
   return (
-    <label className="relative flex h-6 cursor-pointer items-center gap-1.5 rounded px-2 text-xs text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800" title={label}>
+    <label className="relative flex h-6 cursor-pointer items-center gap-1.5 rounded px-2 text-xs text-zinc-700 hover:bg-zinc-100" title={label}>
       {display}
       <ChevronDown size={12} className="ml-auto shrink-0 text-zinc-400 opacity-0 group-hover:opacity-100" />
       <select className="absolute inset-0 cursor-pointer opacity-0" aria-label={label} value={value} onChange={(e) => e.target.value && onChange(e.target.value)}>{children}</select>
@@ -389,138 +384,6 @@ function EmptyState({ view, filtered }: { view: string; filtered: boolean }) {
   )
 }
 
-// ---- Filters panel (staged, applied with a button, like Freshdesk) ----
-
-const CREATED_PRESETS: { key: string; label: string; days?: number }[] = [
-  { key: '', label: 'Any time' }, { key: 'today', label: 'Today', days: 0 }, { key: '7', label: 'Last 7 days', days: 7 },
-  { key: '30', label: 'Last 30 days', days: 30 }, { key: '90', label: 'Last 90 days', days: 90 }, { key: 'custom', label: 'Custom range' },
-]
-const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-
-function FilterPanel({ f, set, onClose, mailboxes, tags }: { f: Filters; set: (p: Filters) => void; onClose: () => void; mailboxes: Mailbox[]; tags: Tag[] }) {
-  const projects = useProjectCounts()
-  const groups = useGroups()
-  const fromUrl = () => Object.fromEntries(PANEL_KEYS.map((k) => [k, f[k] ?? ''])) as Filters
-  const [d, setD] = useState<Filters>(fromUrl)
-  const urlKey = PANEL_KEYS.map((k) => f[k] ?? '').join('|')
-  useEffect(() => setD(fromUrl()), [urlKey]) // eslint-disable-line react-hooks/exhaustive-deps
-  const dirty = PANEL_KEYS.some((k) => (d[k] ?? '') !== (f[k] ?? ''))
-  const listOf = (k: keyof Filters) => new Set((d[k] ?? '').split(',').filter(Boolean))
-  const flip = (k: keyof Filters, v: string) => { const s = listOf(k); if (s.has(v)) s.delete(v); else s.add(v); setD({ ...d, [k]: [...s].join(',') }) }
-  const presetOf = (from?: string, to?: string) => (!from && !to ? '' : CREATED_PRESETS.find((p) => p.days !== undefined && from === ymd(new Date(Date.now() - p.days * 86400_000)) && !to)?.key ?? 'custom')
-  const [custom, setCustom] = useState(presetOf(f.from, f.to) === 'custom')
-  const selProjects = listOf('projects')
-  const shownGroups = (groups.data?.items ?? []).filter((g) => selProjects.size === 0 || selProjects.has(String(g.project_id)))
-
-  return (
-    <aside className="fixed inset-y-0 right-0 z-40 flex w-80 max-w-[90vw] flex-col border-l border-zinc-200 bg-white shadow-2xl xl:static xl:z-auto xl:w-72 xl:shadow-none dark:border-zinc-800 dark:bg-zinc-900" aria-label="Filters">
-      <div className="flex items-center justify-between border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
-        <h2 className="flex items-center gap-2 text-sm font-semibold"><Filter size={14} />Filters</h2>
-        <button className="btn-ghost p-1" onClick={onClose} aria-label="Close filters"><X size={15} /></button>
-      </div>
-      <div className="flex-1 overflow-y-auto">
-        <div className="border-b border-zinc-100 px-4 py-3 dark:border-zinc-800">
-          <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-zinc-500" htmlFor="flt-q">Keywords</label>
-          <input id="flt-q" className="input py-1.5 text-sm" placeholder="Subject, sender or text" value={d.q ?? ''}
-            onChange={(e) => setD({ ...d, q: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') set(d) }} />
-        </div>
-        <Section title="Projects" count={selProjects.size}>
-          {projects.data?.items.map((p) => (
-            <CheckRow key={p.project_id} checked={selProjects.has(String(p.project_id))} onChange={() => flip('projects', String(p.project_id))}
-              label={<><span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: p.color }} /><span className="truncate">{p.name}</span></>} count={p.open} />
-          ))}
-        </Section>
-        <Section title="Groups" count={listOf('groups').size}>
-          <CheckRow checked={listOf('groups').has('none')} onChange={() => flip('groups', 'none')} label={<span className="italic">Ungrouped</span>} />
-          {(projects.data?.items ?? []).filter((p) => shownGroups.some((g) => g.project_id === p.project_id)).map((p) => (
-            <div key={p.project_id}>
-              <p className="mt-1.5 px-1 text-[10px] font-semibold uppercase tracking-wide text-zinc-400">{p.name}</p>
-              {shownGroups.filter((g) => g.project_id === p.project_id).map((g) => (
-                <CheckRow key={g.id} checked={listOf('groups').has(String(g.id))} onChange={() => flip('groups', String(g.id))}
-                  label={<><span className="h-2 w-2 shrink-0 rounded-full" style={{ background: g.color }} /><span className="truncate">{g.name}</span></>} count={g.open} />
-              ))}
-            </div>
-          ))}
-        </Section>
-        <Section title="Status" count={listOf('status').size}>
-          {(STATUSES as TicketStatus[]).map((s) => <CheckRow key={s} checked={listOf('status').has(s)} onChange={() => flip('status', s)} label={STATUS_LABEL[s]} />)}
-        </Section>
-        <Section title="Priority" count={listOf('priority').size}>
-          {PRIORITIES.map((p) => <CheckRow key={p} checked={listOf('priority').has(p)} onChange={() => flip('priority', p)} label={<><span className={`h-2 w-2 rounded-full ${PRIORITY_DOT[p]}`} />{PRIORITY_LABEL[p]}</>} />)}
-        </Section>
-        <Section title="Response due" count={d.due ? 1 : 0}>
-          <select className="input py-1.5 text-sm" value={d.due ?? ''} onChange={(e) => setD({ ...d, due: e.target.value })} aria-label="Response due">
-            <option value="">Any</option><option value="overdue">Overdue</option><option value="today">Due today</option><option value="none">No response target</option>
-          </select>
-        </Section>
-        <Section title="Created" count={d.from || d.to ? 1 : 0}>
-          <select className="input py-1.5 text-sm" aria-label="Created" value={custom ? 'custom' : presetOf(d.from, d.to)}
-            onChange={(e) => {
-              const p = CREATED_PRESETS.find((x) => x.key === e.target.value)!
-              if (p.key === 'custom') { setCustom(true); return }
-              setCustom(false)
-              setD({ ...d, from: p.days === undefined ? '' : ymd(new Date(Date.now() - p.days * 86400_000)), to: '' })
-            }}>
-            {CREATED_PRESETS.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
-          </select>
-          {custom && (
-            <div className="mt-2 grid grid-cols-2 gap-2">
-              <input type="date" className="input py-1.5 text-sm" aria-label="Created from" value={d.from ?? ''} onChange={(e) => setD({ ...d, from: e.target.value })} />
-              <input type="date" className="input py-1.5 text-sm" aria-label="Created to" value={d.to ?? ''} onChange={(e) => setD({ ...d, to: e.target.value })} />
-            </div>
-          )}
-        </Section>
-        <Section title="Gmail tab" count={listOf('category').size}>
-          {CATEGORIES.map(([k, l]) => <CheckRow key={k} checked={listOf('category').has(k)} onChange={() => flip('category', k)} label={l} />)}
-        </Section>
-        <Section title="Received in" count={d.mailbox ? 1 : 0}>
-          <select className="input py-1.5 text-sm" value={d.mailbox ?? ''} onChange={(e) => setD({ ...d, mailbox: e.target.value })} aria-label="Received in">
-            <option value="">Any mailbox</option>
-            {mailboxes.map((m) => <option key={m.id} value={m.id}>{m.display_name || m.email}</option>)}
-          </select>
-        </Section>
-        <Section title="Tag" count={d.tag ? 1 : 0}>
-          <select className="input py-1.5 text-sm" value={d.tag ?? ''} onChange={(e) => setD({ ...d, tag: e.target.value })} aria-label="Tag">
-            <option value="">Any tag</option>
-            {tags.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-          </select>
-        </Section>
-        <div className="px-4 py-3">
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={d.unread === '1'} onChange={(e) => setD({ ...d, unread: e.target.checked ? '1' : '' })} />Unread only</label>
-          <p className="mt-3 text-xs text-zinc-500">Picking statuses here overrides the view. Save a combination from the view menu.</p>
-        </div>
-      </div>
-      <div className="flex items-center gap-2 border-t border-zinc-200 px-4 py-3 dark:border-zinc-800">
-        <button className="btn-primary flex-1" onClick={() => set(d)} disabled={!dirty}><Check size={14} />Apply</button>
-        <button className="btn-ghost" onClick={() => { const empty = Object.fromEntries(PANEL_KEYS.map((k) => [k, ''])) as Filters; setD(empty); setCustom(false); set(empty) }}>Clear all</button>
-      </div>
-    </aside>
-  )
-}
-
-function Section({ title, count, children }: { title: string; count: number; children: ReactNode }) {
-  const [open, setOpen] = useState(true)
-  return (
-    <section className="border-b border-zinc-100 px-4 py-3 dark:border-zinc-800">
-      <button className="flex w-full items-center justify-between text-left text-xs font-semibold uppercase tracking-wide text-zinc-500" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
-        <span>{title}{count > 0 && <span className="ml-1.5 rounded-full bg-brand-600 px-1.5 text-[10px] text-white">{count}</span>}</span>
-        <ChevronDown size={13} className={`transition-transform ${open ? '' : '-rotate-90'}`} />
-      </button>
-      {open && <div className="mt-2 space-y-0.5">{children}</div>}
-    </section>
-  )
-}
-
-function CheckRow({ checked, onChange, label, count }: { checked: boolean; onChange: () => void; label: ReactNode; count?: number }) {
-  return (
-    <label className="flex cursor-pointer items-center gap-2 rounded px-1 py-1 text-sm hover:bg-zinc-100 dark:hover:bg-zinc-800">
-      <input type="checkbox" checked={checked} onChange={onChange} />
-      <span className="flex min-w-0 flex-1 items-center gap-1.5">{label}</span>
-      {!!count && <span className="text-xs text-zinc-400">{count}</span>}
-    </label>
-  )
-}
-
 function ActiveChips({ f, set, tags, mailboxes, projectName, groupName }: {
   f: Filters; set: (p: Filters) => void; tags: Tag[]; mailboxes: Mailbox[]; projectName: (id: string) => string; groupName: (id: string) => string
 }) {
@@ -531,9 +394,9 @@ function ActiveChips({ f, set, tags, mailboxes, projectName, groupName }: {
   if (f.status) chips.push(['status', 'Status: ' + many(f.status, (s) => STATUS_LABEL[s as TicketStatus] ?? s), { status: '' }])
   if (f.priority) chips.push(['priority', 'Priority: ' + many(f.priority, (p) => PRIORITY_LABEL[p as keyof typeof PRIORITY_LABEL] ?? p), { priority: '' }])
   if (f.category) chips.push(['category', 'Gmail tab: ' + many(f.category, (c) => CATEGORY_LABEL[c === 'primary' ? '' : c] ?? c), { category: '' }])
-  if (f.due) chips.push(['due', ({ overdue: 'Overdue', today: 'Due today', none: 'No response target' } as Record<string, string>)[f.due] ?? f.due, { due: '' }])
-  if (f.mailbox) chips.push(['mailbox', 'Mailbox: ' + (mailboxes.find((m) => String(m.id) === f.mailbox)?.email ?? f.mailbox), { mailbox: '' }])
-  if (f.tag) chips.push(['tag', 'Tag: ' + (tags.find((t) => String(t.id) === f.tag)?.name ?? f.tag), { tag: '' }])
+  if (f.due) chips.push(['due', DUE_LABEL[f.due] ?? f.due, { due: '' }])
+  if (f.mailbox) chips.push(['mailbox', 'Mailbox: ' + many(f.mailbox, (id) => mailboxes.find((m) => String(m.id) === id)?.email ?? id), { mailbox: '' }])
+  if (f.tag) chips.push(['tag', (f.tag.includes(',') ? 'Tags: ' : 'Tag: ') + many(f.tag, (id) => tags.find((t) => String(t.id) === id)?.name ?? id), { tag: '' }])
   if (f.from || f.to) chips.push(['date', `Created ${f.from || '…'} → ${f.to || 'now'}`, { from: '', to: '' }])
   if (f.unread) chips.push(['unread', 'Unread', { unread: '' }])
   if (f.q) chips.push(['q', `“${f.q}”`, { q: '' }])
@@ -541,8 +404,8 @@ function ActiveChips({ f, set, tags, mailboxes, projectName, groupName }: {
   return (
     <div className="mt-2 flex flex-wrap gap-1.5">
       {chips.map(([k, label, clear]) => (
-        <span key={k} className="inline-flex max-w-full items-center gap-1 rounded-full bg-zinc-100 py-0.5 pl-2.5 pr-1 text-xs text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
-          <span className="truncate">{label}</span><button className="rounded-full p-0.5 hover:bg-zinc-200 dark:hover:bg-zinc-700" onClick={() => set(clear)} aria-label={`Remove ${label}`}><X size={11} /></button>
+        <span key={k} className="inline-flex max-w-full items-center gap-1 rounded-full bg-zinc-100 py-0.5 pl-2.5 pr-1 text-xs text-zinc-700">
+          <span className="truncate">{label}</span><button className="rounded-full p-0.5 hover:bg-zinc-200" onClick={() => set(clear)} aria-label={`Remove ${label}`}><X size={11} /></button>
         </span>
       ))}
       {chips.length > 1 && <button className="text-xs text-brand-600 hover:underline" onClick={() => set(Object.fromEntries(chips.flatMap(([, , c]) => Object.entries(c))) as Filters)}>Clear all</button>}

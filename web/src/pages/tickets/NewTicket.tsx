@@ -64,7 +64,7 @@ export function NewTicket() {
 
   return (
     <form onSubmit={submit} className="flex h-full min-h-0 flex-col">
-      <div className="flex items-center gap-2 border-b border-zinc-200 bg-white px-3 py-2.5 md:px-5 dark:border-zinc-800 dark:bg-zinc-900">
+      <div className="flex items-center gap-2 border-b border-zinc-200 bg-white px-3 py-2.5 md:px-5">
         <Link to="/tickets" className="btn-ghost -ml-1 p-1.5" aria-label="Back to tickets"><ArrowLeft size={18} /></Link>
         <h1 className="text-lg font-semibold tracking-tight">New ticket</h1>
         <span className="hidden text-sm text-zinc-500 sm:inline">· sends an email and opens a ticket for the conversation</span>
@@ -91,7 +91,7 @@ export function NewTicket() {
             {files.length > 0 && (
               <div className="flex flex-wrap gap-2">
                 {files.map((f) => (
-                  <span key={f.id} className="flex items-center gap-1.5 rounded-md border border-zinc-200 px-2 py-1 text-xs dark:border-zinc-700">
+                  <span key={f.id} className="flex items-center gap-1.5 rounded-md border border-zinc-200 px-2 py-1 text-xs">
                     <Paperclip size={12} />{f.filename} <span className="text-zinc-400">{bytes(f.size)}</span>
                     <button type="button" aria-label={`Remove ${f.filename}`} onClick={() => setFiles((c) => c.filter((x) => x.id !== f.id))}><X size={12} /></button>
                   </span>
@@ -108,7 +108,7 @@ export function NewTicket() {
             <FormError error={send.error || addFiles.error} />
           </div>
         </div>
-        <aside className="w-full shrink-0 border-t border-zinc-200 bg-white p-4 text-sm lg:w-80 lg:border-l lg:border-t-0 dark:border-zinc-800 dark:bg-zinc-900" aria-label="Ticket properties">
+        <aside className="w-full shrink-0 border-t border-zinc-200 bg-white p-4 text-sm lg:w-80 lg:border-l lg:border-t-0" aria-label="Ticket properties">
           <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-zinc-500">Properties</h2>
           <div className="space-y-4">
             <div>
@@ -128,7 +128,7 @@ export function NewTicket() {
               <div className="grid grid-cols-4 gap-1" role="radiogroup" aria-label="Priority">
                 {[...PRIORITIES].reverse().map((p) => (
                   <button type="button" key={p} role="radio" aria-checked={priority === p} onClick={() => setPriority(p)}
-                    className={`flex items-center justify-center gap-1 rounded-md border px-1 py-1.5 text-xs ${priority === p ? 'border-brand-500 bg-brand-50 font-medium dark:bg-brand-500/15' : 'border-zinc-200 hover:border-zinc-300 dark:border-zinc-700'}`}>
+                    className={`flex items-center justify-center gap-1 rounded-md border px-1 py-1.5 text-xs ${priority === p ? 'border-brand-500 bg-brand-50 font-medium' : 'border-zinc-200 hover:border-zinc-300'}`}>
                     <span className={`h-1.5 w-1.5 rounded-full ${PRIORITY_DOT[p]}`} />{PRIORITY_LABEL[p]}
                   </button>
                 ))}

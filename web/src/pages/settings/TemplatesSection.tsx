@@ -23,11 +23,11 @@ export function TemplatesSection() {
   return (
     <section className="card p-6">
       <div className="flex items-start justify-between gap-3">
-        <p className="text-sm text-zinc-500">Variables: {TEMPLATE_VARS.map((v) => <code key={v} className="mr-1 rounded bg-zinc-100 px-1 text-xs dark:bg-zinc-800">{v}</code>)}</p>
+        <p className="text-sm text-zinc-500">Variables: {TEMPLATE_VARS.map((v) => <code key={v} className="mr-1 rounded bg-zinc-100 px-1 text-xs">{v}</code>)}</p>
         {!editing && <button className="btn-primary shrink-0" onClick={() => setEditing({ name: '', body: '' })}><Plus size={14} />New</button>}
       </div>
       {editing && (
-        <form onSubmit={submit} className="mt-4 space-y-3 rounded-lg border border-zinc-200 p-4 dark:border-zinc-700">
+        <form onSubmit={submit} className="mt-4 space-y-3 rounded-lg border border-zinc-200 p-4">
           <input className="input" placeholder="Name, e.g. Interview: confirm slot" required maxLength={100}
             value={editing.name ?? ''} onChange={(e) => setEditing({ ...editing, name: e.target.value })} />
           <textarea className="input min-h-32" required placeholder={'Hi {{requester.first_name}},\n\n…'}
@@ -39,7 +39,7 @@ export function TemplatesSection() {
           </div>
         </form>
       )}
-      <div className="mt-4 divide-y divide-zinc-100 dark:divide-zinc-800">
+      <div className="mt-4 divide-y divide-zinc-100">
         {list.data?.items.map((t) => (
           <div key={t.id} className="flex items-start gap-3 py-3">
             <div className="min-w-0 flex-1">

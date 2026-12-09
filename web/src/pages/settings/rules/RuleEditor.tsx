@@ -92,12 +92,12 @@ export function RuleEditor() {
   return (
     <div className="mx-auto max-w-6xl px-4 pt-5 md:px-8 md:pt-8">
       <nav className="mb-4 flex items-center gap-1 text-sm text-zinc-500" aria-label="Breadcrumb">
-        <Link to="/settings" className="hover:text-zinc-900 dark:hover:text-zinc-100">Settings</Link><ChevronRight size={14} className="text-zinc-300" />
-        <Link to="/settings/rules" className="flex items-center gap-0.5 hover:text-zinc-900 dark:hover:text-zinc-100"><ChevronLeft size={14} className="sm:hidden" />Automation rules</Link>
-        <ChevronRight size={14} className="hidden text-zinc-300 sm:block" /><span className="hidden truncate text-zinc-700 sm:inline dark:text-zinc-300">{isNew ? 'New rule' : existing?.name}</span>
+        <Link to="/settings" className="hover:text-zinc-900">Settings</Link><ChevronRight size={14} className="text-zinc-300" />
+        <Link to="/settings/rules" className="flex items-center gap-0.5 hover:text-zinc-900"><ChevronLeft size={14} className="sm:hidden" />Automation rules</Link>
+        <ChevronRight size={14} className="hidden text-zinc-300 sm:block" /><span className="hidden truncate text-zinc-700 sm:inline">{isNew ? 'New rule' : existing?.name}</span>
       </nav>
       <header className="mb-6 flex items-start gap-4">
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-600 dark:bg-amber-500/15"><Zap size={22} /></span>
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-600"><Zap size={22} /></span>
         <div>
           <h1 className="text-xl font-semibold tracking-tight md:text-2xl">{isNew ? 'New rule' : 'Edit rule'}</h1>
           <p className="mt-1 text-sm text-zinc-500">Runs on every incoming email, in order. “Move to” acts when a mail opens a new ticket.</p>
@@ -110,7 +110,7 @@ export function RuleEditor() {
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
             {TEMPLATES.map((t) => (
               <button key={t.name} type="button" onClick={() => setRule({ ...blankRule(), ...structuredClone(t.rule) })}
-                className="rounded-lg border border-zinc-200 bg-white p-3 text-left hover:border-brand-400 dark:border-zinc-800 dark:bg-zinc-900">
+                className="rounded-lg border border-zinc-200 bg-white p-3 text-left hover:border-brand-400">
                 <span className="block text-sm font-medium">{t.name}</span><span className="block text-xs text-zinc-500">{t.about}</span>
               </button>
             ))}
@@ -136,11 +136,11 @@ export function RuleEditor() {
 
           <Card title="When an email arrives">
             <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
-              <span className="text-zinc-600 dark:text-zinc-400">Match</span>
-              <div className="inline-flex rounded-md border border-zinc-200 p-0.5 dark:border-zinc-700" role="radiogroup" aria-label="Match">
+              <span className="text-zinc-600">Match</span>
+              <div className="inline-flex rounded-md border border-zinc-200 p-0.5" role="radiogroup" aria-label="Match">
                 {[[false, 'all conditions'], [true, 'any condition']].map(([v, l]) => (
                   <button key={String(v)} type="button" role="radio" aria-checked={!!rule.match_any === v} onClick={() => set({ match_any: v as boolean })}
-                    className={`rounded px-2.5 py-1 text-xs ${!!rule.match_any === v ? 'bg-brand-600 font-medium text-white' : 'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800'}`}>{l as string}</button>
+                    className={`rounded px-2.5 py-1 text-xs ${!!rule.match_any === v ? 'bg-brand-600 font-medium text-white' : 'text-zinc-600 hover:bg-zinc-100'}`}>{l as string}</button>
                 ))}
               </div>
             </div>
@@ -149,7 +149,7 @@ export function RuleEditor() {
                 const tab = c.field === 'category'
                 const empty = showErrors && !c.value.trim()
                 return (
-                  <div key={i} className="rounded-lg border border-zinc-200 p-3 dark:border-zinc-800">
+                  <div key={i} className="rounded-lg border border-zinc-200 p-3">
                     {i > 0 && <p className="-mt-1 mb-2 text-[11px] font-semibold uppercase tracking-wide text-zinc-400">{rule.match_any ? 'or' : 'and'}</p>}
                     <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-[10rem_11rem_minmax(0,1fr)_auto]">
                       <select className="input py-1.5" aria-label={`Condition ${i + 1} field`} value={c.field}
@@ -174,7 +174,7 @@ export function RuleEditor() {
                     <p className="mt-1.5 text-xs text-zinc-500">{FIELDS.find((f) => f.key === c.field)?.hint}{c.op === 'contains_any' && ' · separate values with commas'}</p>
                     {c.op === 'contains_any' && c.value.includes(',') && (
                       <div className="mt-1.5 flex flex-wrap gap-1">
-                        {c.value.split(',').map((v) => v.trim()).filter(Boolean).map((v) => <span key={v} className="rounded-full bg-zinc-100 px-2 py-0.5 text-[11px] dark:bg-zinc-800">{v}</span>)}
+                        {c.value.split(',').map((v) => v.trim()).filter(Boolean).map((v) => <span key={v} className="rounded-full bg-zinc-100 px-2 py-0.5 text-[11px]">{v}</span>)}
                       </div>
                     )}
                     {empty && <p className="mt-1 text-xs text-red-600">Enter a value.</p>}
@@ -192,7 +192,7 @@ export function RuleEditor() {
                 const empty = showErrors && a.type !== 'mark_read' && !a.value.trim()
                 const groupNames = [...new Set((groups.data?.items ?? []).map((g) => g.name))]
                 return (
-                  <div key={i} className="rounded-lg border border-zinc-200 p-3 dark:border-zinc-800">
+                  <div key={i} className="rounded-lg border border-zinc-200 p-3">
                     <div className="grid gap-2 sm:grid-cols-[13rem_minmax(0,1fr)_auto]">
                       <select className="input py-1.5" aria-label={`Action ${i + 1}`} value={a.type} onChange={(e) => setAct(i, { type: e.target.value as RuleAction['type'], value: '' })}>
                         {ACTIONS.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}
@@ -291,14 +291,14 @@ export function RuleEditor() {
           </section>
           <section className="card p-4 text-sm">
             <h2 className="font-semibold">In plain words</h2>
-            <p className="mt-2 text-zinc-600 dark:text-zinc-400"><b className="font-medium text-zinc-800 dark:text-zinc-200">When</b> {conds.length ? conds.map(describeCondition).join(rule.match_any ? ' or ' : ' and ') : '…'}</p>
-            <p className="mt-1 text-zinc-600 dark:text-zinc-400"><b className="font-medium text-zinc-800 dark:text-zinc-200">Then</b> {acts.length ? acts.map((a) => describeAction(a, names)).join(', ') : '…'}{rule.stop ? ', and stop.' : '.'}</p>
+            <p className="mt-2 text-zinc-600"><b className="font-medium text-zinc-800">When</b> {conds.length ? conds.map(describeCondition).join(rule.match_any ? ' or ' : ' and ') : '…'}</p>
+            <p className="mt-1 text-zinc-600"><b className="font-medium text-zinc-800">Then</b> {acts.length ? acts.map((a) => describeAction(a, names)).join(', ') : '…'}{rule.stop ? ', and stop.' : '.'}</p>
           </section>
         </aside>
       </div>
 
       {/* Sticky action bar */}
-      <div className="sticky bottom-0 z-30 -mx-4 mt-6 border-t border-zinc-200 bg-white/95 backdrop-blur md:-mx-8 dark:border-zinc-800 dark:bg-zinc-900/95">
+      <div className="sticky bottom-0 z-30 -mx-4 mt-6 border-t border-zinc-200 bg-white/95 backdrop-blur md:-mx-8">
         <div className="flex flex-wrap items-center gap-2 px-4 py-3 md:px-8">
           {showErrors && problems.length > 0 && <p className="mr-auto text-sm text-red-600" role="alert">{problems[0]}{problems.length > 1 ? ` (+${problems.length - 1} more)` : ''}</p>}
           {!(showErrors && problems.length > 0) && <p className="mr-auto text-xs text-zinc-500">{dirty ? 'Unsaved changes' : isNew ? '' : 'No changes'}</p>}

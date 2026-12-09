@@ -1,11 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, Plus, Search, Sun, X } from 'lucide-react'
+import { LogOut, Menu, PanelLeftClose, PanelLeftOpen, Plus, Search, X } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useMe } from '../auth/useMe'
 import { RunningTimer } from '../components/Timer'
 import { get, post } from '../lib/api'
-import { useTheme } from '../lib/theme'
 import { TopBar } from './TopBar'
 import { MOBILE_TABS, NAV } from './nav'
 
@@ -28,7 +27,7 @@ function Tip({ show, children }: { show: boolean; children: ReactNode }) {
   if (!show) return null
   return (
     <span role="tooltip"
-      className="pointer-events-none absolute left-full top-1/2 z-50 ml-3 -translate-y-1/2 whitespace-nowrap rounded-md bg-zinc-900 px-2 py-1 text-xs font-medium text-white opacity-0 shadow-lg transition-opacity delay-150 group-hover:opacity-100 group-focus-visible:opacity-100 dark:bg-zinc-700">
+      className="pointer-events-none absolute left-full top-1/2 z-50 ml-3 -translate-y-1/2 whitespace-nowrap rounded-md bg-zinc-900 px-2 py-1 text-xs font-medium text-white opacity-0 shadow-lg transition-opacity delay-150 group-hover:opacity-100 group-focus-visible:opacity-100">
       {children}
     </span>
   )
@@ -39,12 +38,11 @@ function Sidebar({ collapsed, mobile, onToggle, onClose, onLogout }: {
   onToggle?: () => void; onClose?: () => void; onLogout: () => void
 }) {
   const { data: me } = useMe()
-  const theme = useTheme()
   const badges = useNavBadges()
   const c = collapsed && !mobile
   const email = me?.user?.email ?? ''
   const item = 'group relative flex items-center rounded-lg text-sm transition-colors'
-  const idle = 'text-zinc-600 hover:bg-zinc-200/70 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100'
+  const idle = 'text-zinc-600 hover:bg-zinc-200/70 hover:text-zinc-900'
 
   return (
     <>
@@ -61,11 +59,11 @@ function Sidebar({ collapsed, mobile, onToggle, onClose, onLogout }: {
           return (
             <NavLink key={n.to} to={n.to} end={n.to === '/'} aria-label={c ? n.label : undefined}
               className={({ isActive }) => `${item} ${c ? 'h-10 w-10 justify-center' : 'gap-3 px-2.5 py-2'} ${isActive
-                ? 'bg-zinc-200 font-medium text-zinc-900 ring-1 ring-zinc-300/70 dark:bg-zinc-800 dark:text-zinc-50 dark:ring-zinc-700'
+                ? 'bg-zinc-200 font-medium text-zinc-900 ring-1 ring-zinc-300/70'
                 : idle}`}>
               <span className="relative flex">
                 <n.icon size={18} />
-                {c && !!b?.count && <span className={`absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full ring-2 ring-zinc-100 dark:ring-zinc-900 ${tone}`} />}
+                {c && !!b?.count && <span className={`absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full ring-2 ring-zinc-100 ${tone}`} />}
               </span>
               {!c && <span className="flex-1 truncate">{n.label}</span>}
               {!c && !!b?.count && (
@@ -79,12 +77,9 @@ function Sidebar({ collapsed, mobile, onToggle, onClose, onLogout }: {
 
       <RunningTimer mini={c} />
 
-      <div className={`shrink-0 space-y-1 border-t border-zinc-200 py-2 dark:border-zinc-800 ${c ? 'flex flex-col items-center' : 'px-3'} ${mobile ? 'pb-[max(0.5rem,env(safe-area-inset-bottom))]' : ''}`}>
+      <div className={`shrink-0 space-y-1 border-t border-zinc-200 py-2 ${c ? 'flex flex-col items-center' : 'px-3'} ${mobile ? 'pb-[max(0.5rem,env(safe-area-inset-bottom))]' : ''}`}>
         {c ? (
           <>
-            <button className={`${item} ${idle} h-10 w-10 justify-center`} onClick={theme.toggle} aria-label="Toggle theme">
-              {theme.dark ? <Sun size={18} /> : <Moon size={18} />}<Tip show>{theme.dark ? 'Light mode' : 'Dark mode'}</Tip>
-            </button>
             <button className={`${item} ${idle} h-10 w-10 justify-center`} onClick={onLogout} aria-label="Sign out">
               <span className="flex h-7 w-7 items-center justify-center rounded-full bg-brand-600 text-xs font-semibold uppercase text-white">{email.charAt(0) || '?'}</span>
               <Tip show>{email} · Sign out</Tip>
@@ -94,7 +89,6 @@ function Sidebar({ collapsed, mobile, onToggle, onClose, onLogout }: {
           <div className="flex items-center gap-2 px-1 py-1">
             <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-600 text-xs font-semibold uppercase text-white">{email.charAt(0) || '?'}</span>
             <span className="min-w-0 flex-1 truncate text-xs text-zinc-500" title={email}>{email}</span>
-            <button className="btn-ghost p-1.5" onClick={theme.toggle} aria-label="Toggle theme" title="Toggle theme">{theme.dark ? <Sun size={15} /> : <Moon size={15} />}</button>
             <button className="btn-ghost p-1.5" onClick={onLogout} aria-label="Sign out" title="Sign out"><LogOut size={15} /></button>
           </div>
         )}
@@ -103,7 +97,7 @@ function Sidebar({ collapsed, mobile, onToggle, onClose, onLogout }: {
             className={`${item} ${idle} ${c ? 'h-10 w-10 justify-center' : 'w-full gap-3 px-2.5 py-2'}`}>
             {c ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
             {!c && <span className="flex-1 text-left">Collapse</span>}
-            {!c && <kbd className="rounded bg-zinc-200/70 px-1.5 text-[10px] text-zinc-500 dark:bg-zinc-800">[</kbd>}
+            {!c && <kbd className="rounded bg-zinc-200/70 px-1.5 text-[10px] text-zinc-500">[</kbd>}
             <Tip show={c}>Expand <kbd className="ml-1 text-zinc-400">[</kbd></Tip>
           </button>
         )}
@@ -161,12 +155,12 @@ export function Shell() {
   return (
     <div className="flex h-full flex-col md:flex-row">
       {/* Desktop sidebar: full or icon rail */}
-      <aside className={`hidden shrink-0 flex-col border-r border-zinc-200 bg-zinc-100 transition-[width] duration-200 md:flex dark:border-zinc-800 dark:bg-zinc-900 ${collapsed ? 'w-16' : 'w-60'}`}>
+      <aside className={`hidden shrink-0 flex-col border-r border-zinc-200 bg-zinc-100 transition-[width] duration-200 md:flex ${collapsed ? 'w-16' : 'w-60'}`}>
         <Sidebar collapsed={collapsed} onToggle={toggle} onLogout={() => logout.mutate()} />
       </aside>
 
       {/* Mobile top bar */}
-      <header className="flex h-12 shrink-0 items-center gap-1 border-b border-zinc-200 bg-white px-2 pt-[env(safe-area-inset-top)] md:hidden dark:border-zinc-800 dark:bg-zinc-900">
+      <header className="flex h-12 shrink-0 items-center gap-1 border-b border-zinc-200 bg-white px-2 pt-[env(safe-area-inset-top)] md:hidden">
         <button className="btn-ghost p-2" onClick={() => setMenuOpen(true)} aria-label="Open menu"><Menu size={20} /></button>
         <img src="/favicon.svg" alt="" className="h-5 w-5" />
         <span className="font-semibold tracking-tight">workdesk</span>
@@ -179,7 +173,7 @@ export function Shell() {
       {menuOpen && (
         <div className="fixed inset-0 z-50 flex md:hidden" role="dialog" aria-modal="true" aria-label="Menu">
           <div className="absolute inset-0 bg-black/40" onClick={() => setMenuOpen(false)} />
-          <aside className="relative flex w-72 max-w-[85vw] flex-col bg-zinc-100 pt-[env(safe-area-inset-top)] shadow-2xl dark:bg-zinc-900">
+          <aside className="relative flex w-72 max-w-[85vw] flex-col bg-zinc-100 pt-[env(safe-area-inset-top)] shadow-2xl">
             <Sidebar collapsed={false} mobile onClose={() => setMenuOpen(false)} onLogout={() => logout.mutate()} />
           </aside>
         </div>
@@ -193,13 +187,13 @@ export function Shell() {
       </div>
 
       {/* Mobile bottom tabs */}
-      <nav className="grid shrink-0 grid-cols-5 border-t border-zinc-200 bg-white pb-[env(safe-area-inset-bottom)] md:hidden dark:border-zinc-800 dark:bg-zinc-900" aria-label="Primary">
+      <nav className="grid shrink-0 grid-cols-5 border-t border-zinc-200 bg-white pb-[env(safe-area-inset-bottom)] md:hidden" aria-label="Primary">
         {MOBILE_TABS.map((n) => (
           <NavLink key={n.to} to={n.to} end={n.to === '/'}
-            className={({ isActive }) => `flex flex-col items-center gap-0.5 py-1.5 text-[10px] ${isActive ? 'text-brand-600 dark:text-brand-500' : 'text-zinc-500'}`}>
+            className={({ isActive }) => `flex flex-col items-center gap-0.5 py-1.5 text-[10px] ${isActive ? 'text-brand-600' : 'text-zinc-500'}`}>
             <span className="relative flex">
               <n.icon size={20} />
-              {!!badges[n.to]?.count && <span className={`absolute -right-1 -top-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-white dark:ring-zinc-900 ${badges[n.to].urgent ? 'bg-red-500' : 'bg-brand-500'}`} />}
+              {!!badges[n.to]?.count && <span className={`absolute -right-1 -top-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-white ${badges[n.to].urgent ? 'bg-red-500' : 'bg-brand-500'}`} />}
             </span>{n.short}
           </NavLink>
         ))}

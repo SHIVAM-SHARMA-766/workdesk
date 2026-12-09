@@ -98,11 +98,11 @@ export function Composer({ ticket, mode, onMode, onClose, onSent, onResolved }: 
 
   return (
     <section aria-label={note ? 'Add a note' : 'Reply'}
-      className={`overflow-hidden rounded-xl border shadow-sm ${note ? 'border-amber-300 bg-amber-50/70 dark:border-amber-800 dark:bg-amber-950/30' : 'border-brand-300 bg-white dark:border-brand-500/40 dark:bg-zinc-900'}`}>
-      <div className={`flex items-center gap-1 border-b px-2 py-1.5 text-sm ${note ? 'border-amber-200 dark:border-amber-900' : 'border-zinc-100 dark:border-zinc-800'}`}>
+      className={`overflow-hidden rounded-xl border shadow-sm ${note ? 'border-amber-300 bg-amber-50/70' : 'border-brand-300 bg-white'}`}>
+      <div className={`flex items-center gap-1 border-b px-2 py-1.5 text-sm ${note ? 'border-amber-200' : 'border-zinc-100'}`}>
         <div role="tablist" aria-label="Reply or note" className="flex gap-0.5">
-          <button role="tab" aria-selected={!note} className={`btn py-1 ${!note ? 'bg-zinc-100 font-medium dark:bg-zinc-800' : 'text-zinc-500'}`} onClick={() => onMode('reply')}><CornerUpLeft size={14} />Reply</button>
-          <button role="tab" aria-selected={note} className={`btn py-1 ${note ? 'bg-amber-200/70 font-medium dark:bg-amber-900/50' : 'text-zinc-500'}`} onClick={() => onMode('note')}><StickyNote size={14} />Note</button>
+          <button role="tab" aria-selected={!note} className={`btn py-1 ${!note ? 'bg-zinc-100 font-medium' : 'text-zinc-500'}`} onClick={() => onMode('reply')}><CornerUpLeft size={14} />Reply</button>
+          <button role="tab" aria-selected={note} className={`btn py-1 ${note ? 'bg-amber-200/70 font-medium' : 'text-zinc-500'}`} onClick={() => onMode('note')}><StickyNote size={14} />Note</button>
         </div>
         <span className="ml-auto text-xs text-zinc-400" aria-live="polite">{savedNote}</span>
         {body.trim()
@@ -111,7 +111,7 @@ export function Composer({ ticket, mode, onMode, onClose, onSent, onResolved }: 
       </div>
 
       {!note && (
-        <div className="space-y-1.5 border-b border-zinc-100 px-4 py-2 text-sm dark:border-zinc-800">
+        <div className="space-y-1.5 border-b border-zinc-100 px-4 py-2 text-sm">
           <div className="flex items-center gap-2">
             <span className="w-8 text-xs text-zinc-500">To</span>
             <span className="min-w-0 flex-1 truncate">{ticket.requester_name ? `${ticket.requester_name} <${ticket.requester_email}>` : ticket.requester_email}</span>
@@ -138,7 +138,7 @@ export function Composer({ ticket, mode, onMode, onClose, onSent, onResolved }: 
       {!note && files.length > 0 && (
         <div className="flex flex-wrap gap-2 px-4 pb-2">
           {files.map((f) => (
-            <span key={f.id} className="flex items-center gap-1.5 rounded-md border border-zinc-200 px-2 py-1 text-xs dark:border-zinc-700">
+            <span key={f.id} className="flex items-center gap-1.5 rounded-md border border-zinc-200 px-2 py-1 text-xs">
               <Paperclip size={12} />{f.filename} <span className="text-zinc-400">{bytes(f.size)}</span>
               <button aria-label={`Remove ${f.filename}`} onClick={() => setFiles((c) => c.filter((x) => x.id !== f.id))}><X size={12} /></button>
             </span>
@@ -146,11 +146,11 @@ export function Composer({ ticket, mode, onMode, onClose, onSent, onResolved }: 
         </div>
       )}
 
-      <div className={`flex flex-wrap items-center gap-2 border-t px-3 py-2 ${note ? 'border-amber-200 dark:border-amber-900' : 'border-zinc-100 dark:border-zinc-800'}`}>
+      <div className={`flex flex-wrap items-center gap-2 border-t px-3 py-2 ${note ? 'border-amber-200' : 'border-zinc-100'}`}>
         <button className="btn-primary" disabled={!canSend} onClick={() => send.mutate(false)} title="Ctrl+Enter">
           {send.isPending ? 'Sending…' : note ? 'Add note' : 'Send'}
         </button>
-        <button className="btn-ghost border border-zinc-200 dark:border-zinc-700" disabled={!canSend} onClick={() => send.mutate(true)} title="Ctrl+Shift+Enter">
+        <button className="btn-ghost border border-zinc-200" disabled={!canSend} onClick={() => send.mutate(true)} title="Ctrl+Shift+Enter">
           {note ? 'Add and resolve' : 'Send and resolve'}
         </button>
         {!note && (

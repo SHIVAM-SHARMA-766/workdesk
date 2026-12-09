@@ -8,10 +8,10 @@ import { ago, ymd } from '../../lib/format'
 import type { CalEvent } from '../../lib/types'
 
 const KIND = {
-  interview: 'bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-200',
-  follow_up: 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200',
-  due: 'bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-200',
-  offer_deadline: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200',
+  interview: 'bg-violet-100 text-violet-800',
+  follow_up: 'bg-amber-100 text-amber-800',
+  due: 'bg-sky-100 text-sky-800',
+  offer_deadline: 'bg-emerald-100 text-emerald-800',
 }
 
 export function Calendar() {
@@ -53,11 +53,11 @@ export function Calendar() {
           {events.isSuccess && ![...byDay.keys()].some((k) => k.slice(0, 7) === ymd(month).slice(0, 7)) && <p className="py-6 text-center text-sm text-zinc-500">Nothing scheduled this month.</p>}
         </div>
         <div className="card hidden grid-cols-7 overflow-hidden text-xs md:grid">
-          {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => <div key={d} className="border-b border-zinc-200 bg-zinc-50 px-2 py-1.5 font-medium text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900">{d}</div>)}
+          {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => <div key={d} className="border-b border-zinc-200 bg-zinc-50 px-2 py-1.5 font-medium text-zinc-500">{d}</div>)}
           {days.map((d) => {
             const k = ymd(d)
             return (
-              <div key={k} className={`min-h-24 border-b border-r border-zinc-100 p-1 dark:border-zinc-800 ${d.getMonth() === month.getMonth() ? '' : 'bg-zinc-50/60 dark:bg-zinc-900/40'}`}>
+              <div key={k} className={`min-h-24 border-b border-r border-zinc-100 p-1 ${d.getMonth() === month.getMonth() ? '' : 'bg-zinc-50/60'}`}>
                 <div className={`mb-1 text-right ${k === today ? 'font-bold text-brand-600' : 'text-zinc-500'}`}>{d.getDate()}</div>
                 {(byDay.get(k) ?? []).map((e) => (
                   <Link key={e.uid} to={e.href} title={e.title} className={`mb-0.5 block truncate rounded px-1 py-0.5 ${KIND[e.kind]}`}>
@@ -88,8 +88,8 @@ export function FeedPanel() {
       <p className="mt-1 text-xs text-zinc-500">Subscribe in Google Calendar (Other calendars → From URL). Interviews get a 30-minute reminder. Google refreshes every few hours.</p>
       {s?.active && !url && <p className="mt-3 text-xs">Active since {new Date(s.created_at!).toLocaleDateString()}{s.last_used_at ? `, last fetched ${ago(s.last_used_at)}` : ', not fetched yet'}.</p>}
       {url && (
-        <div className="mt-3 rounded-lg bg-emerald-50 p-2 dark:bg-emerald-950/40">
-          <p className="mb-1 text-xs text-emerald-800 dark:text-emerald-200">Copy it now; it won't be shown again. Anyone with it can read your schedule.</p>
+        <div className="mt-3 rounded-lg bg-emerald-50 p-2">
+          <p className="mb-1 text-xs text-emerald-800">Copy it now; it won't be shown again. Anyone with it can read your schedule.</p>
           <input className="input font-mono text-[11px]" readOnly value={url} onFocus={(e) => e.target.select()} />
           <button className="btn-ghost mt-1 py-1 text-xs" onClick={() => { navigator.clipboard.writeText(url); setCopied(true) }}><Copy size={12} />{copied ? 'Copied' : 'Copy'}</button>
         </div>

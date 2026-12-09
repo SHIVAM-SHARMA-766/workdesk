@@ -64,7 +64,7 @@ export function RulesList() {
           <p className="mt-1 text-sm text-zinc-500">Rules sort and prioritise mail as it arrives. Start from a template:</p>
           <div className="mx-auto mt-5 grid max-w-xl gap-2 sm:grid-cols-2">
             {TEMPLATES.map((t, i) => (
-              <Link key={t.name} to={`/settings/rules/new?template=${i}`} className="rounded-lg border border-zinc-200 p-3 text-left hover:border-brand-400 dark:border-zinc-700">
+              <Link key={t.name} to={`/settings/rules/new?template=${i}`} className="rounded-lg border border-zinc-200 p-3 text-left hover:border-brand-400">
                 <span className="block text-sm font-medium">{t.name}</span><span className="block text-xs text-zinc-500">{t.about}</span>
               </Link>
             ))}
@@ -76,32 +76,32 @@ export function RulesList() {
         {items.map((r, i) => {
           const mailbox = mbs.data?.items.find((m) => m.id === r.mailbox_id)
           return (
-            <li key={r.id} className={`card flex gap-3 p-4 ${r.enabled ? '' : 'bg-zinc-50/70 dark:bg-zinc-900/40'}`}>
+            <li key={r.id} className={`card flex gap-3 p-4 ${r.enabled ? '' : 'bg-zinc-50/70'}`}>
               <div className="flex shrink-0 flex-col items-center gap-0.5">
-                <button className="rounded p-0.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 disabled:opacity-20 dark:hover:bg-zinc-800" disabled={i === 0 || move.isPending}
+                <button className="rounded p-0.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 disabled:opacity-20" disabled={i === 0 || move.isPending}
                   onClick={() => move.mutate({ from: i, to: i - 1 })} aria-label={`Move ${r.name} up`} title="Run earlier"><ArrowUp size={13} /></button>
-                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-zinc-100 text-[11px] font-semibold text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">{i + 1}</span>
-                <button className="rounded p-0.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 disabled:opacity-20 dark:hover:bg-zinc-800" disabled={i === items.length - 1 || move.isPending}
+                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-zinc-100 text-[11px] font-semibold text-zinc-600">{i + 1}</span>
+                <button className="rounded p-0.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 disabled:opacity-20" disabled={i === items.length - 1 || move.isPending}
                   onClick={() => move.mutate({ from: i, to: i + 1 })} aria-label={`Move ${r.name} down`} title="Run later"><ArrowDown size={13} /></button>
               </div>
               <div className={`min-w-0 flex-1 ${r.enabled ? '' : 'opacity-60'}`}>
                 <div className="flex flex-wrap items-center gap-2">
                   <Link to={`/settings/rules/${r.id}`} className="font-medium hover:underline">{r.name}</Link>
-                  <span className="rounded bg-zinc-100 px-1.5 py-0.5 text-[11px] text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">{mailbox ? mailbox.email : 'All mailboxes'}</span>
-                  {r.stop && <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[11px] text-amber-800 dark:bg-amber-950/50 dark:text-amber-200" title="Later rules are skipped when this one matches">Stops later rules</span>}
-                  {!r.enabled && <span className="rounded bg-zinc-200 px-1.5 py-0.5 text-[11px] text-zinc-600 dark:bg-zinc-800">Off</span>}
+                  <span className="rounded bg-zinc-100 px-1.5 py-0.5 text-[11px] text-zinc-600">{mailbox ? mailbox.email : 'All mailboxes'}</span>
+                  {r.stop && <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[11px] text-amber-800" title="Later rules are skipped when this one matches">Stops later rules</span>}
+                  {!r.enabled && <span className="rounded bg-zinc-200 px-1.5 py-0.5 text-[11px] text-zinc-600">Off</span>}
                 </div>
-                <p className="mt-1.5 text-sm text-zinc-600 dark:text-zinc-400">
+                <p className="mt-1.5 text-sm text-zinc-600">
                   <span className="font-medium text-zinc-500">When</span> {r.conditions.map(describeCondition).join(r.match_any ? ' or ' : ' and ')}
                 </p>
-                <p className="text-sm text-zinc-600 dark:text-zinc-400"><span className="font-medium text-zinc-500">Then</span> {r.actions.map((a) => describeAction(a, names)).join(', ')}</p>
+                <p className="text-sm text-zinc-600"><span className="font-medium text-zinc-500">Then</span> {r.actions.map((a) => describeAction(a, names)).join(', ')}</p>
                 <p className="mt-1.5 text-xs text-zinc-400">{r.hits} match{r.hits === 1 ? '' : 'es'}{r.last_hit_at ? ` · last ${ago(r.last_hit_at)}` : ' · never matched yet'}</p>
-                {notes[r.id] && <p className="mt-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-400" role="status">{notes[r.id]}</p>}
+                {notes[r.id] && <p className="mt-1.5 text-xs font-medium text-emerald-700" role="status">{notes[r.id]}</p>}
               </div>
               <div className="flex shrink-0 flex-col items-end gap-1.5 sm:flex-row sm:items-start">
                 <label className="flex cursor-pointer items-center gap-2 text-xs text-zinc-500" title={r.enabled ? 'Turn off' : 'Turn on'}>
                   <input type="checkbox" className="peer sr-only" checked={r.enabled} onChange={() => toggle.mutate(r)} aria-label={`${r.name} on`} />
-                  <span className="relative h-5 w-9 rounded-full bg-zinc-300 transition-colors after:absolute after:left-0.5 after:top-0.5 after:h-4 after:w-4 after:rounded-full after:bg-white after:transition-transform peer-checked:bg-emerald-500 peer-checked:after:translate-x-4 peer-focus-visible:ring-2 peer-focus-visible:ring-brand-400 dark:bg-zinc-700" />
+                  <span className="relative h-5 w-9 rounded-full bg-zinc-300 transition-colors after:absolute after:left-0.5 after:top-0.5 after:h-4 after:w-4 after:rounded-full after:bg-white after:transition-transform peer-checked:bg-emerald-500 peer-checked:after:translate-x-4 peer-focus-visible:ring-2 peer-focus-visible:ring-brand-400" />
                 </label>
                 <div className="flex items-center">
                   <Link to={`/settings/rules/${r.id}`} className="btn-ghost p-1.5" aria-label={`Edit ${r.name}`} title="Edit"><Pencil size={14} /></Link>

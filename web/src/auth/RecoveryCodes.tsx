@@ -12,7 +12,7 @@ export function RecoveryCodes({ codes }: { codes: string[] }) {
   }
   return (
     <div>
-      <div className="grid grid-cols-2 gap-2 rounded-lg bg-zinc-100 p-4 font-mono text-sm dark:bg-zinc-800">
+      <div className="grid grid-cols-2 gap-2 rounded-lg bg-zinc-100 p-4 font-mono text-sm">
         {codes.map((c) => <span key={c}>{c}</span>)}
       </div>
       <div className="mt-3 flex gap-2">

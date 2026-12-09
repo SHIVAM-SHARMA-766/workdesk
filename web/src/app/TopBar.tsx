@@ -14,10 +14,10 @@ export function TopBar({ searchRef }: { searchRef: RefObject<HTMLInputElement | 
   const [q, setQ] = useState('')
   if (location.pathname === '/search') return null // the page has its own big box
   return (
-    <header className="hidden h-12 shrink-0 items-center gap-3 border-b border-zinc-200 bg-white px-4 md:flex dark:border-zinc-800 dark:bg-zinc-900">
+    <header className="hidden h-12 shrink-0 items-center gap-3 border-b border-zinc-200 bg-white px-4 md:flex">
       <form className="relative w-full max-w-md" role="search" onSubmit={(e) => { e.preventDefault(); navigate(q.trim() ? `/search?q=${encodeURIComponent(q.trim())}` : '/search'); setQ('') }}>
         <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
-        <input ref={searchRef} className="input h-8 bg-zinc-50 py-1 pl-9 pr-16 text-sm dark:bg-zinc-950" placeholder="Search tickets, issues, pages, contacts…"
+        <input ref={searchRef} className="input h-8 bg-zinc-50 py-1 pl-9 pr-16 text-sm" placeholder="Search tickets, issues, pages, contacts…"
           aria-label="Search everything" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') { setQ(''); e.currentTarget.blur() } }} />
         <span className="pointer-events-none absolute right-2 top-1/2 flex -translate-y-1/2 gap-0.5"><kbd className="kbd">Ctrl</kbd><kbd className="kbd">K</kbd></span>
       </form>
@@ -42,7 +42,7 @@ export function NewMenu() {
     onSuccess: (d) => navigate(`/canvas/${d.id}`),
   })
   const today = useMutation({ mutationFn: () => get<{ id: number }>('/api/kb/daily'), onSuccess: (p) => navigate(`/kb/${p.id}`) })
-  const item = 'flex w-full items-center gap-2.5 rounded px-2 py-2 text-left text-sm hover:bg-zinc-100 dark:hover:bg-zinc-800'
+  const item = 'flex w-full items-center gap-2.5 rounded px-2 py-2 text-left text-sm hover:bg-zinc-100'
   return (
     <Popover align="right" width="w-60" button={(open, toggle) => (
       <button className={`btn-primary h-8 py-1 ${open ? 'ring-2 ring-brand-300' : ''}`} onClick={toggle} aria-haspopup="menu" aria-expanded={open}>

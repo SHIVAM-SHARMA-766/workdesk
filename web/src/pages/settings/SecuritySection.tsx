@@ -32,7 +32,7 @@ export function SecuritySection() {
       <p className="mt-1 text-sm">Recovery codes left: <b>{me?.recovery_codes_remaining}</b> of 10</p>
       {codes ? (
         <div className="mt-3">
-          <p className="mb-2 text-sm text-amber-700 dark:text-amber-300">New codes. The old ones no longer work. Save these now.</p>
+          <p className="mb-2 text-sm text-amber-700">New codes. The old ones no longer work. Save these now.</p>
           <RecoveryCodes codes={codes} />
         </div>
       ) : (
@@ -43,7 +43,7 @@ export function SecuritySection() {
         </form>
       )}
       <div className="mt-2"><FormError error={regen.error} /></div>
-      <hr className="my-5 border-zinc-200 dark:border-zinc-800" />
+      <hr className="my-5 border-zinc-200" />
       <button className="btn-danger" onClick={() => confirm('Sign out on every device, including this one?') && logoutAll.mutate()}>
         Sign out everywhere
       </button>

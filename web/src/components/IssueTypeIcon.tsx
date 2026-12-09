@@ -17,5 +17,5 @@ export function IssueTypeIcon({ type, size = 14 }: { type: IssueType; size?: num
 }
 
 export const PRIORITY_DOT: Record<string, string> = {
-  urgent: 'bg-red-600', high: 'bg-amber-500', normal: 'bg-zinc-300 dark:bg-zinc-600', low: 'bg-zinc-200 dark:bg-zinc-700',
+  urgent: 'bg-red-600', high: 'bg-amber-500', normal: 'bg-zinc-300', low: 'bg-zinc-200',
 }

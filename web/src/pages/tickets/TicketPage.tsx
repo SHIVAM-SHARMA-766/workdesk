@@ -234,12 +234,12 @@ export function TicketPage() {
   const properties = (
     <section className="flex flex-col xl:h-full" aria-label="Properties">
       <div className="flex-1 xl:overflow-y-auto">
-        <div className="border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
+        <div className="border-b border-zinc-200 px-4 py-3">
           <div className="flex items-center justify-between gap-2">
             <p className="text-lg font-semibold">{STATUS_LABEL[t.status]}</p>
             {dirty
-              ? <span className="text-xs font-medium text-amber-700 dark:text-amber-400">{changed.size} unsaved change{changed.size === 1 ? '' : 's'}</span>
-              : savedAt ? <span className="flex items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-400" role="status"><Check size={12} />Updated</span> : null}
+              ? <span className="text-xs font-medium text-amber-700">{changed.size} unsaved change{changed.size === 1 ? '' : 's'}</span>
+              : savedAt ? <span className="flex items-center gap-1 text-xs font-medium text-emerald-700" role="status"><Check size={12} />Updated</span> : null}
           </div>
           <div className="mt-1.5 space-y-1.5 text-xs">
             {sla && t.sla_due_at && (
@@ -248,19 +248,19 @@ export function TicketPage() {
                 <span><span className="font-medium">{sla.text}</span><span className="block text-zinc-500">{fullTime(t.sla_due_at)}</span></span>
               </p>
             )}
-            {t.status === 'snoozed' && t.snoozed_until && <p className="text-violet-700 dark:text-violet-300">Snoozed until {fullTime(t.snoozed_until)}</p>}
-            {t.follow_up_at && <p className="text-sky-700 dark:text-sky-300" title="Reopens if they have not replied">Follow up {fullTime(t.follow_up_at)}</p>}
+            {t.status === 'snoozed' && t.snoozed_until && <p className="text-violet-700">Snoozed until {fullTime(t.snoozed_until)}</p>}
+            {t.follow_up_at && <p className="text-sky-700" title="Reopens if they have not replied">Follow up {fullTime(t.follow_up_at)}</p>}
             {!sla && !t.snoozed_until && !t.follow_up_at && <p className="text-zinc-500">No response target running</p>}
           </div>
         </div>
 
         {pendingLeave && (
-          <div className="space-y-2 border-b border-amber-200 bg-amber-50 px-4 py-3 text-sm dark:border-amber-900 dark:bg-amber-950/40" role="alert">
-            <p className="font-medium text-amber-900 dark:text-amber-200">You have changes that are not saved yet.</p>
+          <div className="space-y-2 border-b border-amber-200 bg-amber-50 px-4 py-3 text-sm" role="alert">
+            <p className="font-medium text-amber-900">You have changes that are not saved yet.</p>
             <div className="flex flex-wrap gap-2">
               <button className="btn-primary py-1" disabled={save.isPending}
                 onClick={() => { const run = pendingLeave.run; save.mutate(undefined, { onSuccess: () => { setBlocked(null); run() } }) }}>Update and continue</button>
-              <button className="btn-ghost border border-zinc-300 py-1 dark:border-zinc-700" onClick={() => { const run = pendingLeave.run; setBlocked(null); discardEdits(); run() }}>Discard and continue</button>
+              <button className="btn-ghost border border-zinc-300 py-1" onClick={() => { const run = pendingLeave.run; setBlocked(null); discardEdits(); run() }}>Discard and continue</button>
               <button className="btn-ghost py-1" onClick={() => setBlocked(null)}>Stay</button>
             </div>
           </div>
@@ -275,17 +275,17 @@ export function TicketPage() {
                 if (!g) return null
                 const fresh = !base.tags.includes(tid)
                 return (
-                  <span key={tid} className={`inline-flex items-center gap-1 rounded-full py-0.5 pl-2 pr-1 text-xs text-white ${fresh ? 'ring-2 ring-amber-400 ring-offset-1 dark:ring-offset-zinc-900' : ''}`} style={{ background: g.color }}>
+                  <span key={tid} className={`inline-flex items-center gap-1 rounded-full py-0.5 pl-2 pr-1 text-xs text-white ${fresh ? 'ring-2 ring-amber-400 ring-offset-1' : ''}`} style={{ background: g.color }}>
                     {g.name}<button className="rounded-full px-1 hover:bg-black/20" onClick={() => edit({ tags: eff.tags.filter((x) => x !== tid) })} aria-label={`Remove tag ${g.name}`}>×</button>
                   </span>
                 )
               })}
-              <Popover width="w-56" button={(open, toggle) => <button className={`btn-ghost border border-dashed border-zinc-300 px-2 py-0.5 text-xs dark:border-zinc-700 ${open ? 'bg-zinc-200 dark:bg-zinc-800' : ''}`} onClick={toggle} aria-label="Add tags"><TagIcon size={12} />Add tag</button>}>
+              <Popover width="w-56" button={(open, toggle) => <button className={`btn-ghost border border-dashed border-zinc-300 px-2 py-0.5 text-xs ${open ? 'bg-zinc-200' : ''}`} onClick={toggle} aria-label="Add tags"><TagIcon size={12} />Add tag</button>}>
                 {() => (
                   <div className="max-h-64 overflow-y-auto">
                     {allTags.length === 0 && <Link to="/settings/tags" className="block p-2 text-xs text-brand-600">Create tags in Settings</Link>}
                     {allTags.map((g) => (
-                      <label key={g.id} className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-zinc-100 dark:hover:bg-zinc-800">
+                      <label key={g.id} className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-zinc-100">
                         <input type="checkbox" checked={eff.tags.includes(g.id)}
                           onChange={(e) => edit({ tags: (e.target.checked ? [...eff.tags, g.id] : eff.tags.filter((x) => x !== g.id)).sort((a, b) => a - b) })} />
                         <span className="h-2.5 w-2.5 rounded-full" style={{ background: g.color }} />{g.name}
@@ -347,11 +347,11 @@ export function TicketPage() {
         </div>
       </div>
 
-      <div className="sticky bottom-0 flex items-center gap-2 border-t border-zinc-200 bg-white px-4 py-3 dark:border-zinc-800 dark:bg-zinc-900">
+      <div className="sticky bottom-0 flex items-center gap-2 border-t border-zinc-200 bg-white px-4 py-3">
         <button className="btn-primary flex-1 justify-center" disabled={!dirty || save.isPending} onClick={() => save.mutate()} title="Ctrl+S">
           {save.isPending ? 'Updating…' : 'Update'}
         </button>
-        {dirty && <button className="btn-ghost border border-zinc-200 dark:border-zinc-700" disabled={save.isPending} onClick={discardEdits}>Discard</button>}
+        {dirty && <button className="btn-ghost border border-zinc-200" disabled={save.isPending} onClick={discardEdits}>Discard</button>}
       </div>
       {save.error && <div className="px-4 pb-3"><FormError error={save.error} /></div>}
     </section>
@@ -366,7 +366,7 @@ export function TicketPage() {
     if (foldedIds.has(m.id)) {
       if (m.id === folded[0].id) thread.push({ at: m.sent_at, node: (
         <button key="fold" className="flex w-full items-center gap-3 text-xs text-zinc-500 hover:text-brand-600" onClick={() => setExpandAll(id)}>
-          <span className="h-px flex-1 bg-zinc-200 dark:bg-zinc-800" />{folded.length} earlier message{folded.length === 1 ? '' : 's'}<span className="h-px flex-1 bg-zinc-200 dark:bg-zinc-800" />
+          <span className="h-px flex-1 bg-zinc-200" />{folded.length} earlier message{folded.length === 1 ? '' : 's'}<span className="h-px flex-1 bg-zinc-200" />
         </button>) })
       return
     }
@@ -384,7 +384,7 @@ export function TicketPage() {
   }
   thread.sort((a, b) => a.at.localeCompare(b.at))
 
-  const barBtn = 'btn-ghost shrink-0 border border-zinc-200 bg-white py-1.5 dark:border-zinc-700 dark:bg-zinc-900'
+  const barBtn = 'btn-ghost shrink-0 border border-zinc-200 bg-white py-1.5'
   const backView = new URLSearchParams(navState.back ?? '').get('view') ?? 'inbox'
 
   return (
@@ -397,18 +397,18 @@ export function TicketPage() {
       )}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Toolbar */}
-        <header className="border-b border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
+        <header className="border-b border-zinc-200 bg-white">
           <div className="flex items-center gap-1.5 overflow-x-auto px-3 py-2 md:px-4" role="toolbar" aria-label="Ticket actions">
             {!listOpen && <button className="btn-ghost hidden shrink-0 p-1.5 lg:flex" onClick={toggleList} aria-label="Show ticket list" title="Show ticket list"><PanelLeftOpen size={16} /></button>}
             <button className="btn-ghost shrink-0 p-1.5" onClick={() => leave(() => nav(back))} aria-label="Back to tickets" title="Back to tickets (Esc)"><ArrowLeft size={17} /></button>
-            <span className="mx-0.5 h-5 w-px shrink-0 bg-zinc-200 dark:bg-zinc-700" />
+            <span className="mx-0.5 h-5 w-px shrink-0 bg-zinc-200" />
             <button className={barBtn} onClick={() => startCompose('reply')} title="Reply (r)"><CornerUpLeft size={14} />Reply</button>
             <button className={barBtn} onClick={() => startCompose('note')} title="Add an internal note (n)"><StickyNote size={14} />Note</button>
             {done
               ? <button className={barBtn} onClick={() => update.mutate({ status: 'open' })} disabled={update.isPending}><RotateCcw size={14} />Reopen</button>
-              : <button className={`${barBtn} text-emerald-700 dark:text-emerald-400`} onClick={() => closeOut.mutate({ status: 'resolved', tid: id })} disabled={closeOut.isPending}
+              : <button className={`${barBtn} text-emerald-700`} onClick={() => closeOut.mutate({ status: 'resolved', tid: id })} disabled={closeOut.isPending}
                 title={dirty ? 'Save your changes, resolve and open the next ticket (e)' : nextId ? 'Resolve and open the next ticket (e)' : 'Resolve (e)'}><CheckCircle2 size={14} />Resolve</button>}
-            <Popover width="w-64" button={(open, toggle) => <button className={`${barBtn} ${open ? 'bg-zinc-100 dark:bg-zinc-800' : ''}`} onClick={toggle} aria-haspopup="menu" aria-expanded={open}><Bell size={14} />Snooze<ChevronDown size={12} className="text-zinc-400" /></button>}>
+            <Popover width="w-64" button={(open, toggle) => <button className={`${barBtn} ${open ? 'bg-zinc-100' : ''}`} onClick={toggle} aria-haspopup="menu" aria-expanded={open}><Bell size={14} />Snooze<ChevronDown size={12} className="text-zinc-400" /></button>}>
               {(close) => <SnoozeMenu onPick={(at) => { close(); update.mutate({ status: 'snoozed', snoozed_until: at.toISOString() }) }} />}
             </Popover>
             {t.status !== 'spam' && (
@@ -417,23 +417,23 @@ export function TicketPage() {
               </ConfirmButton>
             )}
             {unsubKind && (lastUnsub && lastUnsub.data?.method !== 'link'
-              ? <span className="flex shrink-0 items-center gap-1 rounded-md bg-emerald-50 px-2 py-1.5 text-xs text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300" title={fullTime(lastUnsub.at)}><MailMinus size={13} />Unsubscribed {ago(lastUnsub.at)}</span>
+              ? <span className="flex shrink-0 items-center gap-1 rounded-md bg-emerald-50 px-2 py-1.5 text-xs text-emerald-800" title={fullTime(lastUnsub.at)}><MailMinus size={13} />Unsubscribed {ago(lastUnsub.at)}</span>
               : <ConfirmButton className={barBtn} onConfirm={() => unsubscribe.mutate()} disabled={unsubscribe.isPending}
                 confirmLabel={unsubKind === 'email' ? 'Send unsubscribe email?' : unsubKind === 'link' ? 'Open unsubscribe page?' : 'Unsubscribe?'}
                 title={unsubKind === 'one-click' ? 'Ask the sender to stop this mail (one click, no email sent)' : unsubKind === 'email' ? 'Sends an unsubscribe email from this mailbox' : 'Opens the sender’s unsubscribe page'}
                 ariaLabel="Unsubscribe from this sender"><MailMinus size={14} />{unsubscribe.isPending ? 'Unsubscribing…' : 'Unsubscribe'}</ConfirmButton>)}
-            <Popover width="w-64" button={(open, toggle) => <button className={`${barBtn} px-2 ${open ? 'bg-zinc-100 dark:bg-zinc-800' : ''}`} onClick={toggle} aria-label="More actions" title="More actions" aria-haspopup="menu" aria-expanded={open}><MoreVertical size={14} /></button>}>
+            <Popover width="w-64" button={(open, toggle) => <button className={`${barBtn} px-2 ${open ? 'bg-zinc-100' : ''}`} onClick={toggle} aria-label="More actions" title="More actions" aria-haspopup="menu" aria-expanded={open}><MoreVertical size={14} /></button>}>
               {(close) => (
                 <div className="max-h-[70vh] overflow-y-auto text-sm" role="menu">
                   <MenuItem icon={<MailOpen size={14} />} onClick={() => { close(); leave(() => markUnread.mutate()) }}>Mark as unread and go back</MenuItem>
-                  <p className="mt-1 border-t border-zinc-100 px-2 pb-1 pt-2 text-[11px] font-medium uppercase tracking-wide text-zinc-400 dark:border-zinc-800">Create board issue in</p>
+                  <p className="mt-1 border-t border-zinc-100 px-2 pb-1 pt-2 text-[11px] font-medium uppercase tracking-wide text-zinc-400">Create board issue in</p>
                   {boards.data?.items.filter((p) => !p.archived).map((p) => (
                     <MenuItem key={p.id} icon={<KanbanSquare size={14} />} disabled={toIssue.isPending} onClick={() => { close(); leave(() => toIssue.mutate(p.id)) }}>
                       <span className="rounded px-1 font-mono text-[10px] text-white" style={{ background: p.color }}>{p.key}</span>{p.name}
                     </MenuItem>
                   ))}
                   {boards.data?.items.length === 0 && <Link to="/boards" className="block px-2 py-1.5 text-xs text-brand-600">Create a board first</Link>}
-                  <p className="mt-1 border-t border-zinc-100 px-2 pb-1 pt-2 text-[11px] font-medium uppercase tracking-wide text-zinc-400 dark:border-zinc-800">Draft knowledge article in</p>
+                  <p className="mt-1 border-t border-zinc-100 px-2 pb-1 pt-2 text-[11px] font-medium uppercase tracking-wide text-zinc-400">Draft knowledge article in</p>
                   {kbSpaces.data?.items.filter((s) => s.kind === 'normal').map((s) => (
                     <MenuItem key={s.id} icon={<BookOpen size={14} />} disabled={toArticle.isPending} onClick={() => { close(); leave(() => toArticle.mutate(s.id)) }}>
                       <span className="h-2 w-2 rounded-full" style={{ background: s.color }} />{s.name}
@@ -444,15 +444,15 @@ export function TicketPage() {
             </Popover>
 
             <div className="ml-auto flex shrink-0 items-center gap-1.5 pl-2">
-              <button className={`${barBtn} hidden sm:flex ${showActivity ? 'border-brand-300 bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-50' : ''}`} aria-pressed={showActivity}
+              <button className={`${barBtn} hidden sm:flex ${showActivity ? 'border-brand-300 bg-brand-50 text-brand-700' : ''}`} aria-pressed={showActivity}
                 onClick={() => { setShowActivity(!showActivity); localStorage.setItem('wd.ticket.activity', showActivity ? '0' : '1') }} title="Show changes and rules between messages">
                 <Activity size={14} />Activities
               </button>
               {ids.length > 1 && pos >= 0 && (
-                <div className="flex items-center rounded-md border border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-900">
-                  <button className="p-1.5 text-zinc-500 hover:text-zinc-900 disabled:opacity-30 dark:hover:text-zinc-100" disabled={!prevId} onClick={() => prevId && leave(() => go(prevId))} aria-label="Previous ticket" title="Previous (k)"><ChevronLeft size={15} /></button>
+                <div className="flex items-center rounded-md border border-zinc-200 bg-white">
+                  <button className="p-1.5 text-zinc-500 hover:text-zinc-900 disabled:opacity-30" disabled={!prevId} onClick={() => prevId && leave(() => go(prevId))} aria-label="Previous ticket" title="Previous (k)"><ChevronLeft size={15} /></button>
                   <span className="px-1 text-xs tabular-nums text-zinc-500">{pos + 1}/{ids.length}</span>
-                  <button className="p-1.5 text-zinc-500 hover:text-zinc-900 disabled:opacity-30 dark:hover:text-zinc-100" disabled={!nextId} onClick={() => nextId && leave(() => go(nextId))} aria-label="Next ticket" title="Next (j)"><ChevronRight size={15} /></button>
+                  <button className="p-1.5 text-zinc-500 hover:text-zinc-900 disabled:opacity-30" disabled={!nextId} onClick={() => nextId && leave(() => go(nextId))} aria-label="Next ticket" title="Next (j)"><ChevronRight size={15} /></button>
                 </div>
               )}
               <button className="btn-ghost hidden p-1.5 lg:flex" onClick={togglePanel} aria-label={panel ? 'Hide properties' : 'Show properties'} title={panel ? 'Hide properties' : 'Show properties'}>
@@ -462,10 +462,10 @@ export function TicketPage() {
           </div>
 
           {/* Phones: switch between the conversation and the properties */}
-          <div className="flex border-t border-zinc-100 lg:hidden dark:border-zinc-800" role="tablist" aria-label="Ticket sections">
+          <div className="flex border-t border-zinc-100 lg:hidden" role="tablist" aria-label="Ticket sections">
             {(['conversation', 'details'] as const).map((k) => (
               <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
-                className={`flex-1 py-2 text-sm ${tab === k ? 'border-b-2 border-brand-600 font-medium text-zinc-900 dark:text-zinc-100' : 'text-zinc-500'}`}>
+                className={`flex-1 py-2 text-sm ${tab === k ? 'border-b-2 border-brand-600 font-medium text-zinc-900' : 'text-zinc-500'}`}>
                 {k === 'conversation' ? `Conversation (${messages.length})` : <>Properties{dirty && <span className="ml-1 text-amber-600">•</span>}</>}
               </button>
             ))}
@@ -473,32 +473,32 @@ export function TicketPage() {
         </header>
 
         {notice?.id === id && (
-          <div className="flex items-center gap-2 border-b border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-900 md:px-6 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200" role="status">
+          <div className="flex items-center gap-2 border-b border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-900 md:px-6" role="status">
             <Check size={14} /><span className="flex-1">{notice.text}</span>
             {!done && <button className="text-xs font-medium underline" onClick={() => { setNotice(null); closeOut.mutate({ status: 'resolved', tid: id }) }}>Resolve this ticket</button>}
             <button className="p-1" onClick={() => setNotice(null)} aria-label="Dismiss"><X size={14} /></button>
           </div>
         )}
         {(update.error || closeOut.error || unsubscribe.error || markUnread.error || toIssue.error || toArticle.error) && (
-          <div className="border-b border-red-200 px-4 py-2 md:px-6 dark:border-red-900"><FormError error={update.error || closeOut.error || unsubscribe.error || markUnread.error || toIssue.error || toArticle.error} /></div>
+          <div className="border-b border-red-200 px-4 py-2 md:px-6"><FormError error={update.error || closeOut.error || unsubscribe.error || markUnread.error || toIssue.error || toArticle.error} /></div>
         )}
 
         <div className="flex min-h-0 flex-1">
           {/* Conversation */}
           <div className={`${tab === 'conversation' ? 'flex' : 'hidden'} min-w-0 flex-1 flex-col lg:flex`}>
-            <div className="flex-1 overflow-y-auto bg-white px-3 py-4 md:px-6 md:py-5 dark:bg-zinc-950">
+            <div className="flex-1 overflow-y-auto bg-white px-3 py-4 md:px-6 md:py-5">
               <nav aria-label="Breadcrumb" className="mb-2 flex items-center gap-1 text-xs text-zinc-500">
                 <button className="hover:text-brand-600 hover:underline" onClick={() => leave(() => nav(back))}>{VIEW_LABEL[backView] ?? 'Tickets'}</button>
                 <ChevronRight size={12} /><span className="font-mono">#{t.id}</span>
               </nav>
               <div className="flex items-start gap-3">
-                <span className="mt-1 hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-zinc-800 text-white sm:flex dark:bg-zinc-700"><Mail size={16} /></span>
+                <span className="mt-1 hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-zinc-800 text-white sm:flex"><Mail size={16} /></span>
                 <div className="min-w-0 flex-1">
                   <h1 className="text-lg font-semibold leading-snug sm:text-xl" title={t.subject}>{t.subject || '(no subject)'}</h1>
                   <div className="mt-1.5 flex flex-wrap items-center gap-2">
                     <StatusPill s={t.status} />
                     <ProjectChip name={t.project_name} color={t.project_color} keyText={t.project_key} group={t.group_name} groupColor={t.group_color} />
-                    {t.category && <span className="rounded bg-zinc-100 px-1.5 py-0.5 text-[11px] text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300" title="Gmail sorted this mail into this tab">Gmail · {TAB_LABEL[t.category] ?? t.category}</span>}
+                    {t.category && <span className="rounded bg-zinc-100 px-1.5 py-0.5 text-[11px] text-zinc-600" title="Gmail sorted this mail into this tab">Gmail · {TAB_LABEL[t.category] ?? t.category}</span>}
                     {t.tags.map((g) => <span key={g.id} className="rounded-full px-2 py-0.5 text-[11px] text-white" style={{ background: g.color }}>{g.name}</span>)}
                   </div>
                 </div>
@@ -511,10 +511,10 @@ export function TicketPage() {
                   ? <Composer key={id} ticket={t} mode={composeMode} onMode={(m) => setCompose({ id, mode: m })} onClose={stopCompose} onSent={refresh}
                     onResolved={() => { const next = nextAfter(id); if (next) go(next); else nav(back) }} />
                   : (
-                    <div className="rounded-xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-700 dark:bg-zinc-900" aria-label="Start a reply">
+                    <div className="rounded-xl border border-zinc-200 bg-white shadow-sm" aria-label="Start a reply">
                       <div className="flex items-center gap-1 px-2 pt-2">
-                        <button className="btn py-1 text-brand-700 hover:bg-brand-50 dark:text-brand-50 dark:hover:bg-brand-500/15" onClick={() => startCompose('reply')}><CornerUpLeft size={14} />Reply</button>
-                        <button className="btn py-1 text-zinc-600 hover:bg-amber-50 dark:text-zinc-300 dark:hover:bg-amber-950/40" onClick={() => startCompose('note')}><StickyNote size={14} />Note</button>
+                        <button className="btn py-1 text-brand-700 hover:bg-brand-50" onClick={() => startCompose('reply')}><CornerUpLeft size={14} />Reply</button>
+                        <button className="btn py-1 text-zinc-600 hover:bg-amber-50" onClick={() => startCompose('note')}><StickyNote size={14} />Note</button>
                         <span className="ml-auto hidden pr-2 text-xs text-zinc-400 sm:inline"><kbd className="kbd">r</kbd> reply · <kbd className="kbd">n</kbd> note · <kbd className="kbd">e</kbd> resolve</span>
                       </div>
                       <button className="block w-full px-4 pb-4 pt-2 text-left text-sm text-zinc-400 hover:text-zinc-600" onClick={() => startCompose('reply')}>Type your response here…</button>
@@ -527,9 +527,9 @@ export function TicketPage() {
 
           {/* Properties + context: one column under xl, two side by side from xl */}
           <aside aria-label="Ticket properties"
-            className={`${tab === 'details' ? 'flex' : 'hidden'} ${panel ? 'lg:flex' : 'lg:hidden'} w-full shrink-0 flex-col overflow-y-auto border-l border-zinc-200 bg-white lg:w-80 xl:w-auto xl:flex-row xl:overflow-hidden dark:border-zinc-800 dark:bg-zinc-900`}>
-            <div className="xl:h-full xl:w-64 xl:border-r xl:border-zinc-200 xl:dark:border-zinc-800">{properties}</div>
-            <div className="border-t border-zinc-200 xl:h-full xl:w-72 xl:overflow-y-auto xl:border-t-0 dark:border-zinc-800">
+            className={`${tab === 'details' ? 'flex' : 'hidden'} ${panel ? 'lg:flex' : 'lg:hidden'} w-full shrink-0 flex-col overflow-y-auto border-l border-zinc-200 bg-white lg:w-80 xl:w-auto xl:flex-row xl:overflow-hidden`}>
+            <div className="xl:h-full xl:w-64 xl:border-r xl:border-zinc-200">{properties}</div>
+            <div className="border-t border-zinc-200 xl:h-full xl:w-72 xl:overflow-y-auto xl:border-t-0">
               <TicketContext t={t} leave={leave} onNavigate={(to) => nav(to)} />
             </div>
           </aside>
@@ -553,7 +553,7 @@ function PropField({ label, htmlFor, changed, required, children }: { label: str
 function MenuItem({ icon, children, onClick, disabled }: { icon: ReactNode; children: ReactNode; onClick: () => void; disabled?: boolean }) {
   return (
     <button role="menuitem" disabled={disabled} onClick={onClick}
-      className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-zinc-100 disabled:opacity-50 dark:hover:bg-zinc-800">
+      className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-zinc-100 disabled:opacity-50">
       <span className="shrink-0 text-zinc-400">{icon}</span>{children}
     </button>
   )
@@ -567,11 +567,11 @@ function SnoozeMenu({ onPick }: { onPick: (at: Date) => void }) {
   return (
     <div role="menu">
       {snoozeOptions().map((o) => (
-        <button key={o.label} role="menuitem" className="flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-sm hover:bg-zinc-100 dark:hover:bg-zinc-800" onClick={() => onPick(o.at)}>
+        <button key={o.label} role="menuitem" className="flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-sm hover:bg-zinc-100" onClick={() => onPick(o.at)}>
           {o.label}<span className="text-xs text-zinc-400">{o.at.toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</span>
         </button>
       ))}
-      <div className="mt-1 border-t border-zinc-100 px-2 pb-1 pt-2 dark:border-zinc-800">
+      <div className="mt-1 border-t border-zinc-100 px-2 pb-1 pt-2">
         <label htmlFor="snooze-custom" className="label">Pick a date and time</label>
         <div className="flex gap-1.5">
           <input id="snooze-custom" type="datetime-local" className="input py-1 text-xs" value={custom} onChange={(e) => setCustom(e.target.value)} />

@@ -68,9 +68,9 @@ export function CanvasList() {
       {creating && (
         <form onSubmit={submit} className="card mb-6 flex flex-wrap items-center gap-2 p-4">
           <input className="input flex-1" autoFocus placeholder="Title, e.g. Production architecture" value={title} onChange={(e) => setTitle(e.target.value)} />
-          <div className="flex rounded-md border border-zinc-200 p-0.5 dark:border-zinc-700">
+          <div className="flex rounded-md border border-zinc-200 p-0.5">
             {(['clean', 'sketch'] as const).map((m) => (
-              <button type="button" key={m} onClick={() => setMode(m)} className={`rounded px-3 py-1.5 text-sm capitalize ${mode === m ? 'bg-zinc-200 font-medium dark:bg-zinc-700' : 'text-zinc-500'}`}>{m}</button>
+              <button type="button" key={m} onClick={() => setMode(m)} className={`rounded px-3 py-1.5 text-sm capitalize ${mode === m ? 'bg-zinc-200 font-medium' : 'text-zinc-500'}`}>{m}</button>
             ))}
           </div>
           <button className="btn-primary" disabled={create.isPending}>Create</button>
@@ -92,7 +92,7 @@ export function CanvasList() {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {list.data?.items.map((d) => (
           <div key={d.id} className="card group overflow-hidden">
-            <Link to={`/canvas/${d.id}`} className="block aspect-[2/1] sm:aspect-[16/10] bg-zinc-50 dark:bg-zinc-900">
+            <Link to={`/canvas/${d.id}`} className="block aspect-[2/1] sm:aspect-[16/10] bg-zinc-50">
               {d.has_thumb
                 ? <img src={`/api/drawings/${d.id}/thumbnail?v=${encodeURIComponent(d.updated_at)}`} alt="" className="h-full w-full object-contain p-2" loading="lazy" />
                 : <div className="flex h-full items-center justify-center text-zinc-300"><PenTool size={28} /></div>}

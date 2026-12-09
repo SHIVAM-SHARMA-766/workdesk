@@ -1,14 +1,13 @@
 import { useQuery } from '@tanstack/react-query'
 import {
-  CalendarClock, FolderKanban, Info, Keyboard, KanbanSquare, Mail, MessageSquareText, Palette, Rss, Scissors, ShieldCheck, Tags, Workflow,
+  CalendarClock, FolderKanban, Info, Keyboard, KanbanSquare, Mail, MessageSquareText, Rss, Scissors, ShieldCheck, Tags, Workflow,
   type LucideIcon,
 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useMe } from '../../auth/useMe'
 import { get } from '../../lib/api'
-import { useTheme } from '../../lib/theme'
 import { FeedPanel } from '../crm/Calendar'
-import { AboutSection, AppearanceSection, ShortcutsSection, useVersion } from './ExtraSections'
+import { AboutSection, ShortcutsSection, useVersion } from './ExtraSections'
 import { ClipperSection } from './ClipperSection'
 import { MailboxesSection } from './MailboxesSection'
 import { ProjectsSection } from './ProjectsSection'
@@ -101,17 +100,12 @@ export const GROUPS: SettingGroup[] = [
     ],
   },
   {
-    key: 'account', title: 'Account', desc: 'Security, look and feel, and system info', icon: ShieldCheck,
+    key: 'account', title: 'Account', desc: 'Security, shortcuts and system info', icon: ShieldCheck,
     items: [
       {
         key: 'security', help: { title: 'Staying safe', points: [<>Keep recovery codes somewhere offline; each works once.</>, <>Make new codes if fewer than three are left.</>, <>“Sign out everywhere” ends every session, including this one.</>] }, title: 'Security', icon: ShieldCheck, keywords: '2fa totp recovery codes sessions sign out password',
         desc: 'Two-factor, recovery codes and signed-in devices',
         element: () => <SecuritySection />,
-      },
-      {
-        key: 'appearance', title: 'Appearance', icon: Palette, keywords: 'theme dark light mode sidebar',
-        desc: 'Light, dark or follow the device',
-        element: () => <AppearanceSection />,
       },
       {
         key: 'shortcuts', title: 'Keyboard shortcuts', icon: Keyboard, keywords: 'keys hotkeys',
@@ -145,7 +139,6 @@ const count = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? on
 // that edits the data, so the hub and the pages never disagree.
 export function useStatuses(): Record<string, Status | undefined> {
   const { data: me } = useMe()
-  const theme = useTheme()
   const version = useVersion()
   const mbs = useQuery({ queryKey: ['mailboxes'], queryFn: () => get<{ items: { enabled: boolean }[] }>('/api/mailboxes') })
   const rules = useQuery({ queryKey: ['rules'], queryFn: () => get<{ items: { enabled: boolean }[] }>('/api/automation-rules') })
@@ -168,7 +161,6 @@ export function useStatuses(): Record<string, Status | undefined> {
     security: me && (codes < 3
       ? { text: `2FA on · only ${codes} recovery codes left`, warn: true, ok: true }
       : { text: `2FA on · ${codes} recovery codes`, ok: true }),
-    appearance: { text: theme.mode === 'system' ? `System (${theme.dark ? 'dark' : 'light'} now)` : theme.mode === 'dark' ? 'Dark' : 'Light' },
     about: version.data?.version ? { text: `Version ${version.data.version}` } : undefined,
   }
 }

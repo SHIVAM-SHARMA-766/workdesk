@@ -28,7 +28,7 @@ export function TagsSection() {
   return (
     <section className="card p-6">
       <form onSubmit={submit} className="flex max-w-md gap-2">
-        <input type="color" aria-label="Tag color" className="h-9 w-10 cursor-pointer rounded border border-zinc-300 dark:border-zinc-700"
+        <input type="color" aria-label="Tag color" className="h-9 w-10 cursor-pointer rounded border border-zinc-300"
           value={color} onChange={(e) => setColor(e.target.value)} />
         <input className="input" placeholder="New tag" required maxLength={64} value={name} onChange={(e) => setName(e.target.value)} />
         <button className="btn-primary shrink-0" disabled={create.isPending}>Add</button>
@@ -36,7 +36,7 @@ export function TagsSection() {
       <div className="mt-2"><FormError error={create.error} /></div>
       <div className="mt-4 flex flex-wrap gap-2">
         {tags.data?.items.map((t) => (
-          <span key={t.id} className="group inline-flex items-center gap-1.5 rounded-full border border-zinc-200 py-1 pl-2.5 pr-1.5 text-sm dark:border-zinc-700">
+          <span key={t.id} className="group inline-flex items-center gap-1.5 rounded-full border border-zinc-200 py-1 pl-2.5 pr-1.5 text-sm">
             <span className="h-2.5 w-2.5 rounded-full" style={{ background: t.color }} />
             {t.name}
             <button className="rounded p-0.5 text-zinc-400 hover:text-red-600" aria-label={`Delete ${t.name}`} onClick={() => remove.mutate(t.id)}>

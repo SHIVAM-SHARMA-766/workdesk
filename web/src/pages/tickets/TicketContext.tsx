@@ -18,13 +18,13 @@ function Fold({ id, icon, title, extra, children, defaultOpen = true }: { id: st
   const [open, setOpen] = useState(() => { const v = localStorage.getItem(key); return v === null ? defaultOpen : v === '1' })
   const toggle = () => setOpen((o) => { localStorage.setItem(key, o ? '0' : '1'); return !o })
   return (
-    <section className="border-b border-zinc-200 dark:border-zinc-800" aria-label={title}>
+    <section className="border-b border-zinc-200" aria-label={title}>
       <div className="flex items-center gap-2 px-4 py-3">
         <button className="flex min-w-0 flex-1 items-center gap-2 text-left text-sm font-medium" onClick={toggle} aria-expanded={open}>
           <span className="text-zinc-400">{icon}</span><span className="truncate">{title}</span>
         </button>
         {extra}
-        <button className="p-0.5 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200" onClick={toggle} aria-label={open ? `Fold ${title}` : `Open ${title}`}>
+        <button className="p-0.5 text-zinc-400 hover:text-zinc-700" onClick={toggle} aria-label={open ? `Fold ${title}` : `Open ${title}`}>
           <ChevronDown size={15} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
         </button>
       </div>
@@ -60,16 +60,16 @@ export function TicketContext({ t, leave, onNavigate }: { t: Ticket; leave: (run
     <div className="text-sm">
       <Fold id="contact" icon={<UserRound size={15} />} title="Contact info">
         <div className="flex items-start gap-3">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-50 text-xs font-semibold text-brand-700 dark:bg-brand-500/15 dark:text-brand-50">{initials(t.requester_name, t.requester_email)}</span>
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-50 text-xs font-semibold text-brand-700">{initials(t.requester_name, t.requester_email)}</span>
           <div className="min-w-0">
-            <p className="font-medium text-brand-700 dark:text-brand-50">{t.requester_name || t.requester_email.split('@')[0]}</p>
+            <p className="font-medium text-brand-700">{t.requester_name || t.requester_email.split('@')[0]}</p>
             <p className="text-xs text-zinc-500">{t.requester_email.split('@')[1]}</p>
           </div>
         </div>
         <p className="label mt-3">Email</p>
         <div className="flex items-start gap-1.5">
           <span className="min-w-0 flex-1 break-all font-medium">{t.requester_email}</span>
-          <button className="shrink-0 rounded p-1 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800" onClick={copy} aria-label="Copy email address" title="Copy">
+          <button className="shrink-0 rounded p-1 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700" onClick={copy} aria-label="Copy email address" title="Copy">
             {copied ? <Check size={13} className="text-emerald-600" /> : <Copy size={13} />}
           </button>
         </div>
@@ -87,7 +87,7 @@ export function TicketContext({ t, leave, onNavigate }: { t: Ticket; leave: (run
         <ol className="space-y-3">
           {others.map((x) => (
             <li key={x.id} className="flex gap-2.5">
-              <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-zinc-100 text-zinc-500 dark:bg-zinc-800"><Mail size={12} /></span>
+              <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-zinc-100 text-zinc-500"><Mail size={12} /></span>
               <div className="min-w-0">
                 <button className="line-clamp-2 text-left hover:text-brand-600 hover:underline" onClick={() => leave(() => onNavigate(`/tickets/${x.id}`))}>{x.subject || '(no subject)'}</button>
                 <p className="text-xs text-zinc-500">#{x.id} · {fullTime(x.created_at)}</p>

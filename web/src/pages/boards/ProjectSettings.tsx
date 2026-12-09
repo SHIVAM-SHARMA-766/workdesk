@@ -34,7 +34,7 @@ export function ProjectSettings({ board, onClose }: { board: Board; onClose: () 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
       <div className="card flex max-h-[90vh] w-full max-w-2xl flex-col shadow-2xl">
-        <div className="flex items-center justify-between border-b border-zinc-200 px-5 py-3 dark:border-zinc-800">
+        <div className="flex items-center justify-between border-b border-zinc-200 px-5 py-3">
           <h2 className="font-semibold">{board.project.key} settings</h2>
           <button className="btn-ghost p-1.5" onClick={onClose} aria-label="Close"><X size={16} /></button>
         </div>
@@ -70,9 +70,9 @@ export function ProjectSettings({ board, onClose }: { board: Board; onClose: () 
             <h3 className="mb-2 text-sm font-semibold">Sprints</h3>
             <div className="space-y-2">
               {sprints.data?.items.map((s) => (
-                <div key={s.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-zinc-200 px-3 py-2 text-sm dark:border-zinc-700">
+                <div key={s.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-zinc-200 px-3 py-2 text-sm">
                   <span className="font-medium">{s.name}</span>
-                  <span className={`rounded px-1.5 text-xs ${s.state === 'active' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200' : 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300'}`}>{s.state}</span>
+                  <span className={`rounded px-1.5 text-xs ${s.state === 'active' ? 'bg-emerald-100 text-emerald-800' : 'bg-zinc-100 text-zinc-600'}`}>{s.state}</span>
                   <span className="text-xs text-zinc-500">{s.starts_on && s.ends_on ? `${s.starts_on} → ${s.ends_on}` : ''} · {s.done}/{s.total} done</span>
                   <span className="ml-auto flex gap-2">
                     {s.state === 'planned' && <button className="btn-ghost py-0.5 text-xs" onClick={() => spUpd.mutate({ id: s.id, state: 'active' })}>Start</button>}

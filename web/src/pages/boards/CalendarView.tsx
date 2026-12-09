@@ -32,17 +32,17 @@ export function CalendarView({ projectId, onOpen }: { projectId?: number; onOpen
       </div>
       <div className="card grid min-w-[640px] grid-cols-7 overflow-hidden text-xs">
         {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => (
-          <div key={d} className="border-b border-zinc-200 bg-zinc-50 px-2 py-1.5 font-medium text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900">{d}</div>
+          <div key={d} className="border-b border-zinc-200 bg-zinc-50 px-2 py-1.5 font-medium text-zinc-500">{d}</div>
         ))}
         {days.map((d) => {
           const key = ymd(d)
           const inMonth = d.getMonth() === month.getMonth()
           return (
-            <div key={key} className={`min-h-24 border-b border-r border-zinc-100 p-1 dark:border-zinc-800 ${inMonth ? '' : 'bg-zinc-50/60 dark:bg-zinc-900/40'}`}>
-              <div className={`mb-1 text-right ${key === today ? 'font-bold text-brand-600' : inMonth ? 'text-zinc-500' : 'text-zinc-300 dark:text-zinc-600'}`}>{d.getDate()}</div>
+            <div key={key} className={`min-h-24 border-b border-r border-zinc-100 p-1 ${inMonth ? '' : 'bg-zinc-50/60'}`}>
+              <div className={`mb-1 text-right ${key === today ? 'font-bold text-brand-600' : inMonth ? 'text-zinc-500' : 'text-zinc-300'}`}>{d.getDate()}</div>
               {(byDay.get(key) ?? []).map((is) => (
                 <button key={is.id} onClick={() => onOpen(is.id)} title={`${is.key} ${is.title}`}
-                  className={`mb-0.5 flex w-full items-center gap-1 truncate rounded px-1 py-0.5 text-left hover:bg-zinc-100 dark:hover:bg-zinc-800 ${is.completed_at ? 'text-zinc-400 line-through' : key < today ? 'text-red-600' : ''}`}>
+                  className={`mb-0.5 flex w-full items-center gap-1 truncate rounded px-1 py-0.5 text-left hover:bg-zinc-100 ${is.completed_at ? 'text-zinc-400 line-through' : key < today ? 'text-red-600' : ''}`}>
                   <IssueTypeIcon type={is.type} size={11} /><span className="truncate">{is.title}</span>
                 </button>
               ))}

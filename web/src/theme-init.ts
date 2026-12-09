@@ -1,8 +1,6 @@
-// Runs before React renders so there is no light/dark flash. Kept as a module
-// file (not inline) because the CSP forbids inline scripts.
-const saved = localStorage.getItem('theme')
-const dark = saved ? saved === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches
-document.documentElement.classList.toggle('dark', dark)
+// Runs before React renders. Kept as a module file (not inline) because the
+// CSP forbids inline scripts. The app is light only; drop the old theme choice.
+localStorage.removeItem('theme')
 
 // Excalidraw loads its fonts from EXCALIDRAW_ASSET_PATH; serve them ourselves
 // (copied to /fonts at build) instead of a CDN the CSP would block.

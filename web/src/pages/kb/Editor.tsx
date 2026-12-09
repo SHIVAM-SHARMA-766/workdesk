@@ -148,7 +148,7 @@ export default function Editor({ value, onChange, autoFocus, onUpload, onUploadE
   }, [value])
 
   const btn = (label: string, Icon: typeof Bold, fn: (v: EditorView) => void) => (
-    <button type="button" title={label} aria-label={label} className="rounded p-1.5 text-zinc-500 hover:bg-zinc-200/70 dark:hover:bg-zinc-800"
+    <button type="button" title={label} aria-label={label} className="rounded p-1.5 text-zinc-500 hover:bg-zinc-200/70"
       onMouseDown={(e) => { e.preventDefault(); if (view.current) fn(view.current) }}>
       <Icon size={15} />
     </button>
@@ -156,7 +156,7 @@ export default function Editor({ value, onChange, autoFocus, onUpload, onUploadE
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex items-center gap-0.5 border-b border-zinc-200 px-2 py-1 dark:border-zinc-800">
+      <div className="flex items-center gap-0.5 border-b border-zinc-200 px-2 py-1">
         {btn('Heading', Heading2, (v) => linePrefix(v, '## '))}
         {btn('Bold (Ctrl+B)', Bold, (v) => wrap(v, '**'))}
         {btn('Italic (Ctrl+I)', Italic, (v) => wrap(v, '_'))}

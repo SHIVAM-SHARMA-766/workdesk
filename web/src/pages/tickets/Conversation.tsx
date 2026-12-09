@@ -30,7 +30,7 @@ function When({ iso }: { iso: string }) {
 }
 
 function Avatar({ name, email, tone }: { name: string; email: string; tone: 'in' | 'out' | 'note' }) {
-  const cls = tone === 'out' ? 'bg-brand-600 text-white' : tone === 'note' ? 'bg-amber-200 text-amber-900 dark:bg-amber-900 dark:text-amber-100' : 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300'
+  const cls = tone === 'out' ? 'bg-brand-600 text-white' : tone === 'note' ? 'bg-amber-200 text-amber-900' : 'bg-zinc-100 text-zinc-600'
   return <span className={`mt-1 hidden h-8 w-8 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold sm:flex ${cls}`}>{initials(name, email)}</span>
 }
 
@@ -38,9 +38,9 @@ function NoteCard({ m }: { m: Message }) {
   return (
     <div className="flex gap-3">
       <Avatar name={m.from_name} email={m.from_email} tone="note" />
-      <div className="min-w-0 flex-1 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm dark:border-amber-900 dark:bg-amber-950/30">
+      <div className="min-w-0 flex-1 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm">
         <p className="mb-1.5 flex flex-wrap items-center gap-x-1.5 text-sm">
-          <StickyNote size={13} className="text-amber-600" /><span className="font-medium text-amber-800 dark:text-amber-200">Private note</span>
+          <StickyNote size={13} className="text-amber-600" /><span className="font-medium text-amber-800">Private note</span>
           <span className="text-zinc-400">·</span><When iso={m.sent_at} />
         </p>
         <p className="whitespace-pre-wrap">{m.text}</p>
@@ -69,25 +69,25 @@ function MailCard({ m, first }: { m: Message; first?: boolean }) {
   return (
     <div className="flex gap-3">
       <Avatar name={m.from_name} email={m.from_email} tone={out ? 'out' : 'in'} />
-      <div className={`min-w-0 flex-1 overflow-hidden rounded-xl border ${out ? 'border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900' : 'border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900'}`}>
+      <div className={`min-w-0 flex-1 overflow-hidden rounded-xl border ${out ? 'border-zinc-200 bg-zinc-50' : 'border-zinc-200 bg-white'}`}>
         <div className="space-y-0.5 px-4 pb-2 pt-3">
           <p className="flex flex-wrap items-center gap-x-1.5 text-sm">
-            <span className="font-semibold text-brand-700 dark:text-brand-50" title={m.from_email}>{m.from_name || m.from_email}</span>
+            <span className="font-semibold text-brand-700" title={m.from_email}>{m.from_name || m.from_email}</span>
             <span className="text-zinc-500">{out ? 'replied' : first ? 'reported via email' : 'replied'}</span>
-            {m.auto_submitted && <span className="rounded bg-zinc-100 px-1.5 text-[10px] text-zinc-500 dark:bg-zinc-800">automated</span>}
+            {m.auto_submitted && <span className="rounded bg-zinc-100 px-1.5 text-[10px] text-zinc-500">automated</span>}
             <span className="text-zinc-400">·</span><When iso={m.sent_at} />
           </p>
           <Recipients label="To" list={m.to} />
           <Recipients label="Cc" list={m.cc} />
         </div>
-        <div className="border-t border-zinc-100 dark:border-zinc-800">
-          {m.html ? <MailFrame html={m.html} /> : <p className="whitespace-pre-wrap bg-white px-4 py-3 text-sm dark:bg-zinc-900">{m.text}</p>}
+        <div className="border-t border-zinc-100">
+          {m.html ? <MailFrame html={m.html} /> : <p className="whitespace-pre-wrap bg-white px-4 py-3 text-sm">{m.text}</p>}
         </div>
         {files.length > 0 && (
-          <div className="flex flex-wrap gap-2 border-t border-zinc-100 px-4 py-2.5 dark:border-zinc-800">
+          <div className="flex flex-wrap gap-2 border-t border-zinc-100 px-4 py-2.5">
             {files.map((a) => (
               <a key={a.id} href={`/api/attachments/${a.id}`} target="_blank" rel="noreferrer"
-                className="flex items-center gap-1.5 rounded-md border border-zinc-200 bg-white px-2 py-1 text-xs hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:bg-zinc-800">
+                className="flex items-center gap-1.5 rounded-md border border-zinc-200 bg-white px-2 py-1 text-xs hover:bg-zinc-50">
                 <Paperclip size={12} />{a.filename || 'attachment'} <span className="text-zinc-400">{bytes(a.size)}</span>
               </a>
             ))}

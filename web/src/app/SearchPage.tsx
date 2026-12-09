@@ -82,7 +82,7 @@ function Group({ title, count, children }: { title: string; count?: number; chil
   return (
     <section>
       <h2 className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-zinc-500">{title}{count ? <span className="text-zinc-400">{count}</span> : null}</h2>
-      <ul className="card divide-y divide-zinc-100 overflow-hidden dark:divide-zinc-800">{children}</ul>
+      <ul className="card divide-y divide-zinc-100 overflow-hidden">{children}</ul>
     </section>
   )
 }
@@ -90,7 +90,7 @@ function Group({ title, count, children }: { title: string; count?: number; chil
 function Row({ to, icon: Icon, title, snippet }: { to: string; icon: typeof Mail; title: string; snippet?: string }) {
   return (
     <li>
-      <Link to={to} className="flex items-start gap-3 px-4 py-2.5 hover:bg-zinc-50 dark:hover:bg-zinc-800/60">
+      <Link to={to} className="flex items-start gap-3 px-4 py-2.5 hover:bg-zinc-50">
         <Icon size={16} className="mt-0.5 shrink-0 text-zinc-400" />
         <span className="min-w-0">
           <span className="block truncate text-sm font-medium">{title}</span>

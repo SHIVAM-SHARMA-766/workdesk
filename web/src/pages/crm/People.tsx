@@ -34,13 +34,13 @@ export function People() {
         ))}
       </div>
       <table className="card hidden w-full overflow-hidden text-sm md:table">
-        <thead className="bg-zinc-50 text-left text-xs text-zinc-500 dark:bg-zinc-900"><tr>{['Name', 'Company', 'Email', 'Last touch'].map((h) => <th key={h} className="px-3 py-2 font-medium">{h}</th>)}</tr></thead>
-        <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
+        <thead className="bg-zinc-50 text-left text-xs text-zinc-500"><tr>{['Name', 'Company', 'Email', 'Last touch'].map((h) => <th key={h} className="px-3 py-2 font-medium">{h}</th>)}</tr></thead>
+        <tbody className="divide-y divide-zinc-100">
           {list.data?.items.map((c) => (
-            <tr key={c.id} className="cursor-pointer hover:bg-zinc-50 dark:hover:bg-zinc-900" onClick={() => open(c.id)}>
+            <tr key={c.id} className="cursor-pointer hover:bg-zinc-50" onClick={() => open(c.id)}>
               <td className="px-3 py-2"><span className="font-medium">{c.name}</span>{c.title && <span className="block text-xs text-zinc-500">{c.title}</span>}</td>
-              <td className="px-3 py-2 text-zinc-600 dark:text-zinc-400">{c.company_name}</td>
-              <td className="px-3 py-2 text-zinc-600 dark:text-zinc-400">{c.emails[0]}{c.emails.length > 1 && <span className="text-xs text-zinc-400"> +{c.emails.length - 1}</span>}</td>
+              <td className="px-3 py-2 text-zinc-600">{c.company_name}</td>
+              <td className="px-3 py-2 text-zinc-600">{c.emails[0]}{c.emails.length > 1 && <span className="text-xs text-zinc-400"> +{c.emails.length - 1}</span>}</td>
               <td className="px-3 py-2 text-xs text-zinc-500">{c.last_contact ? `${ago(c.last_contact)}` : '—'}</td>
             </tr>
           ))}
@@ -103,7 +103,7 @@ export function ContactDrawer({ id, onClose }: { id: number; onClose: () => void
       )}
       <Section title="Timeline"><Timeline items={timeline} target={{ contact_id: id }} onChange={refresh} /></Section>
       <Section title="Linked"><LinkedItems type="contact" id={id} /></Section>
-      <div className="mt-8 border-t border-zinc-200 pt-3 text-right dark:border-zinc-800">
+      <div className="mt-8 border-t border-zinc-200 pt-3 text-right">
         <button className="inline-flex items-center gap-1 text-xs text-red-600 hover:underline" onClick={() => confirm(`Delete ${c.name}?`) && remove.mutate()}><Trash2 size={12} />Delete contact</button>
       </div>
     </Drawer>
@@ -170,7 +170,7 @@ function CompanyDrawer({ id, onClose }: { id: number; onClose: () => void }) {
       </Section>
       {questions > 0 && <p className="mt-4 text-sm"><Link className="text-brand-600 hover:underline" to={`/contacts/questions?company=${id}`}>{questions} interview questions from {c.name} →</Link></p>}
       <Section title="Timeline"><Timeline items={timeline} target={{ company_id: id }} onChange={refresh} /></Section>
-      <div className="mt-8 border-t border-zinc-200 pt-3 text-right dark:border-zinc-800">
+      <div className="mt-8 border-t border-zinc-200 pt-3 text-right">
         <button className="inline-flex items-center gap-1 text-xs text-red-600 hover:underline" onClick={() => confirm(`Delete ${c.name}?`) && remove.mutate()}><Trash2 size={12} />Delete company</button>
       </div>
     </Drawer>

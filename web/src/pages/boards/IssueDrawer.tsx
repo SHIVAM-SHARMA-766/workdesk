@@ -99,7 +99,7 @@ export function IssueDrawer({ id, onClose, onOpen }: { id: number; onClose: () =
           <div className="card absolute left-0 top-8 z-10 max-h-60 w-52 overflow-y-auto p-1 shadow-lg">
             {tags.data?.items.length === 0 && <p className="p-2 text-xs text-zinc-500">Create tags in Settings.</p>}
             {tags.data?.items.map((g) => (
-              <label key={g.id} className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-zinc-100 dark:hover:bg-zinc-800">
+              <label key={g.id} className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-zinc-100">
                 <input type="checkbox" checked={tagIds.has(g.id)} onChange={(e) => toggleTag.mutate({ tag: g.id, on: e.target.checked })} />
                 <span className="h-2.5 w-2.5 rounded-full" style={{ background: g.color }} />{g.name}
               </label>
@@ -120,7 +120,7 @@ export function IssueDrawer({ id, onClose, onOpen }: { id: number; onClose: () =
       {!is.parent_id && (
         <Section title={`Subtasks ${subtasks.length ? `${subtasks.filter((s) => s.completed_at).length}/${subtasks.length}` : ''}`} icon={ListTree}>
           {subtasks.map((s) => (
-            <button key={s.id} onClick={() => onOpen(s.id)} className="flex w-full items-center gap-2 rounded px-1 py-1 text-left text-sm hover:bg-zinc-100 dark:hover:bg-zinc-800">
+            <button key={s.id} onClick={() => onOpen(s.id)} className="flex w-full items-center gap-2 rounded px-1 py-1 text-left text-sm hover:bg-zinc-100">
               <IssueTypeIcon type={s.type} /><span className="font-mono text-xs text-zinc-500">{s.key}</span>
               <span className={s.completed_at ? 'text-zinc-400 line-through' : ''}>{s.title}</span>
             </button>
@@ -139,7 +139,7 @@ export function IssueDrawer({ id, onClose, onOpen }: { id: number; onClose: () =
 
       <Section title="Comments" icon={MessageSquare}>
         {comments.map((c) => (
-          <div key={c.id} className="mb-2 rounded-lg bg-zinc-50 px-3 py-2 text-sm dark:bg-zinc-800/60">
+          <div key={c.id} className="mb-2 rounded-lg bg-zinc-50 px-3 py-2 text-sm">
             <p className="whitespace-pre-wrap">{c.body}</p>
             <p className="mt-1 text-[11px] text-zinc-400">{fullTime(c.created_at)}</p>
           </div>
@@ -147,7 +147,7 @@ export function IssueDrawer({ id, onClose, onOpen }: { id: number; onClose: () =
         <AddLine placeholder="Write a comment" multiline onAdd={(t) => post(`/api/issues/${id}/comments`, { body: t }).then(refresh)} />
       </Section>
 
-      <div className="mt-8 flex items-center justify-between border-t border-zinc-200 pt-3 text-xs text-zinc-400 dark:border-zinc-800">
+      <div className="mt-8 flex items-center justify-between border-t border-zinc-200 pt-3 text-xs text-zinc-400">
         <span>Created {fullTime(is.created_at)}{is.completed_at && ` · done ${fullTime(is.completed_at)}`}</span>
         <button className="flex items-center gap-1 text-red-600 hover:underline" onClick={() => confirm(`Delete ${is.key}${subtasks.length ? ` and its ${subtasks.length} subtasks` : ''}?`) && remove.mutate()}>
           <Trash2 size={12} />Delete
@@ -160,8 +160,8 @@ export function IssueDrawer({ id, onClose, onOpen }: { id: number; onClose: () =
 function Shell({ children, header, onClose }: { children: React.ReactNode; header?: React.ReactNode; onClose: () => void }) {
   return (
     <div className="fixed inset-0 z-40 flex justify-end bg-black/20" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
-      <aside className="flex h-full w-full max-w-xl flex-col bg-white shadow-2xl dark:bg-zinc-950">
-        <div className="flex items-center justify-between border-b border-zinc-200 px-5 py-3 dark:border-zinc-800">
+      <aside className="flex h-full w-full max-w-xl flex-col bg-white shadow-2xl">
+        <div className="flex items-center justify-between border-b border-zinc-200 px-5 py-3">
           {header ?? <span />}
           <button className="btn-ghost p-1.5" onClick={onClose} aria-label="Close"><X size={16} /></button>
         </div>

@@ -30,7 +30,7 @@ export function Home() {
   return (
     <Page title={greeting()} actions={<Link to="/kb" onClick={async (e) => { e.preventDefault(); const p = await get<{ id: number }>('/api/kb/daily'); window.history.pushState({}, '', `/kb/${p.id}`); window.dispatchEvent(new PopStateEvent('popstate')) }} className="btn-ghost"><CalendarDays size={15} />Today's log</Link>}>
       {lowCodes && (
-        <Link to="/settings/security" className="mb-6 flex items-center gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200">
+        <Link to="/settings/security" className="mb-6 flex items-center gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           <ShieldAlert size={18} />
           Only {me?.recovery_codes_remaining} recovery codes left. Generate a new set in Settings.
         </Link>
@@ -55,10 +55,10 @@ export function Home() {
       {(upcoming.data?.items.length ?? 0) > 0 && (
         <>
           <h2 className="mb-3 mt-8 text-sm font-semibold">Coming up</h2>
-          <div className="card divide-y divide-zinc-100 dark:divide-zinc-800">
+          <div className="card divide-y divide-zinc-100">
             {upcoming.data!.items.slice(0, 8).map((e) => (
-              <Link key={e.uid} to={e.href} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm hover:bg-zinc-50 dark:hover:bg-zinc-900">
-                <span className={`truncate ${e.title.includes('overdue') ? 'text-amber-700 dark:text-amber-300' : ''}`}>{e.title}</span>
+              <Link key={e.uid} to={e.href} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm hover:bg-zinc-50">
+                <span className={`truncate ${e.title.includes('overdue') ? 'text-amber-700' : ''}`}>{e.title}</span>
                 <time className="shrink-0 text-xs text-zinc-500" dateTime={e.start}>{new Date(e.start).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</time>
               </Link>
             ))}
@@ -66,7 +66,7 @@ export function Home() {
         </>
       )}
       <h2 className="mb-3 mt-8 text-sm font-semibold">Recent activity</h2>
-      <div className="card divide-y divide-zinc-100 dark:divide-zinc-800">
+      <div className="card divide-y divide-zinc-100">
         {activity.data?.items.length === 0 && <p className="p-4 text-sm text-zinc-500">Nothing yet.</p>}
         {activity.data?.items.map((e) => (
           <div key={e.id} className="flex items-center justify-between px-4 py-2.5 text-sm">

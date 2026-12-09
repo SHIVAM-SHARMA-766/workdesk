@@ -165,7 +165,7 @@ export function PageView() {
 
   return (
     <div className={`flex flex-col ${editing ? 'h-full' : 'min-h-full'}`}>
-      <div className="sticky top-0 z-10 flex items-center gap-2 border-b border-zinc-200 bg-zinc-50/90 px-3 py-2 text-sm backdrop-blur md:px-6 dark:border-zinc-800 dark:bg-zinc-950/90">
+      <div className="sticky top-0 z-10 flex items-center gap-2 border-b border-zinc-200 bg-zinc-50/90 px-3 py-2 text-sm backdrop-blur md:px-6">
         <nav className="flex min-w-0 flex-1 items-center gap-1 truncate text-zinc-500">
           <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: d.space.color }} />
           <span>{d.space.name}</span>
@@ -185,11 +185,11 @@ export function PageView() {
                 { label: 'Share link', icon: Link2, fn: () => setDialog('share') },
                 ...(!isDaily ? [{ label: 'Move', icon: FolderInput, fn: () => setDialog('move') }] : []),
               ].map((m) => (
-                <button key={m.label} className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-zinc-100 dark:hover:bg-zinc-800" onClick={() => { setMenu(false); m.fn() }}>
+                <button key={m.label} className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-zinc-100" onClick={() => { setMenu(false); m.fn() }}>
                   <m.icon size={14} />{m.label}
                 </button>
               ))}
-              <button className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-red-600 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+              <button className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-red-600 hover:bg-zinc-100"
                 onClick={() => { setMenu(false); if (confirm(`Delete "${d.page.title}"${d.children.length ? ' and its subpages' : ''}? History is deleted too.`)) remove.mutate() }}>
                 <Trash2 size={14} />Delete
               </button>
@@ -199,7 +199,7 @@ export function PageView() {
       </div>
 
       {state === 'conflict' && (
-        <div className="flex flex-wrap items-center gap-3 bg-amber-50 px-6 py-2 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+        <div className="flex flex-wrap items-center gap-3 bg-amber-50 px-6 py-2 text-sm text-amber-900">
           This page was changed in another tab or device.
           <button className="underline" onClick={loadLatest}>Load latest (your text is copied to the clipboard)</button>
           <button className="underline" onClick={keepMine}>Keep mine (overwrite)</button>
@@ -207,17 +207,17 @@ export function PageView() {
       )}
       {state === 'error' && <div className="px-6 pt-2"><FormError error={error} /></div>}
       {editing && uploadErrors.length > 0 && (
-        <div role="alert" className="flex items-start gap-2 bg-red-50 px-4 py-2 text-sm text-red-800 md:px-6 dark:bg-red-950/40 dark:text-red-200">
+        <div role="alert" className="flex items-start gap-2 bg-red-50 px-4 py-2 text-sm text-red-800 md:px-6">
           <ImageOff size={15} className="mt-0.5 shrink-0" />
           <ul className="min-w-0 flex-1">{uploadErrors.map((m, i) => <li key={i} className="truncate">{m}</li>)}</ul>
-          <button className="rounded p-0.5 hover:bg-red-100 dark:hover:bg-red-900" aria-label="Dismiss" onClick={() => setUploadErrors([])}><X size={14} /></button>
+          <button className="rounded p-0.5 hover:bg-red-100" aria-label="Dismiss" onClick={() => setUploadErrors([])}><X size={14} /></button>
         </div>
       )}
 
       {editing ? (
         <div className="flex min-h-0 flex-1">
-          <div className={`min-w-0 flex-col ${split ? 'hidden border-r border-zinc-200 md:flex md:w-1/2 dark:border-zinc-800' : 'flex flex-1'}`}>
-            <input className="border-b border-zinc-200 bg-transparent px-4 py-3 text-xl font-semibold outline-none md:px-6 md:text-2xl dark:border-zinc-800" value={title}
+          <div className={`min-w-0 flex-col ${split ? 'hidden border-r border-zinc-200 md:flex md:w-1/2' : 'flex flex-1'}`}>
+            <input className="border-b border-zinc-200 bg-transparent px-4 py-3 text-xl font-semibold outline-none md:px-6 md:text-2xl" value={title}
               disabled={isDaily} aria-label="Title" maxLength={200}
               onChange={(e) => { setTitle(e.target.value); if (e.target.value.trim()) schedule(e.target.value, body) }} />
             <div className="min-h-0 flex-1">
@@ -249,7 +249,7 @@ export function PageView() {
               </ul>
             </section>
           )}
-          <section className="mt-10 grid gap-6 border-t border-zinc-200 pt-6 text-sm sm:grid-cols-2 dark:border-zinc-800">
+          <section className="mt-10 grid gap-6 border-t border-zinc-200 pt-6 text-sm sm:grid-cols-2">
             <div>
               <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-zinc-500">Linked from</h3>
               {d.backlinks.length === 0 ? <p className="text-zinc-400">No pages link here yet.</p> : (

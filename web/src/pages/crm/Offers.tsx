@@ -29,14 +29,14 @@ export function Offers() {
   return (
     <div className="overflow-x-auto px-3 py-3 md:px-6">
       <table className="card min-w-full overflow-hidden text-sm">
-        <thead className="bg-zinc-50 dark:bg-zinc-900">
-          <tr><th className="sticky left-0 z-10 bg-zinc-50 px-3 py-2 text-left text-xs font-medium text-zinc-500 dark:bg-zinc-900" />
+        <thead className="bg-zinc-50">
+          <tr><th className="sticky left-0 z-10 bg-zinc-50 px-3 py-2 text-left text-xs font-medium text-zinc-500" />
             {offers.map((o) => <th key={o.application_id} className="min-w-40 px-3 py-2 text-left"><Link className="hover:underline" to={`/contacts/pipeline?app=${o.application_id}`}>{o.company_name}</Link><span className="block text-xs font-normal text-zinc-500">{o.role}</span></th>)}
           </tr>
         </thead>
-        <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
+        <tbody className="divide-y divide-zinc-100">
           {rows.map(([label, cell]) => (
-            <tr key={label}><td className="sticky left-0 z-10 whitespace-nowrap bg-white px-3 py-2 text-xs font-medium text-zinc-500 dark:bg-zinc-900">{label}</td>{offers.map((o) => <td key={o.application_id} className="px-3 py-2">{cell(o)}</td>)}</tr>
+            <tr key={label}><td className="sticky left-0 z-10 whitespace-nowrap bg-white px-3 py-2 text-xs font-medium text-zinc-500">{label}</td>{offers.map((o) => <td key={o.application_id} className="px-3 py-2">{cell(o)}</td>)}</tr>
           ))}
         </tbody>
       </table>

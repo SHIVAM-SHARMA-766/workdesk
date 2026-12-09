@@ -78,7 +78,7 @@ function ProjectCard({ p, groups, mailboxes, focus }: { p: ProjectCount; groups:
   })
   return (
     <section id={`project-${p.project_id}`} className={`card scroll-mt-6 overflow-hidden ${focus ? 'ring-2 ring-brand-500' : ''}`}>
-      <header className="flex flex-wrap items-center gap-3 border-b border-zinc-100 px-5 py-4 dark:border-zinc-800">
+      <header className="flex flex-wrap items-center gap-3 border-b border-zinc-100 px-5 py-4">
         {editing ? (
           <form className="flex flex-1 flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); saveP.mutate({ name: pname, color: pcolor }) }}>
             <ColorDot value={pcolor} onChange={setPcolor} />
@@ -104,11 +104,11 @@ function ProjectCard({ p, groups, mailboxes, focus }: { p: ProjectCount; groups:
       </header>
       <div className="px-5 py-3 text-xs text-zinc-500">
         {mailboxes.length
-          ? <p className="flex flex-wrap items-center gap-1.5"><Mail size={12} />Default project for {mailboxes.map((m) => <span key={m.id} className="rounded bg-zinc-100 px-1.5 py-0.5 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">{m.email}</span>)}</p>
+          ? <p className="flex flex-wrap items-center gap-1.5"><Mail size={12} />Default project for {mailboxes.map((m) => <span key={m.id} className="rounded bg-zinc-100 px-1.5 py-0.5 text-zinc-700">{m.email}</span>)}</p>
           : <p>No mailbox feeds this project. Tickets arrive here by rules or by moving them.</p>}
         <FormError error={saveP.error || delP.error} />
       </div>
-      <ul className="divide-y divide-zinc-100 dark:divide-zinc-800">
+      <ul className="divide-y divide-zinc-100">
         {groups.map((g) => <GroupRow key={g.id} g={g} onChange={refresh} />)}
         <li className="flex items-center gap-3 px-5 py-2.5 text-sm text-zinc-500">
           <span className="h-3 w-3 rounded-full border border-dashed border-zinc-400" />
@@ -116,7 +116,7 @@ function ProjectCard({ p, groups, mailboxes, focus }: { p: ProjectCount; groups:
           <span className="text-xs">{p.ungrouped} open · tickets no rule matched</span>
         </li>
       </ul>
-      <form className="flex flex-wrap items-center gap-2 border-t border-zinc-100 bg-zinc-50/60 px-5 py-3 dark:border-zinc-800 dark:bg-zinc-900/40"
+      <form className="flex flex-wrap items-center gap-2 border-t border-zinc-100 bg-zinc-50/60 px-5 py-3"
         onSubmit={(e) => { e.preventDefault(); if (name.trim()) add.mutate() }}>
         <ColorDot value={color} onChange={setColor} />
         <input className="input max-w-xs flex-1 py-1.5" placeholder="New group, e.g. GitHub" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} aria-label={`New group in ${p.name}`} />
@@ -165,12 +165,12 @@ function ColorDot({ value, onChange }: { value: string; onChange: (c: string) =>
   const [open, setOpen] = useState(false)
   return (
     <div className="relative">
-      <button type="button" className="h-6 w-6 rounded-full border-2 border-white shadow ring-1 ring-zinc-300 dark:border-zinc-900 dark:ring-zinc-700" style={{ background: value }}
+      <button type="button" className="h-6 w-6 rounded-full border-2 border-white shadow ring-1 ring-zinc-300" style={{ background: value }}
         onClick={() => setOpen((v) => !v)} aria-label="Pick colour" />
       {open && (
         <div className="card absolute left-0 top-8 z-20 grid w-44 grid-cols-5 gap-1.5 p-2 shadow-lg">
           {SWATCHES.map((c) => (
-            <button key={c} type="button" className={`h-6 w-6 rounded-full ${c === value ? 'ring-2 ring-brand-500 ring-offset-2 dark:ring-offset-zinc-900' : ''}`} style={{ background: c }}
+            <button key={c} type="button" className={`h-6 w-6 rounded-full ${c === value ? 'ring-2 ring-brand-500 ring-offset-2' : ''}`} style={{ background: c }}
               onClick={() => { onChange(c); setOpen(false) }} aria-label={c} />
           ))}
         </div>

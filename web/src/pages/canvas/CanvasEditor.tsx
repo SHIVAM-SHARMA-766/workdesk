@@ -11,7 +11,6 @@ import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { FormError } from '../../auth/AuthLayout'
 import { ApiError, del, get, patch, post } from '../../lib/api'
 import { dataURLToBlob, fullTime } from '../../lib/format'
-import { useTheme } from '../../lib/theme'
 import type { Drawing, DrawingPage, DrawingVersion } from '../../lib/types'
 import { toDrawio, type Skeleton } from './drawio'
 import { autoLayout } from './layout'
@@ -44,7 +43,6 @@ export default function CanvasEditor() {
   const drawingId = Number(id)
   const [params, setParams] = useSearchParams()
   const qc = useQueryClient()
-  const theme = useTheme()
   const drawing = useQuery({ queryKey: ['drawing', drawingId], queryFn: () => get<Drawing>(`/api/drawings/${drawingId}`) })
   const pageId = Number(params.get('page')) || drawing.data?.pages?.[0]?.id || 0
   const page = useQuery({ queryKey: ['drawing-page', pageId], queryFn: () => get<DrawingPage>(`/api/drawing-pages/${pageId}`), enabled: !!pageId, staleTime: Infinity, gcTime: 0 })
@@ -181,13 +179,12 @@ export default function CanvasEditor() {
     if (!page.data || !files.data) return null
     return {
       elements: page.data.scene.elements as any[],
-      appState: { ...page.data.scene.appState, ...MODE_STYLE[mode], theme: theme.dark ? 'dark' : 'light' },
+      appState: { ...page.data.scene.appState, ...MODE_STYLE[mode], theme: 'light' },
       files: Object.fromEntries(files.data.map((f) => [f.id, f])),
       scrollToContent: true,
     }
   }, [page.data, files.data]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => { apiRef.current?.updateScene({ appState: { theme: theme.dark ? 'dark' : 'light' } }) }, [theme.dark])
 
   // --- actions ---
 
@@ -343,16 +340,16 @@ export default function CanvasEditor() {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex flex-wrap items-center gap-2 border-b border-zinc-200 px-3 py-1.5 text-sm dark:border-zinc-800">
+      <div className="flex flex-wrap items-center gap-2 border-b border-zinc-200 px-3 py-1.5 text-sm">
         <Link to="/canvas" className="btn-ghost p-1.5" aria-label="All drawings"><ArrowLeft size={16} /></Link>
-        {d && <input key={d.title} className="w-40 rounded md:w-56 bg-transparent px-1.5 py-1 font-semibold outline-none hover:bg-zinc-100 focus:bg-zinc-100 dark:hover:bg-zinc-800 dark:focus:bg-zinc-800"
+        {d && <input key={d.title} className="w-40 rounded md:w-56 bg-transparent px-1.5 py-1 font-semibold outline-none hover:bg-zinc-100 focus:bg-zinc-100"
           defaultValue={d.title} aria-label="Title" onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== d.title) updateDrawing.mutate({ title: v }) }}
           onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} />}
         <div className="flex items-center gap-0.5 overflow-x-auto">
           {d?.pages?.map((p) => (
             <button key={p.id} onClick={() => switchPage(p.id)} title="Double-click to rename"
               onDoubleClick={() => { const n = prompt('Page name', p.name); if (n?.trim()) renamePage.mutate({ id: p.id, name: n.trim() }) }}
-              className={`group flex items-center gap-1 whitespace-nowrap rounded-md px-2 py-1 ${p.id === pageId ? 'bg-zinc-200/80 font-medium dark:bg-zinc-800' : 'text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800/60'}`}>
+              className={`group flex items-center gap-1 whitespace-nowrap rounded-md px-2 py-1 ${p.id === pageId ? 'bg-zinc-200/80 font-medium' : 'text-zinc-500 hover:bg-zinc-100'}`}>
               {p.name}
               {(d.pages?.length ?? 0) > 1 && p.id === pageId && (
                 <X size={12} className="opacity-50 hover:opacity-100" aria-label={`Delete ${p.name}`}
@@ -364,9 +361,9 @@ export default function CanvasEditor() {
         </div>
         <div className="ml-auto flex items-center gap-1">
           <span className={`mr-1 text-xs ${state === 'conflict' || state === 'error' ? 'text-red-600' : 'text-zinc-400'}`}>{status}</span>
-          <div className="flex rounded-md border border-zinc-200 p-0.5 dark:border-zinc-700" role="group" aria-label="Style">
+          <div className="flex rounded-md border border-zinc-200 p-0.5" role="group" aria-label="Style">
             {(['sketch', 'clean'] as const).map((m) => (
-              <button key={m} className={`rounded px-2 py-0.5 text-xs capitalize ${mode === m ? 'bg-zinc-200 font-medium dark:bg-zinc-700' : 'text-zinc-500'}`}
+              <button key={m} className={`rounded px-2 py-0.5 text-xs capitalize ${mode === m ? 'bg-zinc-200 font-medium' : 'text-zinc-500'}`}
                 onClick={() => setMode(m, confirm(`Switch to ${m} style. Also restyle the existing shapes on this page?`))}>{m}</button>
             ))}
           </div>
@@ -380,7 +377,7 @@ export default function CanvasEditor() {
             {menu === 'export' && (
               <div className="card absolute right-0 top-9 z-50 w-48 p-1 shadow-lg">
                 {([['png', 'PNG image'], ['svg', 'SVG image'], ['excalidraw', '.excalidraw file'], ['drawio', '.drawio (all pages)']] as const).map(([k, l]) => (
-                  <button key={k} className="block w-full rounded px-2 py-1.5 text-left hover:bg-zinc-100 dark:hover:bg-zinc-800" onClick={() => exportAs(k)}>{l}</button>
+                  <button key={k} className="block w-full rounded px-2 py-1.5 text-left hover:bg-zinc-100" onClick={() => exportAs(k)}>{l}</button>
                 ))}
               </div>
             )}
@@ -390,7 +387,7 @@ export default function CanvasEditor() {
       </div>
 
       {state === 'conflict' && (
-        <div className="flex items-center gap-3 bg-amber-50 px-4 py-1.5 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+        <div className="flex items-center gap-3 bg-amber-50 px-4 py-1.5 text-sm text-amber-900">
           This page was changed in another tab.
           <button className="underline" onClick={() => resolveConflict(false)}>Load latest</button>
           <button className="underline" onClick={() => resolveConflict(true)}>Keep mine (overwrite)</button>
@@ -403,7 +400,7 @@ export default function CanvasEditor() {
         <div className="relative min-w-0 flex-1">
           {initialData ? (
             <Excalidraw key={pageId} initialData={initialData as any} excalidrawAPI={(api: API) => { apiRef.current = api }}
-              onChange={onChange} theme={theme.dark ? 'dark' : 'light'} name={d?.title}
+              onChange={onChange} theme="light" name={d?.title}
               UIOptions={{ canvasActions: { loadScene: true, saveToActiveFile: false, export: false, toggleTheme: false } }}>
               <MainMenu>
                 <MainMenu.DefaultItems.LoadScene />
@@ -439,7 +436,7 @@ export default function CanvasEditor() {
 function Tool({ icon: Icon, label, onClick, active, disabled, title }: { icon: typeof Shapes; label: string; onClick: () => void; active?: boolean; disabled?: boolean; title?: string }) {
   return (
     <button onClick={onClick} disabled={disabled} title={title ?? label} aria-label={title ?? label}
-      className={`btn px-2 py-1 ${active ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-50' : 'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800'}`}>
+      className={`btn px-2 py-1 ${active ? 'bg-brand-50 text-brand-700' : 'text-zinc-600 hover:bg-zinc-100'}`}>
       <Icon size={15} />{label && <span className="hidden lg:inline">{label}</span>}
     </button>
   )
@@ -448,8 +445,8 @@ function Tool({ icon: Icon, label, onClick, active, disabled, title }: { icon: t
 function ShapePanel({ onPick, onClose }: { onPick: (s: ShapeDef) => void; onClose: () => void }) {
   const [q, setQ] = useState('')
   return (
-    <aside className="absolute inset-y-0 left-0 z-20 flex w-64 shrink-0 flex-col border-r border-zinc-200 bg-white shadow-xl md:static md:shadow-none dark:border-zinc-800 dark:bg-zinc-950">
-      <div className="flex items-center gap-2 border-b border-zinc-200 p-2 dark:border-zinc-800">
+    <aside className="absolute inset-y-0 left-0 z-20 flex w-64 shrink-0 flex-col border-r border-zinc-200 bg-white shadow-xl md:static md:shadow-none">
+      <div className="flex items-center gap-2 border-b border-zinc-200 p-2">
         <input className="input py-1 text-sm" placeholder="Search shapes" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
         <button className="btn-ghost p-1" onClick={onClose} aria-label="Close shapes"><X size={14} /></button>
       </div>
@@ -463,8 +460,8 @@ function ShapePanel({ onPick, onClose }: { onPick: (s: ShapeDef) => void; onClos
               <div className="grid grid-cols-3 gap-1">
                 {shapes.map((s) => (
                   <button key={s.key} onClick={() => onPick(s)} title={`Insert ${s.label}`}
-                    className="flex flex-col items-center gap-1 rounded-md border border-transparent p-1.5 text-[11px] leading-tight text-zinc-600 hover:border-zinc-200 hover:bg-zinc-50 dark:text-zinc-300 dark:hover:border-zinc-700 dark:hover:bg-zinc-900">
-                    {s.icon ? <img src={iconDataURL(s.icon)} alt="" className="h-8 w-8 dark:invert" /> : <ShapeGlyph k={s.key} />}
+                    className="flex flex-col items-center gap-1 rounded-md border border-transparent p-1.5 text-[11px] leading-tight text-zinc-600 hover:border-zinc-200 hover:bg-zinc-50">
+                    {s.icon ? <img src={iconDataURL(s.icon)} alt="" className="h-8 w-8" /> : <ShapeGlyph k={s.key} />}
                     <span className="line-clamp-2 text-center">{s.label}</span>
                   </button>
                 ))}
@@ -513,7 +510,7 @@ function ArrangePanel({ api, selection, onClose }: { api: API; selection: any[];
     </label>
   )
   return (
-    <aside className="absolute inset-y-0 right-0 z-20 w-56 shrink-0 border-l border-zinc-200 bg-white p-3 text-sm shadow-xl md:static md:shadow-none dark:border-zinc-800 dark:bg-zinc-950">
+    <aside className="absolute inset-y-0 right-0 z-20 w-56 shrink-0 border-l border-zinc-200 bg-white p-3 text-sm shadow-xl md:static md:shadow-none">
       <div className="mb-3 flex items-center justify-between"><h3 className="font-semibold">Arrange</h3><button onClick={onClose} aria-label="Close arrange"><X size={14} /></button></div>
       {!one ? <p className="text-xs text-zinc-500">{selection.length ? `${selection.length} elements selected. Select one to edit its geometry. Use Layout → / ↓ to arrange several.` : 'Select a shape.'}</p> : (
         <div className="space-y-2">
@@ -540,12 +537,12 @@ function HistoryPanel({ pageId, onRestore, onClose }: { pageId: number; onRestor
     onSuccess: (v) => v.scene && onRestore(v.scene),
   })
   return (
-    <aside className="absolute inset-y-0 right-0 z-20 w-64 shrink-0 overflow-y-auto border-l border-zinc-200 bg-white p-3 text-sm shadow-xl md:static md:shadow-none dark:border-zinc-800 dark:bg-zinc-950">
+    <aside className="absolute inset-y-0 right-0 z-20 w-64 shrink-0 overflow-y-auto border-l border-zinc-200 bg-white p-3 text-sm shadow-xl md:static md:shadow-none">
       <div className="mb-3 flex items-center justify-between"><h3 className="font-semibold">Page history</h3><button onClick={onClose} aria-label="Close history"><X size={14} /></button></div>
       <p className="mb-2 text-xs text-zinc-500">Restoring replaces the canvas (undo with Ctrl+Z) and saves as a new version.</p>
       <ul className="space-y-1">
         {versions.data?.items.map((v, i) => (
-          <li key={v.id} className="flex items-center justify-between rounded px-2 py-1.5 hover:bg-zinc-50 dark:hover:bg-zinc-900">
+          <li key={v.id} className="flex items-center justify-between rounded px-2 py-1.5 hover:bg-zinc-50">
             <span><span className="block">{fullTime(v.updated_at)}</span><span className="text-xs text-zinc-500">v{v.version} · {v.elements} elements{i === 0 ? ' · current' : ''}</span></span>
             {i > 0 && <button className="text-xs text-brand-600 hover:underline" disabled={restore.isPending} onClick={() => restore.mutate(v.id)}>Restore</button>}
           </li>

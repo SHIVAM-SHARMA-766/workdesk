@@ -8,13 +8,13 @@ export const STATUS_LABEL: Record<TicketStatus, string> = {
   new: 'New', open: 'Open', pending: 'Waiting on them', snoozed: 'Snoozed', resolved: 'Resolved', closed: 'Closed', spam: 'Spam',
 }
 export const STATUS_STYLE: Record<TicketStatus, string> = {
-  new: 'bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-200',
-  open: 'bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-50',
-  pending: 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200',
-  snoozed: 'bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-200',
-  resolved: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200',
-  closed: 'bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300',
-  spam: 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-200',
+  new: 'bg-sky-100 text-sky-800',
+  open: 'bg-brand-50 text-brand-700',
+  pending: 'bg-amber-100 text-amber-800',
+  snoozed: 'bg-violet-100 text-violet-800',
+  resolved: 'bg-emerald-100 text-emerald-800',
+  closed: 'bg-zinc-200 text-zinc-700',
+  spam: 'bg-red-100 text-red-800',
 }
 export const VIEW_LABEL: Record<string, string> = {
   inbox: 'Open tickets', overdue: 'Overdue', pending: 'Waiting on them', snoozed: 'Snoozed', updates: 'Updates',
@@ -31,7 +31,7 @@ export function StatusPill({ s }: { s: TicketStatus }) {
 
 export function PriorityBadge({ p }: { p: Priority }) {
   return (
-    <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs text-zinc-600 dark:text-zinc-300">
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-xs text-zinc-600">
       <span className={`h-2 w-2 rounded-full ${PRIORITY_DOT[p]}`} />{PRIORITY_LABEL[p]}
     </span>
   )
@@ -43,7 +43,7 @@ export function ProjectChip({ name, color, keyText, group, groupColor }: { name:
     <span className="inline-flex min-w-0 max-w-full items-center gap-1 text-xs">
       <span className="shrink-0 rounded px-1 font-mono text-[10px] font-semibold text-white" style={{ background: color || '#6366f1' }} title={name}>{keyText || name.slice(0, 3).toUpperCase()}</span>
       {group
-        ? <span className="truncate rounded-full border px-1.5 py-px text-zinc-700 dark:text-zinc-300" style={{ borderColor: groupColor || '#cbd5e1' }}>{group}</span>
+        ? <span className="truncate rounded-full border px-1.5 py-px text-zinc-700" style={{ borderColor: groupColor || '#cbd5e1' }}>{group}</span>
         : <span className="truncate text-zinc-400">Ungrouped</span>}
     </span>
   )
@@ -60,8 +60,9 @@ export function useGroups() {
 // The panel is fixed-positioned from the button's on-screen box, so a
 // scrolling or overflow-hidden parent (toolbars, tables) can never clip it.
 // It flips above the button when there is no room below.
-export function Popover({ button, children, align = 'left', width = 'w-64' }: {
+export function Popover({ button, children, align = 'left', width = 'w-64', fit }: {
   button: (open: boolean, toggle: () => void) => ReactNode; children: (close: () => void) => ReactNode; align?: 'left' | 'right'; width?: string
+  fit?: boolean // panel as wide as the button (form-field dropdowns)
 }) {
   const [open, setOpen] = useState(false)
   const [pos, setPos] = useState<CSSProperties>({})
@@ -75,6 +76,7 @@ export function Popover({ button, children, align = 'left', width = 'w-64' }: {
     const up = below < 240 && above > below
     const style: CSSProperties = { maxHeight: Math.max(160, (up ? above : below) - 4) }
     if (up) style.bottom = window.innerHeight - r.top + 4; else style.top = r.bottom + 4
+    if (fit) style.width = r.width
     if (align === 'right') style.right = Math.max(8, window.innerWidth - r.right); else style.left = Math.max(8, r.left)
     setPos(style)
   }
@@ -99,7 +101,7 @@ export function Popover({ button, children, align = 'left', width = 'w-64' }: {
     <div ref={ref} className="relative">
       {button(open, () => setOpen((v) => !v))}
       {open && (
-        <div ref={panel} data-popover="" style={pos} className={`card fixed z-50 ${width} overflow-y-auto p-1 shadow-xl`}>
+        <div ref={panel} data-popover="" style={pos} className={`card fixed z-50 ${fit ? '' : width} overflow-y-auto p-1 shadow-xl`}>
           {children(() => setOpen(false))}
         </div>
       )}
@@ -120,7 +122,7 @@ export function MovePicker({ onPick, current, label = 'Move to', compact }: {
   const needle = q.trim().toLowerCase()
   return (
     <Popover width="w-72" button={(open, toggle) => (
-      <button className={`btn-ghost ${compact ? 'py-1' : 'py-1.5'} ${open ? 'bg-zinc-200 dark:bg-zinc-800' : ''}`} onClick={toggle} aria-haspopup="menu" aria-expanded={open}>
+      <button className={`btn-ghost ${compact ? 'py-1' : 'py-1.5'} ${open ? 'bg-zinc-200' : ''}`} onClick={toggle} aria-haspopup="menu" aria-expanded={open}>
         <FolderInput size={14} />{label}<ChevronDown size={12} className="text-zinc-400" />
       </button>
     )}>
@@ -140,7 +142,7 @@ export function MovePicker({ onPick, current, label = 'Move to', compact }: {
                 const here = current?.project_id === p.project_id && (current?.group_id ?? 0) === gid
                 return (
                   <button key={gid} role="menuitem" disabled={here}
-                    className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-zinc-100 disabled:opacity-60 dark:hover:bg-zinc-800 ${sub ? 'pl-7' : ''}`}
+                    className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-zinc-100 disabled:opacity-60 ${sub ? 'pl-7' : ''}`}
                     onClick={() => { close(); onPick({ project_id: p.project_id, group_id: gid }) }}>
                     {text}{here && <Check size={13} className="ml-auto text-emerald-600" />}
                   </button>

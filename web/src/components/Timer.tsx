@@ -51,7 +51,7 @@ export function RunningTimer({ compact, mini }: { compact?: boolean; mini?: bool
   if (mini) {
     return (
       <Link to={e.link ?? '#'} title={`${e.label} · ${elapsed(e.started_at, now)}`}
-        className="mx-auto mb-2 flex w-11 flex-col items-center gap-0.5 rounded-md bg-emerald-50 py-1.5 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200">
+        className="mx-auto mb-2 flex w-11 flex-col items-center gap-0.5 rounded-md bg-emerald-50 py-1.5 text-emerald-800">
         <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
         <span className="font-mono text-[9px] tabular-nums">{elapsed(e.started_at, now)}</span>
       </Link>
@@ -59,19 +59,19 @@ export function RunningTimer({ compact, mini }: { compact?: boolean; mini?: bool
   }
   if (compact) {
     return (
-      <div className="flex items-center gap-1.5 rounded-full bg-emerald-50 py-1 pl-2 pr-1 text-xs text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200">
+      <div className="flex items-center gap-1.5 rounded-full bg-emerald-50 py-1 pl-2 pr-1 text-xs text-emerald-800">
         <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-emerald-500" />
         <Link to={e.link ?? '#'} className="font-mono tabular-nums" title={e.label}>{elapsed(e.started_at, now)}</Link>
-        <button className="rounded-full p-1 hover:bg-emerald-200/60 dark:hover:bg-emerald-900" aria-label="Stop timer" onClick={() => stop.mutate()}><Square size={11} /></button>
+        <button className="rounded-full p-1 hover:bg-emerald-200/60" aria-label="Stop timer" onClick={() => stop.mutate()}><Square size={11} /></button>
       </div>
     )
   }
   return (
-    <div className="mx-3 mb-2 flex items-center gap-2 rounded-md bg-emerald-50 px-2 py-1.5 text-xs text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200">
+    <div className="mx-3 mb-2 flex items-center gap-2 rounded-md bg-emerald-50 px-2 py-1.5 text-xs text-emerald-800">
       <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-emerald-500" />
       <Link to={e.link ?? '#'} className="min-w-0 flex-1 truncate hover:underline" title={e.label}>{e.label}</Link>
       <span className="font-mono tabular-nums">{elapsed(e.started_at, now)}</span>
-      <button className="rounded p-0.5 hover:bg-emerald-200/60 dark:hover:bg-emerald-900" aria-label="Stop timer" onClick={() => stop.mutate()}>
+      <button className="rounded p-0.5 hover:bg-emerald-200/60" aria-label="Stop timer" onClick={() => stop.mutate()}>
         <Square size={12} />
       </button>
     </div>
@@ -124,7 +124,7 @@ export function TimePanel({ type, id }: { type: 'ticket' | 'issue'; id: number }
       )}
       <FormError error={add.error || start.error} />
       {(list.data?.items.length ?? 0) > 0 && (
-        <ul className="mt-2 space-y-1 text-xs text-zinc-600 dark:text-zinc-400">
+        <ul className="mt-2 space-y-1 text-xs text-zinc-600">
           {list.data!.items.slice(0, 8).map((e) => (
             <li key={e.id} className="group flex items-center gap-2">
               <span className="w-14 font-mono tabular-nums">{e.ended_at ? minutes(e.minutes) : 'running'}</span>

@@ -84,7 +84,7 @@ export async function renderMermaid(el: HTMLElement) {
   const blocks = el.querySelectorAll<HTMLElement>('.mermaid-src:not([data-done])')
   if (!blocks.length) return
   mermaidLoad ??= import('mermaid').then((m) => {
-    m.default.initialize({ startOnLoad: false, securityLevel: 'strict', theme: document.documentElement.classList.contains('dark') ? 'dark' : 'default' })
+    m.default.initialize({ startOnLoad: false, securityLevel: 'strict', theme: 'default' })
     return m.default
   })
   const mermaid = await mermaidLoad

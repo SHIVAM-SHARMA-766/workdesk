@@ -75,7 +75,7 @@ export function Pipeline() {
         {COLUMNS.map((col) => {
           const cards = all.filter((a) => col.statuses.includes(a.status))
           return (
-            <div key={col.key} className={`flex w-[80vw] shrink-0 snap-start flex-col rounded-xl md:w-64 ${over === col.key ? 'bg-brand-50 dark:bg-brand-500/10' : 'bg-zinc-100/80 dark:bg-zinc-900/60'}`}
+            <div key={col.key} className={`flex w-[80vw] shrink-0 snap-start flex-col rounded-xl md:w-64 ${over === col.key ? 'bg-brand-50' : 'bg-zinc-100/80'}`}
               onDragOver={(e) => { e.preventDefault(); if (over !== col.key) setOver(col.key) }} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(null) }}
               onDrop={(e) => onDrop(e, col, cards)}>
               <div className="flex items-center gap-2 px-3 py-2.5 text-sm">
@@ -86,14 +86,14 @@ export function Pipeline() {
                 {cards.map((a) => (
                   <div key={a.id} data-app draggable role="button" tabIndex={0} onClick={() => open(a.id)} onKeyDown={(e) => { if (e.key === 'Enter') open(a.id) }}
                     onDragStart={(e) => { e.dataTransfer.setData('text/plain', String(a.id)); setDragId(a.id) }} onDragEnd={() => { setDragId(null); setOver(null) }}
-                    className={`cursor-pointer rounded-lg border border-zinc-200 bg-white p-2.5 text-sm shadow-sm hover:border-brand-400 dark:border-zinc-700 dark:bg-zinc-900 ${dragId === a.id ? 'opacity-40' : ''}`}>
+                    className={`cursor-pointer rounded-lg border border-zinc-200 bg-white p-2.5 text-sm shadow-sm hover:border-brand-400 ${dragId === a.id ? 'opacity-40' : ''}`}>
                     <p className="font-medium">{a.company_name}</p>
-                    <p className="text-zinc-600 dark:text-zinc-400">{a.role}</p>
+                    <p className="text-zinc-600">{a.role}</p>
                     <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px]">
                       {col.key === 'closed' && <StatusBadge s={a.status} />}
-                      {a.next_round_at && <span className="flex items-center gap-1 rounded bg-violet-100 px-1.5 text-violet-800 dark:bg-violet-950 dark:text-violet-200"><CalendarClock size={11} />{new Date(a.next_round_at).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</span>}
-                      {a.follow_up_at && new Date(a.follow_up_at) < new Date() && col.key !== 'closed' && <span className="rounded bg-amber-100 px-1.5 text-amber-800 dark:bg-amber-950 dark:text-amber-200">follow up</span>}
-                      {a.has_offer && <span className="flex items-center gap-1 rounded bg-emerald-100 px-1.5 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200"><Gift size={11} />offer</span>}
+                      {a.next_round_at && <span className="flex items-center gap-1 rounded bg-violet-100 px-1.5 text-violet-800"><CalendarClock size={11} />{new Date(a.next_round_at).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</span>}
+                      {a.follow_up_at && new Date(a.follow_up_at) < new Date() && col.key !== 'closed' && <span className="rounded bg-amber-100 px-1.5 text-amber-800">follow up</span>}
+                      {a.has_offer && <span className="flex items-center gap-1 rounded bg-emerald-100 px-1.5 text-emerald-800"><Gift size={11} />offer</span>}
                       <span className="ml-auto text-zinc-400">{relTime(a.updated_at)}</span>
                     </div>
                   </div>
@@ -235,10 +235,10 @@ export function AppDrawer({ id, onClose }: { id: number; onClose: () => void }) 
 
       <Section title={`Questions asked (${questions.length})`}>
         {questions.map((q) => (
-          <details key={q.id} className="mb-1 rounded border border-zinc-200 px-2 py-1 text-sm dark:border-zinc-800">
+          <details key={q.id} className="mb-1 rounded border border-zinc-200 px-2 py-1 text-sm">
             <summary className="cursor-pointer">{q.question} {q.topic && <span className="text-xs text-zinc-400">· {q.topic}</span>}</summary>
-            {q.my_answer && <p className="mt-1 whitespace-pre-wrap text-zinc-600 dark:text-zinc-400"><b>Me:</b> {q.my_answer}</p>}
-            {q.better_answer && <p className="mt-1 whitespace-pre-wrap text-emerald-700 dark:text-emerald-400"><b>Better:</b> {q.better_answer}</p>}
+            {q.my_answer && <p className="mt-1 whitespace-pre-wrap text-zinc-600"><b>Me:</b> {q.my_answer}</p>}
+            {q.better_answer && <p className="mt-1 whitespace-pre-wrap text-emerald-700"><b>Better:</b> {q.better_answer}</p>}
           </details>
         ))}
         <QuickQuestion appId={id} rounds={rounds} onDone={refresh} />
@@ -251,7 +251,7 @@ export function AppDrawer({ id, onClose }: { id: number; onClose: () => void }) 
       <Section title="Notes & timeline"><Timeline items={timeline} target={{ application_id: id }} onChange={refresh} /></Section>
       <Section title="Linked"><LinkedItems type="application" id={id} /></Section>
 
-      <div className="mt-8 border-t border-zinc-200 pt-3 text-right dark:border-zinc-800">
+      <div className="mt-8 border-t border-zinc-200 pt-3 text-right">
         <button className="inline-flex items-center gap-1 text-xs text-red-600 hover:underline" onClick={() => confirm(`Delete ${a.company_name}: ${a.role}? Rounds, offer and notes go too.`) && remove.mutate()}>
           <Trash2 size={12} />Delete application
         </button>
@@ -274,7 +274,7 @@ function Rounds({ appId, rounds, onChange }: { appId: number; rounds: Round[]; o
   return (
     <div className="space-y-2">
       {rounds.map((r) => (
-        <div key={r.id} className="rounded-lg border border-zinc-200 p-2.5 text-sm dark:border-zinc-800">
+        <div key={r.id} className="rounded-lg border border-zinc-200 p-2.5 text-sm">
           <div className="flex items-center gap-2">
             <span className="font-medium">{r.name}</span>
             <span className="text-xs capitalize text-zinc-500">{r.kind.replace('_', ' ')}</span>
@@ -291,7 +291,7 @@ function Rounds({ appId, rounds, onChange }: { appId: number; rounds: Round[]; o
             onBlur={(e) => e.target.value !== r.feedback && upd.mutate({ id: r.id, feedback: e.target.value })} />
         </div>
       ))}
-      <form onSubmit={submit} className="grid gap-2 rounded-lg border border-dashed border-zinc-300 p-2.5 sm:grid-cols-3 dark:border-zinc-700">
+      <form onSubmit={submit} className="grid gap-2 rounded-lg border border-dashed border-zinc-300 p-2.5 sm:grid-cols-3">
         <input className="input py-1 text-sm" placeholder="Name (Round N)" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
         <select className="input py-1 text-sm" value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })} aria-label="Round type">{ROUND_KINDS.map((k) => <option key={k} value={k}>{k.replace('_', ' ')}</option>)}</select>
         <input className="input py-1 text-sm" type="datetime-local" value={f.when} onChange={(e) => setF({ ...f, when: e.target.value })} aria-label="When" />

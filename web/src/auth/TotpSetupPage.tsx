@@ -53,11 +53,11 @@ export function TotpSetupPage() {
   return (
     <AuthLayout title="Set up two-factor authentication" subtitle="2FA is required. Scan this with Google Authenticator, Aegis, 1Password or similar.">
       <div className="flex flex-col items-center gap-3">
-        {qr ? <img src={qr} alt="TOTP QR code" className="h-48 w-48 rounded-lg bg-white p-2" /> : <div className="h-48 w-48 animate-pulse rounded-lg bg-zinc-200 dark:bg-zinc-800" />}
+        {qr ? <img src={qr} alt="TOTP QR code" className="h-48 w-48 rounded-lg bg-white p-2" /> : <div className="h-48 w-48 animate-pulse rounded-lg bg-zinc-200" />}
         {setup.data && (
           <details className="w-full text-xs text-zinc-500">
             <summary className="cursor-pointer">Can't scan? Enter the key manually</summary>
-            <code className="mt-2 block break-all rounded bg-zinc-100 p-2 font-mono dark:bg-zinc-800">{setup.data.secret}</code>
+            <code className="mt-2 block break-all rounded bg-zinc-100 p-2 font-mono">{setup.data.secret}</code>
           </details>
         )}
       </div>

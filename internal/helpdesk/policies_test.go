@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"net"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -230,6 +231,34 @@ func TestCategoriesPoliciesSharedGroups(t *testing.T) {
 	if err := svc.SetTag(ctx, secT.ID+999999, tagID, true); err != nil {
 		t.Fatalf("tag on a missing ticket should be a quiet no-op: %v", err)
 	}
+
+	// Multi-value tag and mailbox filters match any of the listed ids.
+	var tag2 int64
+	_ = pool.QueryRow(ctx, `INSERT INTO tags (name) VALUES ('Ops') RETURNING id`).Scan(&tag2)
+	_ = svc.SetTag(ctx, secT.ID, tagID, true)
+	_ = svc.SetTag(ctx, ciT.ID, tag2, true)
+	countOf := func(q string) int {
+		v, _ := url.ParseQuery(q)
+		n, err := svc.CountTickets(ctx, filterFromValues(v))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if n := countOf("view=all&tag=" + itoa(tagID) + "," + itoa(tag2)); n != 2 {
+		t.Fatalf("tag any-of filter: %d, want 2", n)
+	}
+	if n := countOf("view=all&tag=" + itoa(tag2)); n != 1 {
+		t.Fatalf("single tag filter: %d, want 1", n)
+	}
+	if n := countOf("view=all&mailbox=" + itoa(mb.ID) + ",999999"); n != 3 {
+		t.Fatalf("mailbox any-of filter: %d, want 3", n)
+	}
+	if n := countOf("view=all&mailbox=999999"); n != 0 {
+		t.Fatalf("unknown mailbox filter: %d, want 0", n)
+	}
+	_ = svc.SetTag(ctx, secT.ID, tagID, false)
+	_ = svc.SetTag(ctx, ciT.ID, tag2, false)
 
 	// Saved views: counts use the same filter as the list; PATCH renames,
 	// replaces filters and moves; the first list page carries a total.

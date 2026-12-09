@@ -12,14 +12,14 @@ export const STATUS_LABEL: Record<AppStatus, string> = {
   accepted: 'Accepted', rejected: 'Rejected', withdrawn: 'Withdrawn',
 }
 export const STATUS_CLASS: Record<AppStatus, string> = {
-  wishlist: 'bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300',
-  applied: 'bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-200',
-  screening: 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200',
-  interviewing: 'bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-200',
-  offer: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200',
+  wishlist: 'bg-zinc-100 text-zinc-700',
+  applied: 'bg-sky-100 text-sky-800',
+  screening: 'bg-indigo-100 text-indigo-800',
+  interviewing: 'bg-violet-100 text-violet-800',
+  offer: 'bg-emerald-100 text-emerald-800',
   accepted: 'bg-emerald-600 text-white',
-  rejected: 'bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-300',
-  withdrawn: 'bg-zinc-200 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400',
+  rejected: 'bg-red-100 text-red-700',
+  withdrawn: 'bg-zinc-200 text-zinc-600',
 }
 
 export function StatusBadge({ s }: { s: AppStatus }) {
@@ -29,8 +29,8 @@ export function StatusBadge({ s }: { s: AppStatus }) {
 export function Drawer({ title, onClose, children, actions }: { title: React.ReactNode; onClose: () => void; children: React.ReactNode; actions?: React.ReactNode }) {
   return (
     <div className="fixed inset-0 z-40 flex justify-end bg-black/20" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
-      <aside className="flex h-full w-full max-w-2xl flex-col bg-white shadow-2xl dark:bg-zinc-950">
-        <div className="flex items-center gap-2 border-b border-zinc-200 px-5 py-3 dark:border-zinc-800">
+      <aside className="flex h-full w-full max-w-2xl flex-col bg-white shadow-2xl">
+        <div className="flex items-center gap-2 border-b border-zinc-200 px-5 py-3">
           <div className="min-w-0 flex-1">{title}</div>
           {actions}
           <button className="btn-ghost p-1.5" onClick={onClose} aria-label="Close"><X size={16} /></button>
@@ -93,17 +93,17 @@ export function Timeline({ items, target, onChange }: {
       </form>
       <FormError error={add.error} />
       {items.length === 0 && <p className="text-sm text-zinc-400">Nothing yet. Emails with this person appear here automatically.</p>}
-      <ol className="relative space-y-3 border-l border-zinc-200 pl-4 dark:border-zinc-800">
+      <ol className="relative space-y-3 border-l border-zinc-200 pl-4">
         {items.map((t, i) => {
           const Icon = KIND_ICON[t.kind]
           return (
             <li key={`${t.kind}-${t.ref_id}-${i}`} className="group relative">
-              <span className="absolute -left-[25px] top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-white text-zinc-400 dark:bg-zinc-950"><Icon size={12} /></span>
+              <span className="absolute -left-[25px] top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-white text-zinc-400"><Icon size={12} /></span>
               <p className="text-xs text-zinc-500">{KIND_LABEL[t.kind]} · {fullTime(t.at)}
                 {t.editable && t.ref_id && <button className="ml-2 hidden text-red-600 group-hover:inline" onClick={() => remove.mutate(t.ref_id!)}>delete</button>}
               </p>
               {t.title && (t.href ? <Link to={t.href} className="text-sm font-medium text-brand-600 hover:underline">{t.title}</Link> : <p className="text-sm font-medium">{t.title}</p>)}
-              {t.body && <p className="whitespace-pre-wrap text-sm text-zinc-700 dark:text-zinc-300">{t.body}</p>}
+              {t.body && <p className="whitespace-pre-wrap text-sm text-zinc-700">{t.body}</p>}
             </li>
           )
         })}

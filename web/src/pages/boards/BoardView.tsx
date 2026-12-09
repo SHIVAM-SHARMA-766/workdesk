@@ -71,7 +71,7 @@ export function BoardView({ board, queryKey, onOpen }: { board: Board; queryKey:
   return (
     <div className="flex h-full flex-col">
       {wipWarn && (
-        <div className="mx-6 mt-3 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+        <div className="mx-6 mt-3 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
           {wipWarn} <button className="ml-2 underline" onClick={() => setWipWarn(null)}>Dismiss</button>
         </div>
       )}
@@ -80,11 +80,11 @@ export function BoardView({ board, queryKey, onOpen }: { board: Board; queryKey:
           const cards = byCol.get(col.id) ?? []
           const over = col.wip_limit != null && cards.length > col.wip_limit
           return (
-            <div key={col.id} className="flex w-[82vw] shrink-0 snap-start flex-col rounded-xl bg-zinc-100/80 md:w-72 dark:bg-zinc-900/60"
+            <div key={col.id} className="flex w-[82vw] shrink-0 snap-start flex-col rounded-xl bg-zinc-100/80 md:w-72"
               onDragOver={(e) => onDragOver(e, col)} onDrop={(e) => onDrop(e, col)} onDragLeave={(e) => {
                 if (!e.currentTarget.contains(e.relatedTarget as Node)) setDrop(null)
               }}>
-              <div className={`flex items-center gap-2 rounded-t-xl px-3 py-2.5 text-sm ${over ? 'bg-red-100 text-red-800 dark:bg-red-950/60 dark:text-red-200' : ''}`}>
+              <div className={`flex items-center gap-2 rounded-t-xl px-3 py-2.5 text-sm ${over ? 'bg-red-100 text-red-800' : ''}`}>
                 <span className="font-medium">{col.name}</span>
                 <span className="text-xs text-zinc-500">{cards.length}{col.wip_limit != null && ` / ${col.wip_limit}`}</span>
                 {col.category === 'done' && <span className="ml-auto text-[10px] uppercase tracking-wide text-zinc-400">done</span>}
@@ -131,7 +131,7 @@ function Card({ issue: is, dragging, onOpen, onDragStart, onDragEnd }: {
   return (
     <div data-card draggable onDragStart={onDragStart} onDragEnd={onDragEnd} onClick={onOpen} role="button" tabIndex={0}
       onKeyDown={(e) => { if (e.key === 'Enter') onOpen() }}
-      className={`cursor-pointer rounded-lg border border-zinc-200 bg-white p-2.5 text-sm shadow-sm hover:border-brand-400 dark:border-zinc-700 dark:bg-zinc-900 ${dragging ? 'opacity-40' : ''}`}>
+      className={`cursor-pointer rounded-lg border border-zinc-200 bg-white p-2.5 text-sm shadow-sm hover:border-brand-400 ${dragging ? 'opacity-40' : ''}`}>
       <p className={`leading-snug ${done ? 'text-zinc-400 line-through' : ''}`}>{is.title}</p>
       {is.tags.length > 0 && (
         <div className="mt-1.5 flex flex-wrap gap-1">
@@ -162,7 +162,7 @@ function QuickAdd({ projectId, columnId, sprint }: { projectId: number; columnId
   const submit = (e: FormEvent) => { e.preventDefault(); if (title.trim()) add.mutate() }
   if (!open) {
     return (
-      <button className="flex items-center gap-1 rounded-md px-2 py-1.5 text-left text-xs text-zinc-500 hover:bg-zinc-200/60 dark:hover:bg-zinc-800" onClick={() => setOpen(true)}>
+      <button className="flex items-center gap-1 rounded-md px-2 py-1.5 text-left text-xs text-zinc-500 hover:bg-zinc-200/60" onClick={() => setOpen(true)}>
         <Plus size={13} />Add issue
       </button>
     )

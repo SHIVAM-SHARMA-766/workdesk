@@ -54,7 +54,7 @@ function QuestionCard({ q, open, onChange }: { q: Question; open: boolean; onCha
     <details className="card group p-3" open={open || q.question === 'New question'}>
       <summary className="flex cursor-pointer items-center gap-2 text-sm">
         <span className="flex-1 font-medium">{q.question}</span>
-        {q.topic && <span className="rounded bg-zinc-100 px-1.5 text-xs dark:bg-zinc-800">{q.topic}</span>}
+        {q.topic && <span className="rounded bg-zinc-100 px-1.5 text-xs">{q.topic}</span>}
         {q.company_name && <span className="text-xs text-zinc-500">{q.company_name}</span>}
         <span className="flex" aria-label={`Confidence ${q.confidence} of 5`}>
           {[1, 2, 3, 4, 5].map((n) => (

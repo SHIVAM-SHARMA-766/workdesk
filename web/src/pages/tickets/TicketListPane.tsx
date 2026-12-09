@@ -42,8 +42,8 @@ export function TicketListPane({ search, currentId, onOpen, onCollapse, onIds }:
   const view = sp.get('view') ?? 'inbox'
   const filtered = [...sp.keys()].some((k) => !['view', 'sort', 'limit'].includes(k))
   return (
-    <nav aria-label="Ticket list" className="flex h-full w-72 shrink-0 flex-col border-r border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
-      <div className="flex items-center gap-2 border-b border-zinc-100 px-3 py-2 dark:border-zinc-800">
+    <nav aria-label="Ticket list" className="flex h-full w-72 shrink-0 flex-col border-r border-zinc-200 bg-white">
+      <div className="flex items-center gap-2 border-b border-zinc-100 px-3 py-2">
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium">{VIEW_LABEL[view] ?? 'Tickets'}{filtered && <span className="font-normal text-zinc-500"> · filtered</span>}</p>
           <p className="text-[11px] text-zinc-500">{list.data ? `${items.length}${list.data.next_cursor ? '+' : ''} ticket${items.length === 1 ? '' : 's'}` : 'Loading…'} · {SORT_LABEL[sp.get('sort') ?? ''] ?? 'Last activity'}</p>
@@ -58,8 +58,8 @@ export function TicketListPane({ search, currentId, onOpen, onCollapse, onIds }:
           return (
             <li key={t.id}>
               <button ref={active ? activeRef : undefined} onClick={() => onOpen(t.id)} aria-current={active ? 'page' : undefined} data-pane-ticket={t.id}
-                className={`flex w-full gap-2.5 border-b border-l-[3px] border-b-zinc-100 px-3 py-2.5 text-left dark:border-b-zinc-800 ${active ? 'border-l-brand-600 bg-brand-50/70 dark:bg-brand-500/10' : 'border-l-transparent hover:bg-zinc-50 dark:hover:bg-zinc-800/50'}`}>
-                <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-zinc-100 text-[10px] font-semibold text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
+                className={`flex w-full gap-2.5 border-b border-l-[3px] border-b-zinc-100 px-3 py-2.5 text-left ${active ? 'border-l-brand-600 bg-brand-50/70' : 'border-l-transparent hover:bg-zinc-50'}`}>
+                <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-zinc-100 text-[10px] font-semibold text-zinc-600">
                   {initials(t.requester_name, t.requester_email)}
                 </span>
                 <span className="min-w-0 flex-1">

@@ -11,7 +11,7 @@ export function Modal({ title, onClose, children, wide }: { title: React.ReactNo
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
       <div className={`card flex max-h-[90vh] w-full flex-col shadow-2xl ${wide ? 'max-w-5xl' : 'max-w-lg'}`}>
-        <div className="flex items-center justify-between border-b border-zinc-200 px-5 py-3 dark:border-zinc-800">
+        <div className="flex items-center justify-between border-b border-zinc-200 px-5 py-3">
           <h2 className="flex items-center gap-2 font-semibold">{title}</h2>
           <button className="btn-ghost p-1.5" onClick={onClose} aria-label="Close"><X size={16} /></button>
         </div>
@@ -61,7 +61,7 @@ export function NewPageDialog({ spaceId, parentId, spaces, onClose, onCreated }:
 function TemplateCard({ name, description, active, onClick }: { name: string; description: string; active: boolean; onClick: () => void }) {
   return (
     <button type="button" onClick={onClick}
-      className={`rounded-lg border p-2.5 text-left text-sm ${active ? 'border-brand-500 bg-brand-50 dark:bg-brand-500/10' : 'border-zinc-200 hover:border-zinc-300 dark:border-zinc-700'}`}>
+      className={`rounded-lg border p-2.5 text-left text-sm ${active ? 'border-brand-500 bg-brand-50' : 'border-zinc-200 hover:border-zinc-300'}`}>
       <p className="font-medium">{name}</p>
       <p className="text-xs text-zinc-500">{description}</p>
     </button>
@@ -78,10 +78,10 @@ export function HistoryDialog({ pageId, onClose, onRestored }: { pageId: number;
   return (
     <Modal title={<><History size={16} />Page history</>} onClose={onClose} wide>
       <div className="flex gap-4" style={{ minHeight: '60vh' }}>
-        <ul className="w-56 shrink-0 space-y-0.5 border-r border-zinc-200 pr-3 text-sm dark:border-zinc-800">
+        <ul className="w-56 shrink-0 space-y-0.5 border-r border-zinc-200 pr-3 text-sm">
           {versions.data?.items.map((v) => (
             <li key={v.id}>
-              <button onClick={() => setSel(v.id)} className={`w-full rounded px-2 py-1.5 text-left ${chosen === v.id ? 'bg-zinc-200/70 dark:bg-zinc-800' : 'hover:bg-zinc-100 dark:hover:bg-zinc-800/60'}`}>
+              <button onClick={() => setSel(v.id)} className={`w-full rounded px-2 py-1.5 text-left ${chosen === v.id ? 'bg-zinc-200/70' : 'hover:bg-zinc-100'}`}>
                 <span className="block">{fullTime(v.updated_at)}</span>
                 <span className="text-xs text-zinc-500">v{v.version}{v.id === latest ? ' · current' : ''}</span>
               </button>
@@ -127,8 +127,8 @@ export function ShareDialog({ pageId, onClose }: { pageId: number; onClose: () =
         <button className="btn-primary" disabled={create.isPending} onClick={() => create.mutate()}>Create link</button>
       </div>
       {fresh && (
-        <div className="mt-3 rounded-lg bg-emerald-50 p-3 text-sm dark:bg-emerald-950/40">
-          <p className="mb-1 text-xs text-emerald-800 dark:text-emerald-200">Copy it now. It will not be shown again.</p>
+        <div className="mt-3 rounded-lg bg-emerald-50 p-3 text-sm">
+          <p className="mb-1 text-xs text-emerald-800">Copy it now. It will not be shown again.</p>
           <div className="flex gap-2">
             <input className="input font-mono text-xs" readOnly value={fresh} onFocus={(e) => e.target.select()} />
             <button className="btn-ghost" onClick={() => { navigator.clipboard.writeText(fresh); setCopied(true) }}><Copy size={14} />{copied ? 'Copied' : 'Copy'}</button>
@@ -137,7 +137,7 @@ export function ShareDialog({ pageId, onClose }: { pageId: number; onClose: () =
       )}
       <FormError error={create.error || revoke.error} />
       {(shares.data?.items.length ?? 0) > 0 && (
-        <ul className="mt-5 divide-y divide-zinc-100 text-sm dark:divide-zinc-800">
+        <ul className="mt-5 divide-y divide-zinc-100 text-sm">
           {shares.data!.items.map((s) => {
             const dead = !!s.revoked_at || new Date(s.expires_at).getTime() < now
             return (

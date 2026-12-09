@@ -112,6 +112,8 @@ type ListFilter struct {
 	Sort       string // activity (default) | created | due | priority
 	Query      string
 	TagID      int64
+	MailboxIDs []int64 // any of these mailboxes
+	TagIDs     []int64 // carries any of these tags
 	Cursor     string
 	Limit      int
 }
@@ -181,6 +183,9 @@ func filterSQL(f ListFilter, arg func(any) string) []string {
 	if f.MailboxID != 0 {
 		conds = append(conds, "t.mailbox_id = "+arg(f.MailboxID))
 	}
+	if len(f.MailboxIDs) > 0 {
+		conds = append(conds, "t.mailbox_id = ANY("+arg(f.MailboxIDs)+")")
+	}
 	if f.ProjectID != 0 {
 		conds = append(conds, "t.project_id = "+arg(f.ProjectID))
 	}
@@ -242,6 +247,9 @@ func filterSQL(f ListFilter, arg func(any) string) []string {
 	}
 	if f.Unread {
 		conds = append(conds, "t.unread")
+	}
+	if len(f.TagIDs) > 0 {
+		conds = append(conds, "EXISTS (SELECT 1 FROM entity_tags et WHERE et.entity_type='ticket' AND et.entity_id=t.id AND et.tag_id = ANY("+arg(f.TagIDs)+"))")
 	}
 	if f.TagID != 0 {
 		conds = append(conds, "EXISTS (SELECT 1 FROM entity_tags et WHERE et.entity_type='ticket' AND et.entity_id=t.id AND et.tag_id="+arg(f.TagID)+")")
