@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -42,13 +43,16 @@ import (
 	"github.com/SHIVAM-SHARMA-766/workdesk/web"
 )
 
-const usage = `workdesk — personal work OS
+const usage = `workdesk — ticket and task management
 
 Usage:
   workdesk serve                     run migrations, then the web server
   workdesk migrate                   apply database migrations and exit
   workdesk user create  -email E     create the owner account (prompts for password)
   workdesk user reset   -email E     reset password and wipe 2FA (break-glass)
+  workdesk user invite  -email E -name N [-role agent] [-modules boards,kb] [-boards 3,4]
+                                     invite someone without email; prints the one-time link
+  workdesk board create -key K -name N   create a board (prints its id)
   workdesk mailbox add  -email E [-name N] [-days 14]   connect a Gmail account
                                      (app password from WORKDESK_MAILBOX_PASSWORD or prompt)
   workdesk mailbox list | test -id N | sync -id N | backfill -id N
@@ -122,6 +126,10 @@ func run(ctx context.Context, cfg *config.Config, args []string) error {
 		}
 		fs := flag.NewFlagSet("user", flag.ContinueOnError)
 		email := fs.String("email", "", "owner email")
+		name := fs.String("name", "", "display name (invite)")
+		role := fs.String("role", "agent", "admin | agent | viewer (invite)")
+		modules := fs.String("modules", "tickets", "comma-separated modules (invite)")
+		boardIDs := fs.String("boards", "", "limit Boards to these board ids (invite)")
 		if err := fs.Parse(args[2:]); err != nil {
 			return err
 		}
@@ -130,6 +138,9 @@ func run(ctx context.Context, cfg *config.Config, args []string) error {
 		}
 		if err := db.Migrate(ctx, pool); err != nil {
 			return err
+		}
+		if args[1] == "invite" {
+			return inviteCmd(ctx, cfg, authSvc, *email, *name, *role, *modules, *boardIDs)
 		}
 		pw, err := readPassword()
 		if err != nil {
@@ -150,6 +161,26 @@ func run(ctx context.Context, cfg *config.Config, args []string) error {
 		default:
 			return fmt.Errorf("unknown user command %q", args[1])
 		}
+		return nil
+
+	case "board":
+		if len(args) < 2 || args[1] != "create" {
+			return errors.New("usage: workdesk board create -key K -name N")
+		}
+		fs := flag.NewFlagSet("board", flag.ContinueOnError)
+		key := fs.String("key", "", "board key, e.g. WD")
+		name := fs.String("name", "", "board name")
+		if err := fs.Parse(args[2:]); err != nil {
+			return err
+		}
+		if err := db.Migrate(ctx, pool); err != nil {
+			return err
+		}
+		p, err := (&boards.Service{DB: pool}).CreateProject(ctx, boards.ProjectInput{Key: *key, Name: *name})
+		if err != nil {
+			return err
+		}
+		fmt.Printf("board %s created (id %d)\n", p.Key, p.ID)
 		return nil
 
 	case "mailbox":
@@ -404,4 +435,32 @@ func rulesCmd(ctx context.Context, hd *helpdesk.Service, args []string) error {
 		return nil
 	}
 	return fmt.Errorf("unknown rules command %q", args[0])
+}
+
+// inviteCmd invites someone from the server, on behalf of the owner, without
+// sending email: the one-time link is printed for whoever runs the command.
+func inviteCmd(ctx context.Context, cfg *config.Config, svc *auth.Service, email, name, role, modules, boardIDs string) error {
+	var ownerID int64
+	if err := svc.DB.QueryRow(ctx, `SELECT id FROM users WHERE role='owner'`).Scan(&ownerID); err != nil {
+		return fmt.Errorf("no owner yet: create one first (%w)", err)
+	}
+	in := auth.AgentInput{Email: email, Name: name, Role: role, Modules: strings.Split(modules, ","), Scopes: map[string][]int64{}}
+	off := false
+	in.NotifyEmail = &off
+	if boardIDs != "" {
+		for _, v := range strings.Split(boardIDs, ",") {
+			id, err := strconv.ParseInt(strings.TrimSpace(v), 10, 64)
+			if err != nil {
+				return fmt.Errorf("bad board id %q", v)
+			}
+			in.Scopes["boards"] = append(in.Scopes["boards"], id)
+		}
+	}
+	by := &auth.Session{UserID: ownerID, User: auth.User{ID: ownerID, Role: auth.RoleOwner}}
+	a, tok, err := svc.InviteAgent(ctx, by, in)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("invited %s (id %d). One-time link, valid 7 days:\n%s/invite#%s\n", a.Email, a.ID, cfg.PublicURL, tok)
+	return nil
 }
