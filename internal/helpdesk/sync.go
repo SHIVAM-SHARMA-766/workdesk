@@ -276,6 +276,11 @@ func (r *Runner) tick(ctx context.Context, only int64) {
 	if err := r.Svc.PurgeUploads(ctx); err != nil {
 		slog.Warn("purge uploads failed", "err", err)
 	}
+	if n, err := r.Svc.SendNotices(ctx); err != nil {
+		slog.Warn("customer notices failed", "err", err)
+	} else if n > 0 {
+		slog.Info("customer notices sent", "count", n)
+	}
 	if n, err := r.Svc.SLAAlerts(ctx); err != nil {
 		slog.Warn("sla alerts failed", "err", err)
 	} else if n > 0 {

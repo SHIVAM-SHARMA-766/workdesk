@@ -1,12 +1,13 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { CornerUpLeft, Paperclip, StickyNote, X } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useDeferredValue, useEffect, useRef, useState } from 'react'
 import { FormError } from '../../auth/AuthLayout'
 import { ConfirmButton } from '../../components/ConfirmButton'
-import { get, patch, post, upload } from '../../lib/api'
+import { ApiError, get, patch, post, upload } from '../../lib/api'
 import { bytes } from '../../lib/format'
 import { renderTemplate } from '../../lib/templateVars'
-import type { ReplyTemplate, Ticket, Upload } from '../../lib/types'
+import type { BouncedAddress, ReplyTemplate, Ticket, Upload } from '../../lib/types'
+import { BouncedWarning } from './Bounced'
 
 export type ComposeMode = 'reply' | 'note'
 
@@ -29,8 +30,9 @@ const clearDraft = (id: number) => localStorage.removeItem(draftKey(id))
 // The reply / note editor, shown inline under the conversation once the
 // user picks Reply or Add note (Freshdesk-style). The parent owns whether
 // it is open and in which mode; this component owns the text.
-export function Composer({ ticket, mode, onMode, onClose, onSent, onResolved }: {
+export function Composer({ ticket, bounced = [], mode, onMode, onClose, onSent, onResolved }: {
   ticket: Ticket
+  bounced?: BouncedAddress[] // flagged addresses known on this conversation
   mode: ComposeMode
   onMode: (m: ComposeMode) => void
   onClose: () => void
@@ -70,13 +72,31 @@ export function Composer({ ticket, mode, onMode, onClose, onSent, onResolved }: 
     },
     onSuccess: (u) => setFiles((cur) => [...cur, ...u]),
   })
+  // Recipients that bounced before: the requester and any Cc, checked as typed.
+  const ccList = useDeferredValue(cc.split(/[,\s]+/).map((x) => x.trim().toLowerCase()).filter((x) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x)))
+  const ccBounced = useQuery({
+    queryKey: ['bounces', ccList.join(',')],
+    queryFn: () => get<{ items: BouncedAddress[] }>(`/api/bounces?emails=${encodeURIComponent(ccList.join(','))}`).then((r) => r.items),
+    enabled: mode === 'reply' && ccList.length > 0, staleTime: 30_000,
+  })
+  const flagged = mode === 'reply' ? [
+    ...bounced.filter((b) => b.email === ticket.requester_email.toLowerCase() || ccList.includes(b.email)),
+    ...(ccBounced.data ?? []).filter((b) => !bounced.some((x) => x.email === b.email)),
+  ] : []
+  const flaggedKey = flagged.map((b) => b.email).join(',')
+  const [armed, setArmed] = useState('') // the flagged set the sender agreed to send to
+  const confirmed = flagged.length > 0 && armed === flaggedKey
   const templates = useQuery({ queryKey: ['reply-templates'], queryFn: () => get<{ items: ReplyTemplate[] }>('/api/reply-templates') })
   const send = useMutation({
     mutationFn: async (andResolve: boolean) => {
-      if (mode === 'reply') await post(`/api/tickets/${id}/reply`, { body, cc: cc.split(/[,\s]+/).filter(Boolean), follow_up_days: followUp, attachment_ids: files.map((f) => f.id) })
+      if (mode === 'reply') await post(`/api/tickets/${id}/reply`, { body, cc: cc.split(/[,\s]+/).filter(Boolean), follow_up_days: followUp, attachment_ids: files.map((f) => f.id), send_to_bounced: confirmed })
       else await post(`/api/tickets/${id}/notes`, { body })
       if (andResolve) await patch(`/api/tickets/${id}`, { status: 'resolved' })
       return andResolve
+    },
+    onError: (e) => {
+      // Flagged since this page loaded: show the warning and ask again.
+      if (e instanceof ApiError && e.code === 'bounced_recipient') { setArmed(''); onSent() }
     },
     onSuccess: (resolved) => {
       clearDraft(id)
@@ -94,6 +114,12 @@ export function Composer({ ticket, mode, onMode, onClose, onSent, onResolved }: 
     ref.current?.focus()
   }
   const canSend = !!body.trim() && !send.isPending && !addFiles.isPending
+  // The first press with a flagged recipient only arms "Send anyway".
+  const trySend = (andResolve: boolean) => {
+    if (flagged.length > 0 && !confirmed) { send.reset(); setArmed(flaggedKey); return }
+    send.mutate(andResolve)
+  }
+  const bouncedError = send.error instanceof ApiError && send.error.code === 'bounced_recipient'
   const hasTemplates = (templates.data?.items.length ?? 0) > 0
 
   return (
@@ -129,11 +155,13 @@ export function Composer({ ticket, mode, onMode, onClose, onSent, onResolved }: 
         </div>
       )}
 
+      {!note && <BouncedWarning list={flagged} armed={confirmed} />}
+
       <textarea ref={ref} aria-label={note ? 'Note' : 'Reply'}
         className={`block min-h-36 w-full resize-y border-0 bg-transparent px-4 py-3 text-sm outline-none placeholder:text-zinc-400`}
         placeholder={note ? 'Only you can see notes. Ctrl+Enter to add.' : 'Write your reply. Ctrl+Enter to send, Ctrl+Shift+Enter to send and resolve.'}
         value={body} onChange={(e) => setBody(e.target.value)}
-        onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && canSend) { e.preventDefault(); send.mutate(e.shiftKey) } }} />
+        onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && canSend) { e.preventDefault(); trySend(e.shiftKey) } }} />
 
       {!note && files.length > 0 && (
         <div className="flex flex-wrap gap-2 px-4 pb-2">
@@ -147,11 +175,11 @@ export function Composer({ ticket, mode, onMode, onClose, onSent, onResolved }: 
       )}
 
       <div className={`flex flex-wrap items-center gap-2 border-t px-3 py-2 ${note ? 'border-amber-200' : 'border-zinc-100'}`}>
-        <button className="btn-primary" disabled={!canSend} onClick={() => send.mutate(false)} title="Ctrl+Enter">
-          {send.isPending ? 'Sending…' : note ? 'Add note' : 'Send'}
+        <button className={confirmed ? 'btn bg-red-600 text-white hover:bg-red-700' : 'btn-primary'} disabled={!canSend} onClick={() => trySend(false)} title="Ctrl+Enter">
+          {send.isPending ? 'Sending…' : note ? 'Add note' : confirmed ? 'Send anyway' : 'Send'}
         </button>
-        <button className="btn-ghost border border-zinc-200" disabled={!canSend} onClick={() => send.mutate(true)} title="Ctrl+Shift+Enter">
-          {note ? 'Add and resolve' : 'Send and resolve'}
+        <button className="btn-ghost border border-zinc-200" disabled={!canSend} onClick={() => trySend(true)} title="Ctrl+Shift+Enter">
+          {note ? 'Add and resolve' : confirmed ? 'Send anyway and resolve' : 'Send and resolve'}
         </button>
         {!note && (
           <>
@@ -176,7 +204,7 @@ export function Composer({ ticket, mode, onMode, onClose, onSent, onResolved }: 
           </>
         )}
       </div>
-      {(send.error || addFiles.error) && <div className="px-4 pb-3"><FormError error={send.error || addFiles.error} /></div>}
+      {((send.error && !bouncedError) || addFiles.error) && <div className="px-4 pb-3"><FormError error={send.error || addFiles.error} /></div>}
     </section>
   )
 }

@@ -183,9 +183,21 @@ export interface Message {
   from_issue_id: number | null
   from_issue_key: string
   from_issue_url: string
+  // '' mail or note · 'notice' an automatic customer email · 'bounce' a delivery failure
+  kind: '' | 'notice' | 'bounce'
+  bounce?: { recipients: string[]; status: string; reason: string; permanent: boolean }
 }
 
-export interface TicketDetail { ticket: Ticket; messages: Message[]; unsubscribe: '' | 'one-click' | 'email' | 'link' }
+export interface BouncedAddress { email: string; reason: string; status: string; bounces: number; last_at: string; ticket_id: number | null }
+
+export interface TicketDetail { ticket: Ticket; messages: Message[]; unsubscribe: '' | 'one-click' | 'email' | 'link'; bounced: BouncedAddress[] }
+
+export type NoticeEvent = 'ack' | 'resolved' | 'closed'
+export interface MailboxNotice { mailbox_id: number; email: string; name: string; mode: 'default' | 'custom' | 'off'; subject: string; body: string }
+export interface NoticeTemplate {
+  event: NoticeEvent; label: string; enabled: boolean; subject: string; body: string
+  mailboxes: MailboxNotice[]; sent_30d: number; updated_at: string
+}
 
 export interface ReplyTemplate { id: number; name: string; body: string; created_at: string; updated_at: string }
 

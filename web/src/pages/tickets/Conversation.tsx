@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { Paperclip, StickyNote } from 'lucide-react'
+import { ChevronDown, MailCheck, MailWarning, MailX, Paperclip, StickyNote } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { ago, bytes, initials } from '../../lib/format'
 import type { Message } from '../../lib/types'
@@ -21,7 +21,72 @@ export function snoozeOptions() {
 }
 
 export function MessageCard({ m, first }: { m: Message; first?: boolean }) {
+  if (m.kind === 'notice') return <NoticeCard m={m} />
+  if (m.kind === 'bounce') return <BounceCard m={m} />
   return m.direction === 'note' ? <NoteCard m={m} /> : <MailCard m={m} first={first} />
+}
+
+// An automatic email to the customer (acknowledgement, resolved…): one quiet
+// line, the email itself one click away.
+function NoticeCard({ m }: { m: Message }) {
+  const [open, setOpen] = useState(false)
+  const to = m.to.map((a) => a.email).join(', ')
+  return (
+    <div className="flex gap-3" data-kind="notice">
+      <span className="mt-0.5 hidden h-8 w-8 shrink-0 sm:block" />
+      <div className="min-w-0 flex-1 rounded-xl border border-dashed border-zinc-300 bg-white">
+        <button className="flex w-full flex-wrap items-center gap-x-1.5 gap-y-0.5 px-4 py-2 text-left text-sm" onClick={() => setOpen(!open)} aria-expanded={open}>
+          <MailCheck size={14} className="text-emerald-600" />
+          <span className="font-medium text-zinc-800">Automatic email sent</span>
+          <span className="text-zinc-500">to {to}</span>
+          <span className="text-zinc-400">·</span><When iso={m.sent_at} />
+          <span className="ml-auto flex items-center gap-1 text-xs text-zinc-500">{open ? 'Hide' : 'Show email'}<ChevronDown size={13} className={open ? 'rotate-180' : ''} /></span>
+        </button>
+        {open && (
+          <div className="border-t border-zinc-100 px-4 py-3 text-sm">
+            <p className="mb-2 text-xs text-zinc-500">Subject: <span className="text-zinc-800">{m.subject}</span></p>
+            <p className="whitespace-pre-wrap text-zinc-700">{m.text}</p>
+            <p className="mt-3 text-[11px] text-zinc-400">Sent by workdesk from your customer notification settings. It does not count as a response for SLA.</p>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+// A delivery report: what failed, to whom and why, with the raw report on demand.
+function BounceCard({ m }: { m: Message }) {
+  const [open, setOpen] = useState(false)
+  const b = m.bounce
+  const hard = b?.permanent ?? true
+  const who = b?.recipients.length ? b.recipients.join(', ') : 'a recipient'
+  return (
+    <div className="flex gap-3" data-kind="bounce">
+      <span className={`mt-1 hidden h-8 w-8 shrink-0 items-center justify-center rounded-full sm:flex ${hard ? 'bg-red-100 text-red-600' : 'bg-amber-100 text-amber-700'}`}>
+        {hard ? <MailX size={15} /> : <MailWarning size={15} />}
+      </span>
+      <div className={`min-w-0 flex-1 overflow-hidden rounded-xl border ${hard ? 'border-red-200 bg-red-50/60' : 'border-amber-200 bg-amber-50/60'}`} role="note" aria-label={hard ? 'Delivery failed' : 'Delivery delayed'}>
+        <div className="px-4 py-3">
+          <p className="flex flex-wrap items-center gap-x-1.5 text-sm">
+            <span className={`font-semibold ${hard ? 'text-red-700' : 'text-amber-800'}`}>{hard ? 'Delivery failed' : 'Delivery delayed'}</span>
+            <span className="text-zinc-700">to <b className="font-medium">{who}</b></span>
+            {b?.status && <span className="rounded bg-white px-1.5 font-mono text-[10px] text-zinc-500 ring-1 ring-zinc-200">{b.status}</span>}
+            <span className="text-zinc-400">·</span><When iso={m.sent_at} />
+          </p>
+          {b?.reason && <p className="mt-1 text-sm text-zinc-700">{b.reason}</p>}
+          <p className="mt-1.5 text-xs text-zinc-500">
+            {hard
+              ? 'The address is flagged: replies to it ask before sending, and automatic emails skip it until someone marks it fixed.'
+              : 'The receiving server is still trying. Nothing to do unless a failure follows.'}
+          </p>
+          <button className="mt-2 flex items-center gap-1 text-xs text-zinc-600 hover:text-zinc-900" onClick={() => setOpen(!open)} aria-expanded={open}>
+            {open ? 'Hide the report' : 'Show the full report'}<ChevronDown size={13} className={open ? 'rotate-180' : ''} />
+          </button>
+        </div>
+        {open && <div className="max-h-96 overflow-auto border-t border-zinc-200 bg-white px-4 py-3 font-mono text-xs leading-relaxed text-zinc-700 whitespace-pre-wrap">{m.text || '(no text)'}</div>}
+      </div>
+    </div>
+  )
 }
 
 // "17 hours ago (Tue, 8 Dec 2026, 5:17 PM)"

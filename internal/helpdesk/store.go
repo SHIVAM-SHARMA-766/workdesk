@@ -371,6 +371,11 @@ func (s *Service) Ingest(ctx context.Context, mb *Mailbox, uid int64, raw []byte
 		}
 
 		candidates := threadCandidates(p)
+		bounce := direction == "in" && p.Bounce != nil
+		if bounce {
+			// A bounce names the mail it failed to deliver; thread it there.
+			candidates = append(candidates, p.Bounce.Original...)
+		}
 		var ticketID int64
 		if len(candidates) > 0 {
 			err := tx.QueryRow(ctx, `SELECT ticket_id FROM messages WHERE mailbox_id=$1 AND message_id = ANY($2)
@@ -404,7 +409,7 @@ func (s *Service) Ingest(ctx context.Context, mb *Mailbox, uid int64, raw []byte
 			// Gmail's Promotions/Social/Updates/Forums tabs count as automated mail.
 			if err := tx.QueryRow(ctx, `INSERT INTO tickets (mailbox_id, subject, requester_email, requester_name, status,
 				automated, unread, last_message_at, created_at, project_id, category) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$8,$9,$10) RETURNING id`,
-				mb.ID, p.Subject, req.Email, req.Name, status, p.AutoSubmitted || p.Category != "", direction == "in", p.Date, mb.ProjectID, p.Category).Scan(&ticketID); err != nil {
+				mb.ID, p.Subject, req.Email, req.Name, status, p.AutoSubmitted || p.Category != "" || bounce, direction == "in", p.Date, mb.ProjectID, p.Category).Scan(&ticketID); err != nil {
 				return err
 			}
 			res.Created = true
@@ -412,14 +417,20 @@ func (s *Service) Ingest(ctx context.Context, mb *Mailbox, uid int64, raw []byte
 
 		to, _ := json.Marshal(nonNil(p.To))
 		cc, _ := json.Marshal(nonNil(p.Cc))
+		kind := ""
+		var bounceJ []byte
+		if bounce {
+			kind = "bounce"
+			bounceJ, _ = json.Marshal(p.Bounce)
+		}
 		var msgID int64
 		if err := tx.QueryRow(ctx, `INSERT INTO messages (ticket_id, mailbox_id, direction, message_id, in_reply_to, refs,
 			from_email, from_name, to_addrs, cc_addrs, subject, text_body, html_body, has_remote_images, auto_submitted, imap_uid, sent_at,
-			gmail_category, list_unsubscribe, list_unsubscribe_post)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20) RETURNING id`,
+			gmail_category, list_unsubscribe, list_unsubscribe_post, kind, bounce)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22) RETURNING id`,
 			ticketID, mb.ID, direction, p.MessageID, p.InReplyTo, nonNilS(p.Refs), p.From.Email, p.From.Name, to, cc,
 			p.Subject, p.Text, p.HTML, p.RemoteImages, p.AutoSubmitted, nullUID(uid), p.Date,
-			p.Category, p.ListUnsubscribe, p.ListUnsubscribePost).Scan(&msgID); err != nil {
+			p.Category, p.ListUnsubscribe, p.ListUnsubscribePost, kind, bounceJ).Scan(&msgID); err != nil {
 			return err
 		}
 		for _, a := range atts {
@@ -429,6 +440,25 @@ func (s *Service) Ingest(ctx context.Context, mb *Mailbox, uid int64, raw []byte
 			}
 		}
 
+		if bounce && !res.Created {
+			// A delivery failure is news for the agent, not a customer reply:
+			// no reopen, no rules, no SLA change.
+			if _, err := tx.Exec(ctx, `UPDATE tickets SET message_count = message_count + 1, unread = true,
+				last_message_at = GREATEST(last_message_at, $2), updated_at = now() WHERE id=$1`, ticketID, p.Date); err != nil {
+				return err
+			}
+			if err := recordBounce(ctx, tx, p.Bounce, ticketID, p.Date); err != nil {
+				return err
+			}
+			res.TicketID, res.MessageID = ticketID, msgID
+			return activity.Record(ctx, tx, "ticket", ticketID, "delivery_failed", map[string]any{
+				"to": p.Bounce.Recipients, "reason": p.Bounce.Reason, "status": p.Bounce.Status, "permanent": p.Bounce.Permanent})
+		}
+		if bounce {
+			if err := recordBounce(ctx, tx, p.Bounce, 0, p.Date); err != nil {
+				return err
+			}
+		}
 		// Inbound mail reopens resolved/pending/snoozed tickets; outbound marks them pending.
 		if direction == "in" {
 			_, err = tx.Exec(ctx, `UPDATE tickets SET message_count = message_count + 1, unread = true,
@@ -466,6 +496,12 @@ func (s *Service) Ingest(ctx context.Context, mb *Mailbox, uid int64, raw []byte
 			}
 		} else if err := slaOutbound(ctx, tx, ticketID, p.Date); err != nil {
 			return err
+		}
+		// Acknowledge new customer mail; skip old mail brought in by a backfill.
+		if direction == "in" && res.Created && !bounce && s.now().Sub(p.Date) < ackMaxAge {
+			if err := queueNotice(ctx, tx, ticketID, "ack"); err != nil {
+				return err
+			}
 		}
 		res.TicketID, res.MessageID = ticketID, msgID
 		action := "message_received"

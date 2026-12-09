@@ -91,6 +91,10 @@ type Message struct {
 	ImagesLoaded    bool      `json:"images_loaded"` // remote images already routed through the proxy
 	AutoSubmitted   bool      `json:"auto_submitted"`
 	SentAt          time.Time `json:"sent_at"`
+	// Kind: "" for mail and notes, "notice" for an automatic customer email,
+	// "bounce" for a delivery failure (details in Bounce).
+	Kind   string  `json:"kind"`
+	Bounce *Bounce `json:"bounce,omitempty"`
 	// AuthorName: the teammate who wrote a note or sent a reply.
 	AuthorName string `json:"author_name"`
 	// FromIssueID/FromIssueKey: the task a note was copied from.
@@ -449,6 +453,8 @@ type TicketDetail struct {
 	Messages []Message `json:"messages"`
 	// Unsubscribe: what the button can do ("one-click", "email", "link" or "").
 	Unsubscribe string `json:"unsubscribe"`
+	// Bounced: addresses on this conversation mail could not be delivered to.
+	Bounced []BouncedAddress `json:"bounced"`
 }
 
 func (s *Service) GetTicket(ctx context.Context, id int64, markRead bool) (*TicketDetail, error) {
@@ -461,6 +467,19 @@ func (s *Service) GetTicket(ctx context.Context, id int64, markRead bool) (*Tick
 		return nil, err
 	}
 	unsub, err := s.UnsubscribeInfo(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	emails := []string{t.RequesterEmail}
+	for _, m := range msgs {
+		for _, a := range append(append([]Address{}, m.To...), m.Cc...) {
+			emails = append(emails, a.Email)
+		}
+		if m.Bounce != nil {
+			emails = append(emails, m.Bounce.Recipients...)
+		}
+	}
+	bounced, err := s.Bounced(ctx, emails)
 	if err != nil {
 		return nil, err
 	}
@@ -478,7 +497,7 @@ func (s *Service) GetTicket(ctx context.Context, id int64, markRead bool) (*Tick
 		}
 		t.Unread = false
 	}
-	return &TicketDetail{Ticket: t, Messages: msgs, Unsubscribe: unsub}, nil
+	return &TicketDetail{Ticket: t, Messages: msgs, Unsubscribe: unsub, Bounced: bounced}, nil
 }
 
 func (s *Service) message(ctx context.Context, id int64) (*Message, error) {
@@ -499,7 +518,8 @@ func (s *Service) messages(ctx context.Context, where string, args ...any) ([]Me
 		  'content_id', a.content_id, 'inline', a.inline, 'size', a.size) ORDER BY a.id) FROM attachments a WHERE a.message_id = m.id), '[]'),
 		coalesce((SELECT coalesce(nullif(u.name, ''), u.email) FROM users u WHERE u.id = m.author_id), ''),
 		m.from_issue_id, coalesce((SELECT p.key || '-' || i.number || '|/boards/' || i.project_id || '?issue=' || i.id
-		  FROM issues i JOIN projects p ON p.id = i.project_id WHERE i.id = m.from_issue_id), '')
+		  FROM issues i JOIN projects p ON p.id = i.project_id WHERE i.id = m.from_issue_id), ''),
+		m.kind, m.bounce
 		FROM messages m `+where, args...)
 	if err != nil {
 		return nil, err
@@ -508,9 +528,15 @@ func (s *Service) messages(ctx context.Context, where string, args ...any) ([]Me
 		var m Message
 		var to, cc, atts []byte
 		var issueRef string
+		var bounce []byte
 		if err := r.Scan(&m.ID, &m.TicketID, &m.Direction, &m.FromEmail, &m.FromName, &to, &cc, &m.Subject, &m.Text,
-			&m.HTML, &m.HasRemoteImages, &m.AutoSubmitted, &m.SentAt, &atts, &m.AuthorName, &m.FromIssueID, &issueRef); err != nil {
+			&m.HTML, &m.HasRemoteImages, &m.AutoSubmitted, &m.SentAt, &atts, &m.AuthorName, &m.FromIssueID, &issueRef,
+			&m.Kind, &bounce); err != nil {
 			return m, err
+		}
+		if len(bounce) > 0 {
+			m.Bounce = &Bounce{}
+			_ = json.Unmarshal(bounce, m.Bounce)
 		}
 		m.FromIssueKey, m.FromIssueURL, _ = strings.Cut(issueRef, "|")
 		_ = json.Unmarshal(to, &m.To)
@@ -623,6 +649,13 @@ func (s *Service) UpdateTicket(ctx context.Context, id int64, p TicketPatch) (*T
 		// (priority, project, group, type all pick the policy and targets).
 		if err := slaTransition(ctx, tx, id, before, status, s.now()); err != nil {
 			return err
+		}
+		// Tell the customer when a person resolves or closes their ticket
+		// (rules and group auto-resolve stay quiet).
+		if changes["status"] == "resolved" || (changes["status"] == "closed" && before != "resolved") {
+			if err := queueNotice(ctx, tx, id, status); err != nil {
+				return err
+			}
 		}
 		if p.AssigneeID != nil {
 			if err := s.assign(ctx, tx, id, *p.AssigneeID, changes); err != nil {

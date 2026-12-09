@@ -4,20 +4,20 @@ Updated 2026-12-09. **Done** = shipped and tested. **Partial** = works but short
 
 ## Summary
 
-**334 items: 144 done (43%), 44 partial, 39 next, 107 later.**
+**334 items: 149 done (45%), 44 partial, 36 next, 105 later.**
 
 | Area | Items | Done | Partial | Next | Later |
 |---|---|---|---|---|---|
 | 1. Ticket management | 25 | 12 | 6 | 4 | 3 |
 | 2. Conversation and communication | 18 | 11 | 4 | 3 | 0 |
-| 3. Email integration | 18 | 12 | 2 | 3 | 1 |
+| 3. Email integration | 18 | 15 | 2 | 0 | 1 |
 | 4. Assignment and agents | 16 | 6 | 0 | 4 | 6 |
 | 5. SLA | 15 | 2 | 3 | 10 | 0 |
 | 6. Automation | 20 | 10 | 4 | 5 | 1 |
 | 7. Views, search, filtering | 22 | 18 | 2 | 2 | 0 |
 | 8. Customers and contacts | 15 | 3 | 6 | 1 | 5 |
 | 9. Knowledge base and portal | 20 | 8 | 2 | 0 | 10 |
-| 10. Notifications | 17 | 6 | 1 | 6 | 4 |
+| 10. Notifications | 17 | 8 | 1 | 6 | 2 |
 | 11. Reports and analytics | 22 | 0 | 0 | 13 | 9 |
 | 12. CSAT | 9 | 0 | 0 | 0 | 9 |
 | 13. Agent productivity | 15 | 12 | 0 | 1 | 2 |
@@ -120,11 +120,11 @@ Agreed with the owner on 2026-12-09: these stay out until the core is complete.
 | EM-10 | OAuth / secure auth | Partial | SMTP/IMAP with app passwords; OAuth later |
 | EM-11 | Sync | Done | Inbox and Sent |
 | EM-12 | Delivery tracking | Later |  |
-| EM-13 | Bounce handling | Next | Detect bounces, flag the address |
+| EM-13 | Bounce handling | Done | DSN/Exim/Postfix reports threaded onto the ticket; hard bounces flag the address (ticket, contact, reply warning, server-side confirm); mark as fixed |
 | EM-14 | Parsing | Done |  |
 | EM-15 | Duplicate detection | Done | By Message-ID |
-| EM-16 | Auto-acknowledgement | Next |  |
-| EM-17 | Email templates per event | Next | With auto-ack |
+| EM-16 | Auto-acknowledgement | Done | Per mailbox: default, its own or off; skips automated, spam, bounced and backfilled mail; not an SLA response |
+| EM-17 | Email templates per event | Done | Acknowledgement, resolved, closed; placeholders, live preview |
 | EM-18 | Mailbox health | Done | Last error, test button, sync status |
 
 ## 4. Assignment and agents
@@ -279,8 +279,8 @@ Contacts exist from the interview CRM; they need reshaping into customers.
 | NT-06 | SLA warning | Done | In-app + email |
 | NT-07 | SLA breach | Done | Escalation on breach |
 | NT-08 | Escalation | Done |  |
-| NT-09 | Resolution (to customer) | Later |  |
-| NT-10 | Closure (to customer) | Later |  |
+| NT-09 | Resolution (to customer) | Done | When a person resolves; skipped if reopened first |
+| NT-10 | Closure (to customer) | Done | Not after a resolved email |
 | NT-11 | Email | Done |  |
 | NT-12 | In-app | Done | Bell + page |
 | NT-13 | Browser push | Later |  |

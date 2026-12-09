@@ -55,6 +55,19 @@ type Parsed struct {
 	ListUnsubscribePost bool
 	// Category is the Gmail tab, filled in by sync (not from headers).
 	Category string
+	// Bounce is set for a delivery-failure report (DSN or a mail server's
+	// "undeliverable" notice).
+	Bounce *Bounce
+}
+
+// Bounce describes a failed delivery.
+// It is stored on the message (as JSON) for the conversation card.
+type Bounce struct {
+	Recipients []string `json:"recipients"` // addresses that could not be reached
+	Status     string   `json:"status"`     // enhanced status code, e.g. 5.1.1
+	Reason     string   `json:"reason"`     // the server's explanation
+	Permanent  bool     `json:"permanent"`  // a hard failure (5.x.x); delays are not
+	Original   []string `json:"original"`   // Message-IDs of the mail that bounced
 }
 
 var msgIDRe = regexp.MustCompile(`<([^<>\s]+)>`)
@@ -132,7 +145,7 @@ func Parse(raw []byte) (*Parsed, error) {
 		p.ListUnsubscribePost = strings.Contains(strings.ToLower(h.Get("List-Unsubscribe-Post")), "list-unsubscribe=one-click")
 	}
 
-	var htmlRaw string
+	var htmlRaw, dsnText, origHeaders string
 	for {
 		part, err := r.NextPart()
 		if err == io.EOF {
@@ -145,6 +158,18 @@ func Parse(raw []byte) (*Parsed, error) {
 		data, err := io.ReadAll(io.LimitReader(part.Body, maxPartSize))
 		if err != nil {
 			continue
+		}
+		// Delivery reports: the machine-readable status and the headers of the
+		// mail that bounced (go-message may present either as an attachment).
+		if pct, _, _ := mime.ParseMediaType(part.Header.Get("Content-Type")); pct == "message/delivery-status" || pct == "message/global-delivery-status" {
+			dsnText += string(data)
+			continue
+		} else if pct == "text/rfc822-headers" || pct == "message/rfc822-headers" {
+			origHeaders += string(data[:min(len(data), 16384)])
+			continue
+		} else if pct == "message/rfc822" && len(origHeaders) < 16384 {
+			// Keep it as an attachment too: the agent may want the original.
+			origHeaders += string(data[:min(len(data), 16384)])
 		}
 		switch ph := part.Header.(type) {
 		case *gomail.InlineHeader:
@@ -170,6 +195,8 @@ func Parse(raw []byte) (*Parsed, error) {
 			p.Attachments = append(p.Attachments, Part{Filename: name, ContentType: ct, ContentID: cid, Inline: inline, Data: data})
 		}
 	}
+
+	p.Bounce = detectBounce(h.Get, p, dsnText, origHeaders)
 
 	if htmlRaw != "" {
 		p.HTML, p.RemoteImages = SanitizeHTML(htmlRaw)
@@ -324,4 +351,117 @@ func collapse(s string) string {
 	s = multiSpace.ReplaceAllString(s, " ")
 	s = multiNL.ReplaceAllString(s, "\n\n")
 	return strings.TrimSpace(s)
+}
+
+var (
+	bounceSubjectRe = regexp.MustCompile(`(?i)(delivery status notification|undeliver|returned to sender|delivery (has )?failed|mail delivery (failed|subsystem)|failure notice|could not be delivered|delivery incomplete|message not delivered|non.?delivery)`)
+	dsnFieldRe      = regexp.MustCompile(`(?im)^(Final-Recipient|Original-Recipient|Status|Diagnostic-Code|Action):\s*(.+)$`)
+	emailRe         = regexp.MustCompile(`[A-Za-z0-9._%+'-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}`)
+	foldRe          = regexp.MustCompile(`\r?\n[ \t]+`)
+	smtpCodeRe      = regexp.MustCompile(`(?:^|\s)[245]\d\d[ -](?:[245]\.\d{1,3}\.\d{1,3}\s)?`)
+	statusRe        = regexp.MustCompile(`\b([245])\.\d{1,3}\.\d{1,3}\b`)
+	headerIDRe      = regexp.MustCompile(`(?im)^Message-I[Dd]:\s*(<[^<>\s]+>)`)
+)
+
+// detectBounce recognises delivery-failure reports and reads who could not
+// be reached, why, and which message bounced.
+func detectBounce(get func(string) string, p *Parsed, dsn, orig string) *Bounce {
+	ct := strings.ToLower(get("Content-Type"))
+	report := strings.Contains(ct, "multipart/report") && strings.Contains(ct, "delivery-status")
+	failedHdr := strings.TrimSpace(get("X-Failed-Recipients"))
+	local := strings.SplitN(p.From.Email, "@", 2)[0]
+	daemon := local == "mailer-daemon" || local == "postmaster" || strings.Contains(strings.ToLower(p.From.Name), "mail delivery")
+	if !report && failedHdr == "" && !(daemon && bounceSubjectRe.MatchString(p.Subject)) {
+		return nil
+	}
+	b := &Bounce{}
+	add := func(e string) {
+		e = strings.ToLower(strings.Trim(strings.TrimSpace(e), "<>;,"))
+		if e == "" || !strings.Contains(e, "@") || strings.HasPrefix(e, "mailer-daemon@") || strings.HasPrefix(e, "postmaster@") {
+			return
+		}
+		for _, x := range b.Recipients {
+			if x == e {
+				return
+			}
+		}
+		b.Recipients = append(b.Recipients, e)
+	}
+	for _, f := range strings.Split(failedHdr, ",") {
+		add(f)
+	}
+	dsn = foldRe.ReplaceAllString(dsn, " ") // unfold continuation lines
+	for _, m := range dsnFieldRe.FindAllStringSubmatch(dsn, -1) {
+		v := strings.TrimSpace(m[2])
+		switch strings.ToLower(m[1]) {
+		case "final-recipient", "original-recipient":
+			if _, addr, ok := strings.Cut(v, ";"); ok {
+				add(addr)
+			} else {
+				add(v)
+			}
+		case "status":
+			if b.Status == "" {
+				b.Status = statusRe.FindString(v)
+			}
+		case "diagnostic-code":
+			if b.Reason == "" {
+				if _, r, ok := strings.Cut(v, ";"); ok {
+					v = r
+				}
+				b.Reason = strings.TrimSpace(v)
+			}
+		}
+	}
+	body := p.Text
+	if len(body) > 20000 {
+		body = body[:20000]
+	}
+	if b.Status == "" {
+		b.Status = statusRe.FindString(body)
+	}
+	if len(b.Recipients) == 0 {
+		// No DSN part: take the addresses the notice talks about, minus our own.
+		ours := map[string]bool{}
+		for _, a := range append(append([]Address{}, p.To...), p.Cc...) {
+			ours[strings.ToLower(a.Email)] = true
+		}
+		for _, e := range emailRe.FindAllString(body, -1) {
+			if !ours[strings.ToLower(e)] {
+				add(e)
+			}
+			if len(b.Recipients) >= 5 {
+				break
+			}
+		}
+	}
+	if b.Reason == "" {
+		for _, line := range strings.Split(body, "\n") {
+			l := strings.TrimSpace(line)
+			low := strings.ToLower(l)
+			if len(l) > 12 && (strings.Contains(low, "because") || strings.Contains(low, "couldn't be found") || strings.Contains(low, "does not exist") ||
+				strings.Contains(low, "no such user") || strings.Contains(low, "rejected") || statusRe.MatchString(l)) {
+				b.Reason = l
+				break
+			}
+		}
+	}
+	if b.Reason == "" {
+		b.Reason = p.Subject
+	}
+	// "550-5.1.1 The account … 550-5.1.1 does not exist" → the words only.
+	b.Reason = strings.Join(strings.Fields(smtpCodeRe.ReplaceAllString(b.Reason, " ")), " ")
+	if b.Reason == "" {
+		b.Reason = p.Subject
+	}
+	if r := []rune(b.Reason); len(r) > 300 {
+		b.Reason = string(r[:300])
+	}
+	low := strings.ToLower(p.Subject + " " + b.Reason)
+	delayed := strings.Contains(low, "delay") || strings.Contains(low, "temporar") || strings.Contains(low, "will retry") || strings.Contains(low, "still trying")
+	b.Permanent = strings.HasPrefix(b.Status, "5") || (b.Status == "" && !delayed)
+	for _, m := range headerIDRe.FindAllStringSubmatch(orig+"\n"+body, -1) {
+		b.Original = append(b.Original, parseIDs(m[1])...)
+	}
+	return b
 }

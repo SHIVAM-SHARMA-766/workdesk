@@ -42,6 +42,10 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 	r("PATCH /api/ticket-projects/{id}", h.updateProject)
 	r("DELETE /api/ticket-projects/{id}", h.deleteProject)
 	r("GET /api/ticket-groups", h.listGroups)
+	r("GET /api/bounces", h.listBounces)
+	r("DELETE /api/bounces/{email}", h.clearBounce)
+	r("GET /api/customer-notifications", h.listNotices)
+	r("PATCH /api/customer-notifications/{event}", h.updateNotice)
 	r("GET /api/sla-policies", h.listPolicies)
 	r("POST /api/sla-policies", h.createPolicy)
 	r("PATCH /api/sla-policies/{id}", h.updatePolicy)
@@ -107,6 +111,8 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 		err = httpx.NewError(http.StatusConflict, "duplicate", "That mailbox is already connected.")
 	case errors.Is(err, ErrInvalidPatch), errors.Is(err, ErrEmptyBody):
 		err = httpx.NewError(http.StatusBadRequest, "invalid", err.Error())
+	case errors.As(err, new(*ErrBouncedRecipient)):
+		err = httpx.NewError(http.StatusConflict, "bounced_recipient", err.Error())
 	case errors.As(err, new(*ErrRequiredFields)):
 		err = httpx.NewError(http.StatusUnprocessableEntity, "required_fields", err.Error())
 	}
@@ -332,7 +338,7 @@ func (h *Handler) reply(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	m, err := h.Svc.Reply(ctx, id, in)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, ErrEmptyBody) || errors.Is(err, ErrInvalidPatch) {
+		if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, ErrEmptyBody) || errors.Is(err, ErrInvalidPatch) || errors.As(err, new(*ErrBouncedRecipient)) {
 			fail(w, r, err)
 		} else {
 			fail(w, r, httpx.NewError(http.StatusBadGateway, "send_failed", err.Error()))
@@ -352,7 +358,7 @@ func (h *Handler) compose(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	id, err := h.Svc.Compose(ctx, in)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, ErrEmptyBody) || errors.Is(err, ErrInvalidPatch) {
+		if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, ErrEmptyBody) || errors.Is(err, ErrInvalidPatch) || errors.As(err, new(*ErrBouncedRecipient)) {
 			fail(w, r, err)
 		} else {
 			fail(w, r, httpx.NewError(http.StatusBadGateway, "send_failed", err.Error()))

@@ -50,7 +50,9 @@ func TestSLAPolicies(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tg := func(first, next, resolve int) Target { return Target{First: first, Next: next, Resolve: resolve, Business: true} }
+	tg := func(first, next, resolve int) Target {
+		return Target{First: first, Next: next, Resolve: resolve, Business: true}
+	}
 	targets := map[string]Target{"urgent": tg(15, 15, 120), "high": tg(30, 30, 240), "normal": tg(60, 30, 480), "low": tg(240, 240, 2400)}
 	esc := Escalations{Response: []Escalation{{After: 0, Users: []int64{boss}}}, Resolution: []Escalation{{After: 0, Users: []int64{boss}}, {After: 60, Users: []int64{boss2}}}}
 	acme, err := svc.CreatePolicy(ctx, PolicyInput{Name: sptr("Acme office hours"), CalendarID: &office.ID, ProjectIDs: &[]int64{*mb.ProjectID},

@@ -1,13 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, ChevronDown, Clock, Copy, History, Info, Link2, Mail, MoreHorizontal, UserPlus, UserRound } from 'lucide-react'
+import { Check, ChevronDown, Clock, Copy, History, Info, Link2, Mail, MailX, MoreHorizontal, UserPlus, UserRound } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { FormError } from '../../auth/AuthLayout'
 import { LinkedItems } from '../../components/LinkedItems'
 import { TimePanel } from '../../components/Timer'
 import { get, post } from '../../lib/api'
-import { fullTime, initials } from '../../lib/format'
-import type { LinkItem, Ticket } from '../../lib/types'
+import { ago, fullTime, initials } from '../../lib/format'
+import type { BouncedAddress, LinkItem, Ticket } from '../../lib/types'
+import { useClearBounce } from './Bounced'
 import { STATUS_LABEL, STATUS_STYLE } from './shared'
 
 const TAB_LABEL: Record<string, string> = { updates: 'Updates', promotions: 'Promotions', social: 'Social', forums: 'Forums' }
@@ -42,8 +43,10 @@ function Fold({ id, icon, title, summary, open, onToggle, children }: { id: Sect
 // Right-hand column of the ticket page: who wrote in, their other tickets,
 // time, links and where the mail came from. One section is open at a time:
 // tap a rail icon to show it, tap it again to fold the column to the rail.
-export function TicketContext({ t, leave, onNavigate }: { t: Ticket; leave: (run: () => void) => void; onNavigate: (to: string) => void }) {
+export function TicketContext({ t, bounced = [], leave, onNavigate }: { t: Ticket; bounced?: BouncedAddress[]; leave: (run: () => void) => void; onNavigate: (to: string) => void }) {
   const qc = useQueryClient()
+  const clearBounce = useClearBounce()
+  const flag = bounced.find((b) => b.email === t.requester_email.toLowerCase())
   const [copied, setCopied] = useState(false)
   const [active, setActive] = useState<SectionId | null>(() => {
     const v = localStorage.getItem(ACTIVE_KEY)
@@ -100,6 +103,15 @@ export function TicketContext({ t, leave, onNavigate }: { t: Ticket; leave: (run
                 {copied ? <Check size={13} className="text-emerald-600" /> : <Copy size={13} />}
               </button>
             </dd>
+            {flag && (
+              <dd className="mt-1.5 rounded-md bg-red-50 px-2 py-1.5 ring-1 ring-red-200" data-testid="contact-bounced">
+                <span className="flex items-center gap-1 font-medium text-red-700"><MailX size={12} />Mail to this address bounced</span>
+                <span className="mt-0.5 block text-zinc-600">{flag.reason || 'Delivery failed'} · {ago(flag.last_at)}</span>
+                <button className="mt-1 flex items-center gap-1 font-medium text-brand-700 hover:underline disabled:opacity-50" disabled={clearBounce.isPending} onClick={() => clearBounce.mutate(flag.email)}>
+                  <Check size={12} />Mark as fixed
+                </button>
+              </dd>
+            )}
           </div>
           <div><dt className="text-zinc-500">Wrote to</dt><dd className="mt-0.5 truncate font-medium" style={{ color: t.mailbox_color }}>{t.mailbox_email}</dd></div>
         </dl>

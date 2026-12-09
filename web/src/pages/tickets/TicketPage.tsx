@@ -561,7 +561,7 @@ export function TicketPage() {
                 {thread.map((x) => x.node)}
                 <div className="sm:pl-11">
                 {composeMode
-                  ? <Composer key={id} ticket={t} mode={composeMode} onMode={(m) => setCompose({ id, mode: m })} onClose={stopCompose} onSent={refresh}
+                  ? <Composer key={id} ticket={t} bounced={detail.data.bounced ?? []} mode={composeMode} onMode={(m) => setCompose({ id, mode: m })} onClose={stopCompose} onSent={refresh}
                     onResolved={() => { const next = nextAfter(id); if (next) go(next); else nav(back) }} />
                   : (
                     <div className="rounded-xl border border-zinc-200 bg-white shadow-sm" aria-label="Start a reply">
@@ -585,7 +585,7 @@ export function TicketPage() {
             className={`${tab === 'details' ? 'flex' : 'hidden'} w-full shrink-0 flex-col overflow-y-auto border-l border-zinc-200 bg-white lg:flex lg:w-auto lg:flex-row lg:overflow-hidden`}>
             <div className={`${panel ? '' : 'lg:hidden'} lg:h-full lg:w-64 lg:border-r lg:border-zinc-200 xl:w-72`}>{properties}</div>
             <div className="border-t border-zinc-200 lg:h-full lg:border-t-0">
-              <TicketContext t={t} leave={leave} onNavigate={(to) => nav(to)} />
+              <TicketContext t={t} bounced={detail.data.bounced ?? []} leave={leave} onNavigate={(to) => nav(to)} />
             </div>
           </aside>
         </div>
@@ -666,6 +666,9 @@ function describeEvent(ev: ActivityEvent): string | null {
     case 'article_created': return 'Knowledge article drafted from this ticket'
     case 'follow_up_due': return 'Follow-up time reached; reopened'
     case 'snooze_ended': return 'Snooze ended; back in the queue'
+    case 'notice_sent': return null // shown as its own card
+    case 'delivery_failed': return null // shown as its own card
+    case 'replied': return Array.isArray(d.despite_bounce) ? `Replied despite an earlier bounce (${(d.despite_bounce as string[]).join(', ')})` : null
     default: return null
   }
 }

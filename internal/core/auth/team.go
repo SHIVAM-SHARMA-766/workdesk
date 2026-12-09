@@ -78,7 +78,7 @@ func (u User) EffectiveModules() []string {
 var routeModule = map[string]string{
 	"tickets": "tickets", "messages": "tickets", "attachments": "tickets", "image-proxy": "tickets",
 	"saved-views": "tickets", "mailboxes": "tickets", "ticket-projects": "tickets", "ticket-groups": "tickets",
-	"reply-templates": "tickets", "automation-rules": "tickets", "uploads": "tickets", "ticket-fields": "tickets", "sla-policies": "tickets", "business-hours": "tickets",
+	"reply-templates": "tickets", "automation-rules": "tickets", "uploads": "tickets", "ticket-fields": "tickets", "sla-policies": "tickets", "business-hours": "tickets", "bounces": "tickets", "customer-notifications": "tickets",
 	"projects": "boards", "issues": "boards", "columns": "boards", "checklist": "boards", "comments": "boards", "sprints": "boards",
 	"kb": "kb", "thread": "boards",
 	"drawings": "canvas", "drawing-pages": "canvas",
@@ -90,7 +90,7 @@ var routeModule = map[string]string{
 // anyone with the module, so agents can see mailboxes, groups and rules).
 var adminWrites = map[string]bool{
 	"mailboxes": true, "automation-rules": true, "ticket-projects": true, "ticket-groups": true,
-	"reply-templates": true, "settings": true, "agents": true, "ticket-fields": true, "sla-policies": true, "business-hours": true,
+	"reply-templates": true, "settings": true, "agents": true, "ticket-fields": true, "sla-policies": true, "business-hours": true, "customer-notifications": true,
 }
 
 // adminPaths are admin-only writes inside otherwise open resources: making

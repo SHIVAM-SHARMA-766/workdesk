@@ -216,8 +216,9 @@ func (s *Service) newSession(ctx context.Context, q queryer, userID int64, mfa b
 	if len(ua) > 256 {
 		ua = ua[:256]
 	}
-	_, err := q.Exec(ctx, `INSERT INTO sessions (token_hash, user_id, mfa_passed, ip, user_agent, expires_at)
-		VALUES ($1,$2,$3,$4::inet,$5,$6)`, h[:], userID, mfa, ip, ua, s.now().Add(ttl))
+	now := s.now() // one clock for both stamps (not the database's)
+	_, err := q.Exec(ctx, `INSERT INTO sessions (token_hash, user_id, mfa_passed, ip, user_agent, expires_at, last_seen_at)
+		VALUES ($1,$2,$3,$4::inet,$5,$6,$7)`, h[:], userID, mfa, ip, ua, now.Add(ttl), now)
 	return token, err
 }
 

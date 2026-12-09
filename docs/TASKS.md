@@ -30,11 +30,21 @@ Freshdesk-style “Ticket fields” in Settings, used everywhere a ticket is.
 - [x] Migration: group response targets became policies; default policy keeps the old targets; running response clocks kept
 - [x] Tests: business-hours maths (weekends, holidays, midnight shifts, DST), a full lifecycle test, browser test e2e/sla.cjs
 
+## WD-3 Customer email: acknowledgement, event templates, bounces (FEATURES: EM-13/16/17, NT-09/10) — done 2026-12-09
+
+- [x] Events: new-ticket acknowledgement, resolved, closed. Each has a default email and a master switch; all start off
+- [x] Per mailbox: the default, its own wording, or off (Settings → Customer notifications, a page per event: placeholder chips, live preview per mailbox, validation of placeholders)
+- [x] Delivery: queued in the ticket's transaction, sent by the runner from the ticket's mailbox in the same thread, stored on the ticket as an automatic email; retried up to 5 times; never counts as an SLA response
+- [x] Never sent for spam, automated mail, bounced addresses, our own mailboxes, mail older than 48 h (mailbox backfill), or a ticket reopened before sending; resolved/closed only when a person changes the status
+- [x] Bounces: delivery reports (multipart/report DSN, X-Failed-Recipients, mailer-daemon notices) parsed for recipient, status and reason; threaded onto the ticket they answer without reopening it or touching SLA; unplaced ones open an automated ticket
+- [x] Hard bounces flag the address: red card in the conversation, flag in contact info, warning in the reply box with a two-step Send anyway, server refuses unconfirmed mail (reply and new email); Mark as fixed; a new bounce flags it again
+- [x] Tests: Go (report parsing for Gmail/Exim/delay/false positive, queue and send, mailbox modes, master switch, skip rules, bounce threading and flags, confirm, clear) and browser (e2e/notices.cjs)
+- [x] Fixed on the way: new sessions took last_seen from the database clock (idle-expiry test failed once the date moved on)
+
 ## Next (from docs/FEATURES.md, in order)
 
-Next up: WD-3.
+Next up: WD-4.
 
-- WD-3 Customer email: auto-acknowledgement, event templates, bounce handling
 - WD-4 Teams (agent groups) and availability; new-ticket and customer-reply notifications; @mentions
 - WD-5 Automation on ticket update and on time; scenarios (one-click macros)
 - WD-6 Reports: overview, response / resolution times, SLA, workload, backlog, CSV export

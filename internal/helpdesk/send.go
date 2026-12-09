@@ -60,6 +60,43 @@ type ReplyInput struct {
 	FollowUpDays int `json:"follow_up_days"`
 	// AttachmentIDs reference rows created by POST /api/uploads.
 	AttachmentIDs []int64 `json:"attachment_ids"`
+	// SendToBounced confirms sending to an address that bounced before.
+	SendToBounced bool `json:"send_to_bounced"`
+}
+
+// ErrBouncedRecipient: a recipient bounced before and the sender has not
+// confirmed. The client shows the warning and can resend with send_to_bounced.
+type ErrBouncedRecipient struct{ Addresses []BouncedAddress }
+
+func (e *ErrBouncedRecipient) Error() string {
+	names := make([]string, len(e.Addresses))
+	for i, a := range e.Addresses {
+		names[i] = a.Email
+	}
+	return "mail to " + strings.Join(names, ", ") + " bounced before"
+}
+
+// checkBounced refuses unconfirmed mail to flagged addresses and returns
+// the flagged ones (for the activity log) when confirmed.
+func (s *Service) checkBounced(ctx context.Context, confirmed bool, addrs ...[]Address) ([]string, error) {
+	var emails []string
+	for _, list := range addrs {
+		for _, a := range list {
+			emails = append(emails, a.Email)
+		}
+	}
+	hit, err := s.Bounced(ctx, emails)
+	if err != nil || len(hit) == 0 {
+		return nil, err
+	}
+	if !confirmed {
+		return nil, &ErrBouncedRecipient{Addresses: hit}
+	}
+	out := make([]string, len(hit))
+	for i, h := range hit {
+		out[i] = h.Email
+	}
+	return out, nil
 }
 
 type outAttachment struct {
@@ -328,7 +365,7 @@ func (s *Service) Reply(ctx context.Context, ticketID int64, in ReplyInput) (*Me
 	// Thread onto the newest real email in the conversation.
 	var lastID string
 	var lastRefs []string
-	err = s.DB.QueryRow(ctx, `SELECT message_id, refs FROM messages WHERE ticket_id=$1 AND direction <> 'note'
+	err = s.DB.QueryRow(ctx, `SELECT message_id, refs FROM messages WHERE ticket_id=$1 AND direction <> 'note' AND kind <> 'bounce'
 		AND message_id IS NOT NULL ORDER BY sent_at DESC, id DESC LIMIT 1`, ticketID).Scan(&lastID, &lastRefs)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return nil, err
@@ -344,7 +381,12 @@ func (s *Service) Reply(ctx context.Context, ticketID int64, in ReplyInput) (*Me
 	if err != nil {
 		return nil, err
 	}
-	sm, err := s.send(ctx, outgoing{mb: mb, to: []Address{{Name: reqName, Email: reqEmail}}, cc: cc,
+	to := []Address{{Name: reqName, Email: reqEmail}}
+	flagged, err := s.checkBounced(ctx, in.SendToBounced, to, cc)
+	if err != nil {
+		return nil, err
+	}
+	sm, err := s.send(ctx, outgoing{mb: mb, to: to, cc: cc,
 		subject: replySubject(subject), body: in.Body, inReplyTo: lastID, refs: refs, attachmentIDs: in.AttachmentIDs})
 	if err != nil {
 		return nil, err
@@ -371,7 +413,11 @@ func (s *Service) Reply(ctx context.Context, ticketID int64, in ReplyInput) (*Me
 		if err := slaTransition(ctx, tx, ticketID, before, after, s.now()); err != nil {
 			return err
 		}
-		return activity.Record(ctx, tx, "ticket", ticketID, "replied", map[string]any{"to": reqEmail})
+		act := map[string]any{"to": reqEmail}
+		if len(flagged) > 0 {
+			act["despite_bounce"] = flagged
+		}
+		return activity.Record(ctx, tx, "ticket", ticketID, "replied", act)
 	})
 	if err != nil {
 		// Mail already left; surface the DB problem but say so.
@@ -388,6 +434,7 @@ type ComposeInput struct {
 	Body          string   `json:"body"`
 	AttachmentIDs []int64  `json:"attachment_ids"`
 	FollowUpDays  int      `json:"follow_up_days"`
+	SendToBounced bool     `json:"send_to_bounced"`
 }
 
 // Compose sends a brand-new email and opens a ticket for the conversation
@@ -415,6 +462,10 @@ func (s *Service) Compose(ctx context.Context, in ComposeInput) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
+	flagged, err := s.checkBounced(ctx, in.SendToBounced, to, cc)
+	if err != nil {
+		return 0, err
+	}
 	sm, err := s.send(ctx, outgoing{mb: mb, to: to, cc: cc, subject: subject, body: in.Body, attachmentIDs: in.AttachmentIDs})
 	if err != nil {
 		return 0, err
@@ -433,7 +484,11 @@ func (s *Service) Compose(ctx context.Context, in ComposeInput) (int64, error) {
 		if err := slaNewOutboundTicket(ctx, tx, ticketID, sm.at); err != nil {
 			return err
 		}
-		return activity.Record(ctx, tx, "ticket", ticketID, "composed", map[string]any{"to": to[0].Email})
+		act := map[string]any{"to": to[0].Email}
+		if len(flagged) > 0 {
+			act["despite_bounce"] = flagged
+		}
+		return activity.Record(ctx, tx, "ticket", ticketID, "composed", act)
 	})
 	if err != nil {
 		return 0, fmt.Errorf("email was sent but could not be saved: %w", err)

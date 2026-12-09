@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import {
-  Building2, CalendarClock, CircleUser, ClipboardList, Clock, Gauge, FolderKanban, Info, Keyboard, KanbanSquare, Mail, MessageSquareText, Rss, Scissors, ShieldCheck, Tags, UsersRound, Workflow,
+  Building2, CalendarClock, CircleUser, ClipboardList, Clock, Gauge, FolderKanban, Info, Keyboard, KanbanSquare, Mail, MailCheck, MessageSquareText, Rss, Scissors, ShieldCheck, Tags, UsersRound, Workflow,
   type LucideIcon,
 } from 'lucide-react'
 import type { ReactNode } from 'react'
@@ -17,6 +17,8 @@ import { TagsSection } from './TagsSection'
 import { TemplatesSection } from './TemplatesSection'
 import { AgentsList } from './team/AgentsList'
 import { FieldsList } from './fields/FieldsList'
+import { NoticesList } from './notices/NoticesList'
+import type { NoticeTemplate } from '../../lib/types'
 import { PoliciesList } from './sla/PoliciesList'
 import { BusinessHoursList } from './sla/BusinessHours'
 import { OrganisationSection, ProfileSection } from './team/OrgSections'
@@ -66,6 +68,13 @@ export const GROUPS: SettingGroup[] = [
         desc: 'Connect Gmail accounts; each one feeds a project',
         about: <>Gmail accounts connected over IMAP/SMTP with an app password (Google Account → Security → App passwords). Mail stays in Gmail and is never marked read here.</>,
         element: () => <MailboxesSection />,
+      },
+      {
+        key: 'customer-notifications', title: 'Customer notifications', icon: MailCheck, keywords: 'auto acknowledgement auto reply autoresponder email template resolved closed notify customer bounce',
+        desc: 'Automatic emails to customers: acknowledgement, resolved, closed',
+        about: 'Emails workdesk sends to the customer by itself when a ticket opens, is resolved or is closed. Each mailbox can use the default wording, its own, or none.',
+        help: { title: 'Good automatic emails', points: [<>Keep them short: say you received it, give the ticket number, set expectations.</>, <>Give a client’s mailbox its own wording when they expect their name or terms.</>, <>Bounced addresses, spam and automated mail never get these emails.</>, <>They do not stop the SLA clock: only a real reply counts.</>] },
+        element: () => <NoticesList />,
       },
       {
         key: 'projects', help: { title: 'How routing works', points: [<>A new mail becomes a ticket in its mailbox's default project.</>, <>Rules can move it into a group (or another project) as it arrives.</>, <>Anything no rule matched stays “Ungrouped”: sort those by hand or add a rule.</>, <>Boards are separate. Any ticket can still become a board issue from its page.</>] }, title: 'Projects & groups', icon: FolderKanban, keywords: 'project group queue routing github security client team',
@@ -204,6 +213,8 @@ export function useStatuses(): Record<string, Status | undefined> {
   const tags = useQuery({ queryKey: ['tags'], queryFn: () => get<{ items: unknown[] }>('/api/tags') })
   const projects = useQuery({ queryKey: ['project-counts'], queryFn: () => get<{ items: unknown[] }>('/api/tickets/project-counts'), enabled: isAdmin })
   const groups = useQuery({ queryKey: ['ticket-groups'], queryFn: () => get<{ items: unknown[] }>('/api/ticket-groups'), enabled: isAdmin })
+  const notices = useQuery({ queryKey: ['customer-notifications'], queryFn: () => get<{ items: NoticeTemplate[] }>('/api/customer-notifications'), enabled: isAdmin })
+  const nOn = notices.data?.items.filter((n) => n.enabled).length
   const feed = useQuery({ queryKey: ['cal-feed'], queryFn: () => get<{ active: boolean }>('/api/calendar/feed'), enabled: isAdmin })
   const codes = me?.recovery_codes_remaining ?? 10
   const nMb = mbs.data?.items.length
@@ -214,6 +225,7 @@ export function useStatuses(): Record<string, Status | undefined> {
     rules: rules.data && { text: rules.data.items.length ? `${count(rules.data.items.length, 'rule')} · ${rules.data.items.filter((r) => r.enabled).length} on` : 'No rules yet', ok: rules.data.items.length > 0 },
     templates: tpl.data && { text: tpl.data.items.length ? count(tpl.data.items.length, 'template') : 'No templates yet', ok: tpl.data.items.length > 0 },
     projects: projects.data && groups.data && { text: `${count(projects.data.items.length, 'project')} · ${count(groups.data.items.length, 'group')}`, ok: groups.data.items.length > 0 },
+    'customer-notifications': notices.data && { text: nOn ? `${nOn} of ${notices.data.items.length} on` : 'All off', ok: !!nOn },
     tags: tags.data && { text: tags.data.items.length ? count(tags.data.items.length, 'tag') : 'No tags yet', ok: tags.data.items.length > 0 },
     'calendar-feed': feed.data && { text: feed.data.active ? 'Feed is on' : 'Off', ok: feed.data.active },
     security: me && (codes < 3
