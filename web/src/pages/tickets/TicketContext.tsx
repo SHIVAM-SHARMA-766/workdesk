@@ -13,21 +13,21 @@ import { STATUS_LABEL, STATUS_STYLE } from './shared'
 const TAB_LABEL: Record<string, string> = { updates: 'Updates', promotions: 'Promotions', social: 'Social', forums: 'Forums' }
 
 type SectionId = 'contact' | 'timeline' | 'time' | 'linked' | 'info'
-const SECTIONS: { id: SectionId; title: string; icon: typeof Info; defaultOpen: boolean }[] = [
-  { id: 'contact', title: 'Contact info', icon: UserRound, defaultOpen: true },
-  { id: 'timeline', title: 'Recent timeline', icon: History, defaultOpen: true },
-  { id: 'time', title: 'Time logs', icon: Clock, defaultOpen: false },
-  { id: 'linked', title: 'Linked items', icon: Link2, defaultOpen: false },
-  { id: 'info', title: 'Ticket info', icon: Info, defaultOpen: false },
+const SECTIONS: { id: SectionId; title: string; icon: typeof Info }[] = [
+  { id: 'contact', title: 'Contact info', icon: UserRound },
+  { id: 'timeline', title: 'Recent timeline', icon: History },
+  { id: 'time', title: 'Time logs', icon: Clock },
+  { id: 'linked', title: 'Linked items', icon: Link2 },
+  { id: 'info', title: 'Ticket info', icon: Info },
 ]
-const foldKey = (id: string) => `wd.ticket.fold.${id}`
+const ACTIVE_KEY = 'wd.ticket.ctx'
 const hm = (mins: number) => (mins < 60 ? `${mins}m` : `${Math.floor(mins / 60)}h${mins % 60 ? ` ${mins % 60}m` : ''}`)
 
-// A titled section that folds; the open/closed choice is remembered per
-// section. `summary` stays visible in the header while it is folded.
+// One context section. On phones every header shows (an accordion); from lg
+// only the section picked on the rail shows. `summary` sits in the header.
 function Fold({ id, icon, title, summary, open, onToggle, children }: { id: SectionId; icon: ReactNode; title: string; summary?: ReactNode; open: boolean; onToggle: () => void; children: ReactNode }) {
   return (
-    <section id={`ctx-${id}`} className="scroll-mt-2 border-b border-zinc-200" aria-label={title}>
+    <section id={`ctx-${id}`} className={`border-b border-zinc-200 ${open ? '' : 'lg:hidden'}`} aria-label={title}>
       <button className="flex w-full items-center gap-2 px-4 py-3 text-left hover:bg-zinc-50" onClick={onToggle} aria-expanded={open}>
         <span className="text-zinc-400">{icon}</span>
         <span className="min-w-0 flex-1 truncate text-sm font-medium">{title}</span>
@@ -40,16 +40,16 @@ function Fold({ id, icon, title, summary, open, onToggle, children }: { id: Sect
 }
 
 // Right-hand column of the ticket page: who wrote in, their other tickets,
-// time, links and where the mail came from. From xl an icon rail jumps to
-// (and opens) a section, like Freshdesk's context sidebar.
+// time, links and where the mail came from. One section is open at a time:
+// tap a rail icon to show it, tap it again to fold the column to the rail.
 export function TicketContext({ t, leave, onNavigate }: { t: Ticket; leave: (run: () => void) => void; onNavigate: (to: string) => void }) {
   const qc = useQueryClient()
   const [copied, setCopied] = useState(false)
-  const [open, setOpen] = useState<Record<SectionId, boolean>>(() => Object.fromEntries(SECTIONS.map((x) => {
-    const v = localStorage.getItem(foldKey(x.id)); return [x.id, v === null ? x.defaultOpen : v === '1']
-  })) as Record<SectionId, boolean>)
-  const setFold = (id: SectionId, v: boolean) => { localStorage.setItem(foldKey(id), v ? '1' : '0'); setOpen((o) => ({ ...o, [id]: v })) }
-  const jump = (id: SectionId) => { setFold(id, true); requestAnimationFrame(() => document.getElementById(`ctx-${id}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' })) }
+  const [active, setActive] = useState<SectionId | null>(() => {
+    const v = localStorage.getItem(ACTIVE_KEY)
+    return v === null ? 'contact' : (SECTIONS.some((x) => x.id === v) ? v as SectionId : null)
+  })
+  const pick = (id: SectionId) => setActive((cur) => { const next = cur === id ? null : id; localStorage.setItem(ACTIVE_KEY, next ?? ''); return next })
 
   const contact = useQuery({
     queryKey: ['contact-by-email', t.requester_email],
@@ -140,7 +140,7 @@ export function TicketContext({ t, leave, onNavigate }: { t: Ticket; leave: (run
     time: <TimePanel type="ticket" id={t.id} />,
     linked: nLinks
       ? <LinkedItems type="ticket" id={t.id} />
-      : <p className="text-xs text-zinc-500">Nothing linked yet. Use <span className="font-medium">⋮ More → Create board issue</span> to turn this ticket into a task.</p>,
+      : <p className="text-xs text-zinc-500">Nothing linked yet. Board tasks made from this ticket show here and under <span className="font-medium">Board tasks</span> in the ticket fields.</p>,
     info: (
       <dl className="space-y-1.5 text-xs">
         <div className="flex justify-between gap-2"><dt className="shrink-0 text-zinc-500">Received in</dt><dd className="min-w-0 truncate" style={{ color: t.mailbox_color }}>{t.mailbox_email}</dd></div>
@@ -155,17 +155,17 @@ export function TicketContext({ t, leave, onNavigate }: { t: Ticket; leave: (run
 
   return (
     <div className="flex h-full text-sm">
-      <div className="min-w-0 flex-1 xl:overflow-y-auto">
+      <div className={`min-w-0 flex-1 lg:w-72 lg:flex-none lg:overflow-y-auto ${active ? '' : 'lg:hidden'}`}>
         {SECTIONS.map((x) => (
-          <Fold key={x.id} id={x.id} icon={<x.icon size={15} />} title={x.title} summary={summary[x.id]} open={open[x.id]} onToggle={() => setFold(x.id, !open[x.id])}>
+          <Fold key={x.id} id={x.id} icon={<x.icon size={15} />} title={x.title} summary={summary[x.id]} open={active === x.id} onToggle={() => pick(x.id)}>
             {body[x.id]}
           </Fold>
         ))}
       </div>
-      <nav aria-label="Jump to section" className="hidden w-11 shrink-0 flex-col items-center gap-1 border-l border-zinc-200 bg-zinc-50/60 py-2 xl:flex">
+      <nav aria-label="Ticket sidebar" className={`hidden w-11 shrink-0 flex-col items-center gap-1 bg-zinc-50/60 py-2 lg:flex ${active ? 'border-l border-zinc-200' : ''}`}>
         {SECTIONS.map((x) => (
-          <button key={x.id} onClick={() => jump(x.id)} aria-label={`Go to ${x.title}`} title={x.title}
-            className={`relative flex h-8 w-8 items-center justify-center rounded-md transition-colors ${open[x.id] ? 'bg-white text-brand-600 shadow-sm ring-1 ring-zinc-200' : 'text-zinc-500 hover:bg-white hover:text-zinc-800'}`}>
+          <button key={x.id} onClick={() => pick(x.id)} aria-label={x.title} aria-pressed={active === x.id} title={active === x.id ? `Hide ${x.title.toLowerCase()}` : x.title}
+            className={`relative flex h-8 w-8 items-center justify-center rounded-md transition-colors ${active === x.id ? 'bg-white text-brand-600 shadow-sm ring-1 ring-zinc-200' : 'text-zinc-500 hover:bg-white hover:text-zinc-800'}`}>
             <x.icon size={16} />
             {x.id === 'linked' && nLinks > 0 && <span className="absolute -right-0.5 -top-0.5 min-w-3.5 rounded-full bg-brand-600 px-1 text-[9px] font-semibold leading-3.5 text-white">{nLinks}</span>}
           </button>

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Activity, AlarmClock, ArrowLeft, Bell, BookOpen, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CornerUpLeft, KanbanSquare, Mail, MailMinus,
-  MailOpen, MoreVertical, PanelLeftOpen, PanelRightClose, PanelRightOpen, RotateCcw, ShieldOff, StickyNote, Tag as TagIcon, X, Zap,
+  MailOpen, MoreVertical, PanelLeftOpen, PanelRightClose, PanelRightOpen, RotateCcw, ShieldOff, StickyNote, X, Zap,
 } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
@@ -14,6 +14,8 @@ import { Composer, loadDraft, type ComposeMode } from './Composer'
 import { MessageCard, snoozeOptions } from './Conversation'
 import { Popover, PRIORITIES, PRIORITY_DOT, PRIORITY_LABEL, ProjectChip, STATUS_LABEL, StatusPill, useGroups, useProjectCounts, VIEW_LABEL } from './shared'
 import { TicketContext } from './TicketContext'
+import { TicketTasks } from './TicketTasks'
+import { TagPicker } from './TagPicker'
 import { TicketListPane } from './TicketListPane'
 
 const TAB_LABEL: Record<string, string> = { updates: 'Updates', promotions: 'Promotions', social: 'Social', forums: 'Forums' }
@@ -179,7 +181,8 @@ export function TicketPage() {
   const boards = useQuery({ queryKey: ['projects'], queryFn: () => get<{ items: Project[] }>('/api/projects') })
   const toIssue = useMutation({
     mutationFn: (projectId: number) => post<{ id: number; project_id: number }>(`/api/tickets/${id}/issue`, { project_id: projectId }),
-    onSuccess: (is) => { qc.invalidateQueries({ queryKey: ['links'] }); nav(`/boards/${is.project_id}?issue=${is.id}`) },
+    // Stay on the ticket: the new task shows under Board tasks in the fields.
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['links'] }); if (!panel) togglePanel(); setTab('details') },
   })
   const kbSpaces = useQuery({ queryKey: ['kb-spaces'], queryFn: () => get<{ items: KBSpace[] }>('/api/kb/spaces') })
   const toArticle = useMutation({
@@ -237,9 +240,11 @@ export function TicketPage() {
         <div className="border-b border-zinc-200 px-4 py-3">
           <div className="flex items-center justify-between gap-2">
             <p className="text-lg font-semibold">{STATUS_LABEL[t.status]}</p>
+            <span className="ml-auto" />
             {dirty
               ? <span className="text-xs font-medium text-amber-700">{changed.size} unsaved change{changed.size === 1 ? '' : 's'}</span>
               : savedAt ? <span className="flex items-center gap-1 text-xs font-medium text-emerald-700" role="status"><Check size={12} />Updated</span> : null}
+            <button className="btn-ghost hidden p-1 lg:flex" onClick={togglePanel} aria-label="Hide ticket fields" title="Hide ticket fields"><PanelRightClose size={15} /></button>
           </div>
           <div className="mt-1.5 space-y-1.5 text-xs">
             {sla && t.sla_due_at && (
@@ -280,20 +285,7 @@ export function TicketPage() {
                   </span>
                 )
               })}
-              <Popover width="w-56" button={(open, toggle) => <button className={`btn-ghost border border-dashed border-zinc-300 px-2 py-0.5 text-xs ${open ? 'bg-zinc-200' : ''}`} onClick={toggle} aria-label="Add tags"><TagIcon size={12} />Add tag</button>}>
-                {() => (
-                  <div className="max-h-64 overflow-y-auto">
-                    {allTags.length === 0 && <Link to="/settings/tags" className="block p-2 text-xs text-brand-600">Create tags in Settings</Link>}
-                    {allTags.map((g) => (
-                      <label key={g.id} className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-zinc-100">
-                        <input type="checkbox" checked={eff.tags.includes(g.id)}
-                          onChange={(e) => edit({ tags: (e.target.checked ? [...eff.tags, g.id] : eff.tags.filter((x) => x !== g.id)).sort((a, b) => a - b) })} />
-                        <span className="h-2.5 w-2.5 rounded-full" style={{ background: g.color }} />{g.name}
-                      </label>
-                    ))}
-                  </div>
-                )}
-              </Popover>
+              <TagPicker all={allTags} picked={eff.tags} onChange={(tags) => edit({ tags })} />
             </div>
           </PropField>
 
@@ -344,6 +336,7 @@ export function TicketPage() {
             )}
             {projectGroups.length === 0 && eff.project_id !== null && <p className="mt-1 text-xs text-zinc-500">This project has no groups. <Link to="/settings/projects" className="text-brand-600 hover:underline">Add groups</Link></p>}
           </PropField>
+          <div className="border-t border-zinc-100 pt-4"><TicketTasks ticketId={t.id} leave={leave} onNavigate={(to) => nav(to)} /></div>
         </div>
       </div>
 
@@ -455,7 +448,7 @@ export function TicketPage() {
                   <button className="p-1.5 text-zinc-500 hover:text-zinc-900 disabled:opacity-30" disabled={!nextId} onClick={() => nextId && leave(() => go(nextId))} aria-label="Next ticket" title="Next (j)"><ChevronRight size={15} /></button>
                 </div>
               )}
-              <button className="btn-ghost hidden p-1.5 lg:flex" onClick={togglePanel} aria-label={panel ? 'Hide properties' : 'Show properties'} title={panel ? 'Hide properties' : 'Show properties'}>
+              <button className="btn-ghost hidden p-1.5 lg:flex" onClick={togglePanel} aria-label={panel ? 'Hide ticket fields' : 'Show ticket fields'} title={panel ? 'Hide ticket fields' : 'Show ticket fields'}>
                 {panel ? <PanelRightClose size={16} /> : <PanelRightOpen size={16} />}
               </button>
             </div>
@@ -526,10 +519,12 @@ export function TicketPage() {
           </div>
 
           {/* Properties + context: one column under xl, two side by side from xl */}
+          {/* Ticket fields + context. The fields fold away on their own (toolbar
+              button); the context is one section at a time, picked from its rail. */}
           <aside aria-label="Ticket properties"
-            className={`${tab === 'details' ? 'flex' : 'hidden'} ${panel ? 'lg:flex' : 'lg:hidden'} w-full shrink-0 flex-col overflow-y-auto border-l border-zinc-200 bg-white lg:w-80 xl:w-auto xl:flex-row xl:overflow-hidden`}>
-            <div className="xl:h-full xl:w-64 xl:border-r xl:border-zinc-200">{properties}</div>
-            <div className="border-t border-zinc-200 xl:h-full xl:w-[19rem] xl:border-t-0">
+            className={`${tab === 'details' ? 'flex' : 'hidden'} w-full shrink-0 flex-col overflow-y-auto border-l border-zinc-200 bg-white lg:flex lg:w-auto lg:flex-row lg:overflow-hidden`}>
+            <div className={`${panel ? '' : 'lg:hidden'} lg:h-full lg:w-64 lg:border-r lg:border-zinc-200 xl:w-72`}>{properties}</div>
+            <div className="border-t border-zinc-200 lg:h-full lg:border-t-0">
               <TicketContext t={t} leave={leave} onNavigate={(to) => nav(to)} />
             </div>
           </aside>
