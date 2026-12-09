@@ -44,9 +44,9 @@ run('assign', async ({ browser, errs, step }) => {
     await owner.selectOption('#prop-agent', String(id))
     await owner.waitForSelector('text=1 unsaved change')
     await owner.click('section[aria-label=Properties] button:has-text("Update")')
-    await owner.waitForSelector('section[aria-label=Properties] >> text=Updated')
-    const after = (await api(owner, 'GET', `/api/tickets/${t.id}?peek=1`)).body.ticket
-    if (after.assignee_id !== id) throw new Error('ticket not assigned: ' + after.assignee_id)
+    // Wait for the server, not for text on the page.
+    await owner.waitForFunction(async ([tid, uid]) => (await (await fetch(`/api/tickets/${tid}?peek=1`)).json()).ticket.assignee_id === uid, [t.id, id])
+    await owner.waitForSelector('section[aria-label=Properties] [role=status]:has-text("Updated")')
     await owner.screenshot({ path: path.join(STATE, 'assign-ticket.png') })
     step(`owner assigned ticket #${t.id} from the Agent field`)
 

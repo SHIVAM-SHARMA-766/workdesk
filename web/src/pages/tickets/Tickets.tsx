@@ -7,10 +7,11 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-do
 import { FormError } from '../../auth/AuthLayout'
 import { get, patch, post } from '../../lib/api'
 import { ago, initials, slaLabel } from '../../lib/format'
-import type { Mailbox, SavedView, Tag, Teammate, Ticket, TicketGroup, TicketStatus } from '../../lib/types'
+import type { Mailbox, SavedView, Tag, Teammate, Ticket, TicketField, TicketGroup, TicketStatus } from '../../lib/types'
 import { personName, useTeam } from '../../lib/team'
 import { useAccess } from '../../lib/access'
-import { DUE_LABEL, FILTER_KEYS, FilterPanel, PANEL_KEYS, type Filters } from './TicketFilters'
+import { BASE_PANEL_KEYS, DUE_LABEL, FILTER_KEYS as BASE_FILTER_KEYS, FilterPanel, filterable, isFieldKey, type Filters } from './TicketFilters'
+import { fieldText, useFields } from '../../lib/fields'
 import { ViewsColumn, VIEWS } from './TicketViews'
 import {
   MovePicker, Popover, PRIORITIES, PRIORITY_DOT, PRIORITY_LABEL, STATUS_LABEL, STATUSES, useGroups, useProjectCounts,
@@ -46,6 +47,13 @@ export function Tickets() {
     setParams(next, { replace: true })
   }, [params, setParams])
 
+  // Ticket-field filters (f<id>) join the fixed keys: those in the URL and
+  // every filterable field, so clearing and saving views covers them too.
+  const fieldDefs = useFields().data ?? []
+  const fieldKeys = [...new Set([...filterable(fieldDefs).map((x) => `f${x.id}`), ...[...params.keys()].filter(isFieldKey)])]
+  const FILTER_KEYS = [...BASE_FILTER_KEYS, ...fieldKeys]
+  const PANEL_KEYS = [...BASE_PANEL_KEYS, ...fieldKeys]
+  const typeField = fieldDefs.find((x) => x.system_key === 'type' && !x.archived)
   const f: Filters = Object.fromEntries(FILTER_KEYS.map((k) => [k, params.get(k) ?? ''])) as Filters
   const view = f.view || 'inbox'
   const set = (patchF: Filters) => {
@@ -94,9 +102,16 @@ export function Tickets() {
     mutationFn: ({ id, body }: { id: number; body: Record<string, unknown> }) => patch(`/api/tickets/${id}`, body),
     onSuccess: refreshAll,
   })
+  const [bulkNote, setBulkNote] = useState<string | null>(null)
   const bulk = useMutation({
-    mutationFn: (body: { patch?: Record<string, unknown>; add_tag?: number }) => post<{ updated: number }>('/api/tickets/bulk', { ids: [...selected], patch: body.patch ?? {}, add_tag: body.add_tag ?? 0 }),
-    onSuccess: () => { setSelected(new Set()); refreshAll() },
+    mutationFn: (body: { patch?: Record<string, unknown>; add_tag?: number }) => post<{ updated: number; needs_fields: number[] }>('/api/tickets/bulk', { ids: [...selected], patch: body.patch ?? {}, add_tag: body.add_tag ?? 0 }),
+    // Tickets that could not be resolved (required fields empty) stay selected.
+    onSuccess: (r) => {
+      const held = r.needs_fields ?? []
+      setSelected(new Set(held))
+      setBulkNote(held.length ? `${r.updated} updated. ${held.length} ticket${held.length === 1 ? '' : 's'} need${held.length === 1 ? 's' : ''} required fields filled in before resolving; still selected.` : null)
+      refreshAll()
+    },
   })
   const sync = useMutation({
     mutationFn: async () => { for (const m of mailboxes.data?.items ?? []) if (m.enabled) await post(`/api/mailboxes/${m.id}/sync`) },
@@ -257,6 +272,14 @@ export function Tickets() {
               <option value="0">Unassigned</option>
               {people.map((p) => <option key={p.id} value={p.id}>{personName(p)}{p.id === me?.id ? ' (me)' : ''}</option>)}
             </select>
+            {typeField && (
+              <select className="input w-auto py-1 text-sm" value="" aria-label="Set type"
+                onChange={(e) => e.target.value !== '' && bulk.mutate({ patch: { fields: { [String(typeField.id)]: e.target.value === '-' ? null : e.target.value } } })}>
+                <option value="">Type…</option>
+                {typeField.choices.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+                <option value="-">Clear type</option>
+              </select>
+            )}
             <MovePicker compact onPick={(d) => bulk.mutate({ patch: d.group_id ? { group_id: d.group_id } : { project_id: d.project_id, group_id: 0 } })} />
             <select className="input w-auto py-1 text-sm" value="" onChange={(e) => e.target.value && bulk.mutate({ add_tag: Number(e.target.value) })} aria-label="Add tag">
               <option value="">Add tag…</option>{tags.data?.items.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
@@ -267,6 +290,7 @@ export function Tickets() {
             <button className="btn-ghost py-1 text-red-600" onClick={() => bulk.mutate({ patch: { status: 'spam' } })}><ShieldOff size={14} />Spam</button>
             <button className="btn-ghost ml-auto py-1" onClick={() => setSelected(new Set())}><X size={14} />Clear</button>
             <FormError error={bulk.error} />
+            {bulkNote && <p className="w-full text-xs text-amber-800" role="status">{bulkNote}</p>}
           </div>
         )}
 
@@ -283,7 +307,7 @@ export function Tickets() {
           <ul className="space-y-1.5 p-2 md:p-3" aria-label="Tickets">
             {tickets.map((t, i) => (
               <TicketRow key={t.id} t={t} index={i} active={cursor === i} selected={selected.has(t.id)} onToggle={() => toggle(t.id)} onOpen={() => open(t.id)}
-                groupsByProject={groupsByProject} projects={projects.data?.items ?? []} people={people} meId={me?.id} onQuick={(body) => quick.mutate({ id: t.id, body })} />
+                groupsByProject={groupsByProject} projects={projects.data?.items ?? []} people={people} meId={me?.id} typeField={typeField} onQuick={(body) => quick.mutate({ id: t.id, body })} />
             ))}
           </ul>
           {!list.isPending && tickets.length === 0 && <EmptyState view={view} filtered={activeFilters > 0 || !!f.q} />}
@@ -294,17 +318,17 @@ export function Tickets() {
           )}
         </div>
       </div>
-      {showFilters && <FilterPanel f={f} set={set} onClose={toggleFilters} mailboxes={mailboxes.data?.items ?? []} tags={tags.data?.items ?? []} />}
+      {showFilters && <FilterPanel f={f} set={set} onClose={toggleFilters} mailboxes={mailboxes.data?.items ?? []} tags={tags.data?.items ?? []} fieldKeys={fieldKeys} />}
     </div>
   )
 }
 
 // One ticket as a Freshdesk-style card: avatar, state badges, subject and
 // timing on the left; priority, group and status editable on the right.
-function TicketRow({ t, index, active, selected, onToggle, onOpen, groupsByProject, projects, people, meId, onQuick }: {
+function TicketRow({ t, index, active, selected, onToggle, onOpen, groupsByProject, projects, people, meId, typeField, onQuick }: {
   t: Ticket; index: number; active: boolean; selected: boolean; onToggle: () => void; onOpen: () => void
   groupsByProject: Map<number, TicketGroup[]>; projects: { project_id: number; name: string; key: string; color: string }[]
-  people: Teammate[]; meId?: number
+  people: Teammate[]; meId?: number; typeField?: TicketField
   onQuick: (body: Record<string, unknown>) => void
 }) {
   const who = t.requester_name || t.requester_email
@@ -324,6 +348,7 @@ function TicketRow({ t, index, active, selected, onToggle, onOpen, groupsByProje
           {t.unread && t.status !== 'new' && t.message_count > 1 && <Badge cls="bg-violet-100 text-violet-800">They replied</Badge>}
           {sla?.level === 'overdue' && <Badge cls="bg-red-100 text-red-700">Overdue</Badge>}
           {t.status === 'snoozed' && <Badge cls="bg-violet-100 text-violet-800">Snoozed</Badge>}
+          {typeField && fieldText(typeField, t.fields?.[String(typeField.id)]) && <Badge cls="bg-sky-50 text-sky-800">{fieldText(typeField, t.fields[String(typeField.id)])}</Badge>}
           {t.category && <Badge cls="bg-zinc-100 text-zinc-600">{CATEGORY_LABEL[t.category]}</Badge>}
           {t.tags.slice(0, 3).map((g) => <span key={g.id} className="rounded px-1.5 text-[10px] font-medium leading-4 text-white" style={{ background: g.color }}>{g.name}</span>)}
         </div>
@@ -406,6 +431,7 @@ function ActiveChips({ f, set, tags, mailboxes, projectName, groupName }: {
   f: Filters; set: (p: Filters) => void; tags: Tag[]; mailboxes: Mailbox[]; projectName: (id: string) => string; groupName: (id: string) => string
 }) {
   const { people } = useTeam()
+  const fieldDefs = useFields().data ?? []
   const chips: [string, string, Filters][] = []
   const many = (v: string, name: (x: string) => string) => v.split(',').map(name).join(', ')
   if (f.assignee) chips.push(['assignee', 'Agent: ' + many(f.assignee, (a) => a === 'me' ? 'Me' : a === 'none' ? 'Unassigned' : personName(people.find((p) => String(p.id) === a) ?? { name: '#' + a, email: '' })), { assignee: '' }])
@@ -420,6 +446,14 @@ function ActiveChips({ f, set, tags, mailboxes, projectName, groupName }: {
   if (f.from || f.to) chips.push(['date', `Created ${f.from || '…'} → ${f.to || 'now'}`, { from: '', to: '' }])
   if (f.unread) chips.push(['unread', 'Unread', { unread: '' }])
   if (f.q) chips.push(['q', `“${f.q}”`, { q: '' }])
+  for (const [k, v] of Object.entries(f)) {
+    if (!isFieldKey(k) || !v) continue
+    const fd = fieldDefs.find((x) => `f${x.id}` === k)
+    if (!fd) continue
+    const shown = fd.kind === 'checkbox' ? (v === 'yes' ? 'Yes' : 'No')
+      : v.split(',').map((c) => (c === 'none' ? 'Not set' : fd.choices.find((x) => x.id === c)?.label ?? c)).join(', ')
+    chips.push([k, `${fd.label}: ${shown}`, { [k]: '' }])
+  }
   if (!chips.length) return null
   return (
     <div className="mt-2 flex flex-wrap gap-1.5">

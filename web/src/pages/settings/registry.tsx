@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import {
-  Building2, CalendarClock, CircleUser, FolderKanban, Info, Keyboard, KanbanSquare, Mail, MessageSquareText, Rss, Scissors, ShieldCheck, Tags, UsersRound, Workflow,
+  Building2, CalendarClock, CircleUser, ClipboardList, FolderKanban, Info, Keyboard, KanbanSquare, Mail, MessageSquareText, Rss, Scissors, ShieldCheck, Tags, UsersRound, Workflow,
   type LucideIcon,
 } from 'lucide-react'
 import type { ReactNode } from 'react'
@@ -16,6 +16,7 @@ import { SecuritySection } from './SecuritySection'
 import { TagsSection } from './TagsSection'
 import { TemplatesSection } from './TemplatesSection'
 import { AgentsList } from './team/AgentsList'
+import { FieldsList } from './fields/FieldsList'
 import { OrganisationSection, ProfileSection } from './team/OrgSections'
 import { useAccess } from '../../lib/access'
 
@@ -69,6 +70,13 @@ export const GROUPS: SettingGroup[] = [
         desc: 'Where tickets live: projects, and groups inside each one',
         about: 'Every mailbox feeds a default project. Inside a project, groups sort tickets: GitHub, Security, a client. Rules or a manual move put tickets in a group; anything else stays ungrouped.',
         element: () => <ProjectsSection />,
+      },
+      {
+        key: 'ticket-fields', title: 'Ticket fields', icon: ClipboardList, keywords: 'custom fields type dropdown form properties environment required category',
+        desc: 'Type and your own fields on every ticket',
+        about: 'Fields agents fill in on a ticket: the built-in Type and your own (dropdowns, text, dates, checkboxes…). They show in the ticket’s fields panel, in filters and in rules.',
+        help: { title: 'Good fields', points: [<>Prefer dropdowns: they filter and report cleanly; free text does not.</>, <>Mark a field <b>Required when resolving</b> when a ticket is not done without it.</>, <>Limit a field to some projects when only one client needs it.</>, <>Renaming a choice keeps it on tickets; removing one clears it.</>, <>Archive a field you no longer use: its values stay and it can come back.</>] },
+        element: () => <FieldsList />,
       },
     ],
   },

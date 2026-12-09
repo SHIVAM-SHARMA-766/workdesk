@@ -7,6 +7,7 @@ import { ConfirmButton } from '../../../components/ConfirmButton'
 import { del, get, patch, post } from '../../../lib/api'
 import type { Mailbox, Rule, RuleAction, RuleCondition, Tag } from '../../../lib/types'
 import { useGroups, useProjectCounts } from '../../tickets/shared'
+import { useFields } from '../../../lib/fields'
 import { personName, useTeam } from '../../../lib/team'
 import {
   ACTIONS, blankRule, describeAction, describeCondition, FIELDS, PRIORITY_VALUES, ruleProblems, STATUS_VALUES, TAB_OPS, TABS, TEMPLATES, TEXT_OPS,
@@ -27,8 +28,9 @@ export function RuleEditor() {
   const projects = useProjectCounts()
   const groups = useGroups()
   const { people } = useTeam()
+  const fieldsQ = useFields()
   const allPeople = useQuery({ queryKey: ['agents'], queryFn: () => get<{ items: { id: number; name: string; email: string }[] }>('/api/agents') })
-  const names = { tags: tags.data?.items ?? [], groups: groups.data?.items ?? [], projects: projects.data?.items ?? [], people: allPeople.data?.items ?? [] }
+  const names = { tags: tags.data?.items ?? [], groups: groups.data?.items ?? [], projects: projects.data?.items ?? [], people: allPeople.data?.items ?? [], fields: fieldsQ.data ?? [] }
 
   const existing = isNew ? undefined : rules.data?.items.find((r) => String(r.id) === ruleId)
   const [rule, setRule] = useState<Partial<Rule> | null>(null)
@@ -242,6 +244,35 @@ export function RuleEditor() {
                               </select>
                         )}
                         {a.type === 'mark_read' && <p className="py-2 text-sm text-zinc-500">The ticket starts as read.</p>}
+                        {a.type === 'set_field' && (() => {
+                          const [fid, val = ''] = a.value.split(/=(.*)/s)
+                          const fd = (fieldsQ.data ?? []).find((x) => String(x.id) === fid)
+                          const setVal = (v: string) => setAct(i, { value: `${fid}=${v}` })
+                          return (
+                            <div className="grid gap-2 sm:grid-cols-2">
+                              <select className={`input py-1.5 ${!fd ? 'border-red-400' : ''}`} aria-label={`Action ${i + 1} field`} value={fid ?? ''}
+                                onChange={(e) => setAct(i, { value: e.target.value ? `${e.target.value}=` : '' })}>
+                                <option value="">Choose a field…</option>
+                                {(fieldsQ.data ?? []).map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
+                              </select>
+                              {fd && (fd.kind === 'dropdown' || fd.kind === 'multi') && (
+                                <select className={`input py-1.5 ${!val ? 'border-red-400' : ''}`} aria-label={`Action ${i + 1} value`} value={val} onChange={(e) => setVal(e.target.value)}>
+                                  <option value="">{fd.kind === 'multi' ? 'Add which choice…' : 'Choose…'}</option>
+                                  {fd.choices.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+                                </select>
+                              )}
+                              {fd?.kind === 'checkbox' && (
+                                <select className="input py-1.5" aria-label={`Action ${i + 1} value`} value={val || ''} onChange={(e) => setVal(e.target.value)}>
+                                  <option value="">Choose…</option><option value="yes">Yes</option><option value="no">No</option>
+                                </select>
+                              )}
+                              {fd && ['text', 'paragraph', 'number', 'date'].includes(fd.kind) && (
+                                <input className={`input py-1.5 ${!val ? 'border-red-400' : ''}`} aria-label={`Action ${i + 1} value`} type={fd.kind === 'number' ? 'number' : fd.kind === 'date' ? 'date' : 'text'}
+                                  value={val} onChange={(e) => setVal(e.target.value)} />
+                              )}
+                            </div>
+                          )
+                        })()}
                         {a.type === 'assign' && (
                           <select className={`input py-1.5 ${empty ? 'border-red-400' : ''}`} aria-label={`Action ${i + 1} person`} value={a.value} onChange={(e) => setAct(i, { value: e.target.value })}>
                             <option value="">Choose a person…</option>{people.map((p) => <option key={p.id} value={p.id}>{personName(p)}</option>)}

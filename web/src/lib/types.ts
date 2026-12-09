@@ -105,6 +105,7 @@ export interface Ticket {
   category: string // Gmail tab; '' = Primary
   assignee_id: number | null
   assignee_name: string
+  fields: Record<string, unknown>
 }
 
 // Someone work can be assigned to (GET /api/agents, as any signed-in person sees it).
@@ -182,7 +183,7 @@ export interface TicketDetail { ticket: Ticket; messages: Message[]; unsubscribe
 export interface ReplyTemplate { id: number; name: string; body: string; created_at: string; updated_at: string }
 
 export interface RuleCondition { field: 'from' | 'to' | 'subject' | 'body' | 'mailbox' | 'category'; op: 'contains' | 'not_contains' | 'contains_any' | 'equals' | 'starts_with' | 'ends_with'; value: string }
-export interface RuleAction { type: 'set_group' | 'set_group_by_name' | 'set_project' | 'add_tag' | 'set_priority' | 'set_status' | 'mark_read' | 'assign' | 'assign_round_robin'; value: string }
+export interface RuleAction { type: 'set_group' | 'set_group_by_name' | 'set_project' | 'add_tag' | 'set_priority' | 'set_status' | 'mark_read' | 'assign' | 'assign_round_robin' | 'set_field'; value: string }
 export interface Rule {
   id: number
   name: string
@@ -372,4 +373,23 @@ export interface CalEvent { uid: string; kind: 'interview' | 'follow_up' | 'due'
 export interface TaskThread {
   tickets: { id: number; subject: string; status: TicketStatus }[]
   items: { id: number; ticket_id: number; direction: 'in' | 'out' | 'note'; from_name: string; from_email: string; author_name: string; subject: string; text: string; sent_at: string }[]
+}
+
+export type FieldKind = 'text' | 'paragraph' | 'number' | 'date' | 'checkbox' | 'dropdown' | 'multi'
+export interface FieldChoice { id: string; label: string }
+// A ticket field from Settings → Ticket fields (the built-in Type or custom).
+export interface TicketField {
+  id: number
+  system_key: string
+  label: string
+  kind: FieldKind
+  choices: FieldChoice[]
+  help: string
+  required_on_resolve: boolean
+  in_filters: boolean
+  project_ids: number[] | null
+  position: number
+  archived: boolean
+  used: number
+  created_at: string
 }

@@ -7,15 +7,17 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { FormError } from '../../auth/AuthLayout'
 import { ConfirmButton } from '../../components/ConfirmButton'
-import { del, get, patch, post, put } from '../../lib/api'
+import { ApiError, del, get, patch, post, put } from '../../lib/api'
 import { ago, fullTime, slaClass, slaLabel } from '../../lib/format'
-import type { KBSpace, Priority, Project, Tag, Ticket, TicketDetail, TicketStatus } from '../../lib/types'
+import type { KBSpace, Priority, Project, Tag, Ticket, TicketDetail, TicketField, TicketStatus } from '../../lib/types'
 import { Composer, loadDraft, type ComposeMode } from './Composer'
 import { MessageCard, snoozeOptions } from './Conversation'
 import { Popover, PRIORITIES, PRIORITY_DOT, PRIORITY_LABEL, ProjectChip, STATUS_LABEL, StatusPill, useGroups, useProjectCounts, VIEW_LABEL } from './shared'
 import { TicketContext } from './TicketContext'
 import { TicketTasks } from './TicketTasks'
 import { TagPicker } from './TagPicker'
+import { FieldInput } from './FieldInput'
+import { appliesTo, fieldText, isEmpty, sameValue, useFields } from '../../lib/fields'
 import { personName, useTeam } from '../../lib/team'
 import { useAccess } from '../../lib/access'
 import { TicketListPane } from './TicketListPane'
@@ -25,18 +27,24 @@ const TAB_LABEL: Record<string, string> = { updates: 'Updates', promotions: 'Pro
 // The editable properties. Changes are staged in the panel and saved
 // together with Update (Freshdesk-style), so a half-made change never
 // reaches the ticket, its activity log or its SLA.
-interface Props { status: TicketStatus; priority: Priority; project_id: number | null; group_id: number | null; tags: number[]; assignee_id: number | null }
+interface Props { status: TicketStatus; priority: Priority; project_id: number | null; group_id: number | null; tags: number[]; assignee_id: number | null; fields: Record<string, unknown> }
 const propsOf = (t: Ticket): Props => ({
   status: t.status, priority: t.priority, project_id: t.project_id, group_id: t.group_id, tags: t.tags.map((g) => g.id).sort((a, b) => a - b),
-  assignee_id: t.assignee_id,
+  assignee_id: t.assignee_id, fields: t.fields ?? {},
 })
 const sameTags = (a: number[], b: number[]) => a.length === b.length && a.every((x, i) => x === b[i])
+// Field ids whose value differs between two field maps.
+const changedFields = (a: Record<string, unknown>, b: Record<string, unknown>) =>
+  [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => !sameValue(a[k], b[k]))
 
 // A ticket on its own page: header and action bar on top, the conversation
 // with an inline reply editor in the middle, properties on the right.
 export function TicketPage() {
   const { people } = useTeam()
   const { user: me, readOnly } = useAccess()
+  const fieldsQ = useFields()
+  // Set when resolving was refused for empty required fields: they turn red.
+  const [needFields, setNeedFields] = useState(false)
   const id = Number(useParams().id)
   const location = useLocation()
   const nav = useNavigate()
@@ -87,6 +95,7 @@ export function TicketPage() {
   if (base && eff) {
     for (const k of ['status', 'priority', 'project_id', 'group_id', 'assignee_id'] as const) if (eff[k] !== base[k]) changed.add(k)
     if (!sameTags(eff.tags, base.tags)) changed.add('tags')
+    if (changedFields(base.fields, eff.fields).length) changed.add('fields')
   }
   const dirty = changed.size > 0
   const edit = (v: Partial<Props>) => setEdits((cur) => ({ id, v: { ...(cur?.id === id ? cur.v : {}), ...v } }))
@@ -99,6 +108,7 @@ export function TicketPage() {
     if (changed.has('status')) body.status = eff.status
     if (changed.has('priority')) body.priority = eff.priority
     if (changed.has('assignee_id')) body.assignee_id = eff.assignee_id ?? 0
+    if (changed.has('fields')) body.fields = Object.fromEntries(changedFields(base.fields, eff.fields).map((k) => [k, isEmpty(eff.fields[k]) ? null : eff.fields[k]]))
     if (changed.has('project_id') || changed.has('group_id')) {
       if (eff.group_id) body.group_id = eff.group_id
       else { body.project_id = eff.project_id; body.group_id = 0 }
@@ -116,7 +126,8 @@ export function TicketPage() {
   }, [savedAt])
   const save = useMutation({
     mutationFn: () => applyEdits(),
-    onSuccess: () => { setEdits(null); setSavedAt(Date.now()); refresh() },
+    onSuccess: () => { setEdits(null); setSavedAt(Date.now()); setNeedFields(false); refresh() },
+    onError: (e) => { if (e instanceof ApiError && e.code === 'required_fields') setNeedFields(true) },
     onSettled: () => refresh(),
   })
 
@@ -152,9 +163,14 @@ export function TicketPage() {
     },
     onSuccess: (tid) => {
       setEdits(null)
+      setNeedFields(false)
       refresh()
       const next = nextAfter(tid)
       if (next) go(next); else nav(back)
+    },
+    // Required fields empty: show the fields panel with them marked.
+    onError: (e) => {
+      if (e instanceof ApiError && e.code === 'required_fields') { setNeedFields(true); if (!panel) togglePanel(); setTab('details') }
     },
   })
   const update = useMutation({ mutationFn: (body: Record<string, unknown>) => patch(`/api/tickets/${id}`, body), onSuccess: refresh })
@@ -239,6 +255,27 @@ export function TicketPage() {
 
   // ---- properties column ----
   const mark = (k: keyof Props) => changed.has(k)
+  const allFields = fieldsQ.data ?? []
+  const typeField = allFields.find((f) => f.system_key === 'type')
+  const customFields = allFields.filter((f) => !f.system_key && appliesTo(f, eff.project_id))
+  const resolving = needFields || eff.status === 'resolved' || eff.status === 'closed'
+  const missing = allFields.filter((f) => f.required_on_resolve && appliesTo(f, eff.project_id) && isEmpty(eff.fields[String(f.id)]))
+  const fieldRow = (f: TicketField) => {
+    const k = String(f.id)
+    const red = resolving && f.required_on_resolve && isEmpty(eff.fields[k])
+    const fieldChanged = !sameValue(base.fields[k], eff.fields[k])
+    return (
+      <div key={f.id} data-ticket-field={f.id}>
+        <label htmlFor={`field-${f.id}`} className="label flex items-center gap-1">
+          {f.label}{f.required_on_resolve && <span className="text-red-500" title="Required when resolving" aria-label="required when resolving">*</span>}
+          {fieldChanged && <span className="h-1.5 w-1.5 rounded-full bg-amber-500" aria-label="changed" />}
+        </label>
+        <FieldInput f={f} value={eff.fields[k]} disabled={readOnly} invalid={red} changed={fieldChanged}
+          onChange={(v) => edit({ fields: { ...eff.fields, [k]: v } })} />
+        {red ? <p className="mt-1 text-xs text-red-600">Required to resolve this ticket.</p> : f.help && <p className="mt-1 text-xs text-zinc-500">{f.help}</p>}
+      </div>
+    )
+  }
   const sla = t.sla_due_at ? slaLabel(t.sla_due_at) : null
   const properties = (
     <section className="flex flex-col xl:h-full" aria-label="Properties">
@@ -307,6 +344,8 @@ export function TicketPage() {
             )}
           </PropField>
 
+          {typeField && appliesTo(typeField, eff.project_id) && fieldRow(typeField)}
+
           <PropField label="Status" htmlFor="prop-status" changed={mark('status')} required>
             <select id="prop-status" className={`input py-1.5 ${mark('status') ? 'border-amber-400' : ''}`} value={eff.status} onChange={(e) => edit({ status: e.target.value as TicketStatus })}>
               {base.status === 'new' && <option value="new">New</option>}
@@ -354,10 +393,20 @@ export function TicketPage() {
             )}
             {projectGroups.length === 0 && eff.project_id !== null && <p className="mt-1 text-xs text-zinc-500">This project has no groups. <Link to="/settings/projects" className="text-brand-600 hover:underline">Add groups</Link></p>}
           </PropField>
+          {customFields.length > 0 && (
+            <div className="space-y-4 border-t border-zinc-100 pt-4" aria-label="Ticket fields">
+              {customFields.map(fieldRow)}
+            </div>
+          )}
           <div className="border-t border-zinc-100 pt-4"><TicketTasks ticketId={t.id} leave={leave} onNavigate={(to) => nav(to)} /></div>
         </div>
       </div>
 
+      {resolving && missing.length > 0 && (
+        <p className="border-t border-red-100 bg-red-50 px-4 py-2 text-xs text-red-700" role="alert">
+          Fill in {missing.map((f) => f.label).join(', ')} to resolve this ticket.
+        </p>
+      )}
       <div className="sticky bottom-0 flex items-center gap-2 border-t border-zinc-200 bg-white px-4 py-3">
         <button className="btn-primary flex-1 justify-center" disabled={!dirty || save.isPending} onClick={() => save.mutate()} title="Ctrl+S">
           {save.isPending ? 'Updating…' : 'Update'}
@@ -508,6 +557,9 @@ export function TicketPage() {
                   <h1 className="text-lg font-semibold leading-snug sm:text-xl" title={t.subject}>{t.subject || '(no subject)'}</h1>
                   <div className="mt-1.5 flex flex-wrap items-center gap-2">
                     <StatusPill s={t.status} />
+                    {typeField && fieldText(typeField, t.fields?.[String(typeField.id)]) && (
+                      <span className="rounded bg-sky-50 px-1.5 py-0.5 text-[11px] font-medium text-sky-800" title="Type">{fieldText(typeField, t.fields[String(typeField.id)])}</span>
+                    )}
                     <ProjectChip name={t.project_name} color={t.project_color} keyText={t.project_key} group={t.group_name} groupColor={t.group_color} />
                     {t.category && <span className="rounded bg-zinc-100 px-1.5 py-0.5 text-[11px] text-zinc-600" title="Gmail sorted this mail into this tab">Gmail · {TAB_LABEL[t.category] ?? t.category}</span>}
                     {t.tags.map((g) => <span key={g.id} className="rounded-full px-2 py-0.5 text-[11px] text-white" style={{ background: g.color }}>{g.name}</span>)}
@@ -610,6 +662,9 @@ function describeEvent(ev: ActivityEvent): string | null {
       if (d.priority) parts.push(`priority → ${PRIORITY_LABEL[d.priority as keyof typeof PRIORITY_LABEL] ?? String(d.priority)}`)
       if ('project' in d) parts.push(`moved to project ${String(d.project)}`)
       if ('group' in d) parts.push(d.group ? `moved to group ${String(d.group)}` : 'removed from its group')
+      if (d.fields && typeof d.fields === 'object') {
+        for (const [label, v] of Object.entries(d.fields as Record<string, string>)) parts.push(v ? `${label} → ${v}` : `${label} cleared`)
+      }
       if ('assignee' in d) parts.push((d.assignee ? `assigned to ${String(d.assignee)}` : 'unassigned') + (d.by_rule ? ` by rule “${String(d.by_rule)}”` : ''))
       if (d.snoozed_until) parts.push(`snoozed until ${fullTime(String(d.snoozed_until))}`)
       return parts.length ? parts.join(', ').replace(/^./, (c) => c.toUpperCase()) : null

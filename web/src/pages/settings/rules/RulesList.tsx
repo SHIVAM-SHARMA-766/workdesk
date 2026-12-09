@@ -8,6 +8,7 @@ import { del, get, patch, post } from '../../../lib/api'
 import { ago } from '../../../lib/format'
 import type { Mailbox, Rule, Tag } from '../../../lib/types'
 import { useGroups, useProjectCounts } from '../../tickets/shared'
+import { useFields } from '../../../lib/fields'
 import { describeAction, describeCondition, TEMPLATES } from './ruleMeta'
 
 // The rules list: order, summary, on/off, stats and row actions. Creating
@@ -19,8 +20,9 @@ export function RulesList() {
   const mbs = useQuery({ queryKey: ['mailboxes'], queryFn: () => get<{ items: Mailbox[] }>('/api/mailboxes') })
   const projects = useProjectCounts()
   const groups = useGroups()
+  const fieldsQ = useFields()
   const allPeople = useQuery({ queryKey: ['agents'], queryFn: () => get<{ items: { id: number; name: string; email: string }[] }>('/api/agents') })
-  const names = { tags: tags.data?.items ?? [], groups: groups.data?.items ?? [], projects: projects.data?.items ?? [], people: allPeople.data?.items ?? [] }
+  const names = { tags: tags.data?.items ?? [], groups: groups.data?.items ?? [], projects: projects.data?.items ?? [], people: allPeople.data?.items ?? [], fields: fieldsQ.data ?? [] }
   const refresh = () => qc.invalidateQueries({ queryKey: ['rules'] })
   const [notes, setNotes] = useState<Record<number, string>>({})
   const note = (id: number, text: string) => setNotes((m) => ({ ...m, [id]: text }))

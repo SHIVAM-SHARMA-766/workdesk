@@ -180,7 +180,7 @@ Direction: a professional, self-hosted ticket and task product (one company, man
 - [x] Ticket ↔ task sync: task comments become private notes on linked tickets (with author and a link back); the task's "Ticket thread" tab shows the linked tickets' emails, only to people who may see them (2026-12-09)
 - [x] Authors on task comments, ticket notes and replies
 - [ ] Task gets its own page (today a drawer)
-- [ ] Settings → Ticket fields (Type + custom fields)
+- [x] Settings → Ticket fields (2026-12-09): built-in Type and custom fields in seven kinds, per project, required when resolving, filters, bulk Type, rule action “Set field”
 - [ ] Interview CRM becomes a "Job hunt" board (company per task, linked tickets from 3 mailboxes, KB page per company)
 - [ ] Calendar in the left rail (meetings)
 - [ ] Hide write controls for viewers in the UI (the API already refuses)

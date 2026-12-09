@@ -1,4 +1,4 @@
-import type { ProjectCount, Rule, RuleAction, RuleCondition, Tag, TicketGroup } from '../../../lib/types'
+import type { TicketField, ProjectCount, Rule, RuleAction, RuleCondition, Tag, TicketGroup } from '../../../lib/types'
 
 export const FIELDS: { key: RuleCondition['field']; label: string; hint: string }[] = [
   { key: 'from', label: 'Sender', hint: 'Name and address, e.g. GitHub <noreply@github.com>' },
@@ -29,6 +29,7 @@ export const ACTIONS: { key: RuleAction['type']; label: string; hint: string }[]
   { key: 'set_status', label: 'Set status', hint: '' },
   { key: 'add_tag', label: 'Add tag', hint: '' },
   { key: 'mark_read', label: 'Mark as read', hint: '' },
+  { key: 'set_field', label: 'Set field', hint: 'Type or one of your ticket fields' },
   { key: 'assign', label: 'Assign to', hint: 'Only if nobody owns the ticket yet' },
   { key: 'assign_round_robin', label: 'Assign round-robin', hint: 'Takes turns between the people picked; skips anyone who cannot see the ticket' },
 ]
@@ -53,7 +54,7 @@ export const TEMPLATES: { name: string; about: string; rule: Partial<Rule> }[] =
     rule: { name: 'CI failures', stop: false, match_any: false, conditions: [{ field: 'subject', op: 'contains_any', value: 'run failed, build failed, failed:' }], actions: [{ type: 'set_priority', value: 'high' }] } },
 ]
 
-export interface Names { tags: Tag[]; groups: TicketGroup[]; projects: ProjectCount[]; people?: { id: number; name: string; email: string }[] }
+export interface Names { tags: Tag[]; groups: TicketGroup[]; projects: ProjectCount[]; people?: { id: number; name: string; email: string }[]; fields?: TicketField[] }
 const who = (n: Names, id: string) => { const p = n.people?.find((x) => String(x.id) === id.trim()); return p ? (p.name || p.email) : '(someone removed)' }
 
 export function describeCondition(c: RuleCondition): string {
@@ -79,6 +80,13 @@ export function describeAction(a: RuleAction, n: Names): string {
     case 'set_status': return `status ${STATUS_VALUES.find((p) => p[0] === a.value)?.[1] ?? a.value}`
     case 'add_tag': return `tag ${n.tags.find((t) => String(t.id) === a.value)?.name ?? '(missing)'}`
     case 'mark_read': return 'mark as read'
+    case 'set_field': {
+      const [fid, v] = a.value.split('=')
+      const f = n.fields?.find((x) => String(x.id) === fid)
+      if (!f) return 'set a field (missing)'
+      const shown = f.kind === 'dropdown' || f.kind === 'multi' ? f.choices.find((c) => c.id === v)?.label ?? '(removed choice)' : f.kind === 'checkbox' ? (v === 'yes' ? 'Yes' : 'No') : `“${v ?? ''}”`
+      return `${f.label} ${f.kind === 'multi' ? '+' : '='} ${shown}`
+    }
     case 'assign': return `assign to ${who(n, a.value)}`
     case 'assign_round_robin': return `assign in turn to ${a.value.split(',').filter(Boolean).map((id) => who(n, id)).join(', ')}`
   }
@@ -92,6 +100,7 @@ export function ruleProblems(r: Partial<Rule>): string[] {
   if (!(r.conditions ?? []).length) out.push('Add at least one condition.')
   ;(r.actions ?? []).forEach((a, i) => {
     if (a.type !== 'mark_read' && !a.value.trim()) out.push(`Action ${i + 1} needs a choice.`)
+    else if (a.type === 'set_field' && !/^\d+=.+/.test(a.value)) out.push(`Action ${i + 1}: pick a field and a value.`)
     else if (a.type === 'assign_round_robin' && a.value.split(',').filter(Boolean).length < 2) out.push(`Action ${i + 1}: pick at least two people to take turns.`)
   })
   if (!(r.actions ?? []).length) out.push('Add at least one action.')

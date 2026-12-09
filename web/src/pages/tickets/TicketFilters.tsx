@@ -2,15 +2,20 @@ import { useQuery } from '@tanstack/react-query'
 import { Check, ChevronDown, Filter, RotateCcw, Search, X } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { get } from '../../lib/api'
-import type { Mailbox, Tag, TicketStatus } from '../../lib/types'
+import type { Mailbox, Tag, TicketField, TicketStatus } from '../../lib/types'
+import { useFields } from '../../lib/fields'
 import { personName, useTeam } from '../../lib/team'
 import { useAccess } from '../../lib/access'
 import { Popover, PRIORITIES, PRIORITY_DOT, PRIORITY_LABEL, STATUS_LABEL, STATUSES, useGroups, useProjectCounts } from './shared'
 
 // URL params that make up a filter (and a saved view).
 export const FILTER_KEYS = ['view', 'projects', 'groups', 'status', 'priority', 'category', 'mailbox', 'tag', 'q', 'from', 'to', 'due', 'unread', 'sort', 'assignee'] as const
-export type Filters = Partial<Record<(typeof FILTER_KEYS)[number], string>>
-export const PANEL_KEYS = ['q', 'assignee', 'projects', 'groups', 'status', 'priority', 'category', 'mailbox', 'tag', 'from', 'to', 'due', 'unread'] as const
+// Filter values by URL key; ticket-field filters use keys like "f12".
+export type Filters = Partial<Record<string, string>>
+export const isFieldKey = (k: string) => /^f\d+$/.test(k)
+// Ticket fields that can be filtered on (dropdowns, multi-selects, checkboxes).
+export const filterable = (fs: TicketField[]) => fs.filter((f) => f.in_filters && (f.kind === 'dropdown' || f.kind === 'multi' || f.kind === 'checkbox'))
+export const BASE_PANEL_KEYS = ['q', 'assignee', 'projects', 'groups', 'status', 'priority', 'category', 'mailbox', 'tag', 'from', 'to', 'due', 'unread'] as const
 
 export const CATEGORIES = [['primary', 'Primary'], ['updates', 'Updates'], ['promotions', 'Promotions'], ['social', 'Social'], ['forums', 'Forums']] as const
 export const DUE_LABEL: Record<string, string> = { overdue: 'Overdue', today: 'Due today', none: 'No response target' }
@@ -28,7 +33,9 @@ type Option = { value: string; label: string; color?: string; square?: boolean; 
 // Filters panel, Freshdesk style: every field is a compact dropdown with
 // search; changes are staged and applied together. The Apply button shows
 // how many tickets the staged filters match before you commit to them.
-export function FilterPanel({ f, set, onClose, mailboxes, tags }: { f: Filters; set: (p: Filters) => void; onClose: () => void; mailboxes: Mailbox[]; tags: Tag[] }) {
+export function FilterPanel({ f, set, onClose, mailboxes, tags, fieldKeys = [] }: { f: Filters; set: (p: Filters) => void; onClose: () => void; mailboxes: Mailbox[]; tags: Tag[]; fieldKeys?: string[] }) {
+  const PANEL_KEYS = [...BASE_PANEL_KEYS, ...fieldKeys]
+  const fieldDefs = filterable(useFields().data ?? [])
   const projects = useProjectCounts()
   const groups = useGroups()
   const { people } = useTeam()
@@ -39,7 +46,7 @@ export function FilterPanel({ f, set, onClose, mailboxes, tags }: { f: Filters; 
   useEffect(() => { setD(fromUrl()); setCustom(presetOf(f.from, f.to) === 'custom') }, [urlKey]) // eslint-disable-line react-hooks/exhaustive-deps
   const dirty = PANEL_KEYS.some((k) => (d[k] ?? '') !== (f[k] ?? ''))
   const [custom, setCustom] = useState(presetOf(f.from, f.to) === 'custom')
-  const put = (k: keyof Filters) => (v: string) => setD((x) => ({ ...x, [k]: v }))
+  const put = (k: string) => (v: string) => setD((x) => ({ ...x, [k]: v }))
   const apply = () => { if (dirty) set(d) }
   const empty = Object.fromEntries(PANEL_KEYS.map((k) => [k, ''])) as Filters
   const active = PANEL_KEYS.filter((k) => d[k] && !(k === 'to' && d.from)).length
@@ -123,6 +130,10 @@ export function FilterPanel({ f, set, onClose, mailboxes, tags }: { f: Filters; 
             </div>
           )}
         </div>
+        {fieldDefs.map((fd) => fd.kind === 'checkbox'
+          ? <Field key={fd.id} label={fd.label} options={[{ value: '', label: 'Any' }, { value: 'yes', label: 'Yes' }, { value: 'no', label: 'No' }]} value={d[`f${fd.id}`] ?? ''} onChange={put(`f${fd.id}`)} single />
+          : <Field key={fd.id} label={fd.label} options={[...fd.choices.map((c) => ({ value: c.id, label: c.label })), { value: 'none', label: 'Not set', italic: true }]}
+              value={d[`f${fd.id}`] ?? ''} onChange={put(`f${fd.id}`)} placeholder={`Any ${fd.label.toLowerCase()}`} />)}
         <Field label="Tags" options={tagOpts} value={d.tag ?? ''} onChange={put('tag')} placeholder="Any tag" empty="No tags yet" />
         <Field label="Received in" options={mailboxOpts} value={d.mailbox ?? ''} onChange={put('mailbox')} placeholder="Any mailbox" />
         <Field label="Gmail tab" options={categoryOpts} value={d.category ?? ''} onChange={put('category')} placeholder="Any tab" />

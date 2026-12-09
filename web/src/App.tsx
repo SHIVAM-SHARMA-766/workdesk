@@ -22,6 +22,7 @@ import { NotFound } from './pages/NotFound'
 import { Notifications } from './pages/Notifications'
 import { RuleEditor } from './pages/settings/rules/RuleEditor'
 import { AgentEditor } from './pages/settings/team/AgentEditor'
+import { FieldEditor } from './pages/settings/fields/FieldEditor'
 import { SettingsHome, SettingsLayout, SettingsPage } from './pages/settings/Settings'
 
 // Excalidraw is large: load it only when a drawing is opened.
@@ -70,6 +71,8 @@ export function App() {
           <Route index element={<SettingsHome />} />
           <Route path="agents/new" element={<AdminOnly><AgentEditor /></AdminOnly>} />
           <Route path="agents/:agentId" element={<AdminOnly><AgentEditor /></AdminOnly>} />
+          <Route path="ticket-fields/new" element={<AdminOnly><FieldEditor /></AdminOnly>} />
+          <Route path="ticket-fields/:fieldId" element={<AdminOnly><FieldEditor /></AdminOnly>} />
           <Route path="rules/new" element={<AdminOnly><RuleEditor /></AdminOnly>} />
           <Route path="rules/:ruleId" element={<AdminOnly><RuleEditor /></AdminOnly>} />
           <Route path=":key" element={<SettingsPage />} />

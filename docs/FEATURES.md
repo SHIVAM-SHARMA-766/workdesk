@@ -4,7 +4,7 @@ Updated 2026-12-09. **Done** = shipped and tested. **Partial** = works but short
 
 ## Summary
 
-**334 items: 121 done (36%), 48 partial, 58 next, 107 later.**
+**334 items: 125 done (37%), 47 partial, 55 next, 107 later.**
 
 | Area | Items | Done | Partial | Next | Later |
 |---|---|---|---|---|---|
@@ -62,12 +62,12 @@ Agreed with the owner on 2026-12-09: these stay out until the core is complete.
 | TM-05 | Description | Done | First message, rendered in full with images |
 | TM-06 | Status | Done | New, Open, Waiting on them, Snoozed, Resolved, Closed, Spam |
 | TM-07 | Priority | Done | Low, Normal (=Medium), High, Urgent |
-| TM-08 | Ticket type | Next | Comes with Settings → Ticket fields |
+| TM-08 | Ticket type | Done | Built-in Type field with editable choices |
 | TM-09 | Assign to agent | Done | Agent field, list row, bulk |
 | TM-10 | Group assignment | Done | Project (client) → group |
 | TM-11 | Reassignment | Done | Agent / project / group changes, in history |
 | TM-12 | Tags | Done | Created inline on the ticket |
-| TM-13 | Custom fields | Next | Settings → Ticket fields |
+| TM-13 | Custom fields | Done | Seven kinds, per-project, required when resolving, in filters and rules |
 | TM-14 | Due date | Partial | Response due (SLA) only; no manual resolve-by date yet |
 | TM-15 | Merge | Next |  |
 | TM-16 | Split | Later |  |
@@ -177,7 +177,7 @@ Agreed with the owner on 2026-12-09: these stay out until the core is complete.
 | AU-03 | Time-based | Partial | Built-in: snooze wake, follow-up reopen, group auto-resolve; no custom time rules |
 | AU-04 | Auto-assign | Done |  |
 | AU-05 | Auto-priority | Done |  |
-| AU-06 | Auto-categorise | Partial | Gmail tab; no ticket type yet |
+| AU-06 | Auto-categorise | Done | Gmail tab + rule action “Set field” (Type) |
 | AU-07 | Auto-tag | Done |  |
 | AU-08 | Auto-ack | Next |  |
 | AU-09 | Auto-escalation | Next | With SLA |
@@ -385,7 +385,7 @@ Email is the product; other channels later.
 | AD-06 | Field permissions | Later |  |
 | AD-07 | Ticket visibility | Done | Per-agent project scopes |
 | AD-08 | Customer permissions | Later |  |
-| AD-09 | Custom ticket fields | Next |  |
+| AD-09 | Custom ticket fields | Done | Settings → Ticket fields |
 | AD-10 | Custom statuses | Next |  |
 | AD-11 | Custom forms | Later |  |
 | AD-12 | Business hours | Next |  |

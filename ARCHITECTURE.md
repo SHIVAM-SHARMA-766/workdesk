@@ -110,6 +110,8 @@ lands a box, migrate by restoring the latest backup there.
 - Safety: sanitize HTML, render in sandboxed iframe, **remote images blocked by default** (tracking pixels), detect auto-replies/bounces (`Auto-Submitted`, `Precedence`) to avoid loops, outbound rate limit well under Gmail's daily cap.
 - Views: unified inbox, per mailbox, "waiting on them", "snoozed", saved filters, keyboard-driven triage (j/k, e, r, s).
 
+- **Ticket fields** (`internal/helpdesk/fields.go`): `ticket_fields` (built-in Type has `system_key='type'`) and values in `tickets.fields` (JSON by field id; dropdown values are choice ids, so renames never touch tickets). Validation per kind and per project; required-when-resolving checked in `UpdateTicket` for people (rules and auto-resolve are not held back); filters `?f<id>=` resolved to SQL by kind; rule action `set_field`.
+
 ### 4.3 Boards (Jira/Trello-like)
 - Projects → issues (type, status, priority, assignee=me, labels, due date, estimate, subtasks, checklists).
 - Views: Kanban (drag-drop, WIP limits), list, calendar; simple sprints/milestones.
