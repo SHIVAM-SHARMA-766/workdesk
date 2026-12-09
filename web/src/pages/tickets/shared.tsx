@@ -16,6 +16,10 @@ export const STATUS_STYLE: Record<TicketStatus, string> = {
   closed: 'bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300',
   spam: 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-200',
 }
+export const VIEW_LABEL: Record<string, string> = {
+  inbox: 'Open tickets', overdue: 'Overdue', pending: 'Waiting on them', snoozed: 'Snoozed', updates: 'Updates',
+  active: 'All active', resolved: 'Resolved', all: 'All tickets', spam: 'Spam',
+}
 export const PRIORITY_LABEL: Record<Priority, string> = { low: 'Low', normal: 'Normal', high: 'High', urgent: 'Urgent' }
 export const PRIORITY_DOT: Record<Priority, string> = { low: 'bg-zinc-400', normal: 'bg-sky-500', high: 'bg-amber-500', urgent: 'bg-red-600' }
 export const STATUSES: TicketStatus[] = ['new', 'open', 'pending', 'snoozed', 'resolved', 'closed', 'spam']

@@ -1,6 +1,6 @@
 import { Paperclip, StickyNote } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { bytes, fullTime, initials } from '../../lib/format'
+import { ago, bytes, initials } from '../../lib/format'
 import type { Message } from '../../lib/types'
 
 // Conversation pieces shared by the ticket page: message cards, the
@@ -19,52 +19,81 @@ export function snoozeOptions() {
   ]
 }
 
-export function MessageCard({ m }: { m: Message }) {
-  return m.direction === 'note' ? <NoteCard m={m} /> : <MailCard m={m} />
+export function MessageCard({ m, first }: { m: Message; first?: boolean }) {
+  return m.direction === 'note' ? <NoteCard m={m} /> : <MailCard m={m} first={first} />
+}
+
+// "17 hours ago (Tue, 8 Dec 2026, 5:17 PM)"
+function When({ iso }: { iso: string }) {
+  const full = new Date(iso).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })
+  return <time dateTime={iso} className="text-xs italic text-zinc-500">{ago(iso)} ({full})</time>
+}
+
+function Avatar({ name, email, tone }: { name: string; email: string; tone: 'in' | 'out' | 'note' }) {
+  const cls = tone === 'out' ? 'bg-brand-600 text-white' : tone === 'note' ? 'bg-amber-200 text-amber-900 dark:bg-amber-900 dark:text-amber-100' : 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300'
+  return <span className={`mt-1 hidden h-8 w-8 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold sm:flex ${cls}`}>{initials(name, email)}</span>
 }
 
 function NoteCard({ m }: { m: Message }) {
   return (
-    <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm dark:border-amber-900 dark:bg-amber-950/30">
-      <p className="mb-1 flex items-center gap-1.5 text-xs font-medium text-amber-700 dark:text-amber-300">
-        <StickyNote size={12} />Internal note · {fullTime(m.sent_at)}
-      </p>
-      <p className="whitespace-pre-wrap">{m.text}</p>
+    <div className="flex gap-3">
+      <Avatar name={m.from_name} email={m.from_email} tone="note" />
+      <div className="min-w-0 flex-1 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm dark:border-amber-900 dark:bg-amber-950/30">
+        <p className="mb-1.5 flex flex-wrap items-center gap-x-1.5 text-sm">
+          <StickyNote size={13} className="text-amber-600" /><span className="font-medium text-amber-800 dark:text-amber-200">Private note</span>
+          <span className="text-zinc-400">·</span><When iso={m.sent_at} />
+        </p>
+        <p className="whitespace-pre-wrap">{m.text}</p>
+      </div>
     </div>
   )
 }
 
-function MailCard({ m }: { m: Message }) {
+// A recipient line that shows the first two addresses and "+N more".
+function Recipients({ label, list }: { label: string; list: { name: string; email: string }[] }) {
+  const [all, setAll] = useState(false)
+  if (list.length === 0) return null
+  const shown = all ? list : list.slice(0, 2)
+  return (
+    <p className="text-xs text-zinc-500">
+      <span className="mr-1">{label}:</span>
+      {shown.map((a, i) => <span key={a.email + i} title={a.email}>{i > 0 && ', '}{a.name ? `"${a.name}" <${a.email}>` : a.email}</span>)}
+      {list.length > 2 && <button className="ml-1 text-brand-600 hover:underline" onClick={() => setAll(!all)}>{all ? 'less' : `+${list.length - 2} more`}</button>}
+    </p>
+  )
+}
+
+function MailCard({ m, first }: { m: Message; first?: boolean }) {
   const out = m.direction === 'out'
   const files = m.attachments.filter((a) => !a.inline)
   return (
-    <div className={`card overflow-hidden ${out ? 'border-brand-200 md:ml-10 dark:border-brand-500/30' : 'md:mr-10'}`}>
-      <div className="flex items-start gap-3 border-b border-zinc-100 px-4 py-2.5 dark:border-zinc-800">
-        <span className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold ${out ? 'bg-brand-600 text-white' : 'bg-zinc-200 dark:bg-zinc-700'}`}>
-          {initials(m.from_name, m.from_email)}
-        </span>
-        <div className="min-w-0 flex-1 text-sm">
-          <div className="flex items-baseline gap-2">
-            <span className="truncate font-medium" title={m.from_email}>{m.from_name || m.from_email}</span>
-            {m.auto_submitted && <span className="shrink-0 rounded bg-zinc-100 px-1.5 text-[10px] text-zinc-500 dark:bg-zinc-800">automated</span>}
-            <time className="ml-auto shrink-0 text-xs text-zinc-500" dateTime={m.sent_at} title={fullTime(m.sent_at)}>{fullTime(m.sent_at)}</time>
-          </div>
-          <p className="truncate text-xs text-zinc-500" title={[...m.to, ...m.cc].map((a) => a.email).join(', ')}>
-            to {m.to.map((a) => a.email).join(', ')}{m.cc.length > 0 && ` · cc ${m.cc.map((a) => a.email).join(', ')}`}
+    <div className="flex gap-3">
+      <Avatar name={m.from_name} email={m.from_email} tone={out ? 'out' : 'in'} />
+      <div className={`min-w-0 flex-1 overflow-hidden rounded-xl border ${out ? 'border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900' : 'border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900'}`}>
+        <div className="space-y-0.5 px-4 pb-2 pt-3">
+          <p className="flex flex-wrap items-center gap-x-1.5 text-sm">
+            <span className="font-semibold text-brand-700 dark:text-brand-50" title={m.from_email}>{m.from_name || m.from_email}</span>
+            <span className="text-zinc-500">{out ? 'replied' : first ? 'reported via email' : 'replied'}</span>
+            {m.auto_submitted && <span className="rounded bg-zinc-100 px-1.5 text-[10px] text-zinc-500 dark:bg-zinc-800">automated</span>}
+            <span className="text-zinc-400">·</span><When iso={m.sent_at} />
           </p>
+          <Recipients label="To" list={m.to} />
+          <Recipients label="Cc" list={m.cc} />
         </div>
+        <div className="border-t border-zinc-100 dark:border-zinc-800">
+          {m.html ? <MailFrame html={m.html} /> : <p className="whitespace-pre-wrap bg-white px-4 py-3 text-sm dark:bg-zinc-900">{m.text}</p>}
+        </div>
+        {files.length > 0 && (
+          <div className="flex flex-wrap gap-2 border-t border-zinc-100 px-4 py-2.5 dark:border-zinc-800">
+            {files.map((a) => (
+              <a key={a.id} href={`/api/attachments/${a.id}`} target="_blank" rel="noreferrer"
+                className="flex items-center gap-1.5 rounded-md border border-zinc-200 bg-white px-2 py-1 text-xs hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:bg-zinc-800">
+                <Paperclip size={12} />{a.filename || 'attachment'} <span className="text-zinc-400">{bytes(a.size)}</span>
+              </a>
+            ))}
+          </div>
+        )}
       </div>
-      {m.html ? <MailFrame html={m.html} /> : <p className="whitespace-pre-wrap px-4 py-3 text-sm">{m.text}</p>}
-      {files.length > 0 && (
-        <div className="flex flex-wrap gap-2 border-t border-zinc-100 px-4 py-2.5 dark:border-zinc-800">
-          {files.map((a) => (
-            <a key={a.id} href={`/api/attachments/${a.id}`} target="_blank" rel="noreferrer"
-              className="flex items-center gap-1.5 rounded-md border border-zinc-200 px-2 py-1 text-xs hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800">
-              <Paperclip size={12} />{a.filename || 'attachment'} <span className="text-zinc-400">{bytes(a.size)}</span>
-            </a>
-          ))}
-        </div>
-      )}
     </div>
   )
 }

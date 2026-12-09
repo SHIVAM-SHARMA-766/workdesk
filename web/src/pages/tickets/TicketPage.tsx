@@ -1,20 +1,20 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  Activity, ArrowLeft, Bell, BookOpen, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Clock, CornerUpLeft, KanbanSquare, Mail, MailMinus,
-  MailOpen, MoreHorizontal, PanelRightClose, PanelRightOpen, RotateCcw, ShieldOff, StickyNote, Tag as TagIcon, UserPlus, UserRound, X, Zap,
+  Activity, AlarmClock, ArrowLeft, Bell, BookOpen, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CornerUpLeft, KanbanSquare, Mail, MailMinus,
+  MailOpen, MoreVertical, PanelLeftOpen, PanelRightClose, PanelRightOpen, RotateCcw, ShieldOff, StickyNote, Tag as TagIcon, X, Zap,
 } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { FormError } from '../../auth/AuthLayout'
 import { ConfirmButton } from '../../components/ConfirmButton'
-import { LinkedItems } from '../../components/LinkedItems'
-import { TimePanel } from '../../components/Timer'
 import { del, get, patch, post, put } from '../../lib/api'
-import { ago, fullTime, initials, slaClass, slaLabel } from '../../lib/format'
+import { ago, fullTime, slaClass, slaLabel } from '../../lib/format'
 import type { KBSpace, Priority, Project, Tag, Ticket, TicketDetail, TicketStatus } from '../../lib/types'
 import { Composer, loadDraft, type ComposeMode } from './Composer'
 import { MessageCard, snoozeOptions } from './Conversation'
-import { Popover, PRIORITIES, PRIORITY_DOT, PRIORITY_LABEL, ProjectChip, STATUS_LABEL, StatusPill, useGroups, useProjectCounts } from './shared'
+import { Popover, PRIORITIES, PRIORITY_DOT, PRIORITY_LABEL, ProjectChip, STATUS_LABEL, StatusPill, useGroups, useProjectCounts, VIEW_LABEL } from './shared'
+import { TicketContext } from './TicketContext'
+import { TicketListPane } from './TicketListPane'
 
 const TAB_LABEL: Record<string, string> = { updates: 'Updates', promotions: 'Promotions', social: 'Social', forums: 'Forums' }
 
@@ -36,8 +36,13 @@ export function TicketPage() {
   const qc = useQueryClient()
   const navState = (location.state as { back?: string; ids?: number[] } | null) ?? {}
   const back = `/tickets${navState.back ?? ''}`
-  // Prev/next within the list the ticket was opened from.
-  const ids = navState.ids ?? []
+  // Prev/next within the list the ticket was opened from. With the list
+  // pane open its live order wins, unless this ticket has dropped out of it
+  // (e.g. just resolved in an "open" view).
+  const [paneIds, setPaneIds] = useState<number[]>([])
+  const [listOpen, setListOpen] = useState(() => { const v = localStorage.getItem('wd.ticket.list'); return v === null ? window.innerWidth >= 1600 : v === '1' })
+  const toggleList = () => setListOpen((v) => { localStorage.setItem('wd.ticket.list', v ? '0' : '1'); return !v })
+  const ids = listOpen && paneIds.includes(id) ? paneIds : (navState.ids?.length ? navState.ids : paneIds)
   const pos = ids.indexOf(id)
   const prevId = pos > 0 ? ids[pos - 1] : undefined
   const nextId = pos >= 0 && pos < ids.length - 1 ? ids[pos + 1] : undefined
@@ -171,15 +176,6 @@ export function TicketPage() {
       qc.invalidateQueries({ queryKey: ['ticket-activity', id] })
     },
   })
-  const contact = useQuery({
-    queryKey: ['contact-by-email', t?.requester_email],
-    queryFn: () => get<{ contact: { id: number; name: string } | null }>(`/api/contacts/by-email?email=${encodeURIComponent(t!.requester_email)}`).then((r) => r.contact),
-    enabled: !!t?.requester_email,
-  })
-  const toContact = useMutation({
-    mutationFn: () => post<{ contact: { id: number } }>(`/api/tickets/${id}/contact`),
-    onSuccess: (r) => { qc.invalidateQueries({ queryKey: ['contact-by-email'] }); nav(`/contacts/people?contact=${r.contact.id}`) },
-  })
   const boards = useQuery({ queryKey: ['projects'], queryFn: () => get<{ items: Project[] }>('/api/projects') })
   const toIssue = useMutation({
     mutationFn: (projectId: number) => post<{ id: number; project_id: number }>(`/api/tickets/${id}/issue`, { project_id: projectId }),
@@ -226,167 +222,145 @@ export function TicketPage() {
   if (detail.isPending) return <div className="p-8 text-sm text-zinc-500">Loading ticket…</div>
   if (detail.isError || !t || !eff || !base) return <div className="p-8"><FormError error={detail.error} /><Link to={back} className="mt-3 inline-block text-sm text-brand-600 hover:underline">Back to tickets</Link></div>
   const { messages, unsubscribe: unsubKind } = detail.data
-  const inbound = messages.filter((m) => m.direction === 'in').length
   const lastUnsub = (activity.data?.items ?? []).find((ev) => ev.action === 'unsubscribed')
   const done = t.status === 'resolved' || t.status === 'closed'
   const projectGroups = (groups.data?.items ?? []).filter((g) => g.project_id === eff.project_id)
   const group = (groups.data?.items ?? []).find((g) => g.id === eff.group_id)
   const allTags = tags.data?.items ?? []
 
-  // ---- properties panel ----
+  // ---- properties column ----
   const mark = (k: keyof Props) => changed.has(k)
+  const sla = t.sla_due_at ? slaLabel(t.sla_due_at) : null
   const properties = (
-    <section className="card overflow-hidden" aria-label="Properties">
-      <div className="flex items-center justify-between border-b border-zinc-100 px-4 py-2.5 dark:border-zinc-800">
-        <h2 className="text-sm font-semibold">Properties</h2>
-        {dirty
-          ? <span className="text-xs font-medium text-amber-700 dark:text-amber-400">{changed.size} unsaved change{changed.size === 1 ? '' : 's'}</span>
-          : savedAt ? <span className="flex items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-400" role="status"><Check size={12} />Updated</span> : null}
-      </div>
-
-      {pendingLeave && (
-        <div className="space-y-2 border-b border-amber-200 bg-amber-50 px-4 py-3 text-sm dark:border-amber-900 dark:bg-amber-950/40" role="alert">
-          <p className="font-medium text-amber-900 dark:text-amber-200">You have changes that are not saved yet.</p>
-          <div className="flex flex-wrap gap-2">
-            <button className="btn-primary py-1" disabled={save.isPending}
-              onClick={() => { const run = pendingLeave.run; save.mutate(undefined, { onSuccess: () => { setBlocked(null); run() } }) }}>Update and continue</button>
-            <button className="btn-ghost border border-zinc-300 py-1 dark:border-zinc-700" onClick={() => { const run = pendingLeave.run; setBlocked(null); discardEdits(); run() }}>Discard and continue</button>
-            <button className="btn-ghost py-1" onClick={() => setBlocked(null)}>Stay</button>
+    <section className="flex flex-col xl:h-full" aria-label="Properties">
+      <div className="flex-1 xl:overflow-y-auto">
+        <div className="border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-lg font-semibold">{STATUS_LABEL[t.status]}</p>
+            {dirty
+              ? <span className="text-xs font-medium text-amber-700 dark:text-amber-400">{changed.size} unsaved change{changed.size === 1 ? '' : 's'}</span>
+              : savedAt ? <span className="flex items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-400" role="status"><Check size={12} />Updated</span> : null}
+          </div>
+          <div className="mt-1.5 space-y-1.5 text-xs">
+            {sla && t.sla_due_at && (
+              <p className="flex items-start gap-1.5">
+                <span className={`mt-px rounded px-1 py-px font-medium ${slaClass[sla.level]}`}><AlarmClock size={11} className="inline" /></span>
+                <span><span className="font-medium">{sla.text}</span><span className="block text-zinc-500">{fullTime(t.sla_due_at)}</span></span>
+              </p>
+            )}
+            {t.status === 'snoozed' && t.snoozed_until && <p className="text-violet-700 dark:text-violet-300">Snoozed until {fullTime(t.snoozed_until)}</p>}
+            {t.follow_up_at && <p className="text-sky-700 dark:text-sky-300" title="Reopens if they have not replied">Follow up {fullTime(t.follow_up_at)}</p>}
+            {!sla && !t.snoozed_until && !t.follow_up_at && <p className="text-zinc-500">No response target running</p>}
           </div>
         </div>
-      )}
 
-      <div className="space-y-4 p-4 text-sm">
-        {(t.sla_due_at || t.follow_up_at || t.snoozed_until) && (
-          <div className="flex flex-wrap gap-1.5">
-            {t.sla_due_at && (() => { const s = slaLabel(t.sla_due_at); return <span className={`rounded px-1.5 py-0.5 text-xs font-medium ${slaClass[s.level]}`} title={`First response due ${fullTime(t.sla_due_at)}`}>{s.text}</span> })()}
-            {t.status === 'snoozed' && t.snoozed_until && <span className="rounded bg-violet-100 px-1.5 py-0.5 text-xs text-violet-800 dark:bg-violet-950 dark:text-violet-200">Snoozed until {fullTime(t.snoozed_until)}</span>}
-            {t.follow_up_at && <span className="rounded bg-sky-100 px-1.5 py-0.5 text-xs text-sky-800 dark:bg-sky-950 dark:text-sky-200" title="Reopens if they have not replied">Follow up {fullTime(t.follow_up_at)}</span>}
+        {pendingLeave && (
+          <div className="space-y-2 border-b border-amber-200 bg-amber-50 px-4 py-3 text-sm dark:border-amber-900 dark:bg-amber-950/40" role="alert">
+            <p className="font-medium text-amber-900 dark:text-amber-200">You have changes that are not saved yet.</p>
+            <div className="flex flex-wrap gap-2">
+              <button className="btn-primary py-1" disabled={save.isPending}
+                onClick={() => { const run = pendingLeave.run; save.mutate(undefined, { onSuccess: () => { setBlocked(null); run() } }) }}>Update and continue</button>
+              <button className="btn-ghost border border-zinc-300 py-1 dark:border-zinc-700" onClick={() => { const run = pendingLeave.run; setBlocked(null); discardEdits(); run() }}>Discard and continue</button>
+              <button className="btn-ghost py-1" onClick={() => setBlocked(null)}>Stay</button>
+            </div>
           </div>
         )}
 
-        <PropField label="Status" htmlFor="prop-status" changed={mark('status')}>
-          <select id="prop-status" className={`input py-1.5 ${mark('status') ? 'border-amber-400' : ''}`} value={eff.status} onChange={(e) => edit({ status: e.target.value as TicketStatus })}>
-            {base.status === 'new' && <option value="new">New</option>}
-            <option value="open">Open</option>
-            <option value="pending">Waiting on them</option>
-            {base.status === 'snoozed' && <option value="snoozed">Snoozed</option>}
-            <option value="resolved">Resolved</option>
-            <option value="closed">Closed</option>
-            <option value="spam">Spam</option>
-          </select>
-        </PropField>
+        <div className="space-y-4 p-4 text-sm">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-zinc-500">Properties</p>
+          <PropField label="Tags" changed={mark('tags')}>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {eff.tags.map((tid) => {
+                const g = allTags.find((x) => x.id === tid) ?? t.tags.find((x) => x.id === tid)
+                if (!g) return null
+                const fresh = !base.tags.includes(tid)
+                return (
+                  <span key={tid} className={`inline-flex items-center gap-1 rounded-full py-0.5 pl-2 pr-1 text-xs text-white ${fresh ? 'ring-2 ring-amber-400 ring-offset-1 dark:ring-offset-zinc-900' : ''}`} style={{ background: g.color }}>
+                    {g.name}<button className="rounded-full px-1 hover:bg-black/20" onClick={() => edit({ tags: eff.tags.filter((x) => x !== tid) })} aria-label={`Remove tag ${g.name}`}>×</button>
+                  </span>
+                )
+              })}
+              <Popover width="w-56" button={(open, toggle) => <button className={`btn-ghost border border-dashed border-zinc-300 px-2 py-0.5 text-xs dark:border-zinc-700 ${open ? 'bg-zinc-200 dark:bg-zinc-800' : ''}`} onClick={toggle} aria-label="Add tags"><TagIcon size={12} />Add tag</button>}>
+                {() => (
+                  <div className="max-h-64 overflow-y-auto">
+                    {allTags.length === 0 && <Link to="/settings/tags" className="block p-2 text-xs text-brand-600">Create tags in Settings</Link>}
+                    {allTags.map((g) => (
+                      <label key={g.id} className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-zinc-100 dark:hover:bg-zinc-800">
+                        <input type="checkbox" checked={eff.tags.includes(g.id)}
+                          onChange={(e) => edit({ tags: (e.target.checked ? [...eff.tags, g.id] : eff.tags.filter((x) => x !== g.id)).sort((a, b) => a - b) })} />
+                        <span className="h-2.5 w-2.5 rounded-full" style={{ background: g.color }} />{g.name}
+                      </label>
+                    ))}
+                  </div>
+                )}
+              </Popover>
+            </div>
+          </PropField>
 
-        <PropField label="Priority" htmlFor="prop-priority" changed={mark('priority')}>
-          <div className="relative">
-            <span className={`pointer-events-none absolute left-2.5 top-1/2 h-2 w-2 -translate-y-1/2 rounded-full ${PRIORITY_DOT[eff.priority]}`} />
-            <select id="prop-priority" className={`input py-1.5 pl-7 ${mark('priority') ? 'border-amber-400' : ''}`} value={eff.priority} onChange={(e) => edit({ priority: e.target.value as Priority })}>
-              {PRIORITIES.map((p) => <option key={p} value={p}>{PRIORITY_LABEL[p]}</option>)}
+          <PropField label="Status" htmlFor="prop-status" changed={mark('status')} required>
+            <select id="prop-status" className={`input py-1.5 ${mark('status') ? 'border-amber-400' : ''}`} value={eff.status} onChange={(e) => edit({ status: e.target.value as TicketStatus })}>
+              {base.status === 'new' && <option value="new">New</option>}
+              <option value="open">Open</option>
+              <option value="pending">Waiting on them</option>
+              {base.status === 'snoozed' && <option value="snoozed">Snoozed</option>}
+              <option value="resolved">Resolved</option>
+              <option value="closed">Closed</option>
+              <option value="spam">Spam</option>
             </select>
-          </div>
-        </PropField>
+          </PropField>
 
-        <PropField label="Project" htmlFor="prop-project" changed={mark('project_id')}>
-          <select id="prop-project" className={`input py-1.5 ${mark('project_id') ? 'border-amber-400' : ''}`} value={eff.project_id ?? ''}
-            onChange={(e) => {
-              const pid = Number(e.target.value)
-              // A group belongs to one project: moving project clears it, unless
-              // the user is just going back to where the ticket already is.
-              edit({ project_id: pid, group_id: pid === base.project_id ? base.group_id : null })
-            }}>
-            {eff.project_id === null && <option value="">No project</option>}
-            {projectCounts.data?.items.map((p) => <option key={p.project_id} value={p.project_id}>{p.name} ({p.key})</option>)}
-          </select>
-        </PropField>
+          <PropField label="Priority" htmlFor="prop-priority" changed={mark('priority')}>
+            <div className="relative">
+              <span className={`pointer-events-none absolute left-2.5 top-1/2 h-2 w-2 -translate-y-1/2 rounded-sm ${PRIORITY_DOT[eff.priority]}`} />
+              <select id="prop-priority" className={`input py-1.5 pl-7 ${mark('priority') ? 'border-amber-400' : ''}`} value={eff.priority} onChange={(e) => edit({ priority: e.target.value as Priority })}>
+                {PRIORITIES.map((p) => <option key={p} value={p}>{PRIORITY_LABEL[p]}</option>)}
+              </select>
+            </div>
+          </PropField>
 
-        <PropField label="Group" htmlFor="prop-group" changed={mark('group_id')}>
-          <select id="prop-group" className={`input py-1.5 ${mark('group_id') ? 'border-amber-400' : ''}`} value={eff.group_id ?? 0} disabled={eff.project_id === null}
-            onChange={(e) => edit({ group_id: Number(e.target.value) || null })}>
-            <option value={0}>Ungrouped</option>
-            {projectGroups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
-          </select>
-          {group && (group.sla_hours || group.auto_resolve_days) && (
-            <p className="mt-1 text-xs text-zinc-500">
-              {[group.sla_hours && `Reply within ${group.sla_hours} h`, group.auto_resolve_days && `auto-resolves after ${group.auto_resolve_days} d quiet`].filter(Boolean).join(' · ')}
-            </p>
-          )}
-          {projectGroups.length === 0 && eff.project_id !== null && <p className="mt-1 text-xs text-zinc-500">This project has no groups. <Link to="/settings/projects" className="text-brand-600 hover:underline">Add groups</Link></p>}
-        </PropField>
+          <PropField label="Project" htmlFor="prop-project" changed={mark('project_id')}>
+            <select id="prop-project" className={`input py-1.5 ${mark('project_id') ? 'border-amber-400' : ''}`} value={eff.project_id ?? ''}
+              onChange={(e) => {
+                const pid = Number(e.target.value)
+                // A group belongs to one project: moving project clears it, unless
+                // the user is just going back to where the ticket already is.
+                edit({ project_id: pid, group_id: pid === base.project_id ? base.group_id : null })
+              }}>
+              {eff.project_id === null && <option value="">No project</option>}
+              {projectCounts.data?.items.map((p) => <option key={p.project_id} value={p.project_id}>{p.name} ({p.key})</option>)}
+            </select>
+          </PropField>
 
-        <PropField label="Tags" changed={mark('tags')}>
-          <div className="flex flex-wrap items-center gap-1.5">
-            {eff.tags.map((tid) => {
-              const g = allTags.find((x) => x.id === tid) ?? t.tags.find((x) => x.id === tid)
-              if (!g) return null
-              const fresh = !base.tags.includes(tid)
-              return (
-                <span key={tid} className={`inline-flex items-center gap-1 rounded-full py-0.5 pl-2 pr-1 text-xs text-white ${fresh ? 'ring-2 ring-amber-400 ring-offset-1 dark:ring-offset-zinc-900' : ''}`} style={{ background: g.color }}>
-                  {g.name}<button className="rounded-full px-1 hover:bg-black/20" onClick={() => edit({ tags: eff.tags.filter((x) => x !== tid) })} aria-label={`Remove tag ${g.name}`}>×</button>
-                </span>
-              )
-            })}
-            <Popover width="w-56" button={(open, toggle) => <button className={`btn-ghost px-2 py-0.5 text-xs ${open ? 'bg-zinc-200 dark:bg-zinc-800' : ''}`} onClick={toggle} aria-label="Add tags"><TagIcon size={12} />Add</button>}>
-              {() => (
-                <div className="max-h-64 overflow-y-auto">
-                  {allTags.length === 0 && <Link to="/settings/tags" className="block p-2 text-xs text-brand-600">Create tags in Settings</Link>}
-                  {allTags.map((g) => (
-                    <label key={g.id} className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-sm hover:bg-zinc-100 dark:hover:bg-zinc-800">
-                      <input type="checkbox" checked={eff.tags.includes(g.id)}
-                        onChange={(e) => edit({ tags: (e.target.checked ? [...eff.tags, g.id] : eff.tags.filter((x) => x !== g.id)).sort((a, b) => a - b) })} />
-                      <span className="h-2.5 w-2.5 rounded-full" style={{ background: g.color }} />{g.name}
-                    </label>
-                  ))}
-                </div>
-              )}
-            </Popover>
-          </div>
-        </PropField>
+          <PropField label="Group" htmlFor="prop-group" changed={mark('group_id')}>
+            <select id="prop-group" className={`input py-1.5 ${mark('group_id') ? 'border-amber-400' : ''}`} value={eff.group_id ?? 0} disabled={eff.project_id === null}
+              onChange={(e) => edit({ group_id: Number(e.target.value) || null })}>
+              <option value={0}>Ungrouped</option>
+              {projectGroups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+            </select>
+            {group && (group.sla_hours || group.auto_resolve_days) && (
+              <p className="mt-1 text-xs text-zinc-500">
+                {[group.sla_hours && `Reply within ${group.sla_hours} h`, group.auto_resolve_days && `auto-resolves after ${group.auto_resolve_days} d quiet`].filter(Boolean).join(' · ')}
+              </p>
+            )}
+            {projectGroups.length === 0 && eff.project_id !== null && <p className="mt-1 text-xs text-zinc-500">This project has no groups. <Link to="/settings/projects" className="text-brand-600 hover:underline">Add groups</Link></p>}
+          </PropField>
+        </div>
       </div>
 
-      <div className="flex items-center gap-2 border-t border-zinc-100 bg-zinc-50/60 px-4 py-2.5 dark:border-zinc-800 dark:bg-zinc-900/60">
+      <div className="sticky bottom-0 flex items-center gap-2 border-t border-zinc-200 bg-white px-4 py-3 dark:border-zinc-800 dark:bg-zinc-900">
         <button className="btn-primary flex-1 justify-center" disabled={!dirty || save.isPending} onClick={() => save.mutate()} title="Ctrl+S">
           {save.isPending ? 'Updating…' : 'Update'}
         </button>
-        <button className="btn-ghost border border-zinc-200 dark:border-zinc-700" disabled={!dirty || save.isPending} onClick={discardEdits}>Discard</button>
+        {dirty && <button className="btn-ghost border border-zinc-200 dark:border-zinc-700" disabled={save.isPending} onClick={discardEdits}>Discard</button>}
       </div>
       {save.error && <div className="px-4 pb-3"><FormError error={save.error} /></div>}
     </section>
   )
 
-  const sidebar = (
-    <div className="space-y-4">
-      {properties}
-
-      <section className="card p-4 text-sm" aria-label="Requester">
-        <div className="flex items-center gap-2.5">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-zinc-200 text-xs font-semibold dark:bg-zinc-700">{initials(t.requester_name, t.requester_email)}</span>
-          <div className="min-w-0">
-            <p className="truncate font-medium">{t.requester_name || t.requester_email}</p>
-            <p className="truncate text-xs text-zinc-500">{t.requester_email}</p>
-          </div>
-        </div>
-        <div className="mt-2.5 flex flex-wrap gap-1.5">
-          {contact.data
-            ? <button className="btn-ghost px-2 py-1 text-xs" onClick={() => leave(() => nav(`/contacts/people?contact=${contact.data!.id}`))}><UserRound size={13} />Open contact</button>
-            : <button className="btn-ghost px-2 py-1 text-xs" onClick={() => leave(() => toContact.mutate())} disabled={toContact.isPending}><UserPlus size={13} />Save as contact</button>}
-          <button className="btn-ghost px-2 py-1 text-xs" onClick={() => leave(() => nav(`/tickets?view=all&q=${encodeURIComponent(t.requester_email)}`))}><Mail size={13} />Their tickets</button>
-        </div>
-      </section>
-
-      <section className="card p-4" aria-label="Time"><p className="label flex items-center gap-1"><Clock size={11} />Time</p><TimePanel type="ticket" id={id} /></section>
-      <section className="card p-4" aria-label="Linked"><p className="label">Linked</p><LinkedItems type="ticket" id={id} /></section>
-      <section className="space-y-0.5 px-1 text-xs text-zinc-500">
-        <p>Received in <span style={{ color: t.mailbox_color }}>{t.mailbox_email}</span>{t.category && ` · Gmail ${TAB_LABEL[t.category] ?? t.category} tab`}</p>
-        <p>Created {fullTime(t.created_at)}</p>
-        <p>{t.message_count} message{t.message_count === 1 ? '' : 's'}, {inbound} from them</p>
-      </section>
-      <FormError error={toIssue.error || toArticle.error || toContact.error} />
-    </div>
-  )
-
   // ---- conversation with activity lines ----
   const folded = expandAll !== id && messages.length > 4 ? messages.slice(1, -2) : []
   const foldedIds = new Set(folded.map((m) => m.id))
+  const firstInbound = messages.find((m) => m.direction === 'in')?.id
   const thread: { at: string; node: ReactNode }[] = []
   messages.forEach((m) => {
     if (foldedIds.has(m.id)) {
@@ -396,7 +370,7 @@ export function TicketPage() {
         </button>) })
       return
     }
-    thread.push({ at: m.sent_at, node: <MessageCard key={m.id} m={m} /> })
+    thread.push({ at: m.sent_at, node: <MessageCard key={m.id} m={m} first={m.id === firstInbound} /> })
   })
   if (showActivity) {
     for (const ev of activity.data?.items ?? []) {
@@ -411,142 +385,165 @@ export function TicketPage() {
   thread.sort((a, b) => a.at.localeCompare(b.at))
 
   const barBtn = 'btn-ghost shrink-0 border border-zinc-200 bg-white py-1.5 dark:border-zinc-700 dark:bg-zinc-900'
+  const backView = new URLSearchParams(navState.back ?? '').get('view') ?? 'inbox'
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
-      {/* Header */}
-      <header className="border-b border-zinc-200 bg-white px-3 pt-2.5 md:px-5 dark:border-zinc-800 dark:bg-zinc-900">
-        <div className="flex items-start gap-2">
-          <button className="btn-ghost -ml-1 mt-0.5 p-1.5" onClick={() => leave(() => nav(back))} aria-label="Back to tickets" title="Back to tickets (Esc)"><ArrowLeft size={18} /></button>
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="font-mono text-xs text-zinc-400">#{t.id}</span>
-              <StatusPill s={t.status} />
-              <ProjectChip name={t.project_name} color={t.project_color} keyText={t.project_key} group={t.group_name} groupColor={t.group_color} />
-              {t.category && <span className="rounded bg-zinc-100 px-1.5 py-0.5 text-[11px] text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300" title="Gmail sorted this mail into this tab">Gmail · {TAB_LABEL[t.category] ?? t.category}</span>}
-            </div>
-            <h1 className="mt-0.5 line-clamp-3 text-base font-semibold leading-snug sm:text-lg" title={t.subject}>{t.subject || '(no subject)'}</h1>
-            <p className="truncate text-xs text-zinc-500">
-              {t.requester_name ? <>{t.requester_name}<span className="hidden text-zinc-400 sm:inline"> &lt;{t.requester_email}&gt;</span></> : t.requester_email}
-              <span className="hidden sm:inline">{' · '}via <span style={{ color: t.mailbox_color }}>{t.mailbox_email}</span></span>{' · '}updated {ago(t.last_message_at)}
-            </p>
-          </div>
-          <div className="flex shrink-0 items-center gap-1">
-            {ids.length > 1 && pos >= 0 && (
-              <div className="flex items-center rounded-md border border-zinc-200 dark:border-zinc-700">
-                <button className="p-1.5 text-zinc-500 hover:text-zinc-900 disabled:opacity-30 dark:hover:text-zinc-100" disabled={!prevId} onClick={() => prevId && leave(() => go(prevId))} aria-label="Previous ticket" title="Previous (k)"><ChevronLeft size={15} /></button>
-                <span className="px-1 text-xs tabular-nums text-zinc-500">{pos + 1}/{ids.length}</span>
-                <button className="p-1.5 text-zinc-500 hover:text-zinc-900 disabled:opacity-30 dark:hover:text-zinc-100" disabled={!nextId} onClick={() => nextId && leave(() => go(nextId))} aria-label="Next ticket" title="Next (j)"><ChevronRight size={15} /></button>
-              </div>
-            )}
-            <button className="btn-ghost hidden p-2 lg:flex" onClick={togglePanel} aria-label={panel ? 'Hide properties' : 'Show properties'} title={panel ? 'Hide properties' : 'Show properties'}>
-              {panel ? <PanelRightClose size={16} /> : <PanelRightOpen size={16} />}
-            </button>
-          </div>
-        </div>
-
-        {/* Action bar */}
-        <div className="-mx-3 mt-2 flex items-center gap-1.5 overflow-x-auto px-3 pb-2.5 md:-mx-5 md:px-5" role="toolbar" aria-label="Ticket actions">
-          <button className={barBtn} onClick={() => startCompose('reply')} title="Reply (r)"><CornerUpLeft size={14} />Reply</button>
-          <button className={barBtn} onClick={() => startCompose('note')} title="Add an internal note (n)"><StickyNote size={14} />Add note</button>
-          <span className="mx-1 h-5 w-px shrink-0 bg-zinc-200 dark:bg-zinc-700" />
-          {done
-            ? <button className={barBtn} onClick={() => update.mutate({ status: 'open' })} disabled={update.isPending}><RotateCcw size={14} />Reopen</button>
-            : <button className={`${barBtn} text-emerald-700 dark:text-emerald-400`} onClick={() => closeOut.mutate({ status: 'resolved', tid: id })} disabled={closeOut.isPending}
-              title={dirty ? 'Save your changes, resolve and open the next ticket (e)' : nextId ? 'Resolve and open the next ticket (e)' : 'Resolve (e)'}><CheckCircle2 size={14} />Resolve</button>}
-          <Popover width="w-64" button={(open, toggle) => <button className={`${barBtn} ${open ? 'bg-zinc-100 dark:bg-zinc-800' : ''}`} onClick={toggle} aria-haspopup="menu" aria-expanded={open}><Bell size={14} />Snooze<ChevronDown size={12} className="text-zinc-400" /></button>}>
-            {(close) => <SnoozeMenu onPick={(at) => { close(); update.mutate({ status: 'snoozed', snoozed_until: at.toISOString() }) }} />}
-          </Popover>
-          {t.status !== 'spam' && (
-            <ConfirmButton className={`${barBtn} text-red-600`} onConfirm={() => closeOut.mutate({ status: 'spam', tid: id })} confirmLabel="Mark as spam?" title="Mark as spam and open the next ticket" ariaLabel="Mark as spam">
-              <ShieldOff size={14} />Spam
-            </ConfirmButton>
-          )}
-          {unsubKind && (lastUnsub && lastUnsub.data?.method !== 'link'
-            ? <span className="flex shrink-0 items-center gap-1 rounded-md bg-emerald-50 px-2 py-1.5 text-xs text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300" title={fullTime(lastUnsub.at)}><MailMinus size={13} />Unsubscribed {ago(lastUnsub.at)}</span>
-            : <ConfirmButton className={barBtn} onConfirm={() => unsubscribe.mutate()} disabled={unsubscribe.isPending}
-              confirmLabel={unsubKind === 'email' ? 'Send unsubscribe email?' : unsubKind === 'link' ? 'Open unsubscribe page?' : 'Unsubscribe?'}
-              title={unsubKind === 'one-click' ? 'Ask the sender to stop this mail (one click, no email sent)' : unsubKind === 'email' ? 'Sends an unsubscribe email from this mailbox' : 'Opens the sender’s unsubscribe page'}
-              ariaLabel="Unsubscribe from this sender"><MailMinus size={14} />{unsubscribe.isPending ? 'Unsubscribing…' : 'Unsubscribe'}</ConfirmButton>)}
-          <Popover width="w-64" button={(open, toggle) => <button className={`${barBtn} ${open ? 'bg-zinc-100 dark:bg-zinc-800' : ''}`} onClick={toggle} aria-label="More actions" aria-haspopup="menu" aria-expanded={open}><MoreHorizontal size={14} />More</button>}>
-            {(close) => (
-              <div className="max-h-[70vh] overflow-y-auto text-sm" role="menu">
-                <MenuItem icon={<MailOpen size={14} />} onClick={() => { close(); leave(() => markUnread.mutate()) }}>Mark as unread and go back</MenuItem>
-                <p className="mt-1 border-t border-zinc-100 px-2 pb-1 pt-2 text-[11px] font-medium uppercase tracking-wide text-zinc-400 dark:border-zinc-800">Create board issue in</p>
-                {boards.data?.items.filter((p) => !p.archived).map((p) => (
-                  <MenuItem key={p.id} icon={<KanbanSquare size={14} />} disabled={toIssue.isPending} onClick={() => { close(); leave(() => toIssue.mutate(p.id)) }}>
-                    <span className="rounded px-1 font-mono text-[10px] text-white" style={{ background: p.color }}>{p.key}</span>{p.name}
-                  </MenuItem>
-                ))}
-                {boards.data?.items.length === 0 && <Link to="/boards" className="block px-2 py-1.5 text-xs text-brand-600">Create a board first</Link>}
-                <p className="mt-1 border-t border-zinc-100 px-2 pb-1 pt-2 text-[11px] font-medium uppercase tracking-wide text-zinc-400 dark:border-zinc-800">Draft knowledge article in</p>
-                {kbSpaces.data?.items.filter((s) => s.kind === 'normal').map((s) => (
-                  <MenuItem key={s.id} icon={<BookOpen size={14} />} disabled={toArticle.isPending} onClick={() => { close(); leave(() => toArticle.mutate(s.id)) }}>
-                    <span className="h-2 w-2 rounded-full" style={{ background: s.color }} />{s.name}
-                  </MenuItem>
-                ))}
-              </div>
-            )}
-          </Popover>
-        </div>
-
-        {/* Phones: switch between the conversation and the properties */}
-        <div className="-mx-3 flex border-t border-zinc-100 lg:hidden dark:border-zinc-800" role="tablist" aria-label="Ticket sections">
-          {(['conversation', 'details'] as const).map((k) => (
-            <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
-              className={`flex-1 py-2 text-sm ${tab === k ? 'border-b-2 border-brand-600 font-medium text-zinc-900 dark:text-zinc-100' : 'text-zinc-500'}`}>
-              {k === 'conversation' ? `Conversation (${messages.length})` : <>Properties{dirty && <span className="ml-1 text-amber-600">•</span>}</>}
-            </button>
-          ))}
-        </div>
-      </header>
-
-      {notice?.id === id && (
-        <div className="flex items-center gap-2 border-b border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-900 md:px-6 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200" role="status">
-          <Check size={14} /><span className="flex-1">{notice.text}</span>
-          {!done && <button className="text-xs font-medium underline" onClick={() => { setNotice(null); closeOut.mutate({ status: 'resolved', tid: id }) }}>Resolve this ticket</button>}
-          <button className="p-1" onClick={() => setNotice(null)} aria-label="Dismiss"><X size={14} /></button>
+    <div className="flex h-full min-h-0">
+      {listOpen && (
+        <div className="hidden lg:flex">
+          <TicketListPane search={navState.back ?? ''} currentId={id} onIds={setPaneIds} onCollapse={toggleList}
+            onOpen={(tid) => tid !== id && leave(() => go(tid))} />
         </div>
       )}
-      {(update.error || closeOut.error || unsubscribe.error || markUnread.error) && (
-        <div className="border-b border-red-200 px-4 py-2 md:px-6 dark:border-red-900"><FormError error={update.error || closeOut.error || unsubscribe.error || markUnread.error} /></div>
-      )}
-
-      <div className="flex min-h-0 flex-1">
-        <div className={`${tab === 'conversation' ? 'flex' : 'hidden'} min-w-0 flex-1 flex-col lg:flex`}>
-          <div className="flex-1 space-y-4 overflow-y-auto bg-zinc-50 px-3 py-4 md:px-6 md:py-5 dark:bg-zinc-950">
-            <div className="flex justify-end">
-              <label className="flex items-center gap-1.5 text-xs text-zinc-500">
-                <input type="checkbox" checked={showActivity} onChange={(e) => { setShowActivity(e.target.checked); localStorage.setItem('wd.ticket.activity', e.target.checked ? '1' : '0') }} />
-                <Activity size={12} />Show activity
-              </label>
-            </div>
-            {thread.map((x) => x.node)}
-            {composeMode
-              ? <Composer key={id} ticket={t} mode={composeMode} onMode={(m) => setCompose({ id, mode: m })} onClose={stopCompose} onSent={refresh}
-                onResolved={() => { const next = nextAfter(id); if (next) go(next); else nav(back) }} />
-              : (
-                <div className="flex flex-wrap items-center gap-2 rounded-xl border border-dashed border-zinc-300 bg-white px-4 py-3 dark:border-zinc-700 dark:bg-zinc-900">
-                  <button className="btn-primary" onClick={() => startCompose('reply')}><CornerUpLeft size={14} />Reply</button>
-                  <button className="btn-ghost border border-zinc-200 dark:border-zinc-700" onClick={() => startCompose('note')}><StickyNote size={14} />Add note</button>
-                  <span className="ml-auto hidden text-xs text-zinc-400 sm:inline"><kbd className="kbd">r</kbd> reply · <kbd className="kbd">n</kbd> note · <kbd className="kbd">e</kbd> resolve</span>
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* Toolbar */}
+        <header className="border-b border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
+          <div className="flex items-center gap-1.5 overflow-x-auto px-3 py-2 md:px-4" role="toolbar" aria-label="Ticket actions">
+            {!listOpen && <button className="btn-ghost hidden shrink-0 p-1.5 lg:flex" onClick={toggleList} aria-label="Show ticket list" title="Show ticket list"><PanelLeftOpen size={16} /></button>}
+            <button className="btn-ghost shrink-0 p-1.5" onClick={() => leave(() => nav(back))} aria-label="Back to tickets" title="Back to tickets (Esc)"><ArrowLeft size={17} /></button>
+            <span className="mx-0.5 h-5 w-px shrink-0 bg-zinc-200 dark:bg-zinc-700" />
+            <button className={barBtn} onClick={() => startCompose('reply')} title="Reply (r)"><CornerUpLeft size={14} />Reply</button>
+            <button className={barBtn} onClick={() => startCompose('note')} title="Add an internal note (n)"><StickyNote size={14} />Note</button>
+            {done
+              ? <button className={barBtn} onClick={() => update.mutate({ status: 'open' })} disabled={update.isPending}><RotateCcw size={14} />Reopen</button>
+              : <button className={`${barBtn} text-emerald-700 dark:text-emerald-400`} onClick={() => closeOut.mutate({ status: 'resolved', tid: id })} disabled={closeOut.isPending}
+                title={dirty ? 'Save your changes, resolve and open the next ticket (e)' : nextId ? 'Resolve and open the next ticket (e)' : 'Resolve (e)'}><CheckCircle2 size={14} />Resolve</button>}
+            <Popover width="w-64" button={(open, toggle) => <button className={`${barBtn} ${open ? 'bg-zinc-100 dark:bg-zinc-800' : ''}`} onClick={toggle} aria-haspopup="menu" aria-expanded={open}><Bell size={14} />Snooze<ChevronDown size={12} className="text-zinc-400" /></button>}>
+              {(close) => <SnoozeMenu onPick={(at) => { close(); update.mutate({ status: 'snoozed', snoozed_until: at.toISOString() }) }} />}
+            </Popover>
+            {t.status !== 'spam' && (
+              <ConfirmButton className={`${barBtn} text-red-600`} onConfirm={() => closeOut.mutate({ status: 'spam', tid: id })} confirmLabel="Mark as spam?" title="Mark as spam and open the next ticket" ariaLabel="Mark as spam">
+                <ShieldOff size={14} />Spam
+              </ConfirmButton>
+            )}
+            {unsubKind && (lastUnsub && lastUnsub.data?.method !== 'link'
+              ? <span className="flex shrink-0 items-center gap-1 rounded-md bg-emerald-50 px-2 py-1.5 text-xs text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300" title={fullTime(lastUnsub.at)}><MailMinus size={13} />Unsubscribed {ago(lastUnsub.at)}</span>
+              : <ConfirmButton className={barBtn} onConfirm={() => unsubscribe.mutate()} disabled={unsubscribe.isPending}
+                confirmLabel={unsubKind === 'email' ? 'Send unsubscribe email?' : unsubKind === 'link' ? 'Open unsubscribe page?' : 'Unsubscribe?'}
+                title={unsubKind === 'one-click' ? 'Ask the sender to stop this mail (one click, no email sent)' : unsubKind === 'email' ? 'Sends an unsubscribe email from this mailbox' : 'Opens the sender’s unsubscribe page'}
+                ariaLabel="Unsubscribe from this sender"><MailMinus size={14} />{unsubscribe.isPending ? 'Unsubscribing…' : 'Unsubscribe'}</ConfirmButton>)}
+            <Popover width="w-64" button={(open, toggle) => <button className={`${barBtn} px-2 ${open ? 'bg-zinc-100 dark:bg-zinc-800' : ''}`} onClick={toggle} aria-label="More actions" title="More actions" aria-haspopup="menu" aria-expanded={open}><MoreVertical size={14} /></button>}>
+              {(close) => (
+                <div className="max-h-[70vh] overflow-y-auto text-sm" role="menu">
+                  <MenuItem icon={<MailOpen size={14} />} onClick={() => { close(); leave(() => markUnread.mutate()) }}>Mark as unread and go back</MenuItem>
+                  <p className="mt-1 border-t border-zinc-100 px-2 pb-1 pt-2 text-[11px] font-medium uppercase tracking-wide text-zinc-400 dark:border-zinc-800">Create board issue in</p>
+                  {boards.data?.items.filter((p) => !p.archived).map((p) => (
+                    <MenuItem key={p.id} icon={<KanbanSquare size={14} />} disabled={toIssue.isPending} onClick={() => { close(); leave(() => toIssue.mutate(p.id)) }}>
+                      <span className="rounded px-1 font-mono text-[10px] text-white" style={{ background: p.color }}>{p.key}</span>{p.name}
+                    </MenuItem>
+                  ))}
+                  {boards.data?.items.length === 0 && <Link to="/boards" className="block px-2 py-1.5 text-xs text-brand-600">Create a board first</Link>}
+                  <p className="mt-1 border-t border-zinc-100 px-2 pb-1 pt-2 text-[11px] font-medium uppercase tracking-wide text-zinc-400 dark:border-zinc-800">Draft knowledge article in</p>
+                  {kbSpaces.data?.items.filter((s) => s.kind === 'normal').map((s) => (
+                    <MenuItem key={s.id} icon={<BookOpen size={14} />} disabled={toArticle.isPending} onClick={() => { close(); leave(() => toArticle.mutate(s.id)) }}>
+                      <span className="h-2 w-2 rounded-full" style={{ background: s.color }} />{s.name}
+                    </MenuItem>
+                  ))}
                 </div>
               )}
+            </Popover>
+
+            <div className="ml-auto flex shrink-0 items-center gap-1.5 pl-2">
+              <button className={`${barBtn} hidden sm:flex ${showActivity ? 'border-brand-300 bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-50' : ''}`} aria-pressed={showActivity}
+                onClick={() => { setShowActivity(!showActivity); localStorage.setItem('wd.ticket.activity', showActivity ? '0' : '1') }} title="Show changes and rules between messages">
+                <Activity size={14} />Activities
+              </button>
+              {ids.length > 1 && pos >= 0 && (
+                <div className="flex items-center rounded-md border border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-900">
+                  <button className="p-1.5 text-zinc-500 hover:text-zinc-900 disabled:opacity-30 dark:hover:text-zinc-100" disabled={!prevId} onClick={() => prevId && leave(() => go(prevId))} aria-label="Previous ticket" title="Previous (k)"><ChevronLeft size={15} /></button>
+                  <span className="px-1 text-xs tabular-nums text-zinc-500">{pos + 1}/{ids.length}</span>
+                  <button className="p-1.5 text-zinc-500 hover:text-zinc-900 disabled:opacity-30 dark:hover:text-zinc-100" disabled={!nextId} onClick={() => nextId && leave(() => go(nextId))} aria-label="Next ticket" title="Next (j)"><ChevronRight size={15} /></button>
+                </div>
+              )}
+              <button className="btn-ghost hidden p-1.5 lg:flex" onClick={togglePanel} aria-label={panel ? 'Hide properties' : 'Show properties'} title={panel ? 'Hide properties' : 'Show properties'}>
+                {panel ? <PanelRightClose size={16} /> : <PanelRightOpen size={16} />}
+              </button>
+            </div>
           </div>
+
+          {/* Phones: switch between the conversation and the properties */}
+          <div className="flex border-t border-zinc-100 lg:hidden dark:border-zinc-800" role="tablist" aria-label="Ticket sections">
+            {(['conversation', 'details'] as const).map((k) => (
+              <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
+                className={`flex-1 py-2 text-sm ${tab === k ? 'border-b-2 border-brand-600 font-medium text-zinc-900 dark:text-zinc-100' : 'text-zinc-500'}`}>
+                {k === 'conversation' ? `Conversation (${messages.length})` : <>Properties{dirty && <span className="ml-1 text-amber-600">•</span>}</>}
+              </button>
+            ))}
+          </div>
+        </header>
+
+        {notice?.id === id && (
+          <div className="flex items-center gap-2 border-b border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-900 md:px-6 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200" role="status">
+            <Check size={14} /><span className="flex-1">{notice.text}</span>
+            {!done && <button className="text-xs font-medium underline" onClick={() => { setNotice(null); closeOut.mutate({ status: 'resolved', tid: id }) }}>Resolve this ticket</button>}
+            <button className="p-1" onClick={() => setNotice(null)} aria-label="Dismiss"><X size={14} /></button>
+          </div>
+        )}
+        {(update.error || closeOut.error || unsubscribe.error || markUnread.error || toIssue.error || toArticle.error) && (
+          <div className="border-b border-red-200 px-4 py-2 md:px-6 dark:border-red-900"><FormError error={update.error || closeOut.error || unsubscribe.error || markUnread.error || toIssue.error || toArticle.error} /></div>
+        )}
+
+        <div className="flex min-h-0 flex-1">
+          {/* Conversation */}
+          <div className={`${tab === 'conversation' ? 'flex' : 'hidden'} min-w-0 flex-1 flex-col lg:flex`}>
+            <div className="flex-1 overflow-y-auto bg-white px-3 py-4 md:px-6 md:py-5 dark:bg-zinc-950">
+              <nav aria-label="Breadcrumb" className="mb-2 flex items-center gap-1 text-xs text-zinc-500">
+                <button className="hover:text-brand-600 hover:underline" onClick={() => leave(() => nav(back))}>{VIEW_LABEL[backView] ?? 'Tickets'}</button>
+                <ChevronRight size={12} /><span className="font-mono">#{t.id}</span>
+              </nav>
+              <div className="flex items-start gap-3">
+                <span className="mt-1 hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-zinc-800 text-white sm:flex dark:bg-zinc-700"><Mail size={16} /></span>
+                <div className="min-w-0 flex-1">
+                  <h1 className="text-lg font-semibold leading-snug sm:text-xl" title={t.subject}>{t.subject || '(no subject)'}</h1>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                    <StatusPill s={t.status} />
+                    <ProjectChip name={t.project_name} color={t.project_color} keyText={t.project_key} group={t.group_name} groupColor={t.group_color} />
+                    {t.category && <span className="rounded bg-zinc-100 px-1.5 py-0.5 text-[11px] text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300" title="Gmail sorted this mail into this tab">Gmail · {TAB_LABEL[t.category] ?? t.category}</span>}
+                    {t.tags.map((g) => <span key={g.id} className="rounded-full px-2 py-0.5 text-[11px] text-white" style={{ background: g.color }}>{g.name}</span>)}
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-5 space-y-4">
+                {thread.map((x) => x.node)}
+                <div className="sm:pl-11">
+                {composeMode
+                  ? <Composer key={id} ticket={t} mode={composeMode} onMode={(m) => setCompose({ id, mode: m })} onClose={stopCompose} onSent={refresh}
+                    onResolved={() => { const next = nextAfter(id); if (next) go(next); else nav(back) }} />
+                  : (
+                    <div className="rounded-xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-700 dark:bg-zinc-900" aria-label="Start a reply">
+                      <div className="flex items-center gap-1 px-2 pt-2">
+                        <button className="btn py-1 text-brand-700 hover:bg-brand-50 dark:text-brand-50 dark:hover:bg-brand-500/15" onClick={() => startCompose('reply')}><CornerUpLeft size={14} />Reply</button>
+                        <button className="btn py-1 text-zinc-600 hover:bg-amber-50 dark:text-zinc-300 dark:hover:bg-amber-950/40" onClick={() => startCompose('note')}><StickyNote size={14} />Note</button>
+                        <span className="ml-auto hidden pr-2 text-xs text-zinc-400 sm:inline"><kbd className="kbd">r</kbd> reply · <kbd className="kbd">n</kbd> note · <kbd className="kbd">e</kbd> resolve</span>
+                      </div>
+                      <button className="block w-full px-4 pb-4 pt-2 text-left text-sm text-zinc-400 hover:text-zinc-600" onClick={() => startCompose('reply')}>Type your response here…</button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Properties + context: one column under xl, two side by side from xl */}
+          <aside aria-label="Ticket properties"
+            className={`${tab === 'details' ? 'flex' : 'hidden'} ${panel ? 'lg:flex' : 'lg:hidden'} w-full shrink-0 flex-col overflow-y-auto border-l border-zinc-200 bg-white lg:w-80 xl:w-auto xl:flex-row xl:overflow-hidden dark:border-zinc-800 dark:bg-zinc-900`}>
+            <div className="xl:h-full xl:w-64 xl:border-r xl:border-zinc-200 xl:dark:border-zinc-800">{properties}</div>
+            <div className="border-t border-zinc-200 xl:h-full xl:w-72 xl:overflow-y-auto xl:border-t-0 dark:border-zinc-800">
+              <TicketContext t={t} leave={leave} onNavigate={(to) => nav(to)} />
+            </div>
+          </aside>
         </div>
-        <aside className={`${tab === 'details' ? 'block' : 'hidden'} ${panel ? 'lg:block' : 'lg:hidden'} w-full shrink-0 overflow-y-auto border-l border-zinc-200 bg-zinc-50 p-3 lg:w-80 lg:p-4 dark:border-zinc-800 dark:bg-zinc-950`} aria-label="Ticket properties">
-          {sidebar}
-        </aside>
       </div>
     </div>
   )
 }
 
-function PropField({ label, htmlFor, changed, children }: { label: string; htmlFor?: string; changed?: boolean; children: ReactNode }) {
+function PropField({ label, htmlFor, changed, required, children }: { label: string; htmlFor?: string; changed?: boolean; required?: boolean; children: ReactNode }) {
   return (
     <div>
       <label htmlFor={htmlFor} className="label flex items-center gap-1">
-        {label}{changed && <span className="h-1.5 w-1.5 rounded-full bg-amber-500" aria-label="changed" />}
+        {label}{required && <span className="text-red-500" aria-hidden>*</span>}{changed && <span className="h-1.5 w-1.5 rounded-full bg-amber-500" aria-label="changed" />}
       </label>
       {children}
     </div>

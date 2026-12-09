@@ -159,6 +159,8 @@ Tick items as they merge.
 - [x] Unsubscribe from the ticket (one-click POST, unsubscribe email, or the sender's page in a new tab), recorded in activity and shown as "Unsubscribed" afterwards; Gmail tab badge in the header; group response target / auto-resolve shown under Group
 - [x] Tag changes are recorded in the ticket's activity; phones get Conversation / Properties tabs instead of an overlay drawer
 - [x] Fixes: email tables no longer break words one letter per line; "updated Dec 1 ago" style dates read "on 1 Dec" across the app
+- [x] Ticket page split view (Freshdesk layout): optional ticket list pane on the left (the list the ticket came from, live, with response-due chips; hidden by default under 1600 px, remembered), one toolbar row, breadcrumb and subject above the thread, Properties as its own column (status and response target on top, sticky Update), and a context column with Contact info (copy email, save/open contact), Recent timeline (their other tickets with status), and folding Time logs / Linked items / Ticket info; under 1280 px the two right columns stack
+- [x] Message cards: "reported via email / replied · 17 hours ago (Tue, 8 Dec 2026, 5:17 PM)", To/Cc with "+N more", avatars in a gutter; a "Type your response here…" box with Reply / Note tabs sits under the thread; Activities is a toolbar toggle
 
 ## Polish pass B — Small gaps
 - [x] Knowledge images: paste, drag & drop or toolbar upload; large photos shrunk to 2400 px in the browser, HEIC/BMP converted; type checked against the bytes on the server; click to zoom; shared pages serve their own images through the share link (2026-12-09)
