@@ -21,6 +21,7 @@ import { Tickets } from './pages/tickets/Tickets'
 import { NotFound } from './pages/NotFound'
 import { Notifications } from './pages/Notifications'
 import { RuleEditor } from './pages/settings/rules/RuleEditor'
+import { ScenarioEditor } from './pages/settings/scenarios/ScenarioEditor'
 import { AgentEditor } from './pages/settings/team/AgentEditor'
 import { FieldEditor } from './pages/settings/fields/FieldEditor'
 import { PolicyEditor } from './pages/settings/sla/PolicyEditor'
@@ -85,6 +86,7 @@ export function App() {
           <Route path="ticket-fields/:fieldId" element={<AdminOnly><FieldEditor /></AdminOnly>} />
           <Route path="rules/new" element={<AdminOnly><RuleEditor /></AdminOnly>} />
           <Route path="rules/:ruleId" element={<AdminOnly><RuleEditor /></AdminOnly>} />
+          <Route path="scenarios/:scenarioId" element={<Need m="tickets"><ScenarioEditor /></Need>} />
           <Route path=":key" element={<SettingsPage />} />
         </Route>
         <Route path="*" element={<NotFound />} />

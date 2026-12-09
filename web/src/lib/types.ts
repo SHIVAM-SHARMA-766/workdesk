@@ -213,8 +213,17 @@ export interface NoticeTemplate {
 
 export interface ReplyTemplate { id: number; name: string; body: string; created_at: string; updated_at: string }
 
-export interface RuleCondition { field: 'from' | 'to' | 'subject' | 'body' | 'mailbox' | 'category'; op: 'contains' | 'not_contains' | 'contains_any' | 'equals' | 'starts_with' | 'ends_with'; value: string }
-export interface RuleAction { type: 'set_group' | 'set_group_by_name' | 'set_project' | 'add_tag' | 'set_priority' | 'set_status' | 'mark_read' | 'assign' | 'assign_round_robin' | 'assign_team' | 'set_field'; value: string }
+export type EmailCondField = 'from' | 'to' | 'subject' | 'body' | 'mailbox' | 'category'
+export type TicketCondField = 'status' | 'priority' | 'project' | 'group' | 'assignee' | 'team' | 'tag' | 'field' | 'requester' | 'subject'
+export type TimeCondField = 'created_hours' | 'status_hours' | 'customer_reply_hours' | 'agent_reply_hours' | 'response_overdue_hours' | 'resolution_overdue_hours' | 'resolution_due_hours'
+export type TextOp = 'contains' | 'not_contains' | 'contains_any' | 'equals' | 'starts_with' | 'ends_with'
+export interface RuleCondition { field: EmailCondField | TicketCondField | TimeCondField; op: TextOp | 'is' | 'is_not' | 'gt' | 'lt'; value: string }
+export type RuleActionType = 'set_group' | 'set_group_by_name' | 'set_project' | 'add_tag' | 'remove_tag' | 'set_priority' | 'set_status' | 'mark_read'
+  | 'assign' | 'unassign' | 'assign_round_robin' | 'assign_team' | 'set_field' | 'notify' | 'add_note' | 'email_requester'
+export interface RuleAction { type: RuleActionType; value: string; text?: string }
+export type RuleTrigger = 'email' | 'update' | 'time'
+export type RuleEventType = 'status' | 'priority' | 'assignee' | 'group' | 'project' | 'tag_added' | 'note_added' | 'agent_replied' | 'customer_replied'
+export interface RuleEvent { type: RuleEventType; from?: string; to?: string }
 export interface Rule {
   id: number
   name: string
@@ -222,11 +231,18 @@ export interface Rule {
   position: number
   mailbox_id: number | null
   match_any: boolean
+  trigger: RuleTrigger
+  events: RuleEvent[]
+  performer: 'any' | 'agent' | 'customer' | 'system'
   conditions: RuleCondition[]
   actions: RuleAction[]
   stop: boolean
   hits: number
   last_hit_at: string | null
+}
+export interface Scenario {
+  id: number; name: string; description: string; actions: RuleAction[]
+  shared: boolean; mine: boolean; can_edit: boolean; uses: number; last_used_at: string | null; updated_at: string
 }
 export interface SavedView { id: number; name: string; params: Record<string, string>; position: number; count: number }
 export interface Upload { id: number; filename: string; content_type: string; size: number }

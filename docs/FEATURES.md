@@ -4,30 +4,30 @@ Updated 2026-12-09. **Done** = shipped and tested. **Partial** = works but short
 
 ## Summary
 
-**334 items: 149 done (45%), 44 partial, 36 next, 105 later.**
+**334 items: 162 done (49%), 41 partial, 26 next, 105 later.**
 
 | Area | Items | Done | Partial | Next | Later |
 |---|---|---|---|---|---|
-| 1. Ticket management | 25 | 12 | 6 | 4 | 3 |
+| 1. Ticket management | 25 | 14 | 6 | 2 | 3 |
 | 2. Conversation and communication | 18 | 12 | 4 | 2 | 0 |
 | 3. Email integration | 18 | 15 | 2 | 0 | 1 |
 | 4. Assignment and agents | 16 | 8 | 0 | 2 | 6 |
-| 5. SLA | 15 | 2 | 3 | 10 | 0 |
-| 6. Automation | 20 | 10 | 4 | 5 | 1 |
+| 5. SLA | 15 | 14 | 0 | 1 | 0 |
+| 6. Automation | 20 | 18 | 1 | 0 | 1 |
 | 7. Views, search, filtering | 22 | 18 | 2 | 2 | 0 |
 | 8. Customers and contacts | 15 | 3 | 6 | 1 | 5 |
 | 9. Knowledge base and portal | 20 | 8 | 2 | 0 | 10 |
-| 10. Notifications | 17 | 12 | 0 | 3 | 2 |
+| 10. Notifications | 17 | 15 | 0 | 0 | 2 |
 | 11. Reports and analytics | 22 | 0 | 0 | 13 | 9 |
 | 12. CSAT | 9 | 0 | 0 | 0 | 9 |
 | 13. Agent productivity | 15 | 12 | 0 | 1 | 2 |
 | 14. Channels | 12 | 1 | 2 | 0 | 9 |
-| 15. Administration, roles, permissions | 25 | 9 | 5 | 5 | 6 |
+| 15. Administration, roles, permissions | 25 | 13 | 5 | 1 | 6 |
 | 16. API and integrations | 15 | 0 | 7 | 0 | 8 |
 | 17. AI | 15 | 0 | 0 | 0 | 15 |
 | 18. Security and compliance | 20 | 11 | 4 | 1 | 4 |
 | 19. Advanced / ITSM | 15 | 0 | 0 | 0 | 15 |
-| **Total** | **334** | **128** | **47** | **52** | **107** |
+| **Total** | **334** | **162** | **41** | **26** | **105** |
 
 ## Suggested order for “Next”
 
@@ -35,7 +35,7 @@ Updated 2026-12-09. **Done** = shipped and tested. **Partial** = works but short
 2. **SLA policies, business hours, holidays** (SLA-01…14, AD-12/13) — resolution and next-response targets, warnings, escalation.
 3. **Customer email**: auto-acknowledgement and templates (EM-16/17), bounce handling (EM-13).
 4. ~~**Teams and availability** (AS-13, AS-08), new-ticket and customer-reply notifications (NT-01/04), mentions (TC-14, NT-05).~~ Done (WD-4).
-5. **Automation on update and on time** (AU-02/03/09/10), scenarios (AU-20).
+5. ~~**Automation on update and on time** (AU-02/03/09/10), scenarios (AU-20).~~ Done (WD-5).
 6. **Reports**: overview, response/resolution times, SLA, agent workload, backlog, CSV export (RP-*, VW-22).
 7. **Smaller gaps**: merge (TM-15), watchers (TM-21), forward and BCC (TC-13/09), shared views (VW-09), collision (AS-14), audit page (AD-20), custom statuses (AD-10), full data export (SC-12).
 
@@ -173,25 +173,25 @@ Agreed with the owner on 2026-12-09: these stay out until the core is complete.
 | ID | Feature | Status | Notes |
 |---|---|---|---|
 | AU-01 | On ticket creation | Done | Rules with conditions, order, preview, run on existing |
-| AU-02 | On ticket update | Next |  |
-| AU-03 | Time-based | Partial | Built-in: snooze wake, follow-up reopen, group auto-resolve; no custom time rules |
+| AU-02 | On ticket update | Done | Rules on events (status, priority, assignee, group, project, tag, note, replies) by agent / customer / system; cannot loop |
+| AU-03 | Time-based | Done | Scheduled rules every 5 minutes on hours since created / status change / replies / overdue; act once per ticket, re-arm |
 | AU-04 | Auto-assign | Done |  |
 | AU-05 | Auto-priority | Done |  |
 | AU-06 | Auto-categorise | Done | Gmail tab + rule action “Set field” (Type) |
 | AU-07 | Auto-tag | Done |  |
-| AU-08 | Auto-ack | Next |  |
+| AU-08 | Auto-ack | Done | Customer notification template “New ticket” (WD-3) |
 | AU-09 | Auto-escalation | Done | SLA escalation |
-| AU-10 | Reminders | Next |  |
+| AU-10 | Reminders | Done | Scheduled rule action “Notify people” (assignee, team, named agents) with a message |
 | AU-11 | Auto-reopen | Done |  |
 | AU-12 | Auto-close | Done | Per group, after N quiet days |
-| AU-13 | Auto follow-up email | Partial | Reopens when they do not reply; no email sent |
+| AU-13 | Auto follow-up email | Done | Rule action “Email the customer” with placeholders; same safety skips as notifications |
 | AU-14 | Spam | Partial | Gmail tabs + manual spam |
 | AU-15 | Webhooks | Later |  |
 | AU-16 | Conditional workflows | Done | All / any conditions |
 | AU-17 | Execution history | Done | Hits, last hit, ‘rule applied’ in ticket history |
 | AU-18 | Order | Done |  |
 | AU-19 | Enable/disable | Done |  |
-| AU-20 | Scenario (one-click macros) | Next |  |
+| AU-20 | Scenario (one-click macros) | Done | Shared or personal; run from a ticket or on selected tickets |
 
 ## 7. Views, search, filtering
 

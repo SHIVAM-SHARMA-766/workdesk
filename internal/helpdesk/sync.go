@@ -237,7 +237,11 @@ type Runner struct {
 	Svc      *Service
 	Interval time.Duration
 	trigger  chan int64
+	lastTime time.Time // last pass of the scheduled rules
 }
+
+// timeRulesEvery spaces out the scheduled-rule passes (they read every open ticket).
+const timeRulesEvery = 5 * time.Minute
 
 func NewRunner(svc *Service, interval time.Duration) *Runner {
 	return &Runner{Svc: svc, Interval: interval, trigger: make(chan int64, 8)}
@@ -290,6 +294,14 @@ func (r *Runner) tick(ctx context.Context, only int64) {
 		slog.Warn("auto-resolve failed", "err", err)
 	} else if n > 0 {
 		slog.Info("tickets auto-resolved", "count", n)
+	}
+	if time.Since(r.lastTime) >= timeRulesEvery {
+		r.lastTime = time.Now()
+		if n, err := r.Svc.RunTimeRules(ctx); err != nil {
+			slog.Warn("scheduled rules failed", "err", err)
+		} else if n > 0 {
+			slog.Info("scheduled rules acted", "count", n)
+		}
 	}
 	if n, err := r.Svc.DueFollowUps(ctx); err != nil {
 		slog.Warn("follow-ups failed", "err", err)

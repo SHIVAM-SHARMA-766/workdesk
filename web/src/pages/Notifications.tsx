@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AtSign, Bell, CheckCheck, Inbox, KanbanSquare, MessageSquareReply, Ticket, Timer } from 'lucide-react'
+import { AtSign, Bell, CheckCheck, Inbox, KanbanSquare, MessageSquareReply, Ticket, Timer, Zap } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { get, post } from '../lib/api'
@@ -9,11 +9,11 @@ import { Page } from './Page'
 
 const KIND_ICON: Record<string, typeof Bell> = {
   ticket_assigned: Ticket, issue_assigned: KanbanSquare, ticket_new: Inbox, ticket_reply: MessageSquareReply,
-  mention: AtSign, sla_reminder: Timer, sla_breach: Timer,
+  mention: AtSign, sla_reminder: Timer, sla_breach: Timer, automation: Zap,
 }
 const KIND_LABEL: Record<string, string> = {
   ticket_assigned: 'Assigned', issue_assigned: 'Assigned', ticket_new: 'New ticket', ticket_reply: 'Customer replied',
-  mention: 'Mentioned', sla_reminder: 'SLA', sla_breach: 'SLA overdue',
+  mention: 'Mentioned', sla_reminder: 'SLA', sla_breach: 'SLA overdue', automation: 'Automation',
 }
 
 export function useUnreadNotifications() {

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Activity, ArrowLeft, Bell, BookOpen, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CornerUpLeft, KanbanSquare, Mail, MailMinus,
-  MailOpen, MoreVertical, PanelLeftOpen, PanelRightClose, PanelRightOpen, RotateCcw, ShieldOff, StickyNote, X, Zap,
+  MailOpen, MoreVertical, PanelLeftOpen, PanelRightClose, PanelRightOpen, RotateCcw, ShieldOff, StickyNote, Wand2, X, Zap,
 } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
@@ -10,7 +10,7 @@ import { ConfirmButton } from '../../components/ConfirmButton'
 import { ApiError, del, get, patch, post, put } from '../../lib/api'
 import { ago, fullTime } from '../../lib/format'
 import { SlaBlock } from '../../components/Sla'
-import type { KBSpace, Priority, Project, Tag, Ticket, TicketDetail, TicketField, TicketStatus } from '../../lib/types'
+import type { KBSpace, Priority, Project, Scenario, Tag, Ticket, TicketDetail, TicketField, TicketStatus } from '../../lib/types'
 import { Composer, loadDraft, type ComposeMode } from './Composer'
 import { MessageCard, snoozeOptions } from './Conversation'
 import { Popover, PRIORITIES, PRIORITY_DOT, PRIORITY_LABEL, ProjectChip, STATUS_LABEL, StatusPill, useGroups, useProjectCounts, VIEW_LABEL } from './shared'
@@ -22,6 +22,7 @@ import { appliesTo, fieldText, isEmpty, sameValue, useFields } from '../../lib/f
 import { optionLabel, personName, useTeam, useTeams } from '../../lib/team'
 import { useAccess } from '../../lib/access'
 import { TicketListPane } from './TicketListPane'
+import { ScenarioMenu } from './Scenarios'
 
 const TAB_LABEL: Record<string, string> = { updates: 'Updates', promotions: 'Promotions', social: 'Social', forums: 'Forums' }
 
@@ -181,6 +182,11 @@ export function TicketPage() {
     onSuccess: () => { setEdits(null); refresh(); nav(back) },
   })
   const [notice, setNotice] = useState<{ id: number; text: string } | null>(null)
+  const [ran, setRan] = useState<{ id: number; name: string } | null>(null)
+  const runScenario = useMutation({
+    mutationFn: (s: Scenario) => post(`/api/tickets/${id}/scenarios/${s.id}`).then(() => s),
+    onSuccess: (s) => { refresh(); qc.invalidateQueries({ queryKey: ['scenarios'] }); setRan({ id, name: s.name }) },
+  })
   const unsubscribe = useMutation({
     mutationFn: async () => {
       // A "link" unsubscribe opens the sender's page; the tab is opened in
@@ -448,7 +454,7 @@ export function TicketPage() {
       const text = describeEvent(ev)
       if (text) thread.push({ at: ev.at, node: (
         <p key={`ev${ev.id}`} className="flex items-center justify-center gap-1.5 text-center text-xs text-zinc-500">
-          {ev.action === 'automation_applied' ? <Zap size={12} className="text-amber-500" /> : <Activity size={12} />}
+          {ev.action === 'automation_applied' ? <Zap size={12} className="text-amber-500" /> : ev.action === 'scenario_applied' ? <Wand2 size={12} className="text-violet-500" /> : <Activity size={12} />}
           <span>{text}</span><span className="text-zinc-400" title={fullTime(ev.at)}>· {ago(ev.at)}</span>
         </p>) })
     }
@@ -482,6 +488,11 @@ export function TicketPage() {
             <Popover width="w-64" button={(open, toggle) => <button className={`${barBtn} ${open ? 'bg-zinc-100' : ''}`} onClick={toggle} aria-haspopup="menu" aria-expanded={open}><Bell size={14} />Snooze<ChevronDown size={12} className="text-zinc-400" /></button>}>
               {(close) => <SnoozeMenu onPick={(at) => { close(); update.mutate({ status: 'snoozed', snoozed_until: at.toISOString() }) }} />}
             </Popover>
+            {!readOnly && (
+              <Popover width="w-72" button={(open, toggle) => <button className={`${barBtn} ${open ? 'bg-zinc-100' : ''}`} onClick={toggle} aria-haspopup="menu" aria-expanded={open} disabled={runScenario.isPending}><Wand2 size={14} />{runScenario.isPending ? 'Running…' : 'Scenarios'}<ChevronDown size={12} className="text-zinc-400" /></button>}>
+                {(close) => <ScenarioMenu blocked={dirty ? 'Update or discard your property changes first.' : undefined} onPick={(s) => { close(); setRan(null); runScenario.mutate(s) }} />}
+              </Popover>
+            )}
             {t.status !== 'spam' && (
               <ConfirmButton className={`${barBtn} text-red-600`} onConfirm={() => closeOut.mutate({ status: 'spam', tid: id })} confirmLabel="Mark as spam?" title="Mark as spam and open the next ticket" ariaLabel="Mark as spam">
                 <ShieldOff size={14} />Spam
@@ -550,8 +561,14 @@ export function TicketPage() {
             <button className="p-1" onClick={() => setNotice(null)} aria-label="Dismiss"><X size={14} /></button>
           </div>
         )}
-        {(update.error || closeOut.error || unsubscribe.error || markUnread.error || toIssue.error || toArticle.error) && (
-          <div className="border-b border-red-200 px-4 py-2 md:px-6"><FormError error={update.error || closeOut.error || unsubscribe.error || markUnread.error || toIssue.error || toArticle.error} /></div>
+        {ran?.id === id && (
+          <div className="flex items-center gap-2 border-b border-violet-200 bg-violet-50 px-4 py-2 text-sm text-violet-900 md:px-6" role="status">
+            <Wand2 size={14} /><span className="flex-1">Ran “{ran.name}”. The changes are in the ticket’s activity.</span>
+            <button className="p-1" onClick={() => setRan(null)} aria-label="Dismiss"><X size={14} /></button>
+          </div>
+        )}
+        {(update.error || closeOut.error || unsubscribe.error || markUnread.error || toIssue.error || toArticle.error || runScenario.error) && (
+          <div className="border-b border-red-200 px-4 py-2 md:px-6"><FormError error={update.error || closeOut.error || unsubscribe.error || markUnread.error || toIssue.error || toArticle.error || runScenario.error} /></div>
         )}
 
         <div className="flex min-h-0 flex-1">
@@ -667,6 +684,7 @@ function describeEvent(ev: ActivityEvent): string | null {
   const d = ev.data ?? {}
   switch (ev.action) {
     case 'automation_applied': return `Rule “${String(d.rule ?? '')}” applied`
+    case 'scenario_applied': return `Scenario “${String(d.scenario ?? '')}” run`
     case 'updated': {
       const parts: string[] = []
       if (d.status) parts.push(`status → ${STATUS_LABEL[d.status as keyof typeof STATUS_LABEL] ?? String(d.status)}`)

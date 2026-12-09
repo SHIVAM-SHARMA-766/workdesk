@@ -608,8 +608,20 @@ var (
 var ErrInvalidPatch = errors.New("invalid ticket update")
 
 func (s *Service) UpdateTicket(ctx context.Context, id int64, p TicketPatch) (*Ticket, error) {
-	changes := map[string]any{}
 	err := pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+		return withEvents(ctx, tx, id, performerOf(ctx), nil, func() error { return s.updateTicketTx(ctx, tx, id, p) })
+	})
+	if err != nil {
+		return nil, err
+	}
+	t, err := scanTicket(s.DB.QueryRow(ctx, ticketSelect+` WHERE t.id=$1`, id))
+	return &t, err
+}
+
+// updateTicketTx applies a patch inside the caller's transaction.
+func (s *Service) updateTicketTx(ctx context.Context, tx pgx.Tx, id int64, p TicketPatch) error {
+	changes := map[string]any{}
+	{
 		var status, priority string
 		if err := tx.QueryRow(ctx, `SELECT status, priority FROM tickets WHERE id=$1 FOR UPDATE`, id).Scan(&status, &priority); err != nil {
 			return err
@@ -689,18 +701,19 @@ func (s *Service) UpdateTicket(ctx context.Context, id int64, p TicketPatch) (*T
 			return activity.Record(ctx, tx, "ticket", id, "updated", changes)
 		}
 		return nil
-	})
-	if err != nil {
-		return nil, err
 	}
-	t, err := scanTicket(s.DB.QueryRow(ctx, ticketSelect+` WHERE t.id=$1`, id))
-	return &t, err
 }
 
 // SetTag adds or removes a tag and notes it in the ticket's activity (only
 // when something actually changed, so repeated calls stay quiet).
 func (s *Service) SetTag(ctx context.Context, ticketID, tagID int64, on bool) error {
 	return pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+		return withEvents(ctx, tx, ticketID, performerOf(ctx), nil, func() error { return setTagTx(ctx, tx, ticketID, tagID, on) })
+	})
+}
+
+func setTagTx(ctx context.Context, tx pgx.Tx, ticketID, tagID int64, on bool) error {
+	{
 		q := `DELETE FROM entity_tags WHERE tag_id=$1 AND entity_type='ticket' AND entity_id=$2`
 		action := "tag_removed"
 		if on {
@@ -717,7 +730,7 @@ func (s *Service) SetTag(ctx context.Context, ticketID, tagID int64, on bool) er
 			return err
 		}
 		return activity.Record(ctx, tx, "ticket", ticketID, action, map[string]any{"tag": name})
-	})
+	}
 }
 
 // AttachmentFile resolves an attachment id to its stored blob.

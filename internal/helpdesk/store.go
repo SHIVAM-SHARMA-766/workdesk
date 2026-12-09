@@ -459,6 +459,16 @@ func (s *Service) Ingest(ctx context.Context, mb *Mailbox, uid int64, raw []byte
 				return err
 			}
 		}
+		// A customer reply on a live conversation raises update-rule events
+		// (not mail brought in by a backfill).
+		var before *ticketState
+		if direction == "in" && !res.Created && s.now().Sub(p.Date) < ackMaxAge {
+			st, err := snapshot(ctx, tx, ticketID)
+			if err != nil {
+				return err
+			}
+			before = &st
+		}
 		// Inbound mail reopens resolved/pending/snoozed tickets; outbound marks them pending.
 		if direction == "in" {
 			_, err = tx.Exec(ctx, `UPDATE tickets SET message_count = message_count + 1, unread = true,
@@ -499,6 +509,15 @@ func (s *Service) Ingest(ctx context.Context, mb *Mailbox, uid int64, raw []byte
 		}
 		if direction == "in" && !bounce {
 			if err := s.notifyInbound(ctx, tx, ticketID, p, res.Created); err != nil {
+				return err
+			}
+		}
+		if before != nil {
+			after, err := snapshot(ctx, tx, ticketID)
+			if err != nil {
+				return err
+			}
+			if err := runUpdateRules(ctx, tx, ticketID, "customer", append(before.events(after), Event{Type: "customer_replied"})); err != nil {
 				return err
 			}
 		}

@@ -118,7 +118,7 @@ func (s *Service) ApplyTriage(ctx context.Context, cfg TriageConfig) (groups, ru
 // in order and honouring "stop", exactly as if each first mail arrived now.
 // onlyUngrouped limits it to tickets nobody has sorted yet.
 func (s *Service) RunAllRulesOnExisting(ctx context.Context, onlyUngrouped bool) (matched int, err error) {
-	rules, err := loadRules(ctx, s.DB)
+	rules, err := loadRules(ctx, s.DB, "email")
 	if err != nil {
 		return 0, err
 	}

@@ -22,7 +22,7 @@ const ackMaxAge = 48 * time.Hour
 // Customer notification events, in the order Settings shows them.
 var noticeEvents = []string{"ack", "resolved", "closed"}
 
-var noticeLabel = map[string]string{"ack": "New ticket acknowledgement", "resolved": "Ticket resolved", "closed": "Ticket closed"}
+var noticeLabel = map[string]string{"ack": "New ticket acknowledgement", "resolved": "Ticket resolved", "closed": "Ticket closed", "rule": "Automation rule email"}
 
 // NoticeTemplate is an event's default email.
 type NoticeTemplate struct {
@@ -63,7 +63,15 @@ func checkTemplate(subject, body string) error {
 	if strings.TrimSpace(body) == "" || len(body) > 20000 {
 		return noticeErr("Write the email (up to 20,000 characters).")
 	}
-	for _, t := range []string{subject, body} {
+	if err := checkPlaceholders(subject); err != nil {
+		return err
+	}
+	return checkPlaceholders(body)
+}
+
+// checkPlaceholders refuses unknown or unclosed {{…}} placeholders.
+func checkPlaceholders(t string) error {
+	{
 		rest := t
 		for {
 			i := strings.Index(rest, "{{")
@@ -274,7 +282,7 @@ func (s *Service) SendNotices(ctx context.Context) (int, error) {
 	}
 	sent := 0
 	for _, j := range jobs {
-		note, err := s.sendNotice(ctx, j.ticket, j.event, org)
+		note, err := s.sendNotice(ctx, j.id, j.ticket, j.event, org)
 		state := "sent"
 		switch {
 		case err != nil && j.attempts+1 >= 5:
@@ -301,7 +309,7 @@ func (s *Service) SendNotices(ctx context.Context) (int, error) {
 }
 
 // sendNotice sends one notice; a non-empty note means it was skipped on purpose.
-func (s *Service) sendNotice(ctx context.Context, ticketID int64, event, org string) (string, error) {
+func (s *Service) sendNotice(ctx context.Context, noticeID, ticketID int64, event, org string) (string, error) {
 	var mailboxID int64
 	var subject, reqEmail, reqName, status string
 	var automated bool
@@ -315,21 +323,35 @@ func (s *Service) sendNotice(ctx context.Context, ticketID int64, event, org str
 	if status == "spam" {
 		return "ticket is spam", nil
 	}
-	if event == "ack" && automated {
+	if (event == "ack" || event == "rule") && automated {
 		return "automated mail", nil
 	}
-	if event != "ack" && status != event {
+	if event != "ack" && event != "rule" && status != event {
 		return "status changed to " + status, nil // reopened before the runner got to it
 	}
 	if b, _ := s.bouncedOne(ctx, reqEmail); b != nil {
 		return "address bounced: " + b.Reason, nil
 	}
-	tsub, tbody, ok, err := effectiveTemplate(ctx, s.DB, mailboxID, event)
-	if err != nil {
-		return "", err
-	}
-	if !ok {
-		return "turned off", nil
+	var tsub, tbody string
+	if event == "rule" {
+		// Written in an automation rule; a deleted rule takes its mail with it.
+		var ruleID *int64
+		if err := s.DB.QueryRow(ctx, `SELECT subject, body, rule_id FROM customer_notices WHERE id=$1`, noticeID).Scan(&tsub, &tbody, &ruleID); err != nil {
+			return "", err
+		}
+		if ruleID == nil {
+			return "rule deleted", nil
+		}
+	} else {
+		var ok bool
+		var err error
+		tsub, tbody, ok, err = effectiveTemplate(ctx, s.DB, mailboxID, event)
+		if err != nil {
+			return "", err
+		}
+		if !ok {
+			return "turned off", nil
+		}
 	}
 	mb, err := s.Mailbox(ctx, mailboxID)
 	if err != nil {
@@ -375,7 +397,7 @@ func (s *Service) sendNotice(ctx context.Context, ticketID int64, event, org str
 		if _, err := tx.Exec(ctx, `UPDATE tickets SET message_count = message_count + 1 WHERE id=$1`, ticketID); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `UPDATE customer_notices SET message_id=$2 WHERE ticket_id=$1 AND event=$3 AND state='pending'`, ticketID, id, event); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE customer_notices SET message_id=$2 WHERE id=$1`, noticeID, id); err != nil {
 			return err
 		}
 		return activity.Record(ctx, tx, "ticket", ticketID, "notice_sent", map[string]any{"event": noticeLabel[event], "to": reqEmail})

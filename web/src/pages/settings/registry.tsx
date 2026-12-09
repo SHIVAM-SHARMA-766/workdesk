@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import {
-  Building2, CalendarClock, CircleUser, ClipboardList, Clock, Gauge, FolderKanban, Info, Keyboard, KanbanSquare, Mail, MailCheck, MessageSquareText, Rss, Scissors, ShieldCheck, Tags, UsersRound, Workflow,
+  Building2, CalendarClock, CircleUser, ClipboardList, Clock, Gauge, FolderKanban, Info, Keyboard, KanbanSquare, Mail, MailCheck, MessageSquareText, Rss, Scissors, ShieldCheck, Tags, UsersRound, Wand2, Workflow,
   type LucideIcon,
 } from 'lucide-react'
 import type { ReactNode } from 'react'
@@ -12,6 +12,7 @@ import { ClipperSection } from './ClipperSection'
 import { MailboxesSection } from './MailboxesSection'
 import { ProjectsSection } from './ProjectsSection'
 import { RulesList } from './rules/RulesList'
+import { ScenariosList } from './scenarios/ScenariosList'
 import { SecuritySection } from './SecuritySection'
 import { TagsSection } from './TagsSection'
 import { TemplatesSection } from './TemplatesSection'
@@ -104,9 +105,9 @@ export const GROUPS: SettingGroup[] = [
     key: 'workflows', title: 'Workflows', desc: 'Automate triage and reply faster', icon: Workflow, admin: true,
     items: [
       {
-        key: 'rules', help: { title: 'Writing good rules', points: [<>Order matters: rules run top to bottom. Put specific rules above broad ones.</>, <>Tick “Stop” on routing rules so a later, broader rule cannot override them.</>, <>Use “contains any of” with commas: github.com, gitlab.com.</>, <>Click Preview before saving to see which existing tickets match.</>, <>“Run on existing” applies a rule to tickets already here.</>] }, title: 'Automation rules', icon: Workflow, keywords: 'automation filter triage priority status tag condition action',
-        desc: 'Tag, prioritise or close incoming email automatically',
-        about: 'Every incoming email runs through these rules, top to bottom. Each rule matches when all (or any) of its conditions hold, then moves, tags or prioritises the ticket.',
+        key: 'rules', help: { title: 'Writing good rules', points: [<>Order matters: rules run top to bottom. Put specific rules above broad ones.</>, <>Tick “Stop” on routing rules so a later, broader rule cannot override them.</>, <>Use “contains any of” with commas: github.com, gitlab.com.</>, <>Click Preview before saving to see which tickets match.</>, <>Scheduled rules act once per ticket, and again only after the ticket stopped matching.</>, <>Check the preview of a scheduled rule that emails customers: it acts on every match within 5 minutes.</>] }, title: 'Automation rules', icon: Workflow, keywords: 'automation filter triage priority status tag condition action trigger update scheduled time reminder escalate chase close',
+        desc: 'On new email, on ticket updates and on a schedule',
+        about: 'Three kinds of rules: when an email arrives (sort and route it), when a ticket is updated (react to a status change, a reply, a new owner), and on a schedule (chase quiet customers, escalate stale tickets, close resolved ones). Each kind runs top to bottom.',
         element: () => <RulesList />,
       },
       {
@@ -126,6 +127,18 @@ export const GROUPS: SettingGroup[] = [
         desc: 'Reusable replies you insert from the reply box',
         about: 'Pick a template from the reply box in any conversation. Variables are filled from the ticket and contact.',
         element: () => <TemplatesSection />,
+      },
+    ],
+  },
+  {
+    key: 'shortcuts', title: 'Shortcuts', desc: 'One-click actions for tickets', icon: Wand2,
+    items: [
+      {
+        key: 'scenarios', title: 'Scenarios', icon: Wand2, keywords: 'scenario macro one click bulk actions escalate close shortcut',
+        desc: 'Several ticket changes in one click',
+        about: 'A scenario sets status, priority, group, agent, fields and tags, adds a note or notifies people, all in one click from a ticket or from the ticket list. Admins share scenarios with everyone; anyone can keep their own.',
+        help: { title: 'Good scenarios', points: [<>Name it for the situation: “Escalate to L2”, not “Priority urgent + team”.</>, <>Use “Assign to: Me” so a shared scenario works for whoever runs it.</>, <>Placeholders like {'{{requester.first_name}}'} work in notes.</>, <>Select tickets in the list to run a scenario on all of them.</>] },
+        element: () => <ScenariosList />,
       },
     ],
   },

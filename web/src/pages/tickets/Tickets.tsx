@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  AlertCircle, Bookmark, BookmarkPlus, Check, CheckCircle2, ChevronDown, Filter, Mail, MailOpen, PanelLeftOpen, RefreshCw, ShieldOff, X,
+  AlertCircle, Bookmark, BookmarkPlus, Check, CheckCircle2, ChevronDown, Filter, Mail, MailOpen, PanelLeftOpen, RefreshCw, ShieldOff, X, Wand2,
 } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
@@ -8,7 +8,8 @@ import { FormError } from '../../auth/AuthLayout'
 import { get, patch, post } from '../../lib/api'
 import { ago, initials } from '../../lib/format'
 import { dueState, useNow } from '../../components/Sla'
-import type { Mailbox, SavedView, Tag, Teammate, Ticket, TicketField, TicketGroup, TicketStatus } from '../../lib/types'
+import type { Mailbox, SavedView, Scenario, Tag, Teammate, Ticket, TicketField, TicketGroup, TicketStatus } from '../../lib/types'
+import { useScenarios } from '../settings/scenarios/ScenariosList'
 import { optionLabel, personName, useTeam, useTeams } from '../../lib/team'
 import { useAccess } from '../../lib/access'
 import { BASE_PANEL_KEYS, DUE_LABEL, FILTER_KEYS as BASE_FILTER_KEYS, FilterPanel, filterable, isFieldKey, type Filters } from './TicketFilters'
@@ -112,6 +113,17 @@ export function Tickets() {
       setSelected(new Set(held))
       setBulkNote(held.length ? `${r.updated} updated. ${held.length} ticket${held.length === 1 ? '' : 's'} need${held.length === 1 ? 's' : ''} required fields filled in before resolving; still selected.` : null)
       refreshAll()
+    },
+  })
+  const scenarios = useScenarios()
+  const [armedScenario, setArmedScenario] = useState<Scenario | null>(null)
+  const bulkScenario = useMutation({
+    mutationFn: (sc: Scenario) => post<{ updated: number; needs_fields: number[] }>('/api/tickets/bulk-scenario', { ids: [...selected], scenario_id: sc.id }).then((r) => ({ r, sc })),
+    onSuccess: ({ r, sc }) => {
+      const held = r.needs_fields ?? []
+      setSelected(new Set(held)); setArmedScenario(null)
+      setBulkNote(`Ran “${sc.name}” on ${r.updated} ticket${r.updated === 1 ? '' : 's'}.${held.length ? ` ${held.length} need${held.length === 1 ? 's' : ''} required fields filled in first; still selected.` : ''}`)
+      refreshAll(); qc.invalidateQueries({ queryKey: ['scenarios'] })
     },
   })
   const sync = useMutation({
@@ -258,6 +270,13 @@ export function Tickets() {
             groupName={(id) => id === 'none' ? 'Ungrouped' : groups.data?.items.find((g) => String(g.id) === id)?.name ?? id} />
         </div>
 
+        {/* Result of the last bulk action, once nothing is selected any more */}
+        {selected.size === 0 && bulkNote && (
+          <div className="flex items-center gap-2 border-b border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900 md:px-5" role="status">
+            <Check size={14} /><span className="flex-1">{bulkNote}</span>
+            <button className="p-1" onClick={() => setBulkNote(null)} aria-label="Dismiss"><X size={14} /></button>
+          </div>
+        )}
         {/* Bulk bar */}
         {selected.size > 0 && (
           <div className="flex flex-wrap items-center gap-1.5 border-b border-brand-200 bg-brand-50 px-3 py-2 text-sm md:px-5" role="toolbar" aria-label="Bulk actions">
@@ -289,8 +308,20 @@ export function Tickets() {
             <button className="btn-ghost py-1" onClick={() => bulk.mutate({ patch: { unread: true } })} title="Mark as unread"><Mail size={14} />Unread</button>
             <button className="btn-ghost py-1" onClick={() => bulk.mutate({ patch: { status: 'resolved' } })}><CheckCircle2 size={14} />Resolve</button>
             <button className="btn-ghost py-1 text-red-600" onClick={() => bulk.mutate({ patch: { status: 'spam' } })}><ShieldOff size={14} />Spam</button>
-            <button className="btn-ghost ml-auto py-1" onClick={() => setSelected(new Set())}><X size={14} />Clear</button>
-            <FormError error={bulk.error} />
+            {(scenarios.data?.length ?? 0) > 0 && (armedScenario ? (
+              <span className="flex items-center gap-1.5 rounded-md bg-violet-50 px-2 py-0.5 text-sm text-violet-900" role="group" aria-label="Confirm scenario">
+                <Wand2 size={14} />Run “{armedScenario.name}” on {selected.size}?
+                <button className="btn-primary py-0.5 text-xs" disabled={bulkScenario.isPending} onClick={() => bulkScenario.mutate(armedScenario)}>{bulkScenario.isPending ? 'Running…' : 'Run'}</button>
+                <button className="btn-ghost py-0.5 text-xs" onClick={() => setArmedScenario(null)}>Cancel</button>
+              </span>
+            ) : (
+              <select className="input w-auto py-1 text-sm" value="" aria-label="Run scenario"
+                onChange={(e) => setArmedScenario(scenarios.data?.find((x) => String(x.id) === e.target.value) ?? null)}>
+                <option value="">Run scenario…</option>{scenarios.data?.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+              </select>
+            ))}
+            <button className="btn-ghost ml-auto py-1" onClick={() => { setSelected(new Set()); setArmedScenario(null) }}><X size={14} />Clear</button>
+            <FormError error={bulk.error || bulkScenario.error} />
             {bulkNote && <p className="w-full text-xs text-amber-800" role="status">{bulkNote}</p>}
           </div>
         )}

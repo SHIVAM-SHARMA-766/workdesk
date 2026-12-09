@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { ChevronDown, MailCheck, MailWarning, MailX, Paperclip, StickyNote } from 'lucide-react'
+import { ChevronDown, MailCheck, MailWarning, MailX, Paperclip, StickyNote, Zap } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { ago, bytes, initials } from '../../lib/format'
 import type { Message } from '../../lib/types'
@@ -47,7 +47,7 @@ function NoticeCard({ m }: { m: Message }) {
           <div className="border-t border-zinc-100 px-4 py-3 text-sm">
             <p className="mb-2 text-xs text-zinc-500">Subject: <span className="text-zinc-800">{m.subject}</span></p>
             <p className="whitespace-pre-wrap text-zinc-700">{m.text}</p>
-            <p className="mt-3 text-[11px] text-zinc-400">Sent by workdesk from your customer notification settings. It does not count as a response for SLA.</p>
+            <p className="mt-3 text-[11px] text-zinc-400">Sent by workdesk (customer notifications or an automation rule). It does not count as a response for SLA.</p>
           </div>
         )}
       </div>
@@ -108,7 +108,7 @@ function NoteCard({ m }: { m: Message }) {
       <div className="min-w-0 flex-1 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm">
         <p className="mb-1.5 flex flex-wrap items-center gap-x-1.5 text-sm">
           <StickyNote size={13} className="text-amber-600" /><span className="font-medium text-amber-800">Private note</span>
-          {m.author_name && <span className="text-zinc-600">by {m.author_name}</span>}
+          {m.author_name ? <span className="text-zinc-600">by {m.author_name}</span> : m.from_name && <span className="inline-flex items-center gap-1 text-zinc-600"><Zap size={11} className="text-amber-500" />{m.from_name}</span>}
           <span className="text-zinc-400">·</span><When iso={m.sent_at} />
           {m.from_issue_key && (
             <Link to={m.from_issue_url} className="ml-auto inline-flex items-center gap-1 rounded bg-white px-1.5 py-0.5 text-[11px] font-medium text-brand-700 ring-1 ring-amber-200 hover:underline"

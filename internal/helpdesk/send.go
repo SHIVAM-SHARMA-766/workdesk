@@ -393,31 +393,33 @@ func (s *Service) Reply(ctx context.Context, ticketID int64, in ReplyInput) (*Me
 	}
 	var id int64
 	err = pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
-		var err error
-		if id, err = recordOutbound(ctx, tx, ticketID, mb, sm); err != nil {
-			return err
-		}
-		var before, after string
-		if err := tx.QueryRow(ctx, `SELECT status FROM tickets WHERE id=$1`, ticketID).Scan(&before); err != nil {
-			return err
-		}
-		if err := tx.QueryRow(ctx, `UPDATE tickets SET message_count = message_count + 1, last_message_at=$2, last_outbound_at=$2,
+		return withEvents(ctx, tx, ticketID, performerOf(ctx), []Event{{Type: "agent_replied"}}, func() error {
+			var err error
+			if id, err = recordOutbound(ctx, tx, ticketID, mb, sm); err != nil {
+				return err
+			}
+			var before, after string
+			if err := tx.QueryRow(ctx, `SELECT status FROM tickets WHERE id=$1`, ticketID).Scan(&before); err != nil {
+				return err
+			}
+			if err := tx.QueryRow(ctx, `UPDATE tickets SET message_count = message_count + 1, last_message_at=$2, last_outbound_at=$2,
 			unread=false, status = CASE WHEN status IN ('new','open') THEN 'pending' ELSE status END,
 			follow_up_at=$3, updated_at=now() WHERE id=$1 RETURNING status`, ticketID, sm.at, followUpAt(sm.at, in.FollowUpDays)).Scan(&after); err != nil {
-			return err
-		}
-		// The reply stops the response clock; Waiting on them may pause the rest.
-		if err := slaOutbound(ctx, tx, ticketID, sm.at); err != nil {
-			return err
-		}
-		if err := slaTransition(ctx, tx, ticketID, before, after, s.now()); err != nil {
-			return err
-		}
-		act := map[string]any{"to": reqEmail}
-		if len(flagged) > 0 {
-			act["despite_bounce"] = flagged
-		}
-		return activity.Record(ctx, tx, "ticket", ticketID, "replied", act)
+				return err
+			}
+			// The reply stops the response clock; Waiting on them may pause the rest.
+			if err := slaOutbound(ctx, tx, ticketID, sm.at); err != nil {
+				return err
+			}
+			if err := slaTransition(ctx, tx, ticketID, before, after, s.now()); err != nil {
+				return err
+			}
+			act := map[string]any{"to": reqEmail}
+			if len(flagged) > 0 {
+				act["despite_bounce"] = flagged
+			}
+			return activity.Record(ctx, tx, "ticket", ticketID, "replied", act)
+		})
 	})
 	if err != nil {
 		// Mail already left; surface the DB problem but say so.
@@ -504,6 +506,21 @@ func (s *Service) AddNote(ctx context.Context, ticketID int64, body string) (*Me
 	}
 	var id int64
 	err := pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+		return withEvents(ctx, tx, ticketID, performerOf(ctx), []Event{{Type: "note_added"}}, func() error {
+			var err error
+			id, err = s.addNoteTx(ctx, tx, ticketID, body)
+			return err
+		})
+	})
+	if err != nil {
+		return nil, err
+	}
+	return s.message(ctx, id)
+}
+
+func (s *Service) addNoteTx(ctx context.Context, tx pgx.Tx, ticketID int64, body string) (int64, error) {
+	var id int64
+	err := func() error {
 		if err := tx.QueryRow(ctx, `INSERT INTO messages (ticket_id, mailbox_id, direction, text_body, sent_at, author_id)
 			SELECT id, mailbox_id, 'note', $2, $3, nullif($4::bigint, 0) FROM tickets WHERE id=$1 RETURNING id`, ticketID, body, s.now(), access.User(ctx)).Scan(&id); err != nil {
 			return err
@@ -515,9 +532,6 @@ func (s *Service) AddNote(ctx context.Context, ticketID int64, body string) (*Me
 			return err
 		}
 		return activity.Record(ctx, tx, "ticket", ticketID, "note_added", nil)
-	})
-	if err != nil {
-		return nil, err
-	}
-	return s.message(ctx, id)
+	}()
+	return id, err
 }

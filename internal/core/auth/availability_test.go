@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/notify"
 	"testing"
 	"time"
 
@@ -63,7 +64,7 @@ func TestAvailabilityAndPrefs(t *testing.T) {
 	}
 	var stored map[string]map[string]bool
 	pool.QueryRow(ctx, `SELECT notify_prefs FROM users WHERE id=$1`, asha.UserID).Scan(&stored)
-	if !stored["ticket_new"]["email"] || !stored["ticket_new"]["app"] || !stored["assigned"]["email"] || len(stored) != 5 {
+	if !stored["ticket_new"]["email"] || !stored["ticket_new"]["app"] || !stored["assigned"]["email"] || len(stored) != len(notify.Events) {
 		t.Fatalf("stored prefs: %v", stored)
 	}
 }

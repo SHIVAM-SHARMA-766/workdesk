@@ -51,11 +51,20 @@ Freshdesk-style “Ticket fields” in Settings, used everywhere a ticket is.
 - [x] Preferences: per event, in-app and email, under the master email switch; notifications page shows the new kinds
 - [x] Tests: Go (teams, coverage, team round-robin, away rules, inbound alerts, mentions, preferences) and browser (e2e/teams.cjs)
 
+## WD-5 Automation on update and on time; scenarios (FEATURES: AU-02/03/08/10/13/20) — done 2026-12-09
+
+- [x] Rules have a trigger: new email (as before), ticket updated, or scheduled; Settings → Rules has a tab per trigger with its own templates
+- [x] Ticket updated: when status / priority / project / group / assignee changes, a tag is added, a note is added, an agent replies or the customer replies, done by anyone / an agent / the customer / the system, and the ticket matches conditions; runs inside the change, and changes made by rules raise no new events (no loops)
+- [x] Scheduled: every 5 minutes on open tickets, conditions on hours since created / in this status / since the customer or an agent last replied / overdue for response or resolution / until resolution is due; acts once per ticket and again only after the ticket stops matching
+- [x] New actions: notify people (assignee, team, named agents, with a message), add a private note signed by the rule, email the customer (subject and body with placeholders, same safety skips as notifications), remove a tag, unassign
+- [x] Editor preview counts matching tickets, warns when the rule emails customers, and says how many were already handled
+- [x] Scenarios: shared (admins) or personal, own create / edit page under Settings → Scenarios; run from the ticket toolbar or on selected tickets in the list (two-step confirm); fields first, one transaction per ticket, required fields reported; "scenario applied" in history
+- [x] Tests: Go (validation, conditions, update rules, no loop, performer, time rules fire / once / re-arm / email, scenario permissions and bulk) and browser (e2e/automation.cjs)
+
 ## Next (from docs/FEATURES.md, in order)
 
-Next up: WD-5.
+Next up: WD-6.
 
-- WD-5 Automation on ticket update and on time; scenarios (one-click macros)
 - WD-6 Reports: overview, response / resolution times, SLA, workload, backlog, CSV export
 - WD-7 Task page of its own (history, markdown, attachments, reporter); epics that hold issues; story points
 - WD-8 Smaller gaps: merge, watchers, forward and BCC, shared views, collision detection, audit page, custom statuses, full export
