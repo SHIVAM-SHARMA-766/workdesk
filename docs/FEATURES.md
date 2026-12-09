@@ -4,7 +4,7 @@ Updated 2026-12-09. **Done** = shipped and tested. **Partial** = works but short
 
 ## Summary
 
-**334 items: 125 done (37%), 47 partial, 55 next, 107 later.**
+**334 items: 144 done (43%), 44 partial, 39 next, 107 later.**
 
 | Area | Items | Done | Partial | Next | Later |
 |---|---|---|---|---|---|
@@ -152,20 +152,20 @@ Agreed with the owner on 2026-12-09: these stay out until the core is complete.
 
 | ID | Feature | Status | Notes |
 |---|---|---|---|
-| SLA-01 | SLA policies | Next | Settings → SLA policies |
-| SLA-02 | First response | Partial | Fixed per priority + group override |
-| SLA-03 | Resolution time | Next |  |
-| SLA-04 | Next response | Next |  |
-| SLA-05 | Per priority | Partial | Fixed values today |
-| SLA-06 | Per customer | Next | Per project (client) |
-| SLA-07 | Business hours | Next |  |
-| SLA-08 | Holidays | Next |  |
-| SLA-09 | Countdown | Done | Response due on cards and ticket |
-| SLA-10 | Breach detection | Done | Overdue view |
-| SLA-11 | Warning | Next | Notification before breach |
-| SLA-12 | Escalation | Next |  |
-| SLA-13 | Pause | Partial | Clock stops while Waiting/Snoozed |
-| SLA-14 | Multiple policies | Next |  |
+| SLA-01 | SLA policies | Done | Settings → SLA policies, ordered, first match wins, default catches the rest |
+| SLA-02 | First response | Done | Per priority |
+| SLA-03 | Resolution time | Done | Per priority |
+| SLA-04 | Next response | Done | After each customer reply |
+| SLA-05 | Per priority | Done | Fixed values today |
+| SLA-06 | Per customer | Done | Per project (client), group or type |
+| SLA-07 | Business hours | Done | Business-hours calendars with time zones |
+| SLA-08 | Holidays | Done | Holidays per calendar |
+| SLA-09 | Countdown | Done | Live countdowns on ticket, cards and list pane |
+| SLA-10 | Breach detection | Done | Overdue view, filters, breach flags |
+| SLA-11 | Warning | Done | Reminder before due to the assignee |
+| SLA-12 | Escalation | Done | Up to four escalation levels, response and resolution |
+| SLA-13 | Pause | Done | Pause while waiting; paused working time added back |
+| SLA-14 | Multiple policies | Done |  |
 | SLA-15 | SLA reports | Next | With reports |
 
 ## 6. Automation
@@ -180,7 +180,7 @@ Agreed with the owner on 2026-12-09: these stay out until the core is complete.
 | AU-06 | Auto-categorise | Done | Gmail tab + rule action “Set field” (Type) |
 | AU-07 | Auto-tag | Done |  |
 | AU-08 | Auto-ack | Next |  |
-| AU-09 | Auto-escalation | Next | With SLA |
+| AU-09 | Auto-escalation | Done | SLA escalation |
 | AU-10 | Reminders | Next |  |
 | AU-11 | Auto-reopen | Done |  |
 | AU-12 | Auto-close | Done | Per group, after N quiet days |
@@ -276,9 +276,9 @@ Contacts exist from the interview CRM; they need reshaping into customers.
 | NT-03 | Reassignment | Done |  |
 | NT-04 | Customer reply | Next | To the assignee |
 | NT-05 | Mentions | Next |  |
-| NT-06 | SLA warning | Next |  |
-| NT-07 | SLA breach | Next |  |
-| NT-08 | Escalation | Next |  |
+| NT-06 | SLA warning | Done | In-app + email |
+| NT-07 | SLA breach | Done | Escalation on breach |
+| NT-08 | Escalation | Done |  |
 | NT-09 | Resolution (to customer) | Later |  |
 | NT-10 | Closure (to customer) | Later |  |
 | NT-11 | Email | Done |  |
@@ -388,14 +388,14 @@ Email is the product; other channels later.
 | AD-09 | Custom ticket fields | Done | Settings → Ticket fields |
 | AD-10 | Custom statuses | Next |  |
 | AD-11 | Custom forms | Later |  |
-| AD-12 | Business hours | Next |  |
-| AD-13 | Holidays | Next |  |
+| AD-12 | Business hours | Done | Settings → Business hours |
+| AD-13 | Holidays | Done |  |
 | AD-14 | Shifts | Later |  |
 | AD-15 | Email config | Done |  |
 | AD-16 | Portal config | Later |  |
 | AD-17 | Notification config | Partial | Per person |
 | AD-18 | Automation config | Done |  |
-| AD-19 | SLA config | Next |  |
+| AD-19 | SLA config | Done |  |
 | AD-20 | Audit log | Partial | Recorded; no audit page yet |
 | AD-21 | Login history | Done | Per agent, with IP |
 | AD-22 | Session management | Partial | Sign out everywhere; no device list |

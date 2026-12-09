@@ -19,11 +19,21 @@ Freshdesk-style “Ticket fields” in Settings, used everywhere a ticket is.
 - [x] WD-1.8 Rules: new action “Set field” (Type and custom fields). (A condition on Type is not offered: rules run when a ticket is created, before anyone sets it.)
 - [x] WD-1.9 Tests: Go (API, validation, required-on-resolve, filters, rules, scopes) and browser (settings pages, ticket page, filters, bulk).
 
+## WD-2 SLA policies, business hours and holidays (FEATURES: SLA-01…14, AD-12/13/19) — done 2026-12-09
+
+- [x] Settings → SLA policies: list in matching order + a page per policy (conditions on projects, groups and type; per-priority first response, next response and resolution; business or calendar time)
+- [x] Business hours: time zone, working days and hours, holidays (Settings → Business hours, a page per calendar)
+- [x] Engine: due times from facts (clock starts + paused working minutes); pause while waiting/snoozed/resolved; next response after a customer reply; re-time on priority, project, group, type, rules, policy or calendar edits
+- [x] Ticket page, cards and list pane: first/next response and resolution due with live countdowns, paused and missed-target states, policy name
+- [x] Views and filters: Overdue covers resolution; due filters for response / resolution overdue and missed targets; sort by nearest due
+- [x] Reminder before due to the assignee; up to four escalation levels for responses and resolutions (in-app + email); breach flags for reports
+- [x] Migration: group response targets became policies; default policy keeps the old targets; running response clocks kept
+- [x] Tests: business-hours maths (weekends, holidays, midnight shifts, DST), a full lifecycle test, browser test e2e/sla.cjs
+
 ## Next (from docs/FEATURES.md, in order)
 
-Next up: WD-2.
+Next up: WD-3.
 
-- WD-2 SLA policies, business hours and holidays (resolution and next-response targets, warnings, escalation)
 - WD-3 Customer email: auto-acknowledgement, event templates, bounce handling
 - WD-4 Teams (agent groups) and availability; new-ticket and customer-reply notifications; @mentions
 - WD-5 Automation on ticket update and on time; scenarios (one-click macros)

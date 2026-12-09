@@ -23,6 +23,8 @@ import { Notifications } from './pages/Notifications'
 import { RuleEditor } from './pages/settings/rules/RuleEditor'
 import { AgentEditor } from './pages/settings/team/AgentEditor'
 import { FieldEditor } from './pages/settings/fields/FieldEditor'
+import { PolicyEditor } from './pages/settings/sla/PolicyEditor'
+import { BusinessHoursEditor } from './pages/settings/sla/BusinessHours'
 import { SettingsHome, SettingsLayout, SettingsPage } from './pages/settings/Settings'
 
 // Excalidraw is large: load it only when a drawing is opened.
@@ -71,6 +73,10 @@ export function App() {
           <Route index element={<SettingsHome />} />
           <Route path="agents/new" element={<AdminOnly><AgentEditor /></AdminOnly>} />
           <Route path="agents/:agentId" element={<AdminOnly><AgentEditor /></AdminOnly>} />
+          <Route path="sla-policies/new" element={<AdminOnly><PolicyEditor /></AdminOnly>} />
+          <Route path="sla-policies/:policyId" element={<AdminOnly><PolicyEditor /></AdminOnly>} />
+          <Route path="business-hours/new" element={<AdminOnly><BusinessHoursEditor /></AdminOnly>} />
+          <Route path="business-hours/:calendarId" element={<AdminOnly><BusinessHoursEditor /></AdminOnly>} />
           <Route path="ticket-fields/new" element={<AdminOnly><FieldEditor /></AdminOnly>} />
           <Route path="ticket-fields/:fieldId" element={<AdminOnly><FieldEditor /></AdminOnly>} />
           <Route path="rules/new" element={<AdminOnly><RuleEditor /></AdminOnly>} />

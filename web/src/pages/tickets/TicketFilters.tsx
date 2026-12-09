@@ -18,7 +18,10 @@ export const filterable = (fs: TicketField[]) => fs.filter((f) => f.in_filters &
 export const BASE_PANEL_KEYS = ['q', 'assignee', 'projects', 'groups', 'status', 'priority', 'category', 'mailbox', 'tag', 'from', 'to', 'due', 'unread'] as const
 
 export const CATEGORIES = [['primary', 'Primary'], ['updates', 'Updates'], ['promotions', 'Promotions'], ['social', 'Social'], ['forums', 'Forums']] as const
-export const DUE_LABEL: Record<string, string> = { overdue: 'Overdue', today: 'Due today', none: 'No response target' }
+export const DUE_LABEL: Record<string, string> = {
+  overdue: 'Overdue (any target)', response_overdue: 'Response overdue', resolution_overdue: 'Resolution overdue', today: 'Due today',
+  breached: 'Missed a target', none: 'No SLA target',
+}
 
 const CREATED_PRESETS: { key: string; label: string; days?: number }[] = [
   { key: '', label: 'Any time' }, { key: 'today', label: 'Today', days: 0 }, { key: '7', label: 'Last 7 days', days: 7 },
@@ -114,7 +117,7 @@ export function FilterPanel({ f, set, onClose, mailboxes, tags, fieldKeys = [] }
         <Field label="Status" options={statusOpts} value={d.status ?? ''} onChange={put('status')} placeholder="Follows the view"
           hint={d.status ? 'Picked statuses replace the view’s own rule' : undefined} />
         <Field label="Priority" options={priorityOpts} value={d.priority ?? ''} onChange={put('priority')} placeholder="Any priority" />
-        <Field label="Response due" options={dueOpts} value={d.due ?? ''} onChange={put('due')} single />
+        <Field label="SLA" options={dueOpts} value={d.due ?? ''} onChange={put('due')} single />
         <div>
           <Field label="Created" options={createdOpts} value={custom ? 'custom' : presetOf(d.from, d.to)} single
             onChange={(v) => {

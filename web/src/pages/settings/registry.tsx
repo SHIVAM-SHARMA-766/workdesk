@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import {
-  Building2, CalendarClock, CircleUser, ClipboardList, FolderKanban, Info, Keyboard, KanbanSquare, Mail, MessageSquareText, Rss, Scissors, ShieldCheck, Tags, UsersRound, Workflow,
+  Building2, CalendarClock, CircleUser, ClipboardList, Clock, Gauge, FolderKanban, Info, Keyboard, KanbanSquare, Mail, MessageSquareText, Rss, Scissors, ShieldCheck, Tags, UsersRound, Workflow,
   type LucideIcon,
 } from 'lucide-react'
 import type { ReactNode } from 'react'
@@ -17,6 +17,8 @@ import { TagsSection } from './TagsSection'
 import { TemplatesSection } from './TemplatesSection'
 import { AgentsList } from './team/AgentsList'
 import { FieldsList } from './fields/FieldsList'
+import { PoliciesList } from './sla/PoliciesList'
+import { BusinessHoursList } from './sla/BusinessHours'
 import { OrganisationSection, ProfileSection } from './team/OrgSections'
 import { useAccess } from '../../lib/access'
 
@@ -88,6 +90,18 @@ export const GROUPS: SettingGroup[] = [
         desc: 'Tag, prioritise or close incoming email automatically',
         about: 'Every incoming email runs through these rules, top to bottom. Each rule matches when all (or any) of its conditions hold, then moves, tags or prioritises the ticket.',
         element: () => <RulesList />,
+      },
+      {
+        key: 'sla-policies', title: 'SLA policies', icon: Gauge, keywords: 'sla service level response resolution due overdue escalation reminder targets priority',
+        desc: 'Response and resolution targets, reminders and escalation',
+        about: 'How fast tickets must be answered and resolved, per priority, for each client or kind of ticket. The first matching policy applies; the default covers the rest.',
+        help: { title: 'Setting good targets', points: [<>Start with the default policy; add one per client only when a client has different terms.</>, <>Order matters: put narrow policies (one client, one type) above broad ones.</>, <>Use business hours for office-hours support and calendar hours for 24×7 promises.</>, <>Keep “Pause while waiting” on so time spent waiting on the customer does not count.</>, <>Add an escalation to a lead so missed targets never go unseen.</>] },
+        element: () => <PoliciesList />,
+      },
+      {
+        key: 'business-hours', title: 'Business hours', icon: Clock, keywords: 'working hours office time zone holidays calendar weekend sla',
+        desc: 'Working days, hours and holidays for SLA clocks',
+        element: () => <BusinessHoursList />,
       },
       {
         key: 'templates', help: { title: 'Replies you send often', points: [<>Insert a template from the reply box in any ticket.</>, <>Variables like {'{{requester.first_name}}'} are filled from the ticket.</>, <>Keep one template per situation: confirm a slot, ask for details, close the loop.</>] }, title: 'Reply templates', icon: MessageSquareText, keywords: 'canned responses snippets macros reply',

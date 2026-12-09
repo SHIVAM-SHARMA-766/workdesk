@@ -112,6 +112,8 @@ lands a box, migrate by restoring the latest backup there.
 
 - **Ticket fields** (`internal/helpdesk/fields.go`): `ticket_fields` (built-in Type has `system_key='type'`) and values in `tickets.fields` (JSON by field id; dropdown values are choice ids, so renames never touch tickets). Validation per kind and per project; required-when-resolving checked in `UpdateTicket` for people (rules and auto-resolve are not held back); filters `?f<id>=` resolved to SQL by kind; rule action `set_field`.
 
+- **SLA** (`internal/helpdesk/sla_*.go`, `bizhours.go`): `business_calendars` (24×7, or weekly hours in a time zone minus holidays; `Calendar.Add/Between` are DST-safe) and `sla_policies` (first active match on projects/groups/type, else the default; per-priority first/next/resolution minutes in business or clock time; pause while waiting; reminder; escalation levels). Tickets keep facts — `resp_started_at`, `res_started_at`, paused working minutes, `sla_paused_at` — and `recomputeSLA` derives `sla_due_at` (current response) and `resolution_due` from them on every event (mail in/out, status, priority/project/group/type, rules, background jobs, policy/calendar edits). `SLAAlerts` in the runner sends reminders and escalations once per due time and sets breach flags.
+
 ### 4.3 Boards (Jira/Trello-like)
 - Projects → issues (type, status, priority, assignee=me, labels, due date, estimate, subtasks, checklists).
 - Views: Kanban (drag-drop, WIP limits), list, calendar; simple sprints/milestones.

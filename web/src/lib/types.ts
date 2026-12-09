@@ -106,6 +106,14 @@ export interface Ticket {
   assignee_id: number | null
   assignee_name: string
   fields: Record<string, unknown>
+  resolution_due: string | null
+  sla_policy_id: number | null
+  sla_policy_name: string
+  first_response: boolean
+  first_responded_at: string | null
+  sla_paused: boolean
+  response_breached: boolean
+  resolution_breached: boolean
 }
 
 // Someone work can be assigned to (GET /api/agents, as any signed-in person sees it).
@@ -129,7 +137,6 @@ export interface TicketGroup {
   color: string
   description: string
   position: number
-  sla_hours: number | null
   auto_resolve_days: number | null
   open: number
   total: number
@@ -392,4 +399,36 @@ export interface TicketField {
   archived: boolean
   used: number
   created_at: string
+}
+
+export interface SlaTarget { first: number; next: number; resolve: number; business: boolean }
+export interface SlaEscalation { after: number; users: number[] }
+export interface SlaPolicy {
+  id: number
+  name: string
+  description: string
+  position: number
+  active: boolean
+  is_default: boolean
+  calendar_id: number
+  project_ids: number[] | null
+  group_ids: number[] | null
+  type_ids: string[] | null
+  targets: Record<'urgent' | 'high' | 'normal' | 'low', SlaTarget>
+  pause_on_waiting: boolean
+  remind_before: number
+  escalations: { response: SlaEscalation[]; resolution: SlaEscalation[] }
+  open_tickets: number
+  updated_at: string
+}
+export interface DaySpan { open: boolean; start: number; end: number }
+export interface BusinessCalendar {
+  id: number
+  name: string
+  time_zone: string
+  all_day: boolean
+  week: DaySpan[] // Sunday first
+  holidays: { date: string; name: string }[]
+  is_default: boolean
+  policies: number
 }

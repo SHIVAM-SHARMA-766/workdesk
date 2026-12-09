@@ -6,7 +6,8 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { FormError } from '../../auth/AuthLayout'
 import { get, patch, post } from '../../lib/api'
-import { ago, initials, slaLabel } from '../../lib/format'
+import { ago, initials } from '../../lib/format'
+import { dueState, useNow } from '../../components/Sla'
 import type { Mailbox, SavedView, Tag, Teammate, Ticket, TicketField, TicketGroup, TicketStatus } from '../../lib/types'
 import { personName, useTeam } from '../../lib/team'
 import { useAccess } from '../../lib/access'
@@ -332,7 +333,11 @@ function TicketRow({ t, index, active, selected, onToggle, onOpen, groupsByProje
   onQuick: (body: Record<string, unknown>) => void
 }) {
   const who = t.requester_name || t.requester_email
-  const sla = t.sla_due_at && ['new', 'open'].includes(t.status) ? slaLabel(t.sla_due_at) : null
+  const now = useNow()
+  const resp = t.sla_due_at && ['new', 'open'].includes(t.status) ? dueState(t.sla_due_at, now) : null
+  const res = t.resolution_due && ['new', 'open'].includes(t.status) ? dueState(t.resolution_due, now) : null
+  const overdue = resp?.level === 'overdue' || res?.level === 'overdue'
+  const dueTone = (l?: string) => (l === 'overdue' ? 'font-medium text-red-600' : l === 'soon' ? 'font-medium text-amber-600' : '')
   const groupValue = t.group_id ? `g${t.group_id}` : t.project_id ? `p${t.project_id}` : ''
   const stop = (e: React.SyntheticEvent) => e.stopPropagation()
   return (
@@ -346,7 +351,8 @@ function TicketRow({ t, index, active, selected, onToggle, onOpen, groupsByProje
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-1.5 empty:hidden">
           {t.unread && t.status !== 'new' && t.message_count > 1 && <Badge cls="bg-violet-100 text-violet-800">They replied</Badge>}
-          {sla?.level === 'overdue' && <Badge cls="bg-red-100 text-red-700">Overdue</Badge>}
+          {overdue && <Badge cls="bg-red-100 text-red-700">Overdue</Badge>}
+          {t.sla_paused && (t.status === 'pending' || t.status === 'snoozed') && <Badge cls="bg-violet-50 text-violet-700">SLA paused</Badge>}
           {t.status === 'snoozed' && <Badge cls="bg-violet-100 text-violet-800">Snoozed</Badge>}
           {typeField && fieldText(typeField, t.fields?.[String(typeField.id)]) && <Badge cls="bg-sky-50 text-sky-800">{fieldText(typeField, t.fields[String(typeField.id)])}</Badge>}
           {t.category && <Badge cls="bg-zinc-100 text-zinc-600">{CATEGORY_LABEL[t.category]}</Badge>}
@@ -362,7 +368,8 @@ function TicketRow({ t, index, active, selected, onToggle, onOpen, groupsByProje
           <span className="truncate font-medium text-zinc-600">{who}</span>
           <span>· Created {ago(t.created_at)}</span>
           {t.last_message_at !== t.created_at && <span>· Updated {ago(t.last_message_at)}</span>}
-          {sla && <span className={sla.level === 'overdue' ? 'font-medium text-red-600' : sla.level === 'soon' ? 'font-medium text-amber-600' : ''}>· Response {sla.text.toLowerCase()}</span>}
+          {resp && <span className={dueTone(resp.level)}>· {t.first_response ? 'First response' : 'Response'} {resp.text}</span>}
+          {res && <span className={dueTone(res.level)}>· Resolution {res.text}</span>}
           <span className="md:hidden">· {STATUS_LABEL[t.status]}</span>
         </p>
       </div>

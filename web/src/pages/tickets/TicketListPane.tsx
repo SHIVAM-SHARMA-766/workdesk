@@ -5,6 +5,7 @@ import { get } from '../../lib/api'
 import { initials } from '../../lib/format'
 import type { Ticket } from '../../lib/types'
 import { PRIORITY_DOT, VIEW_LABEL } from './shared'
+import { nearestDue } from '../../components/Sla'
 
 const SORT_LABEL: Record<string, string> = { '': 'Last activity', created: 'Date created', due: 'Due soonest', priority: 'Priority' }
 
@@ -54,7 +55,8 @@ export function TicketListPane({ search, currentId, onOpen, onCollapse, onIds }:
         {list.data && items.length === 0 && <li className="p-4 text-sm text-zinc-500">No tickets in this list.</li>}
         {items.map((t) => {
           const active = t.id === currentId
-          const due = t.status === 'new' || t.status === 'open' ? dueChip(t.sla_due_at) : null
+          const nd = nearestDue(t)
+          const due = nd ? { ...dueChip(nd.iso)!, what: nd.what } : null
           return (
             <li key={t.id}>
               <button ref={active ? activeRef : undefined} onClick={() => onOpen(t.id)} aria-current={active ? 'page' : undefined} data-pane-ticket={t.id}
@@ -66,7 +68,7 @@ export function TicketListPane({ search, currentId, onOpen, onCollapse, onIds }:
                   <span className="flex items-center gap-1.5">
                     <span className="truncate text-xs text-zinc-500">{t.requester_name || t.requester_email}</span>
                     {due && (
-                      <span className={`ml-auto flex shrink-0 items-center gap-0.5 text-[11px] ${due.over ? 'font-medium text-red-600' : 'text-zinc-500'}`} title={due.over ? 'Response overdue' : 'Response due'}>
+                      <span className={`ml-auto flex shrink-0 items-center gap-0.5 text-[11px] ${due.over ? 'font-medium text-red-600' : 'text-zinc-500'}`} title={`${due.what} ${due.over ? 'overdue' : 'due'}`}>
                         <AlarmClock size={11} />{due.text}
                       </span>
                     )}

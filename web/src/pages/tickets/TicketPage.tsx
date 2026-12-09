@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  Activity, AlarmClock, ArrowLeft, Bell, BookOpen, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CornerUpLeft, KanbanSquare, Mail, MailMinus,
+  Activity, ArrowLeft, Bell, BookOpen, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CornerUpLeft, KanbanSquare, Mail, MailMinus,
   MailOpen, MoreVertical, PanelLeftOpen, PanelRightClose, PanelRightOpen, RotateCcw, ShieldOff, StickyNote, X, Zap,
 } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
@@ -8,7 +8,8 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { FormError } from '../../auth/AuthLayout'
 import { ConfirmButton } from '../../components/ConfirmButton'
 import { ApiError, del, get, patch, post, put } from '../../lib/api'
-import { ago, fullTime, slaClass, slaLabel } from '../../lib/format'
+import { ago, fullTime } from '../../lib/format'
+import { SlaBlock } from '../../components/Sla'
 import type { KBSpace, Priority, Project, Tag, Ticket, TicketDetail, TicketField, TicketStatus } from '../../lib/types'
 import { Composer, loadDraft, type ComposeMode } from './Composer'
 import { MessageCard, snoozeOptions } from './Conversation'
@@ -276,7 +277,6 @@ export function TicketPage() {
       </div>
     )
   }
-  const sla = t.sla_due_at ? slaLabel(t.sla_due_at) : null
   const properties = (
     <section className="flex flex-col xl:h-full" aria-label="Properties">
       <div className="flex-1 xl:overflow-y-auto">
@@ -290,15 +290,9 @@ export function TicketPage() {
             <button className="btn-ghost hidden p-1 lg:flex" onClick={togglePanel} aria-label="Hide ticket fields" title="Hide ticket fields"><PanelRightClose size={15} /></button>
           </div>
           <div className="mt-1.5 space-y-1.5 text-xs">
-            {sla && t.sla_due_at && (
-              <p className="flex items-start gap-1.5">
-                <span className={`mt-px rounded px-1 py-px font-medium ${slaClass[sla.level]}`}><AlarmClock size={11} className="inline" /></span>
-                <span><span className="font-medium">{sla.text}</span><span className="block text-zinc-500">{fullTime(t.sla_due_at)}</span></span>
-              </p>
-            )}
+            <SlaBlock t={t} />
             {t.status === 'snoozed' && t.snoozed_until && <p className="text-violet-700">Snoozed until {fullTime(t.snoozed_until)}</p>}
             {t.follow_up_at && <p className="text-sky-700" title="Reopens if they have not replied">Follow up {fullTime(t.follow_up_at)}</p>}
-            {!sla && !t.snoozed_until && !t.follow_up_at && <p className="text-zinc-500">No response target running</p>}
           </div>
         </div>
 
@@ -386,11 +380,7 @@ export function TicketPage() {
               <option value={0}>Ungrouped</option>
               {projectGroups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
             </select>
-            {group && (group.sla_hours || group.auto_resolve_days) && (
-              <p className="mt-1 text-xs text-zinc-500">
-                {[group.sla_hours && `Reply within ${group.sla_hours} h`, group.auto_resolve_days && `auto-resolves after ${group.auto_resolve_days} d quiet`].filter(Boolean).join(' · ')}
-              </p>
-            )}
+            {group?.auto_resolve_days && <p className="mt-1 text-xs text-zinc-500">Auto-resolves after {group.auto_resolve_days} quiet days</p>}
             {projectGroups.length === 0 && eff.project_id !== null && <p className="mt-1 text-xs text-zinc-500">This project has no groups. <Link to="/settings/projects" className="text-brand-600 hover:underline">Add groups</Link></p>}
           </PropField>
           {customFields.length > 0 && (
