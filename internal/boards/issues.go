@@ -47,6 +47,8 @@ type Issue struct {
 	ChecklistTotal int        `json:"checklist_total"`
 	ChecklistDone  int        `json:"checklist_done"`
 	Tags           []TagRef   `json:"tags"`
+	AssigneeID     *int64     `json:"assignee_id"`
+	AssigneeName   string     `json:"assignee_name"`
 }
 
 var (
@@ -62,15 +64,18 @@ const issueSelect = `SELECT i.id, i.project_id, p.key || '-' || i.number, i.numb
 	(SELECT count(*) FROM issue_checklist ck WHERE ck.issue_id = i.id),
 	(SELECT count(*) FROM issue_checklist ck WHERE ck.issue_id = i.id AND ck.done),
 	coalesce((SELECT json_agg(json_build_object('id', tg.id, 'name', tg.name, 'color', tg.color) ORDER BY lower(tg.name))
-	          FROM entity_tags et JOIN tags tg ON tg.id = et.tag_id WHERE et.entity_type = 'issue' AND et.entity_id = i.id), '[]')
-	FROM issues i JOIN projects p ON p.id = i.project_id JOIN board_columns c ON c.id = i.column_id`
+	          FROM entity_tags et JOIN tags tg ON tg.id = et.tag_id WHERE et.entity_type = 'issue' AND et.entity_id = i.id), '[]'),
+	i.assignee_id, coalesce(nullif(au.name, ''), au.email, '')
+	FROM issues i JOIN projects p ON p.id = i.project_id JOIN board_columns c ON c.id = i.column_id
+	LEFT JOIN users au ON au.id = i.assignee_id`
 
 func scanIssue(row pgx.Row) (Issue, error) {
 	var is Issue
 	var tags []byte
 	err := row.Scan(&is.ID, &is.ProjectID, &is.Key, &is.Number, &is.ParentID, &is.Type, &is.Title, &is.Description,
 		&is.ColumnID, &is.ColumnCategory, &is.Position, &is.Priority, &is.DueDate, &is.EstimateHours, &is.SprintID,
-		&is.CompletedAt, &is.CreatedAt, &is.UpdatedAt, &is.SubtaskCount, &is.SubtasksDone, &is.ChecklistTotal, &is.ChecklistDone, &tags)
+		&is.CompletedAt, &is.CreatedAt, &is.UpdatedAt, &is.SubtaskCount, &is.SubtasksDone, &is.ChecklistTotal, &is.ChecklistDone, &tags,
+		&is.AssigneeID, &is.AssigneeName)
 	if err == nil {
 		err = json.Unmarshal(tags, &is.Tags)
 	}
@@ -109,6 +114,8 @@ type BoardFilter struct {
 	Sprint string // "" (active sprint if any, else all) | "all" | "backlog" | id
 	Query  string
 	TagID  int64
+	// Assignee: "me", "none" or a person id; "" = everyone.
+	Assignee string
 }
 
 // Board returns top-level issues for the Kanban view; subtasks are shown as
@@ -153,6 +160,16 @@ func (s *Service) Board(ctx context.Context, projectID int64, f BoardFilter) (*B
 		p := arg(q)
 		conds = append(conds, "(i.search @@ websearch_to_tsquery('simple', "+p+") OR (p.key || '-' || i.number) ILIKE "+p+")")
 	}
+	switch f.Assignee {
+	case "":
+	case "me":
+		conds = append(conds, "i.assignee_id = "+arg(access.User(ctx)))
+	case "none":
+		conds = append(conds, "i.assignee_id IS NULL")
+	default:
+		n, _ := strconv.ParseInt(f.Assignee, 10, 64)
+		conds = append(conds, "i.assignee_id = "+arg(n))
+	}
 	if f.TagID != 0 {
 		conds = append(conds, "EXISTS (SELECT 1 FROM entity_tags et WHERE et.entity_type='issue' AND et.entity_id=i.id AND et.tag_id="+arg(f.TagID)+")")
 	}
@@ -188,6 +205,8 @@ type IssueListFilter struct {
 	Open      bool
 	Query     string
 	Limit     int
+	// Assignee: "me" (the caller), "none" or a person id.
+	Assignee string
 }
 
 func (s *Service) ListIssues(ctx context.Context, f IssueListFilter) ([]Issue, error) {
@@ -208,6 +227,16 @@ func (s *Service) ListIssues(ctx context.Context, f IssueListFilter) ([]Issue, e
 	}
 	if f.Open {
 		conds = append(conds, "i.completed_at IS NULL")
+	}
+	switch f.Assignee {
+	case "":
+	case "me":
+		conds = append(conds, "i.assignee_id = "+arg(access.User(ctx)))
+	case "none":
+		conds = append(conds, "i.assignee_id IS NULL")
+	default:
+		n, _ := strconv.ParseInt(f.Assignee, 10, 64)
+		conds = append(conds, "i.assignee_id = "+arg(n))
 	}
 	if q := strings.TrimSpace(f.Query); q != "" {
 		conds = append(conds, "i.search @@ websearch_to_tsquery('simple', "+arg(q)+")")
@@ -235,6 +264,7 @@ type IssueInput struct {
 	DueDate       *string  `json:"due_date"`       // "" clears
 	EstimateHours *float64 `json:"estimate_hours"` // negative clears
 	SprintID      *int64   `json:"sprint_id"`      // 0 clears
+	AssigneeID    *int64   `json:"assignee_id"`    // 0 unassigns
 }
 
 func (in *IssueInput) validate() error {
@@ -338,6 +368,11 @@ func (s *Service) createIssueTx(ctx context.Context, tx pgx.Tx, projectID int64,
 	if err != nil {
 		return 0, err
 	}
+	if in.AssigneeID != nil && *in.AssigneeID != 0 {
+		if _, err := s.assignTx(ctx, tx, id, *in.AssigneeID); err != nil {
+			return 0, err
+		}
+	}
 	return id, activity.Record(ctx, tx, "issue", id, "created", map[string]any{"number": number})
 }
 
@@ -415,7 +450,17 @@ func (s *Service) UpdateIssue(ctx context.Context, id int64, in IssueInput) (Iss
 		if err != nil {
 			return err
 		}
-		return activity.Record(ctx, tx, "issue", id, "updated", nil)
+		var changes map[string]any
+		if in.AssigneeID != nil {
+			name, err := s.assignTx(ctx, tx, id, *in.AssigneeID)
+			if err != nil {
+				return err
+			}
+			if name != nil {
+				changes = map[string]any{"assignee": *name}
+			}
+		}
+		return activity.Record(ctx, tx, "issue", id, "updated", changes)
 	})
 	if err != nil {
 		return Issue{}, err

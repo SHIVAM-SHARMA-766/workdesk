@@ -253,6 +253,7 @@ func filterFromValues(q url.Values) ListFilter {
 		ProjectID: project, GroupID: group, Statuses: split("status"), Priorities: split("priority"),
 		CreatedGTE: day("from", 0), CreatedLT: day("to", 1), Unread: q.Get("unread") == "1", Sort: q.Get("sort"),
 		ProjectIDs: ids(split("projects")), GroupIDs: ids(split("groups")), Categories: split("category"), Due: q.Get("due"),
+		Assignees: assignees(split("assignee")),
 	}
 }
 
@@ -424,4 +425,22 @@ func (h *Handler) attachment(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox")
 	w.Header().Set("Cache-Control", "private, max-age=86400")
 	_, _ = io.Copy(w, f)
+}
+
+// assignees reads ?assignee=me,none,12: -1 is the caller, 0 is nobody.
+func assignees(vs []string) []int64 {
+	var out []int64
+	for _, v := range vs {
+		switch v {
+		case "me":
+			out = append(out, -1)
+		case "none":
+			out = append(out, 0)
+		default:
+			if n, err := strconv.ParseInt(v, 10, 64); err == nil && n > 0 {
+				out = append(out, n)
+			}
+		}
+	}
+	return out
 }

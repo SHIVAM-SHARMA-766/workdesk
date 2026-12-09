@@ -6,6 +6,7 @@ import { get, post } from '../lib/api'
 import type { KBSpace } from '../lib/types'
 import { useAccess } from '../lib/access'
 import { Popover } from '../pages/tickets/shared'
+import { NotificationBell } from '../pages/Notifications'
 
 // Global header (desktop): search everything and create anything, like
 // Freshdesk's top bar. Search goes to the /search page; nothing pops up.
@@ -22,7 +23,7 @@ export function TopBar({ searchRef }: { searchRef: RefObject<HTMLInputElement | 
           aria-label="Search everything" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') { setQ(''); e.currentTarget.blur() } }} />
         <span className="pointer-events-none absolute right-2 top-1/2 flex -translate-y-1/2 gap-0.5"><kbd className="kbd">Ctrl</kbd><kbd className="kbd">K</kbd></span>
       </form>
-      <div className="ml-auto"><NewMenuIfAllowed /></div>
+      <div className="ml-auto flex items-center gap-2"><NotificationBell /><NewMenuIfAllowed /></div>
     </header>
   )
 }

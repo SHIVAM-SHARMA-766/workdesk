@@ -738,3 +738,45 @@ func (s *Service) UpdateProfile(ctx context.Context, sess *Session, name string)
 func httpxPolicyError(msg string) error {
 	return httpx.NewError(http.StatusBadRequest, "weak_password", msg)
 }
+
+// Assignee checks that someone can be given work in a module: an active,
+// non-viewer person with the module and, when narrowed, the item's ticket
+// project / board (ref). It returns their display name.
+func Assignee(ctx context.Context, q interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}, userID int64, module string, ref *int64) (string, error) {
+	var name, email, role, status string
+	var modules, scoped []string
+	err := q.QueryRow(ctx, `SELECT name, email, role, status, modules, scoped FROM users WHERE id=$1`, userID).
+		Scan(&name, &email, &role, &status, &modules, &scoped)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", httpx.NewError(http.StatusBadRequest, "invalid_assignee", "That person is not on the team.")
+	}
+	if err != nil {
+		return "", err
+	}
+	if name == "" {
+		name = email
+	}
+	u := User{Role: role, Modules: modules}
+	switch {
+	case status != "active":
+		return "", httpx.NewError(http.StatusBadRequest, "invalid_assignee", name+" is not active.")
+	case role == RoleViewer:
+		return "", httpx.NewError(http.StatusBadRequest, "invalid_assignee", name+" is a viewer and cannot be assigned work.")
+	case !u.Can(module):
+		return "", httpx.NewError(http.StatusBadRequest, "invalid_assignee", name+" does not have access to "+moduleLabel[module]+".")
+	}
+	if !u.IsAdmin() && slices.Contains(scoped, module) {
+		var ok bool
+		if ref != nil {
+			if err := q.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM user_access WHERE user_id=$1 AND module=$2 AND ref_id=$3)`, userID, module, *ref).Scan(&ok); err != nil {
+				return "", err
+			}
+		}
+		if !ok {
+			return "", httpx.NewError(http.StatusBadRequest, "invalid_assignee", name+" cannot see this "+map[string]string{access.Tickets: "ticket's project", access.Boards: "board"}[module]+".")
+		}
+	}
+	return name, nil
+}

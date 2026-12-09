@@ -51,6 +51,8 @@ type Ticket struct {
 	GroupName      string     `json:"group_name"`
 	GroupColor     string     `json:"group_color"`
 	Category       string     `json:"category"` // Gmail tab; "" = Primary
+	AssigneeID     *int64     `json:"assignee_id"`
+	AssigneeName   string     `json:"assignee_name"`
 }
 
 type Attachment struct {
@@ -94,6 +96,8 @@ var views = map[string]string{
 	"all":      `t.status <> 'spam'`,
 	// Project and group queues: everything still in play, automated mail included.
 	"active": `t.status IN ('new','open','pending')`,
+	// Work nobody has picked up yet. ("mine" needs the person: see filterSQL.)
+	"unassigned": `t.status IN ('new','open','pending') AND t.assignee_id IS NULL`,
 }
 
 type ListFilter struct {
@@ -114,6 +118,11 @@ type ListFilter struct {
 	Query      string
 	TagID      int64
 	MailboxIDs []int64 // any of these mailboxes
+	// Assignees: any of these people; 0 = unassigned, -1 = the caller ("me").
+	Assignees []int64
+	// Me is the caller (set from the request context by ListTickets and
+	// CountTickets) for the "mine" view and the "me" assignee.
+	Me int64
 	// Scope limits the list to the person's ticket projects (set from the
 	// request context by ListTickets and CountTickets).
 	Scope  []int64
@@ -157,16 +166,19 @@ const ticketSelect = `SELECT t.id, t.mailbox_id, mb.email, mb.color, t.subject, 
 	coalesce((SELECT json_agg(json_build_object('id', tg.id, 'name', tg.name, 'color', tg.color) ORDER BY lower(tg.name))
 	          FROM entity_tags et JOIN tags tg ON tg.id = et.tag_id
 	          WHERE et.entity_type = 'ticket' AND et.entity_id = t.id), '[]'),
-	t.project_id, coalesce(pr.key, ''), coalesce(pr.name, ''), coalesce(pr.color, ''), t.group_id, coalesce(g.name, ''), coalesce(g.color, ''), t.category
+	t.project_id, coalesce(pr.key, ''), coalesce(pr.name, ''), coalesce(pr.color, ''), t.group_id, coalesce(g.name, ''), coalesce(g.color, ''), t.category,
+	t.assignee_id, coalesce(nullif(au.name, ''), au.email, '')
 	FROM tickets t JOIN mailboxes mb ON mb.id = t.mailbox_id
-	LEFT JOIN ticket_projects pr ON pr.id = t.project_id LEFT JOIN ticket_groups g ON g.id = t.group_id`
+	LEFT JOIN ticket_projects pr ON pr.id = t.project_id LEFT JOIN ticket_groups g ON g.id = t.group_id
+	LEFT JOIN users au ON au.id = t.assignee_id`
 
 func scanTicket(row pgx.Row) (Ticket, error) {
 	var t Ticket
 	var tags []byte
 	err := row.Scan(&t.ID, &t.MailboxID, &t.MailboxEmail, &t.MailboxColor, &t.Subject, &t.RequesterEmail, &t.RequesterName,
 		&t.Status, &t.Priority, &t.SnoozedUntil, &t.FollowUpAt, &t.SLADueAt, &t.Unread, &t.Automated, &t.MessageCount, &t.LastMessageAt, &t.CreatedAt,
-		&t.Snippet, &tags, &t.ProjectID, &t.ProjectKey, &t.ProjectName, &t.ProjectColor, &t.GroupID, &t.GroupName, &t.GroupColor, &t.Category)
+		&t.Snippet, &tags, &t.ProjectID, &t.ProjectKey, &t.ProjectName, &t.ProjectColor, &t.GroupID, &t.GroupName, &t.GroupColor, &t.Category,
+		&t.AssigneeID, &t.AssigneeName)
 	if err == nil {
 		err = json.Unmarshal(tags, &t.Tags)
 	}
@@ -177,6 +189,9 @@ func scanTicket(row pgx.Row) (Ticket, error) {
 // list, its total and saved-view counts all use it, so they always agree.
 func filterSQL(f ListFilter, arg func(any) string) []string {
 	where, ok := views[f.View]
+	if f.View == "mine" {
+		where, ok = `t.status IN ('new','open','pending') AND t.assignee_id = `+arg(f.Me), true
+	}
 	if !ok {
 		where = views["inbox"]
 	}
@@ -187,6 +202,24 @@ func filterSQL(f ListFilter, arg func(any) string) []string {
 	conds := []string{where}
 	if f.Scoped {
 		conds = append(conds, "t.project_id = ANY("+arg(f.Scope)+")")
+	}
+	if len(f.Assignees) > 0 {
+		ids, none := []int64{}, false
+		for _, a := range f.Assignees {
+			switch {
+			case a == 0:
+				none = true
+			case a == -1:
+				ids = append(ids, f.Me)
+			default:
+				ids = append(ids, a)
+			}
+		}
+		c := "t.assignee_id = ANY(" + arg(ids) + ")"
+		if none {
+			c = "(" + c + " OR t.assignee_id IS NULL)"
+		}
+		conds = append(conds, c)
 	}
 	if f.MailboxID != 0 {
 		conds = append(conds, "t.mailbox_id = "+arg(f.MailboxID))
@@ -281,6 +314,7 @@ func argList() (*[]any, func(any) string) {
 // CountTickets counts the tickets a filter matches (cursor and sort ignored).
 func (s *Service) CountTickets(ctx context.Context, f ListFilter) (int, error) {
 	f.Scope, f.Scoped = access.LimitFor(ctx, access.Tickets)
+	f.Me = access.User(ctx)
 	args, arg := argList()
 	conds := filterSQL(f, arg)
 	var n int
@@ -290,6 +324,7 @@ func (s *Service) CountTickets(ctx context.Context, f ListFilter) (int, error) {
 
 func (s *Service) ListTickets(ctx context.Context, f ListFilter) (*ListResult, error) {
 	f.Scope, f.Scoped = access.LimitFor(ctx, access.Tickets)
+	f.Me = access.User(ctx)
 	if f.Limit <= 0 || f.Limit > 100 {
 		f.Limit = 50
 	}
@@ -352,13 +387,19 @@ func (s *Service) ListTickets(ctx context.Context, f ListFilter) (*ListResult, e
 func (s *Service) Counts(ctx context.Context) (map[string]int, error) {
 	out := map[string]int{}
 	scope := scopeArg(ctx)
-	for _, v := range []string{"inbox", "pending", "snoozed", "updates", "overdue", "active", "resolved", "all", "spam"} {
+	for _, v := range []string{"inbox", "pending", "snoozed", "updates", "overdue", "active", "resolved", "all", "spam", "unassigned"} {
 		var n int
 		if err := s.DB.QueryRow(ctx, `SELECT count(*) FROM tickets t WHERE (`+views[v]+`) AND ($1::bigint[] IS NULL OR t.project_id = ANY($1))`, scope).Scan(&n); err != nil {
 			return nil, err
 		}
 		out[v] = n
 	}
+	var mine int
+	if err := s.DB.QueryRow(ctx, `SELECT count(*) FROM tickets t WHERE t.status IN ('new','open','pending') AND t.assignee_id = $2
+		AND ($1::bigint[] IS NULL OR t.project_id = ANY($1))`, scope, access.User(ctx)).Scan(&mine); err != nil {
+		return nil, err
+	}
+	out["mine"] = mine
 	return out, nil
 }
 
@@ -460,6 +501,8 @@ type TicketPatch struct {
 	// that does not belong to it. GroupID 0 = ungrouped.
 	ProjectID *int64 `json:"project_id"`
 	GroupID   *int64 `json:"group_id"`
+	// AssigneeID gives the ticket to a person; 0 unassigns.
+	AssigneeID *int64 `json:"assignee_id"`
 }
 
 var (
@@ -519,6 +562,11 @@ func (s *Service) UpdateTicket(ctx context.Context, id int64, p TicketPatch) (*T
 		}
 		if err := applyGroupSLA(ctx, tx, id); err != nil {
 			return err
+		}
+		if p.AssigneeID != nil {
+			if err := s.assign(ctx, tx, id, *p.AssigneeID, changes); err != nil {
+				return err
+			}
 		}
 		if len(changes) > 0 {
 			return activity.Record(ctx, tx, "ticket", id, "updated", changes)

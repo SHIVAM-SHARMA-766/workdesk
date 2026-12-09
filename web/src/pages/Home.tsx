@@ -5,7 +5,7 @@ import { useMe } from '../auth/useMe'
 import { useAccess } from '../lib/access'
 import { get } from '../lib/api'
 import { ymd } from '../lib/format'
-import type { ActivityEvent, CalEvent, Issue } from '../lib/types'
+import type { ActivityEvent, CalEvent, Issue, Ticket } from '../lib/types'
 import { Page } from './Page'
 
 function greeting() {
@@ -27,6 +27,8 @@ export function Home() {
   })
   const upcoming = useQuery({ queryKey: ['crm-upcoming'], queryFn: () => get<{ items: CalEvent[] }>('/api/crm/upcoming'), enabled: can('contacts') })
   const nextInterview = upcoming.data?.items.find((e) => e.kind === 'interview')
+  const myTickets = useQuery({ queryKey: ['tickets', 'mine-home'], queryFn: () => get<{ items: Ticket[]; total: number }>('/api/tickets?view=mine&limit=6'), enabled: can('tickets') })
+  const myTasks = useQuery({ queryKey: ['issues-mine'], queryFn: () => get<{ items: Issue[] }>('/api/issues?assignee=me&open=1&limit=50'), enabled: can('boards') })
   const counts = useQuery({ queryKey: ['ticket-counts'], queryFn: () => get<Record<string, number>>('/api/tickets/counts'), enabled: can('tickets') })
   const lowCodes = (me?.recovery_codes_remaining ?? 10) <= 3
 
@@ -55,6 +57,44 @@ export function Home() {
           <p className="mt-1 truncate text-xs text-zinc-500">{nextInterview ? `Next: ${new Date(nextInterview.start).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}` : 'Next 14 days'}</p>
         </Link>
       </div>
+      {(can('tickets') || can('boards')) && (
+        <section aria-label="Assigned to me">
+          <h2 className="mb-3 mt-8 flex items-center gap-2 text-sm font-semibold">Assigned to me</h2>
+          <div className="grid gap-4 md:grid-cols-2">
+            {can('tickets') && (
+              <div className="card overflow-hidden">
+                <div className="flex items-center justify-between border-b border-zinc-100 px-4 py-2.5">
+                  <span className="text-xs font-medium uppercase tracking-wide text-zinc-500">Tickets · {myTickets.data?.total ?? '…'}</span>
+                  <Link to="/tickets?view=mine" className="text-xs text-brand-600 hover:underline">Open the view</Link>
+                </div>
+                {myTickets.data?.items.length === 0 && <p className="px-4 py-4 text-sm text-zinc-500">No tickets on you. <Link to="/tickets?view=unassigned" className="text-brand-600 hover:underline">Pick one up</Link></p>}
+                {myTickets.data?.items.map((t) => (
+                  <Link key={t.id} to={`/tickets/${t.id}`} className="flex items-center gap-2 border-b border-zinc-50 px-4 py-2 text-sm last:border-0 hover:bg-zinc-50">
+                    <span className="truncate">{t.subject || '(no subject)'}</span>
+                    <span className="ml-auto shrink-0 font-mono text-[11px] text-zinc-400">#{t.id}</span>
+                  </Link>
+                ))}
+              </div>
+            )}
+            {can('boards') && (
+              <div className="card overflow-hidden">
+                <div className="flex items-center justify-between border-b border-zinc-100 px-4 py-2.5">
+                  <span className="text-xs font-medium uppercase tracking-wide text-zinc-500">Open tasks · {myTasks.data?.items.length ?? '…'}</span>
+                  <Link to="/boards" className="text-xs text-brand-600 hover:underline">Boards</Link>
+                </div>
+                {myTasks.data?.items.length === 0 && <p className="px-4 py-4 text-sm text-zinc-500">No open tasks on you.</p>}
+                {myTasks.data?.items.slice(0, 6).map((i) => (
+                  <Link key={i.id} to={`/boards/${i.project_id}?issue=${i.id}`} className="flex items-center gap-2 border-b border-zinc-50 px-4 py-2 text-sm last:border-0 hover:bg-zinc-50">
+                    <span className="shrink-0 font-mono text-[11px] text-zinc-400">{i.key}</span>
+                    <span className="truncate">{i.title}</span>
+                    {i.due_date && <span className="ml-auto shrink-0 text-[11px] text-zinc-500">due {i.due_date}</span>}
+                  </Link>
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
+      )}
       {(upcoming.data?.items.length ?? 0) > 0 && (
         <>
           <h2 className="mb-3 mt-8 text-sm font-semibold">Coming up</h2>

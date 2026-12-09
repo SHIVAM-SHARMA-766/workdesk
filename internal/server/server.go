@@ -15,6 +15,7 @@ import (
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/activity"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/auth"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/links"
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/notify"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/search"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/settings"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/tags"
@@ -87,6 +88,8 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("POST /api/tags", auth.Require(tagsH.Create))
 	mux.HandleFunc("PATCH /api/tags/{id}", auth.Require(tagsH.Update))
 	mux.HandleFunc("DELETE /api/tags/{id}", auth.Require(tagsH.Delete))
+
+	(&notify.Handler{DB: d.DB}).Routes(mux, auth.Require)
 
 	actH := &activity.Handler{DB: d.DB, Viewer: func(r *http.Request) (int64, bool) {
 		s := auth.FromContext(r.Context())

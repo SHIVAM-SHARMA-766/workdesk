@@ -132,7 +132,7 @@ func (h *Handler) board(w http.ResponseWriter, r *http.Request) {
 	}
 	q := r.URL.Query()
 	tag, _ := strconv.ParseInt(q.Get("tag"), 10, 64)
-	b, err := h.Svc.Board(r.Context(), id, BoardFilter{Sprint: q.Get("sprint"), Query: q.Get("q"), TagID: tag})
+	b, err := h.Svc.Board(r.Context(), id, BoardFilter{Sprint: q.Get("sprint"), Query: q.Get("q"), TagID: tag, Assignee: q.Get("assignee")})
 	if err != nil {
 		fail(w, r, err)
 		return
@@ -183,7 +183,7 @@ func (h *Handler) listIssues(w http.ResponseWriter, r *http.Request) {
 	pid, _ := strconv.ParseInt(q.Get("project"), 10, 64)
 	limit, _ := strconv.Atoi(q.Get("limit"))
 	items, err := h.Svc.ListIssues(r.Context(), IssueListFilter{ProjectID: pid, DueFrom: q.Get("due_from"), DueTo: q.Get("due_to"),
-		Open: q.Get("open") == "1", Query: q.Get("q"), Limit: limit})
+		Open: q.Get("open") == "1", Query: q.Get("q"), Limit: limit, Assignee: q.Get("assignee")})
 	if err != nil {
 		fail(w, r, err)
 		return

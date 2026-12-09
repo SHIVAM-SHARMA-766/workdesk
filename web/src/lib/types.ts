@@ -102,6 +102,22 @@ export interface Ticket {
   group_name: string
   group_color: string
   category: string // Gmail tab; '' = Primary
+  assignee_id: number | null
+  assignee_name: string
+}
+
+// Someone work can be assigned to (GET /api/agents, as any signed-in person sees it).
+export interface Teammate { id: number; name: string; email: string; role: Role; status?: string }
+
+export interface AppNotification {
+  id: number
+  kind: string
+  title: string
+  body: string
+  href: string
+  actor: string
+  read_at: string | null
+  created_at: string
 }
 
 export interface TicketGroup {
@@ -226,6 +242,8 @@ export interface Issue {
   checklist_total: number
   checklist_done: number
   tags: TagRef[]
+  assignee_id: number | null
+  assignee_name: string
 }
 
 export interface Sprint {

@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CalendarDays, Columns3, List, Plus, Search, Settings2 } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
+import { personName, useTeam } from '../../lib/team'
+import { useAccess } from '../../lib/access'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { FormError } from '../../auth/AuthLayout'
 import { get, post } from '../../lib/api'
@@ -77,6 +79,9 @@ export function ProjectPage() {
   const view = params.get('view') ?? 'board'
   const sprint = params.get('sprint') ?? ''
   const q = params.get('q') ?? ''
+  const assignee = params.get('assignee') ?? ''
+  const { people } = useTeam()
+  const { user: me } = useAccess()
   const issueId = Number(params.get('issue')) || null
   const [search, setSearch] = useState(q)
   const [settings, setSettings] = useState(false)
@@ -85,10 +90,10 @@ export function ProjectPage() {
     for (const [k, v] of Object.entries(patch)) v ? next.set(k, v) : next.delete(k)
     setParams(next, { replace: true })
   }
-  const boardKey = ['board', projectId, sprint, q]
+  const boardKey = ['board', projectId, sprint, q, assignee]
   const board = useQuery({
     queryKey: boardKey,
-    queryFn: () => get<Board>(`/api/projects/${projectId}/board?${new URLSearchParams({ sprint, q })}`),
+    queryFn: () => get<Board>(`/api/projects/${projectId}/board?${new URLSearchParams({ sprint, q, assignee })}`),
   })
   const p = board.data?.project
   const tab = (key: string, label: string, Icon: typeof List) => (
@@ -114,6 +119,14 @@ export function ProjectPage() {
               {board.data?.sprints.filter((s) => s.state !== 'closed').map((s) => (
                 <option key={s.id} value={s.id}>{s.name}{s.state === 'active' ? ' (active)' : ''}</option>
               ))}
+            </select>
+          )}
+          {view !== 'calendar' && (
+            <select className="input w-auto py-1 text-sm" value={assignee} onChange={(e) => set({ assignee: e.target.value || null })} aria-label="Assignee">
+              <option value="">Everyone</option>
+              <option value="me">My tasks</option>
+              <option value="none">Unassigned</option>
+              {people.filter((x) => x.id !== me?.id).map((x) => <option key={x.id} value={x.id}>{personName(x)}</option>)}
             </select>
           )}
           <form onSubmit={(e) => { e.preventDefault(); set({ q: search || null }) }} className="relative">

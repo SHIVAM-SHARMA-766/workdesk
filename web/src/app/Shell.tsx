@@ -7,6 +7,7 @@ import { RunningTimer } from '../components/Timer'
 import { get, post } from '../lib/api'
 import { TopBar } from './TopBar'
 import { useNav } from './nav'
+import { NotificationBell } from '../pages/Notifications'
 import { ROLE_LABEL, useAccess } from '../lib/access'
 
 const COLLAPSE_KEY = 'wd.sidebar.collapsed'
@@ -176,6 +177,7 @@ export function Shell() {
         <img src="/favicon.svg" alt="" className="h-5 w-5" />
         <span className="font-semibold tracking-tight">workdesk</span>
         <div className="ml-auto"><RunningTimer compact /></div>
+        <NotificationBell />
         <Link to="/search" className="btn-ghost p-2" aria-label="Search"><Search size={20} /></Link>
         <Link to="/tickets/new" className="btn-ghost p-2" aria-label="New ticket"><Plus size={20} /></Link>
       </header>

@@ -7,11 +7,15 @@ import { LinkedItems } from '../../components/LinkedItems'
 import { TimePanel } from '../../components/Timer'
 import { del, get, patch, post, put } from '../../lib/api'
 import { fullTime } from '../../lib/format'
+import { personName, useTeam } from '../../lib/team'
+import { useAccess } from '../../lib/access'
 import type { IssueDetail, Tag } from '../../lib/types'
 
 const PRIORITIES = ['low', 'normal', 'high', 'urgent']
 
 export function IssueDrawer({ id, onClose, onOpen }: { id: number; onClose: () => void; onOpen: (id: number) => void }) {
+  const { people } = useTeam()
+  const { user: me } = useAccess()
   const qc = useQueryClient()
   const key = ['issue', id]
   const d = useQuery({ queryKey: key, queryFn: () => get<IssueDetail>(`/api/issues/${id}`) })
@@ -76,6 +80,13 @@ export function IssueDrawer({ id, onClose, onOpen }: { id: number; onClose: () =
               {PRIORITIES.map((p) => <option key={p}>{p}</option>)}
             </select>
           </div>
+        </Field>
+        <Field label="Assignee">
+          <select className="input py-1" value={is.assignee_id ?? 0} onChange={(e) => update.mutate({ assignee_id: Number(e.target.value) })} aria-label="Assignee">
+            <option value={0}>Unassigned</option>
+            {is.assignee_id && !people.some((x) => x.id === is.assignee_id) && <option value={is.assignee_id}>{is.assignee_name}</option>}
+            {people.map((x) => <option key={x.id} value={x.id}>{personName(x)}{x.id === me?.id ? ' (me)' : ''}</option>)}
+          </select>
         </Field>
         <Field label="Due">
           <input className="input py-1" type="date" value={is.due_date ?? ''} onChange={(e) => update.mutate({ due_date: e.target.value })} />

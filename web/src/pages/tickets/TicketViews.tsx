@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   AlarmClock, Archive, ArrowDown, ArrowUp, Bell, Bookmark, ChevronDown, Clock, Inbox as InboxIcon, Layers, Mail, MoreHorizontal, PanelLeftClose, Pencil,
-  Plus, Search, ShieldOff, Trash2, type LucideIcon,
+  Plus, Search, ShieldOff, Trash2, UserRound, UserX, type LucideIcon,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { FormError } from '../../auth/AuthLayout'
@@ -10,6 +10,8 @@ import type { SavedView } from '../../lib/types'
 import { Popover } from './shared'
 
 export const VIEWS: { key: string; label: string; icon: LucideIcon; hint: string; bottom?: boolean }[] = [
+  { key: 'mine', label: 'Assigned to me', icon: UserRound, hint: 'New, open and waiting tickets you own' },
+  { key: 'unassigned', label: 'Unassigned', icon: UserX, hint: 'New, open and waiting tickets nobody owns yet' },
   { key: 'inbox', label: 'Open tickets', icon: InboxIcon, hint: 'New and open, from people (plus raised alerts)' },
   { key: 'overdue', label: 'Overdue', icon: AlarmClock, hint: 'Past their response target' },
   { key: 'pending', label: 'Waiting on them', icon: Clock, hint: 'You replied; waiting for an answer' },

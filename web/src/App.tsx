@@ -19,6 +19,7 @@ import { NewTicket } from './pages/tickets/NewTicket'
 import { TicketPage } from './pages/tickets/TicketPage'
 import { Tickets } from './pages/tickets/Tickets'
 import { NotFound } from './pages/NotFound'
+import { Notifications } from './pages/Notifications'
 import { RuleEditor } from './pages/settings/rules/RuleEditor'
 import { AgentEditor } from './pages/settings/team/AgentEditor'
 import { SettingsHome, SettingsLayout, SettingsPage } from './pages/settings/Settings'
@@ -50,6 +51,7 @@ export function App() {
         <Route path="tickets/new" element={<Need m="tickets"><NewTicket /></Need>} />
         <Route path="tickets/:id" element={<Need m="tickets"><TicketPage /></Need>} />
         <Route path="search" element={<SearchPage />} />
+        <Route path="notifications" element={<Notifications />} />
         <Route path="inbox" element={<InboxRedirect />} />
         <Route path="boards" element={<Need m="boards"><BoardsHome /></Need>} />
         <Route path="boards/:id" element={<Need m="boards"><ProjectPage /></Need>} />

@@ -1,0 +1,93 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Bell, CheckCheck, KanbanSquare, Ticket } from 'lucide-react'
+import { useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { get, post } from '../lib/api'
+import { ago, fullTime } from '../lib/format'
+import type { AppNotification } from '../lib/types'
+import { Page } from './Page'
+
+const KIND_ICON: Record<string, typeof Bell> = { ticket_assigned: Ticket, issue_assigned: KanbanSquare }
+
+export function useUnreadNotifications() {
+  return useQuery({
+    queryKey: ['notifications', 'unread'],
+    queryFn: () => get<{ count: number }>('/api/notifications/unread').then((r) => r.count),
+    refetchInterval: 30_000,
+  })
+}
+
+// The bell in the top bar: a link to the notifications page with the unread count.
+export function NotificationBell() {
+  const unread = useUnreadNotifications().data ?? 0
+  return (
+    <Link to="/notifications" className="relative rounded-md p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900"
+      aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'} title="Notifications">
+      <Bell size={18} />
+      {unread > 0 && <span className="absolute -right-0.5 -top-0.5 min-w-4 rounded-full bg-red-500 px-1 text-center text-[10px] font-semibold leading-4 text-white">{unread > 99 ? '99+' : unread}</span>}
+    </Link>
+  )
+}
+
+// Everything that happened for you: newest first, unread highlighted.
+export function Notifications() {
+  const qc = useQueryClient()
+  const nav = useNavigate()
+  const [onlyUnread, setOnlyUnread] = useState(false)
+  const list = useQuery({
+    queryKey: ['notifications', 'list', onlyUnread],
+    queryFn: () => get<{ items: AppNotification[] }>(`/api/notifications${onlyUnread ? '?unread=1' : ''}`),
+  })
+  const refresh = () => qc.invalidateQueries({ queryKey: ['notifications'] })
+  const readAll = useMutation({ mutationFn: () => post('/api/notifications/read-all'), onSuccess: refresh })
+  const open = async (n: AppNotification) => {
+    if (!n.read_at) { await post(`/api/notifications/${n.id}/read`); refresh() }
+    if (n.href) nav(n.href)
+  }
+  const items = list.data?.items ?? []
+  const unread = items.filter((n) => !n.read_at).length
+
+  return (
+    <Page title="Notifications" actions={
+      <div className="flex items-center gap-2">
+        <div className="flex rounded-lg border border-zinc-200 bg-white p-0.5 text-sm" role="tablist" aria-label="Show">
+          {[['All', false], ['Unread', true]].map(([label, v]) => (
+            <button key={String(label)} role="tab" aria-selected={onlyUnread === v} onClick={() => setOnlyUnread(v as boolean)}
+              className={`rounded-md px-3 py-1 ${onlyUnread === v ? 'bg-zinc-900 text-white' : 'text-zinc-600 hover:bg-zinc-100'}`}>{label as string}</button>
+          ))}
+        </div>
+        <button className="btn-ghost border border-zinc-200" onClick={() => readAll.mutate()} disabled={readAll.isPending || unread === 0}><CheckCheck size={15} />Mark all read</button>
+      </div>
+    }>
+      <div className="card overflow-hidden">
+        {list.isPending && <p className="p-6 text-sm text-zinc-500">Loading…</p>}
+        {list.data && items.length === 0 && (
+          <div className="flex flex-col items-center px-6 py-14 text-center">
+            <Bell size={28} className="text-zinc-300" />
+            <p className="mt-3 font-medium">{onlyUnread ? 'No unread notifications' : 'Nothing yet'}</p>
+            <p className="mt-1 text-sm text-zinc-500">When a ticket or task is assigned to you, it shows up here.</p>
+          </div>
+        )}
+        <ul>
+          {items.map((n) => {
+            const Icon = KIND_ICON[n.kind] ?? Bell
+            return (
+              <li key={n.id} className="border-b border-zinc-100 last:border-0">
+                <button onClick={() => open(n)} data-notification={n.id}
+                  className={`flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-zinc-50 ${n.read_at ? '' : 'bg-brand-50/40'}`}>
+                  <span className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${n.read_at ? 'bg-zinc-100 text-zinc-500' : 'bg-brand-100 text-brand-700'}`}><Icon size={15} /></span>
+                  <span className="min-w-0 flex-1">
+                    <span className={`block truncate text-sm ${n.read_at ? 'text-zinc-700' : 'font-semibold text-zinc-900'}`}>{n.title}</span>
+                    <span className="block text-xs text-zinc-500">{n.body}{n.actor ? ` · by ${n.actor}` : ''}</span>
+                  </span>
+                  <span className="shrink-0 text-xs text-zinc-400" title={fullTime(n.created_at)}>{ago(n.created_at)}</span>
+                  {!n.read_at && <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-brand-600" aria-label="Unread" />}
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      </div>
+    </Page>
+  )
+}

@@ -7,7 +7,9 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-do
 import { FormError } from '../../auth/AuthLayout'
 import { get, patch, post } from '../../lib/api'
 import { ago, initials, slaLabel } from '../../lib/format'
-import type { Mailbox, SavedView, Tag, Ticket, TicketGroup, TicketStatus } from '../../lib/types'
+import type { Mailbox, SavedView, Tag, Teammate, Ticket, TicketGroup, TicketStatus } from '../../lib/types'
+import { personName, useTeam } from '../../lib/team'
+import { useAccess } from '../../lib/access'
 import { DUE_LABEL, FILTER_KEYS, FilterPanel, PANEL_KEYS, type Filters } from './TicketFilters'
 import { ViewsColumn, VIEWS } from './TicketViews'
 import {
@@ -26,6 +28,8 @@ const AVATAR = ['#6366f1', '#0ea5e9', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6'
 const avatarColor = (s: string) => AVATAR[[...s].reduce((a, c) => a + c.charCodeAt(0), 0) % AVATAR.length]
 
 export function Tickets() {
+  const { people } = useTeam()
+  const { user: me } = useAccess()
   const [params, setParams] = useSearchParams()
   const location = useLocation()
   const nav = useNavigate()
@@ -248,6 +252,11 @@ export function Tickets() {
             <select className="input w-auto py-1 text-sm" value="" onChange={(e) => e.target.value && bulk.mutate({ patch: { priority: e.target.value } })} aria-label="Set priority">
               <option value="">Priority…</option>{PRIORITIES.map((p) => <option key={p} value={p}>{PRIORITY_LABEL[p]}</option>)}
             </select>
+            <select className="input w-auto py-1 text-sm" value="" onChange={(e) => e.target.value !== '' && bulk.mutate({ patch: { assignee_id: Number(e.target.value) } })} aria-label="Assign to">
+              <option value="">Assign to…</option>
+              <option value="0">Unassigned</option>
+              {people.map((p) => <option key={p.id} value={p.id}>{personName(p)}{p.id === me?.id ? ' (me)' : ''}</option>)}
+            </select>
             <MovePicker compact onPick={(d) => bulk.mutate({ patch: d.group_id ? { group_id: d.group_id } : { project_id: d.project_id, group_id: 0 } })} />
             <select className="input w-auto py-1 text-sm" value="" onChange={(e) => e.target.value && bulk.mutate({ add_tag: Number(e.target.value) })} aria-label="Add tag">
               <option value="">Add tag…</option>{tags.data?.items.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
@@ -274,7 +283,7 @@ export function Tickets() {
           <ul className="space-y-1.5 p-2 md:p-3" aria-label="Tickets">
             {tickets.map((t, i) => (
               <TicketRow key={t.id} t={t} index={i} active={cursor === i} selected={selected.has(t.id)} onToggle={() => toggle(t.id)} onOpen={() => open(t.id)}
-                groupsByProject={groupsByProject} projects={projects.data?.items ?? []} onQuick={(body) => quick.mutate({ id: t.id, body })} />
+                groupsByProject={groupsByProject} projects={projects.data?.items ?? []} people={people} meId={me?.id} onQuick={(body) => quick.mutate({ id: t.id, body })} />
             ))}
           </ul>
           {!list.isPending && tickets.length === 0 && <EmptyState view={view} filtered={activeFilters > 0 || !!f.q} />}
@@ -292,9 +301,10 @@ export function Tickets() {
 
 // One ticket as a Freshdesk-style card: avatar, state badges, subject and
 // timing on the left; priority, group and status editable on the right.
-function TicketRow({ t, index, active, selected, onToggle, onOpen, groupsByProject, projects, onQuick }: {
+function TicketRow({ t, index, active, selected, onToggle, onOpen, groupsByProject, projects, people, meId, onQuick }: {
   t: Ticket; index: number; active: boolean; selected: boolean; onToggle: () => void; onOpen: () => void
   groupsByProject: Map<number, TicketGroup[]>; projects: { project_id: number; name: string; key: string; color: string }[]
+  people: Teammate[]; meId?: number
   onQuick: (body: Record<string, unknown>) => void
 }) {
   const who = t.requester_name || t.requester_email
@@ -354,6 +364,14 @@ function TicketRow({ t, index, active, selected, onToggle, onOpen, groupsByProje
           {t.status === 'snoozed' && <option value="">Snoozed</option>}
           {STATUSES.filter((s) => s !== 'snoozed').map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
         </RowSelect>
+        <RowSelect label={`Agent of ticket ${t.id}`} value={String(t.assignee_id ?? 0)} onChange={(v) => onQuick({ assignee_id: Number(v) })}
+          display={t.assignee_id
+            ? <><span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-brand-100 text-[8px] font-semibold text-brand-700">{initials(t.assignee_name, '')}</span><span className="truncate">{t.assignee_id === meId ? 'Me' : t.assignee_name}</span></>
+            : <span className="truncate text-zinc-400">Unassigned</span>}>
+          <option value="0">Unassigned</option>
+          {t.assignee_id && !people.some((p) => p.id === t.assignee_id) && <option value={t.assignee_id}>{t.assignee_name}</option>}
+          {people.map((p) => <option key={p.id} value={p.id}>{personName(p)}{p.id === meId ? ' (me)' : ''}</option>)}
+        </RowSelect>
       </div>
     </li>
   )
@@ -387,8 +405,10 @@ function EmptyState({ view, filtered }: { view: string; filtered: boolean }) {
 function ActiveChips({ f, set, tags, mailboxes, projectName, groupName }: {
   f: Filters; set: (p: Filters) => void; tags: Tag[]; mailboxes: Mailbox[]; projectName: (id: string) => string; groupName: (id: string) => string
 }) {
+  const { people } = useTeam()
   const chips: [string, string, Filters][] = []
   const many = (v: string, name: (x: string) => string) => v.split(',').map(name).join(', ')
+  if (f.assignee) chips.push(['assignee', 'Agent: ' + many(f.assignee, (a) => a === 'me' ? 'Me' : a === 'none' ? 'Unassigned' : personName(people.find((p) => String(p.id) === a) ?? { name: '#' + a, email: '' })), { assignee: '' }])
   if (f.projects) chips.push(['projects', 'Project: ' + many(f.projects, projectName), { projects: '' }])
   if (f.groups) chips.push(['groups', 'Group: ' + many(f.groups, groupName), { groups: '' }])
   if (f.status) chips.push(['status', 'Status: ' + many(f.status, (s) => STATUS_LABEL[s as TicketStatus] ?? s), { status: '' }])

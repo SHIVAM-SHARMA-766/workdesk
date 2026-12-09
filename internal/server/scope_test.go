@@ -204,6 +204,56 @@ func TestScopes(t *testing.T) {
 		t.Fatalf("activity leaks the other ticket: %s", body)
 	}
 
+	// Assignment: only to people who can see the ticket / board.
+	aid := inv.Agent.ID
+	st, body = owner.do("PATCH", "/api/tickets/"+itoa(tA), map[string]any{"assignee_id": aid})
+	expect(t, st, 200, body, `"assignee_name":"A"`)
+	st, body = owner.do("PATCH", "/api/tickets/"+itoa(tB), map[string]any{"assignee_id": aid})
+	expect(t, st, 400, body, "cannot see this ticket's project")
+	st, body = owner.do("PATCH", "/api/tickets/"+itoa(tB), map[string]any{"assignee_id": 999999})
+	expect(t, st, 400, body, "not on the team")
+	mustSee("/api/tickets?view=mine", "Acme zebra outage", "Globex")
+	mustSee("/api/tickets/counts", `"mine":1`, "")
+	mustSee("/api/tickets?view=all&assignee=me", "Acme zebra outage", "")
+	st, body = owner.do("GET", "/api/tickets?view=unassigned", nil)
+	if has(body, "Acme zebra outage") || !has(body, "Globex zebra invoice") {
+		t.Fatalf("unassigned view: %s", body)
+	}
+	// The assignee hears about it; the assigner does not.
+	mustSee("/api/notifications/unread", `"count":1`, "")
+	mustSee("/api/notifications", "Acme zebra outage", "")
+	st, body = owner.do("GET", "/api/notifications/unread", nil)
+	expect(t, st, 200, body, `"count":0`)
+	// Taking a ticket yourself makes no notification.
+	agent.do("PATCH", "/api/tickets/"+itoa(tA), map[string]any{"assignee_id": 0})
+	agent.do("PATCH", "/api/tickets/"+itoa(tA), map[string]any{"assignee_id": aid})
+	mustSee("/api/notifications/unread", `"count":1`, "")
+	_, body = agent.do("GET", "/api/activity?entity_type=ticket&entity_id="+itoa(tA), nil)
+	if !has(body, `"assignee":""`) || !has(body, `"assignee":"A"`) {
+		t.Fatalf("assignment not in activity: %s", body)
+	}
+	// Tasks: same rules on boards.
+	st, body = owner.do("PATCH", "/api/issues/"+itoa(i1.ID), map[string]any{"assignee_id": aid})
+	expect(t, st, 200, body, `"assignee_name":"A"`)
+	st, body = owner.do("PATCH", "/api/issues/"+itoa(i2.ID), map[string]any{"assignee_id": aid})
+	expect(t, st, 400, body, "cannot see this board")
+	mustSee("/api/projects/"+itoa(b1.ID)+"/board?assignee=me&sprint=all", "Acme zebra task", "Agent task")
+	mustSee("/api/issues?assignee=me", "Acme zebra task", "")
+	mustSee("/api/notifications/unread", `"count":2`, "")
+	// Notifications are read one by one or all at once, and only by their owner.
+	var notes struct{ Items []struct{ ID int64 } }
+	_, body = agent.do("GET", "/api/notifications", nil)
+	json.Unmarshal(body, &notes)
+	if st, _ := owner.do("POST", "/api/notifications/"+itoa(notes.Items[0].ID)+"/read", nil); st != 404 {
+		t.Fatalf("owner read the agent's notification: %d", st)
+	}
+	if st, _ := agent.do("POST", "/api/notifications/"+itoa(notes.Items[0].ID)+"/read", nil); st != 204 {
+		t.Fatalf("read: %d", st)
+	}
+	mustSee("/api/notifications/unread", `"count":1`, "")
+	agent.do("POST", "/api/notifications/read-all", nil)
+	mustSee("/api/notifications/unread", `"count":0`, "")
+
 	// Widening to all ticket projects takes effect on the next request.
 	st, body = owner.do("PATCH", "/api/agents/"+itoa(inv.Agent.ID), map[string]any{"name": "A", "role": "agent",
 		"modules": []string{"tickets", "boards", "kb"}, "scopes": map[string][]int64{"boards": {b1.ID}, "kb": {s1.ID}}})

@@ -3,7 +3,7 @@ import { CheckSquare, ListTree, Plus } from 'lucide-react'
 import { useState, type DragEvent, type FormEvent } from 'react'
 import { IssueTypeIcon, PRIORITY_DOT } from '../../components/IssueTypeIcon'
 import { post } from '../../lib/api'
-import { dueLabel } from '../../lib/format'
+import { initials, dueLabel } from '../../lib/format'
 import type { Board, BoardColumn, Issue } from '../../lib/types'
 
 // Kanban with native HTML5 drag and drop. A drop computes the cards above and
@@ -145,6 +145,10 @@ function Card({ issue: is, dragging, onOpen, onDragStart, onDragEnd }: {
         {is.subtask_count > 0 && <span className="flex items-center gap-0.5" title="Subtasks"><ListTree size={12} />{is.subtasks_done}/{is.subtask_count}</span>}
         {is.checklist_total > 0 && <span className="flex items-center gap-0.5" title="Checklist"><CheckSquare size={12} />{is.checklist_done}/{is.checklist_total}</span>}
         {is.due_date && (() => { const d = dueLabel(is.due_date, done); return <span className={`ml-auto rounded px-1.5 ${d.cls}`}>{d.text}</span> })()}
+        {is.assignee_id && (
+          <span className={`${is.due_date ? '' : 'ml-auto'} flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand-100 text-[9px] font-semibold text-brand-700`}
+            title={`Assigned to ${is.assignee_name}`} aria-label={`Assigned to ${is.assignee_name}`}>{initials(is.assignee_name, '')}</span>
+        )}
       </div>
     </div>
   )

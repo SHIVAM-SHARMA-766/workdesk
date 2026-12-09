@@ -16,6 +16,8 @@ import { Popover, PRIORITIES, PRIORITY_DOT, PRIORITY_LABEL, ProjectChip, STATUS_
 import { TicketContext } from './TicketContext'
 import { TicketTasks } from './TicketTasks'
 import { TagPicker } from './TagPicker'
+import { personName, useTeam } from '../../lib/team'
+import { useAccess } from '../../lib/access'
 import { TicketListPane } from './TicketListPane'
 
 const TAB_LABEL: Record<string, string> = { updates: 'Updates', promotions: 'Promotions', social: 'Social', forums: 'Forums' }
@@ -23,15 +25,18 @@ const TAB_LABEL: Record<string, string> = { updates: 'Updates', promotions: 'Pro
 // The editable properties. Changes are staged in the panel and saved
 // together with Update (Freshdesk-style), so a half-made change never
 // reaches the ticket, its activity log or its SLA.
-interface Props { status: TicketStatus; priority: Priority; project_id: number | null; group_id: number | null; tags: number[] }
+interface Props { status: TicketStatus; priority: Priority; project_id: number | null; group_id: number | null; tags: number[]; assignee_id: number | null }
 const propsOf = (t: Ticket): Props => ({
   status: t.status, priority: t.priority, project_id: t.project_id, group_id: t.group_id, tags: t.tags.map((g) => g.id).sort((a, b) => a - b),
+  assignee_id: t.assignee_id,
 })
 const sameTags = (a: number[], b: number[]) => a.length === b.length && a.every((x, i) => x === b[i])
 
 // A ticket on its own page: header and action bar on top, the conversation
 // with an inline reply editor in the middle, properties on the right.
 export function TicketPage() {
+  const { people } = useTeam()
+  const { user: me, readOnly } = useAccess()
   const id = Number(useParams().id)
   const location = useLocation()
   const nav = useNavigate()
@@ -80,7 +85,7 @@ export function TicketPage() {
   const eff: Props | null = base ? { ...base, ...(edits?.id === id ? edits.v : {}) } : null
   const changed = new Set<keyof Props>()
   if (base && eff) {
-    for (const k of ['status', 'priority', 'project_id', 'group_id'] as const) if (eff[k] !== base[k]) changed.add(k)
+    for (const k of ['status', 'priority', 'project_id', 'group_id', 'assignee_id'] as const) if (eff[k] !== base[k]) changed.add(k)
     if (!sameTags(eff.tags, base.tags)) changed.add('tags')
   }
   const dirty = changed.size > 0
@@ -93,6 +98,7 @@ export function TicketPage() {
     const body: Record<string, unknown> = {}
     if (changed.has('status')) body.status = eff.status
     if (changed.has('priority')) body.priority = eff.priority
+    if (changed.has('assignee_id')) body.assignee_id = eff.assignee_id ?? 0
     if (changed.has('project_id') || changed.has('group_id')) {
       if (eff.group_id) body.group_id = eff.group_id
       else { body.project_id = eff.project_id; body.group_id = 0 }
@@ -287,6 +293,18 @@ export function TicketPage() {
               })}
               <TagPicker all={allTags} picked={eff.tags} onChange={(tags) => edit({ tags })} />
             </div>
+          </PropField>
+
+          <PropField label="Agent" htmlFor="prop-agent" changed={mark('assignee_id')}>
+            <select id="prop-agent" className={`input py-1.5 ${mark('assignee_id') ? 'border-amber-400' : ''}`} value={eff.assignee_id ?? 0}
+              onChange={(e) => edit({ assignee_id: Number(e.target.value) || null })} disabled={readOnly}>
+              <option value={0}>Unassigned</option>
+              {eff.assignee_id && !people.some((p) => p.id === eff.assignee_id) && <option value={eff.assignee_id}>{t.assignee_name || 'Someone'}</option>}
+              {people.map((p) => <option key={p.id} value={p.id}>{personName(p)}{p.id === me?.id ? ' (me)' : ''}</option>)}
+            </select>
+            {!readOnly && me && eff.assignee_id !== me.id && (
+              <button type="button" className="mt-1 text-xs text-brand-600 hover:underline" onClick={() => edit({ assignee_id: me.id })}>Assign to me</button>
+            )}
           </PropField>
 
           <PropField label="Status" htmlFor="prop-status" changed={mark('status')} required>
@@ -592,6 +610,7 @@ function describeEvent(ev: ActivityEvent): string | null {
       if (d.priority) parts.push(`priority → ${PRIORITY_LABEL[d.priority as keyof typeof PRIORITY_LABEL] ?? String(d.priority)}`)
       if ('project' in d) parts.push(`moved to project ${String(d.project)}`)
       if ('group' in d) parts.push(d.group ? `moved to group ${String(d.group)}` : 'removed from its group')
+      if ('assignee' in d) parts.push(d.assignee ? `assigned to ${String(d.assignee)}` : 'unassigned')
       if (d.snoozed_until) parts.push(`snoozed until ${fullTime(String(d.snoozed_until))}`)
       return parts.length ? parts.join(', ').replace(/^./, (c) => c.toUpperCase()) : null
     }
