@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { Paperclip, StickyNote } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { ago, bytes, initials } from '../../lib/format'
@@ -41,7 +42,12 @@ function NoteCard({ m }: { m: Message }) {
       <div className="min-w-0 flex-1 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm">
         <p className="mb-1.5 flex flex-wrap items-center gap-x-1.5 text-sm">
           <StickyNote size={13} className="text-amber-600" /><span className="font-medium text-amber-800">Private note</span>
+          {m.author_name && <span className="text-zinc-600">by {m.author_name}</span>}
           <span className="text-zinc-400">·</span><When iso={m.sent_at} />
+          {m.from_issue_key && (
+            <Link to={m.from_issue_url} className="ml-auto inline-flex items-center gap-1 rounded bg-white px-1.5 py-0.5 text-[11px] font-medium text-brand-700 ring-1 ring-amber-200 hover:underline"
+              title="This note is a comment from the linked task">From task {m.from_issue_key}</Link>
+          )}
         </p>
         <p className="whitespace-pre-wrap">{m.text}</p>
       </div>
@@ -74,6 +80,7 @@ function MailCard({ m, first }: { m: Message; first?: boolean }) {
           <p className="flex flex-wrap items-center gap-x-1.5 text-sm">
             <span className="font-semibold text-brand-700" title={m.from_email}>{m.from_name || m.from_email}</span>
             <span className="text-zinc-500">{out ? 'replied' : first ? 'reported via email' : 'replied'}</span>
+            {out && m.author_name && <span className="text-zinc-500">(sent by {m.author_name})</span>}
             {m.auto_submitted && <span className="rounded bg-zinc-100 px-1.5 text-[10px] text-zinc-500">automated</span>}
             <span className="text-zinc-400">·</span><When iso={m.sent_at} />
           </p>

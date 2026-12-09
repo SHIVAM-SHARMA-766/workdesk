@@ -65,21 +65,27 @@ type Attachment struct {
 }
 
 type Message struct {
-	ID              int64        `json:"id"`
-	TicketID        int64        `json:"ticket_id"`
-	Direction       string       `json:"direction"`
-	FromEmail       string       `json:"from_email"`
-	FromName        string       `json:"from_name"`
-	To              []Address    `json:"to"`
-	Cc              []Address    `json:"cc"`
-	Subject         string       `json:"subject"`
-	Text            string       `json:"text"`
-	HTML            string       `json:"html"`
-	HasRemoteImages bool         `json:"has_remote_images"`
-	ImagesLoaded    bool         `json:"images_loaded"` // remote images already routed through the proxy
-	AutoSubmitted   bool         `json:"auto_submitted"`
-	SentAt          time.Time    `json:"sent_at"`
-	Attachments     []Attachment `json:"attachments"`
+	ID              int64     `json:"id"`
+	TicketID        int64     `json:"ticket_id"`
+	Direction       string    `json:"direction"`
+	FromEmail       string    `json:"from_email"`
+	FromName        string    `json:"from_name"`
+	To              []Address `json:"to"`
+	Cc              []Address `json:"cc"`
+	Subject         string    `json:"subject"`
+	Text            string    `json:"text"`
+	HTML            string    `json:"html"`
+	HasRemoteImages bool      `json:"has_remote_images"`
+	ImagesLoaded    bool      `json:"images_loaded"` // remote images already routed through the proxy
+	AutoSubmitted   bool      `json:"auto_submitted"`
+	SentAt          time.Time `json:"sent_at"`
+	// AuthorName: the teammate who wrote a note or sent a reply.
+	AuthorName string `json:"author_name"`
+	// FromIssueID/FromIssueKey: the task a note was copied from.
+	FromIssueID  *int64       `json:"from_issue_id"`
+	FromIssueKey string       `json:"from_issue_key"`
+	FromIssueURL string       `json:"from_issue_url"`
+	Attachments  []Attachment `json:"attachments"`
 }
 
 // Views map sidebar folders to status filters. Automated mail (newsletters,
@@ -457,7 +463,10 @@ func (s *Service) messages(ctx context.Context, where string, args ...any) ([]Me
 	rows, err := s.DB.Query(ctx, `SELECT m.id, m.ticket_id, m.direction, m.from_email, m.from_name, m.to_addrs, m.cc_addrs,
 		m.subject, m.text_body, m.html_body, m.has_remote_images, m.auto_submitted, m.sent_at,
 		coalesce((SELECT json_agg(json_build_object('id', a.id, 'filename', a.filename, 'content_type', a.content_type,
-		  'content_id', a.content_id, 'inline', a.inline, 'size', a.size) ORDER BY a.id) FROM attachments a WHERE a.message_id = m.id), '[]')
+		  'content_id', a.content_id, 'inline', a.inline, 'size', a.size) ORDER BY a.id) FROM attachments a WHERE a.message_id = m.id), '[]'),
+		coalesce((SELECT coalesce(nullif(u.name, ''), u.email) FROM users u WHERE u.id = m.author_id), ''),
+		m.from_issue_id, coalesce((SELECT p.key || '-' || i.number || '|/boards/' || i.project_id || '?issue=' || i.id
+		  FROM issues i JOIN projects p ON p.id = i.project_id WHERE i.id = m.from_issue_id), '')
 		FROM messages m `+where, args...)
 	if err != nil {
 		return nil, err
@@ -465,10 +474,12 @@ func (s *Service) messages(ctx context.Context, where string, args ...any) ([]Me
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Message, error) {
 		var m Message
 		var to, cc, atts []byte
+		var issueRef string
 		if err := r.Scan(&m.ID, &m.TicketID, &m.Direction, &m.FromEmail, &m.FromName, &to, &cc, &m.Subject, &m.Text,
-			&m.HTML, &m.HasRemoteImages, &m.AutoSubmitted, &m.SentAt, &atts); err != nil {
+			&m.HTML, &m.HasRemoteImages, &m.AutoSubmitted, &m.SentAt, &atts, &m.AuthorName, &m.FromIssueID, &issueRef); err != nil {
 			return m, err
 		}
+		m.FromIssueKey, m.FromIssueURL, _ = strings.Cut(issueRef, "|")
 		_ = json.Unmarshal(to, &m.To)
 		_ = json.Unmarshal(cc, &m.Cc)
 		_ = json.Unmarshal(atts, &m.Attachments)

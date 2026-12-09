@@ -23,6 +23,12 @@ func (f fakeTickets) TicketBrief(_ context.Context, id int64) (*helpdesk.TicketB
 	return nil, entity.ErrNotFound
 }
 
+func (f fakeTickets) AddTaskNote(context.Context, int64, int64, string) error { return nil }
+
+func (f fakeTickets) TicketThread(context.Context, []int64) ([]helpdesk.ThreadTicket, []helpdesk.ThreadItem, error) {
+	return nil, nil, nil
+}
+
 func sp(s string) *string { return &s }
 func ip(i int64) *int64   { return &i }
 

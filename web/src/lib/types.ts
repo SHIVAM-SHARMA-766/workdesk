@@ -171,6 +171,10 @@ export interface Message {
   auto_submitted: boolean
   sent_at: string
   attachments: Attachment[]
+  author_name: string
+  from_issue_id: number | null
+  from_issue_key: string
+  from_issue_url: string
 }
 
 export interface TicketDetail { ticket: Ticket; messages: Message[]; unsubscribe: '' | 'one-click' | 'email' | 'link' }
@@ -262,7 +266,7 @@ export interface Sprint {
 export interface Board { project: Project; columns: BoardColumn[]; issues: Issue[]; sprints: Sprint[]; sprint: string }
 
 export interface ChecklistItem { id: number; text: string; done: boolean; position: number }
-export interface IssueComment { id: number; body: string; created_at: string }
+export interface IssueComment { id: number; body: string; created_at: string; author_name: string }
 export interface IssueDetail {
   issue: Issue
   parent: Issue | null
@@ -363,3 +367,9 @@ export interface AppDetail { application: ApplicationFull; rounds: Round[]; offe
 export interface ContactDetail { contact: Contact; timeline: TimelineItem[]; applications: AppCard[] }
 export interface CompanyDetail { company: Company; contacts: Contact[]; applications: AppCard[]; timeline: TimelineItem[]; questions: number }
 export interface CalEvent { uid: string; kind: 'interview' | 'follow_up' | 'due' | 'offer_deadline'; title: string; start: string; end: string; all_day: boolean; where?: string; href: string }
+
+// The emails of the tickets linked to a task (its "Ticket thread" tab).
+export interface TaskThread {
+  tickets: { id: number; subject: string; status: TicketStatus }[]
+  items: { id: number; ticket_id: number; direction: 'in' | 'out' | 'note'; from_name: string; from_email: string; author_name: string; subject: string; text: string; sent_at: string }[]
+}

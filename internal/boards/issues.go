@@ -601,9 +601,10 @@ type ChecklistItem struct {
 }
 
 type Comment struct {
-	ID        int64     `json:"id"`
-	Body      string    `json:"body"`
-	CreatedAt time.Time `json:"created_at"`
+	ID         int64     `json:"id"`
+	Body       string    `json:"body"`
+	CreatedAt  time.Time `json:"created_at"`
+	AuthorName string    `json:"author_name"`
 }
 
 type IssueDetail struct {
@@ -642,7 +643,8 @@ func (s *Service) Detail(ctx context.Context, id int64) (*IssueDetail, error) {
 	if d.Checklist, err = pgx.CollectRows(rows, pgx.RowToStructByPos[ChecklistItem]); err != nil {
 		return nil, err
 	}
-	rows, err = s.DB.Query(ctx, `SELECT id, body, created_at FROM issue_comments WHERE issue_id=$1 ORDER BY created_at, id`, id)
+	rows, err = s.DB.Query(ctx, `SELECT c.id, c.body, c.created_at, coalesce(nullif(u.name, ''), u.email, '')
+		FROM issue_comments c LEFT JOIN users u ON u.id = c.author_id WHERE c.issue_id=$1 ORDER BY c.created_at, c.id`, id)
 	if err != nil {
 		return nil, err
 	}
@@ -699,15 +701,18 @@ func (s *Service) AddComment(ctx context.Context, issueID int64, body string) (C
 		return Comment{}, invalid("comment is empty")
 	}
 	var c Comment
-	err := s.DB.QueryRow(ctx, `INSERT INTO issue_comments (issue_id, body) VALUES ($1,$2) RETURNING id, body, created_at`, issueID, body).
-		Scan(&c.ID, &c.Body, &c.CreatedAt)
+	err := s.DB.QueryRow(ctx, `INSERT INTO issue_comments (issue_id, body, author_id) VALUES ($1,$2, nullif($3::bigint, 0))
+		RETURNING id, body, created_at, coalesce((SELECT coalesce(nullif(name, ''), email) FROM users WHERE id = nullif($3::bigint, 0)), '')`,
+		issueID, body, access.User(ctx)).Scan(&c.ID, &c.Body, &c.CreatedAt, &c.AuthorName)
 	if err != nil && strings.Contains(err.Error(), "foreign key") {
 		return c, pgx.ErrNoRows
 	}
-	if err == nil {
-		_ = activity.Record(ctx, s.DB, "issue", issueID, "commented", nil)
+	if err != nil {
+		return c, err
 	}
-	return c, err
+	_ = activity.Record(ctx, s.DB, "issue", issueID, "commented", nil)
+	s.syncComment(ctx, issueID, c)
+	return c, nil
 }
 
 // --- Ticket -> issue ---

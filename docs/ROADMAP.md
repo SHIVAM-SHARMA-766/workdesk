@@ -175,9 +175,11 @@ Direction: a professional, self-hosted ticket and task product (one company, man
 - [x] Menu, My Day, New menu, search and routes follow the person's modules; activity hides others' sign-ins from non-admins
 - [x] Assignment (2026-12-09): Agent field on tickets (staged, list row, bulk), Assignee on tasks (drawer, card avatar, board "My tasks" filter); "Assigned to me" and "Unassigned" views with counts; Agent filter; only people who can see the ticket's project / the board can be assigned (no viewers)
 - [x] In-app notifications: bell with unread count, notifications page, read one / read all; sent when work is assigned to you
-- [ ] Email notifications for assignment (per-person setting)
-- [ ] Automation: assign by rule, round-robin within a group
-- [ ] Ticket ↔ task sync: task comments become private notes, ticket mail shows in the task's Activity tab; task gets its own page
+- [x] Email copies of notifications from the primary mailbox, background with retries; per-person switch in Profile, admins can set it per agent (2026-12-09)
+- [x] Rules assign tickets: one person or round-robin between picked people; after routing, never over a manual owner, skipping people who cannot take it (2026-12-09)
+- [x] Ticket ↔ task sync: task comments become private notes on linked tickets (with author and a link back); the task's "Ticket thread" tab shows the linked tickets' emails, only to people who may see them (2026-12-09)
+- [x] Authors on task comments, ticket notes and replies
+- [ ] Task gets its own page (today a drawer)
 - [ ] Settings → Ticket fields (Type + custom fields)
 - [ ] Interview CRM becomes a "Job hunt" board (company per task, linked tickets from 3 mailboxes, KB page per company)
 - [ ] Calendar in the left rail (meetings)

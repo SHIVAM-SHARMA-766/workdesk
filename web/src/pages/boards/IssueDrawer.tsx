@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CheckSquare, ListTree, MessageSquare, Tag as TagIcon, Trash2, X } from 'lucide-react'
+import { CheckSquare, ListTree, Tag as TagIcon, Trash2, X } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { FormError } from '../../auth/AuthLayout'
 import { ISSUE_TYPES, IssueTypeIcon, PRIORITY_DOT } from '../../components/IssueTypeIcon'
@@ -9,13 +9,15 @@ import { del, get, patch, post, put } from '../../lib/api'
 import { fullTime } from '../../lib/format'
 import { personName, useTeam } from '../../lib/team'
 import { useAccess } from '../../lib/access'
-import type { IssueDetail, Tag } from '../../lib/types'
+import type { IssueDetail, Tag, TaskThread } from '../../lib/types'
 
 const PRIORITIES = ['low', 'normal', 'high', 'urgent']
 
 export function IssueDrawer({ id, onClose, onOpen }: { id: number; onClose: () => void; onOpen: (id: number) => void }) {
   const { people } = useTeam()
   const { user: me } = useAccess()
+  const [talk, setTalk] = useState<'comments' | 'thread'>('comments')
+  const thread = useQuery({ queryKey: ['task-thread', id], queryFn: () => get<TaskThread>(`/api/thread/issue/${id}`), refetchInterval: 60_000 })
   const qc = useQueryClient()
   const key = ['issue', id]
   const d = useQuery({ queryKey: key, queryFn: () => get<IssueDetail>(`/api/issues/${id}`) })
@@ -148,15 +150,27 @@ export function IssueDrawer({ id, onClose, onOpen }: { id: number; onClose: () =
         <LinkedItems type="issue" id={id} />
       </Section>
 
-      <Section title="Comments" icon={MessageSquare}>
-        {comments.map((c) => (
-          <div key={c.id} className="mb-2 rounded-lg bg-zinc-50 px-3 py-2 text-sm">
-            <p className="whitespace-pre-wrap">{c.body}</p>
-            <p className="mt-1 text-[11px] text-zinc-400">{fullTime(c.created_at)}</p>
-          </div>
-        ))}
-        <AddLine placeholder="Write a comment" multiline onAdd={(t) => post(`/api/issues/${id}/comments`, { body: t }).then(refresh)} />
-      </Section>
+      <section className="mt-6" aria-label="Discussion">
+        <div className="mb-3 flex gap-1 border-b border-zinc-200" role="tablist">
+          {([['comments', `Comments · ${comments.length}`], ['thread', `Ticket thread${thread.data ? ` · ${thread.data.items.length}` : ''}`]] as const).map(([k, label]) => (
+            <button key={k} role="tab" aria-selected={talk === k} onClick={() => setTalk(k)}
+              className={`-mb-px border-b-2 px-3 py-1.5 text-sm ${talk === k ? 'border-brand-600 font-medium text-brand-700' : 'border-transparent text-zinc-500 hover:text-zinc-800'}`}>{label}</button>
+          ))}
+        </div>
+        {talk === 'comments' && (
+          <>
+            {comments.map((c) => (
+              <div key={c.id} className="mb-2 rounded-lg bg-zinc-50 px-3 py-2 text-sm">
+                <p className="mb-1 text-[11px] text-zinc-500"><span className="font-medium text-zinc-700">{c.author_name || 'Someone'}</span> · {fullTime(c.created_at)}</p>
+                <p className="whitespace-pre-wrap">{c.body}</p>
+              </div>
+            ))}
+            {(thread.data?.tickets.length ?? 0) > 0 && <p className="mb-2 text-[11px] text-zinc-500">Comments are also added to the linked ticket as private notes.</p>}
+            <AddLine placeholder="Write a comment" multiline onAdd={(t) => post(`/api/issues/${id}/comments`, { body: t }).then(refresh)} />
+          </>
+        )}
+        {talk === 'thread' && <TicketThread data={thread.data} loading={thread.isPending} />}
+      </section>
 
       <div className="mt-8 flex items-center justify-between border-t border-zinc-200 pt-3 text-xs text-zinc-400">
         <span>Created {fullTime(is.created_at)}{is.completed_at && ` · done ${fullTime(is.completed_at)}`}</span>
@@ -232,5 +246,46 @@ function AddLine({ placeholder, onAdd, multiline }: { placeholder: string; onAdd
       )}
       <FormError error={err} />
     </form>
+  )
+}
+
+// The emails of the tickets linked to this task, oldest first (task
+// comments copied onto the ticket are left out: they are above).
+function TicketThread({ data, loading }: { data?: TaskThread; loading: boolean }) {
+  const [open, setOpen] = useState<Set<number>>(new Set())
+  if (loading) return <p className="text-sm text-zinc-500">Loading…</p>
+  if (!data || data.tickets.length === 0) {
+    return <p className="rounded-lg border border-dashed border-zinc-300 px-3 py-3 text-sm text-zinc-500">No linked ticket you can see. Make this task from a ticket, or link one in Linked items.</p>
+  }
+  return (
+    <div>
+      <div className="mb-3 flex flex-wrap gap-1.5">
+        {data.tickets.map((t) => (
+          <a key={t.id} href={`/tickets/${t.id}`} className="inline-flex max-w-full items-center gap-1 rounded-full bg-zinc-100 px-2 py-0.5 text-xs text-zinc-700 hover:bg-zinc-200">
+            <span className="font-mono text-zinc-500">#{t.id}</span><span className="truncate">{t.subject || '(no subject)'}</span>
+          </a>
+        ))}
+      </div>
+      {data.items.length === 0 && <p className="text-sm text-zinc-500">No emails yet.</p>}
+      <ol className="space-y-2">
+        {data.items.map((m) => {
+          const long = m.text.length > 400
+          const shown = long && !open.has(m.id) ? m.text.slice(0, 400) + '…' : m.text
+          const tone = m.direction === 'in' ? 'border-zinc-200 bg-white' : m.direction === 'out' ? 'border-zinc-200 bg-zinc-50' : 'border-amber-200 bg-amber-50'
+          const who = m.direction === 'note' ? `Note${m.author_name ? ` by ${m.author_name}` : ''}` : m.direction === 'out' ? `${m.from_name || m.from_email} replied${m.author_name ? ` (${m.author_name})` : ''}` : `${m.from_name || m.from_email} wrote`
+          return (
+            <li key={m.id} className={`rounded-lg border px-3 py-2 text-sm ${tone}`} data-thread-item={m.id}>
+              <p className="mb-1 flex flex-wrap items-center gap-x-1.5 text-[11px] text-zinc-500">
+                <span className="font-medium text-zinc-700">{who}</span>
+                <span>· {fullTime(m.sent_at)}</span>
+                {data.tickets.length > 1 && <span className="font-mono">· #{m.ticket_id}</span>}
+              </p>
+              <p className="whitespace-pre-wrap break-words">{shown || <span className="italic text-zinc-400">(no text)</span>}</p>
+              {long && <button className="mt-1 text-xs text-brand-600 hover:underline" onClick={() => setOpen((s) => { const n = new Set(s); if (n.has(m.id)) n.delete(m.id); else n.add(m.id); return n })}>{open.has(m.id) ? 'Show less' : 'Show all'}</button>}
+            </li>
+          )
+        })}
+      </ol>
+    </div>
   )
 }

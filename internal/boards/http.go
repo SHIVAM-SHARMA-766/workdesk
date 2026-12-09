@@ -38,6 +38,8 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 	r("PATCH /api/checklist/{id}", h.updateChecklist)
 	r("DELETE /api/checklist/{id}", h.deleteChecklist)
 	r("POST /api/issues/{id}/comments", h.addComment)
+	// Not under /api/issues/{id}/…: that would clash with /api/issues/by-key/{key}.
+	r("GET /api/thread/issue/{id}", h.thread)
 	r("DELETE /api/comments/{id}", h.deleteComment)
 	r("PUT /api/issues/{id}/tags/{tag}", h.tag(true))
 	r("DELETE /api/issues/{id}/tags/{tag}", h.tag(false))
@@ -305,4 +307,19 @@ func (h *Handler) issueByKey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.JSON(w, http.StatusOK, map[string]int64{"id": is.ID, "project_id": is.ProjectID})
+}
+
+// thread: the linked tickets' emails, for the task's "Ticket thread" tab.
+func (h *Handler) thread(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		fail(w, r, pgx.ErrNoRows)
+		return
+	}
+	t, err := h.Svc.Thread(r.Context(), id)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, t)
 }

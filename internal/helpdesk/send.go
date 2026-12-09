@@ -274,10 +274,10 @@ func recordOutbound(ctx context.Context, tx pgx.Tx, ticketID int64, mb *Mailbox,
 	ccJ, _ := json.Marshal(nonNil(sm.cc))
 	var id int64
 	if err := tx.QueryRow(ctx, `INSERT INTO messages (ticket_id, mailbox_id, direction, message_id, in_reply_to, refs,
-		from_email, from_name, to_addrs, cc_addrs, subject, text_body, html_body, sent_at)
-		VALUES ($1,$2,'out',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`,
+		from_email, from_name, to_addrs, cc_addrs, subject, text_body, html_body, sent_at, author_id)
+		VALUES ($1,$2,'out',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13, nullif($14::bigint, 0)) RETURNING id`,
 		ticketID, mb.ID, sm.msgID, sm.inReplyTo, nonNilS(sm.refs), mb.Email, mb.DisplayName, toJ, ccJ, sm.subject,
-		sm.text, textToHTML(sm.text), sm.at).Scan(&id); err != nil {
+		sm.text, textToHTML(sm.text), sm.at, access.User(ctx)).Scan(&id); err != nil {
 		return 0, err
 	}
 	for _, u := range sm.uploads {
@@ -435,8 +435,8 @@ func (s *Service) AddNote(ctx context.Context, ticketID int64, body string) (*Me
 	}
 	var id int64
 	err := pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
-		if err := tx.QueryRow(ctx, `INSERT INTO messages (ticket_id, mailbox_id, direction, text_body, sent_at)
-			SELECT id, mailbox_id, 'note', $2, $3 FROM tickets WHERE id=$1 RETURNING id`, ticketID, body, s.now()).Scan(&id); err != nil {
+		if err := tx.QueryRow(ctx, `INSERT INTO messages (ticket_id, mailbox_id, direction, text_body, sent_at, author_id)
+			SELECT id, mailbox_id, 'note', $2, $3, nullif($4::bigint, 0) FROM tickets WHERE id=$1 RETURNING id`, ticketID, body, s.now(), access.User(ctx)).Scan(&id); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `UPDATE tickets SET updated_at=now() WHERE id=$1`, ticketID); err != nil {

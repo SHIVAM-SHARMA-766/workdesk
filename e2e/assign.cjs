@@ -13,8 +13,8 @@ run('assign', async ({ browser, errs, step }) => {
   const email = 'assign-agent@example.invalid'
   const token = 'e2e' + crypto.randomBytes(18).toString('base64url')
   sql(`DELETE FROM users WHERE email='${email}'`)
-  const id = Number(sql(`INSERT INTO users (email, password_hash, name, role, modules, status, invited_by)
-    VALUES ('${email}', '', 'Asha Agent', 'agent', '{tickets,boards}', 'invited', 1) RETURNING id`).split('\n')[0])
+  const id = Number(sql(`INSERT INTO users (email, password_hash, name, role, modules, status, invited_by, notify_email)
+    VALUES ('${email}', '', 'Asha Agent', 'agent', '{tickets,boards}', 'invited', 1, false) RETURNING id`).split('\n')[0])
   sql(`INSERT INTO user_tokens (user_id, purpose, token_hash, expires_at) VALUES (${id}, 'invite', sha256('${token}'::bytea), now() + interval '1 day')`)
   try {
     // The agent joins first so they can be assigned.
