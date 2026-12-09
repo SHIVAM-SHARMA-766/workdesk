@@ -34,6 +34,8 @@ Updated 2026-12-09. This checklist was written from common Jira features (the us
 
 ## Dropped for now (and why)
 
+Agreed with the owner on 2026-12-09: these stay out until the core is complete.
+
 - **Git/CI integrations, API/webhooks, Slack/Teams, AI** — need outside services or public endpoints.
 - **Transition rules, custom workflows per type, components, versions, JQL** — heavy configuration a small team does not need yet.
 - **Board templates, initiatives, multi-level hierarchy, cumulative flow, control charts, CSV import** — useful at larger scale.

@@ -41,6 +41,8 @@ Updated 2026-12-09. **Done** = shipped and tested. **Partial** = works but short
 
 ## Dropped for now (and why)
 
+Agreed with the owner on 2026-12-09: these stay out until the core is complete.
+
 - **Customer portal, CSAT, community, portal KB features** — need public, customer-facing accounts; revisit after the agent side is complete.
 - **Chat, WhatsApp, social, phone, public API and webhooks** — email is the channel; each needs an outside service or a public endpoint.
 - **AI** — planned on Gemini once the core is done; free-tier data rules need care.
