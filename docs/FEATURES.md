@@ -1,0 +1,491 @@
+# Feature status against a Freshdesk-style checklist
+
+Updated 2026-12-09. **Done** = shipped and tested. **Partial** = works but short of the item. **Next** = planned soon. **Later** = deliberately dropped for now (not needed for one company on one server, or needs customer-facing pages / paid services).
+
+## Summary
+
+**334 items: 121 done (36%), 48 partial, 58 next, 107 later.**
+
+| Area | Items | Done | Partial | Next | Later |
+|---|---|---|---|---|---|
+| 1. Ticket management | 25 | 12 | 6 | 4 | 3 |
+| 2. Conversation and communication | 18 | 11 | 4 | 3 | 0 |
+| 3. Email integration | 18 | 12 | 2 | 3 | 1 |
+| 4. Assignment and agents | 16 | 6 | 0 | 4 | 6 |
+| 5. SLA | 15 | 2 | 3 | 10 | 0 |
+| 6. Automation | 20 | 10 | 4 | 5 | 1 |
+| 7. Views, search, filtering | 22 | 18 | 2 | 2 | 0 |
+| 8. Customers and contacts | 15 | 3 | 6 | 1 | 5 |
+| 9. Knowledge base and portal | 20 | 8 | 2 | 0 | 10 |
+| 10. Notifications | 17 | 6 | 1 | 6 | 4 |
+| 11. Reports and analytics | 22 | 0 | 0 | 13 | 9 |
+| 12. CSAT | 9 | 0 | 0 | 0 | 9 |
+| 13. Agent productivity | 15 | 12 | 0 | 1 | 2 |
+| 14. Channels | 12 | 1 | 2 | 0 | 9 |
+| 15. Administration, roles, permissions | 25 | 9 | 5 | 5 | 6 |
+| 16. API and integrations | 15 | 0 | 7 | 0 | 8 |
+| 17. AI | 15 | 0 | 0 | 0 | 15 |
+| 18. Security and compliance | 20 | 11 | 4 | 1 | 4 |
+| 19. Advanced / ITSM | 15 | 0 | 0 | 0 | 15 |
+| **Total** | **334** | **121** | **48** | **58** | **107** |
+
+## Suggested order for “Next”
+
+1. **Ticket fields and type** (TM-08, TM-13, AD-09) — Settings → Ticket fields; shows in fields and filters.
+2. **SLA policies, business hours, holidays** (SLA-01…14, AD-12/13) — resolution and next-response targets, warnings, escalation.
+3. **Customer email**: auto-acknowledgement and templates (EM-16/17), bounce handling (EM-13).
+4. **Teams and availability** (AS-13, AS-08), new-ticket and customer-reply notifications (NT-01/04), mentions (TC-14, NT-05).
+5. **Automation on update and on time** (AU-02/03/09/10), scenarios (AU-20).
+6. **Reports**: overview, response/resolution times, SLA, agent workload, backlog, CSV export (RP-*, VW-22).
+7. **Smaller gaps**: merge (TM-15), watchers (TM-21), forward and BCC (TC-13/09), shared views (VW-09), collision (AS-14), audit page (AD-20), custom statuses (AD-10), full data export (SC-12).
+
+## Dropped for now (and why)
+
+- **Customer portal, CSAT, community, portal KB features** — need public, customer-facing accounts; revisit after the agent side is complete.
+- **Chat, WhatsApp, social, phone, public API and webhooks** — email is the channel; each needs an outside service or a public endpoint.
+- **AI** — planned on Gemini once the core is done; free-tier data rules need care.
+- **SSO, tenant isolation, field permissions, custom roles, shifts** — one company per server with a small team does not need them yet.
+- **ITSM (approvals, change/problem/incident, service catalog)** — a different product area.
+- **Load/skill-based assignment, max tickets, out of office, delivery tracking, split/clone/parent-child** — useful at larger scale.
+
+
+## 1. Ticket management
+
+| ID | Feature | Status | Notes |
+|---|---|---|---|
+| TM-01 | Create ticket | Done | New ticket page sends an email and opens the ticket |
+| TM-02 | Automatic ticket creation | Done | Every mail to a connected mailbox becomes a ticket |
+| TM-03 | Unique ticket ID | Done | #123 |
+| TM-04 | Subject | Done |  |
+| TM-05 | Description | Done | First message, rendered in full with images |
+| TM-06 | Status | Done | New, Open, Waiting on them, Snoozed, Resolved, Closed, Spam |
+| TM-07 | Priority | Done | Low, Normal (=Medium), High, Urgent |
+| TM-08 | Ticket type | Next | Comes with Settings → Ticket fields |
+| TM-09 | Assign to agent | Done | Agent field, list row, bulk |
+| TM-10 | Group assignment | Done | Project (client) → group |
+| TM-11 | Reassignment | Done | Agent / project / group changes, in history |
+| TM-12 | Tags | Done | Created inline on the ticket |
+| TM-13 | Custom fields | Next | Settings → Ticket fields |
+| TM-14 | Due date | Partial | Response due (SLA) only; no manual resolve-by date yet |
+| TM-15 | Merge | Next |  |
+| TM-16 | Split | Later |  |
+| TM-17 | Clone | Later |  |
+| TM-18 | Delete | Partial | Spam only; no permanent delete |
+| TM-19 | Archive | Partial | Resolved/Closed act as the archive |
+| TM-20 | Restore | Partial | Reopen from Resolved/Spam |
+| TM-21 | Watchers | Next |  |
+| TM-22 | History | Done | Activity lines between messages |
+| TM-23 | Source | Partial | Email only, mailbox shown |
+| TM-24 | Related tickets | Partial | Generic links exist; no ‘link ticket’ picker on the ticket page |
+| TM-25 | Parent-child tickets | Later |  |
+
+## 2. Conversation and communication
+
+| ID | Feature | Status | Notes |
+|---|---|---|---|
+| TC-01 | Public reply | Done |  |
+| TC-02 | Private notes | Done | With author |
+| TC-03 | Email threading | Done | Message-ID / In-Reply-To |
+| TC-04 | Reply history | Done |  |
+| TC-05 | Rich-text editor | Partial | Plain text with attachments; no rich formatting |
+| TC-06 | Attachments | Done |  |
+| TC-07 | Inline images | Done | Shown in received mail; not insertable in replies |
+| TC-08 | CC | Done |  |
+| TC-09 | BCC | Next |  |
+| TC-10 | Reply templates | Done | With variables |
+| TC-11 | Canned responses | Partial | Same as templates; no folders |
+| TC-12 | Signature | Partial | Per mailbox, not per agent |
+| TC-13 | Forward | Next |  |
+| TC-14 | @mention agents | Next | With a notification |
+| TC-15 | Timeline | Done |  |
+| TC-16 | Email notifications | Partial | Agents on assignment; nothing to customers yet |
+| TC-17 | Reopen on customer reply | Done |  |
+| TC-18 | Draft replies | Done | Saved per ticket in the browser |
+
+## 3. Email integration
+
+| ID | Feature | Status | Notes |
+|---|---|---|---|
+| EM-01 | Connect mailboxes | Done | IMAP/SMTP (Gmail app passwords) |
+| EM-02 | Email-to-ticket | Done |  |
+| EM-03 | Threading | Done |  |
+| EM-04 | Multiple addresses | Done | No limit |
+| EM-05 | Per-department addresses | Done | Each mailbox feeds a project |
+| EM-06 | Email → group | Done | Default project + rules |
+| EM-07 | Email → agent | Done | Rule action ‘Assign to’ / round-robin |
+| EM-08 | Reply from the right address | Done | Same mailbox it came in on |
+| EM-09 | Client alias replies | Partial | Per mailbox, not per alias |
+| EM-10 | OAuth / secure auth | Partial | SMTP/IMAP with app passwords; OAuth later |
+| EM-11 | Sync | Done | Inbox and Sent |
+| EM-12 | Delivery tracking | Later |  |
+| EM-13 | Bounce handling | Next | Detect bounces, flag the address |
+| EM-14 | Parsing | Done |  |
+| EM-15 | Duplicate detection | Done | By Message-ID |
+| EM-16 | Auto-acknowledgement | Next |  |
+| EM-17 | Email templates per event | Next | With auto-ack |
+| EM-18 | Mailbox health | Done | Last error, test button, sync status |
+
+## 4. Assignment and agents
+
+| ID | Feature | Status | Notes |
+|---|---|---|---|
+| AS-01 | Manual assignment | Done |  |
+| AS-02 | Automatic assignment | Done | Rules |
+| AS-03 | Round-robin | Done | Rule action |
+| AS-04 | Load-based | Later |  |
+| AS-05 | Skill-based | Later |  |
+| AS-06 | Group routing | Done | Rules |
+| AS-07 | Business-hours routing | Later |  |
+| AS-08 | Availability | Next | Available / away, skipped by round-robin |
+| AS-09 | Max tickets per agent | Later |  |
+| AS-10 | Unassigned queue | Done | View with count |
+| AS-11 | Workload dashboard | Next | Open / waiting / overdue per agent |
+| AS-12 | Transfer | Done |  |
+| AS-13 | Agent groups (teams) | Next | Teams like L1, SOC, DevOps |
+| AS-14 | Collision detection | Next | ‘Asha is viewing / replying’ |
+| AS-15 | Out of office | Later |  |
+| AS-16 | External collaborators | Later | Viewer role covers read-only |
+
+## 5. SLA
+
+| ID | Feature | Status | Notes |
+|---|---|---|---|
+| SLA-01 | SLA policies | Next | Settings → SLA policies |
+| SLA-02 | First response | Partial | Fixed per priority + group override |
+| SLA-03 | Resolution time | Next |  |
+| SLA-04 | Next response | Next |  |
+| SLA-05 | Per priority | Partial | Fixed values today |
+| SLA-06 | Per customer | Next | Per project (client) |
+| SLA-07 | Business hours | Next |  |
+| SLA-08 | Holidays | Next |  |
+| SLA-09 | Countdown | Done | Response due on cards and ticket |
+| SLA-10 | Breach detection | Done | Overdue view |
+| SLA-11 | Warning | Next | Notification before breach |
+| SLA-12 | Escalation | Next |  |
+| SLA-13 | Pause | Partial | Clock stops while Waiting/Snoozed |
+| SLA-14 | Multiple policies | Next |  |
+| SLA-15 | SLA reports | Next | With reports |
+
+## 6. Automation
+
+| ID | Feature | Status | Notes |
+|---|---|---|---|
+| AU-01 | On ticket creation | Done | Rules with conditions, order, preview, run on existing |
+| AU-02 | On ticket update | Next |  |
+| AU-03 | Time-based | Partial | Built-in: snooze wake, follow-up reopen, group auto-resolve; no custom time rules |
+| AU-04 | Auto-assign | Done |  |
+| AU-05 | Auto-priority | Done |  |
+| AU-06 | Auto-categorise | Partial | Gmail tab; no ticket type yet |
+| AU-07 | Auto-tag | Done |  |
+| AU-08 | Auto-ack | Next |  |
+| AU-09 | Auto-escalation | Next | With SLA |
+| AU-10 | Reminders | Next |  |
+| AU-11 | Auto-reopen | Done |  |
+| AU-12 | Auto-close | Done | Per group, after N quiet days |
+| AU-13 | Auto follow-up email | Partial | Reopens when they do not reply; no email sent |
+| AU-14 | Spam | Partial | Gmail tabs + manual spam |
+| AU-15 | Webhooks | Later |  |
+| AU-16 | Conditional workflows | Done | All / any conditions |
+| AU-17 | Execution history | Done | Hits, last hit, ‘rule applied’ in ticket history |
+| AU-18 | Order | Done |  |
+| AU-19 | Enable/disable | Done |  |
+| AU-20 | Scenario (one-click macros) | Next |  |
+
+## 7. Views, search, filtering
+
+| ID | Feature | Status | Notes |
+|---|---|---|---|
+| VW-01 | All tickets | Done |  |
+| VW-02 | My tickets | Done | Assigned to me |
+| VW-03 | Unassigned | Done |  |
+| VW-04 | Open | Done |  |
+| VW-05 | Pending | Done | Waiting on them |
+| VW-06 | Resolved | Done |  |
+| VW-07 | Overdue | Done |  |
+| VW-08 | Custom views | Done | Personal ‘My views’ |
+| VW-09 | Shared views | Next | Admin shares a view with the team |
+| VW-10 | Advanced search | Done | Filters panel |
+| VW-11 | Global search | Done | Tickets, tasks, pages, contacts |
+| VW-12 | By ticket ID | Done |  |
+| VW-13 | By email | Done |  |
+| VW-14 | By subject | Done |  |
+| VW-15 | By tags | Done |  |
+| VW-16 | Date filters | Partial | Created only |
+| VW-17 | AND/OR conditions | Partial | AND across fields, OR within a field |
+| VW-18 | Sorting | Done |  |
+| VW-19 | Bulk select | Done |  |
+| VW-20 | Bulk actions | Done | Status, priority, agent, group, tag, read |
+| VW-21 | Saved filters | Done | = My views |
+| VW-22 | Export CSV | Next |  |
+
+## 8. Customers and contacts
+
+Contacts exist from the interview CRM; they need reshaping into customers.
+
+| ID | Feature | Status | Notes |
+|---|---|---|---|
+| CM-01 | Customer profiles | Partial | Contacts; built for interviews |
+| CM-02 | Contact info | Done |  |
+| CM-03 | Customer ticket history | Done | Recent timeline on the ticket |
+| CM-04 | Company profiles | Partial | Companies (CRM) |
+| CM-05 | Company association | Partial |  |
+| CM-06 | Many contacts per company | Partial |  |
+| CM-07 | Custom fields | Later |  |
+| CM-08 | Segmentation | Later |  |
+| CM-09 | Customer notes | Partial | CRM interactions |
+| CM-10 | Merge | Later |  |
+| CM-11 | Search | Done |  |
+| CM-12 | Communication history | Partial |  |
+| CM-13 | Portal access | Later |  |
+| CM-14 | Domain → company | Next |  |
+| CM-15 | VIP customers | Later |  |
+
+## 9. Knowledge base and portal
+
+| ID | Feature | Status | Notes |
+|---|---|---|---|
+| KB-01 | Knowledge base | Done | Spaces + page tree |
+| KB-02 | Articles | Done | Markdown editor, templates, ticket → article |
+| KB-03 | Categories | Done | Spaces |
+| KB-04 | Folders | Done | Nested pages |
+| KB-05 | Search | Done | Agents |
+| KB-06 | Public articles | Partial | Read-only share links with expiry |
+| KB-07 | Private articles | Done | Space scopes per agent |
+| KB-08 | Attachments | Done | Images |
+| KB-09 | Feedback | Later |  |
+| KB-10 | Versioning | Done | History + restore |
+| KB-11 | Approval | Later |  |
+| KB-12 | Publish/unpublish | Partial | Share links |
+| KB-13 | Multilingual | Later |  |
+| KB-14 | Suggested articles | Later |  |
+| KB-15 | Customer portal | Later |  |
+| KB-16 | Portal branding | Later |  |
+| KB-17 | Portal registration | Later |  |
+| KB-18 | Ticket tracking (portal) | Later |  |
+| KB-19 | Portal replies | Later |  |
+| KB-20 | Community forum | Later |  |
+
+## 10. Notifications
+
+| ID | Feature | Status | Notes |
+|---|---|---|---|
+| NT-01 | New ticket | Next | To group members once teams exist |
+| NT-02 | Assignment | Done | In-app + email |
+| NT-03 | Reassignment | Done |  |
+| NT-04 | Customer reply | Next | To the assignee |
+| NT-05 | Mentions | Next |  |
+| NT-06 | SLA warning | Next |  |
+| NT-07 | SLA breach | Next |  |
+| NT-08 | Escalation | Next |  |
+| NT-09 | Resolution (to customer) | Later |  |
+| NT-10 | Closure (to customer) | Later |  |
+| NT-11 | Email | Done |  |
+| NT-12 | In-app | Done | Bell + page |
+| NT-13 | Browser push | Later |  |
+| NT-14 | Preferences | Partial | Email on/off; not per event |
+| NT-15 | Templates | Later |  |
+| NT-16 | History | Done |  |
+| NT-17 | Read status | Done |  |
+
+## 11. Reports and analytics
+
+Nothing beyond the counts on My Day today.
+
+| ID | Feature | Status | Notes |
+|---|---|---|---|
+| RP-01 | Overview dashboard | Next |  |
+| RP-02 | Volume | Next |  |
+| RP-03 | Resolution | Next |  |
+| RP-04 | First response time | Next |  |
+| RP-05 | Resolution time | Next |  |
+| RP-06 | SLA compliance | Next |  |
+| RP-07 | SLA breaches | Next |  |
+| RP-08 | Agent performance | Next |  |
+| RP-09 | Group performance | Later |  |
+| RP-10 | Top customers | Later |  |
+| RP-11 | By priority | Next |  |
+| RP-12 | By category | Next |  |
+| RP-13 | By source | Later |  |
+| RP-14 | Backlog ageing | Next |  |
+| RP-15 | Reopened | Later |  |
+| RP-16 | Agent workload | Next |  |
+| RP-17 | CSAT | Later |  |
+| RP-18 | Custom reports | Later |  |
+| RP-19 | Dashboard widgets | Later |  |
+| RP-20 | Scheduled reports | Later |  |
+| RP-21 | Export | Next | CSV |
+| RP-22 | Period comparison | Later |  |
+
+## 12. CSAT
+
+Later: needs customer-facing pages.
+
+| ID | Feature | Status | Notes |
+|---|---|---|---|
+| CS-01 | CSAT survey | Later |  |
+| CS-02 | Rating | Later |  |
+| CS-03 | Comments | Later |  |
+| CS-04 | Automatic survey | Later |  |
+| CS-05 | Templates | Later |  |
+| CS-06 | Analytics | Later |  |
+| CS-07 | Negative alerts | Later |  |
+| CS-08 | Agent CSAT | Later |  |
+| CS-09 | Exclusions | Later |  |
+
+## 13. Agent productivity
+
+| ID | Feature | Status | Notes |
+|---|---|---|---|
+| PT-01 | Canned responses | Done | Templates |
+| PT-02 | Response templates | Done |  |
+| PT-03 | Scenario automation | Next |  |
+| PT-04 | Ticket tasks | Done | Board tasks from a ticket |
+| PT-05 | Task assignment | Done |  |
+| PT-06 | Task deadlines | Done |  |
+| PT-07 | Time tracking | Done | Timer + manual entries |
+| PT-08 | Work logs | Done |  |
+| PT-09 | Print | Later |  |
+| PT-10 | Quick navigation | Done | Split view, j/k, prev/next |
+| PT-11 | Keyboard shortcuts | Done |  |
+| PT-12 | Personal dashboard | Done | My Day |
+| PT-13 | Ticket summary | Later | With AI |
+| PT-14 | Internal discussion | Done | Private notes, task comments |
+| PT-15 | Ticket ↔ task linking | Done | Comments sync as notes; ticket thread on the task |
+
+## 14. Channels
+
+Email is the product; other channels later.
+
+| ID | Feature | Status | Notes |
+|---|---|---|---|
+| MC-01 | Email | Done |  |
+| MC-02 | Web portal | Later |  |
+| MC-03 | Chat | Later |  |
+| MC-04 | WhatsApp | Later |  |
+| MC-05 | Facebook | Later |  |
+| MC-06 | Instagram | Later |  |
+| MC-07 | Phone | Later |  |
+| MC-08 | API ticket creation | Later |  |
+| MC-09 | Custom channels | Later |  |
+| MC-10 | Unified inbox | Partial | Many mailboxes in one list |
+| MC-11 | Channel routing | Partial | Per mailbox |
+| MC-12 | Channel reports | Later |  |
+
+## 15. Administration, roles, permissions
+
+| ID | Feature | Status | Notes |
+|---|---|---|---|
+| AD-01 | Admin console | Done | Settings hub |
+| AD-02 | Agent management | Done | Invite, edit, deactivate, history |
+| AD-03 | Roles | Partial | Owner/Admin/Agent/Viewer; no custom roles |
+| AD-04 | RBAC | Done | One server-side gate |
+| AD-05 | Group management | Done | Projects & groups |
+| AD-06 | Field permissions | Later |  |
+| AD-07 | Ticket visibility | Done | Per-agent project scopes |
+| AD-08 | Customer permissions | Later |  |
+| AD-09 | Custom ticket fields | Next |  |
+| AD-10 | Custom statuses | Next |  |
+| AD-11 | Custom forms | Later |  |
+| AD-12 | Business hours | Next |  |
+| AD-13 | Holidays | Next |  |
+| AD-14 | Shifts | Later |  |
+| AD-15 | Email config | Done |  |
+| AD-16 | Portal config | Later |  |
+| AD-17 | Notification config | Partial | Per person |
+| AD-18 | Automation config | Done |  |
+| AD-19 | SLA config | Next |  |
+| AD-20 | Audit log | Partial | Recorded; no audit page yet |
+| AD-21 | Login history | Done | Per agent, with IP |
+| AD-22 | Session management | Partial | Sign out everywhere; no device list |
+| AD-23 | SSO | Later |  |
+| AD-24 | MFA | Done | Mandatory TOTP + recovery codes |
+| AD-25 | IP restrictions | Partial | Server setting, not in the UI |
+
+## 16. API and integrations
+
+| ID | Feature | Status | Notes |
+|---|---|---|---|
+| API-01 | REST API | Partial | Internal JSON API (session auth) |
+| API-02 | Ticket API | Partial | Same |
+| API-03 | Contact API | Partial |  |
+| API-04 | Agent API | Partial |  |
+| API-05 | Webhooks | Later |  |
+| API-06 | API tokens | Later |  |
+| API-07 | Rate limiting | Partial | Sign-in endpoints only |
+| API-08 | API logs | Partial | Request logs |
+| API-09 | Integration management | Later |  |
+| API-10 | Microsoft 365 | Later |  |
+| API-11 | Google Workspace | Partial | Gmail over IMAP/SMTP |
+| API-12 | Slack | Later |  |
+| API-13 | Teams | Later |  |
+| API-14 | Custom webhooks | Later |  |
+| API-15 | Integration retries | Later |  |
+
+## 17. AI
+
+Later; Gemini is the planned engine.
+
+| ID | Feature | Status | Notes |
+|---|---|---|---|
+| AI-01 | Categorisation | Later |  |
+| AI-02 | Priority | Later |  |
+| AI-03 | Sentiment | Later |  |
+| AI-04 | Summary | Later |  |
+| AI-05 | Reply suggestions | Later |  |
+| AI-06 | Grammar | Later |  |
+| AI-07 | Translation | Later |  |
+| AI-08 | KB suggestions | Later |  |
+| AI-09 | Duplicate detection | Later |  |
+| AI-10 | Chatbot | Later |  |
+| AI-11 | Self-service | Later |  |
+| AI-12 | Resolution suggestions | Later |  |
+| AI-13 | Insights | Later |  |
+| AI-14 | Copilot | Later |  |
+| AI-15 | Quality analysis | Later |  |
+
+## 18. Security and compliance
+
+| ID | Feature | Status | Notes |
+|---|---|---|---|
+| SC-01 | TLS | Done | Caddy, HSTS |
+| SC-02 | Encryption at rest | Partial | Mailbox passwords and 2FA secrets; disk not encrypted |
+| SC-03 | Secure uploads | Done | Type checked against bytes |
+| SC-04 | Access control | Done |  |
+| SC-05 | Audit trail | Done | Activity log |
+| SC-06 | Password policy | Done | 12+ characters, Argon2id |
+| SC-07 | MFA | Done |  |
+| SC-08 | SSO | Later |  |
+| SC-09 | Session expiry | Done | Idle + absolute |
+| SC-10 | IP allowlist | Partial | Server setting |
+| SC-11 | Retention | Later |  |
+| SC-12 | Data export | Next | Full export |
+| SC-13 | Data deletion | Later |  |
+| SC-14 | Attachment access control | Done | Through the gate |
+| SC-15 | Login audit | Done |  |
+| SC-16 | Security events | Done |  |
+| SC-17 | Spam protection | Partial | No public endpoints to abuse yet |
+| SC-18 | Backup and recovery | Done | Daily backup + monthly restore drill |
+| SC-19 | API security | Partial | Session + CSRF header; no tokens yet |
+| SC-20 | Tenant isolation | Later | One company per server |
+
+## 19. Advanced / ITSM
+
+Out of scope for now (ITSM, not core ticketing).
+
+| ID | Feature | Status | Notes |
+|---|---|---|---|
+| EX-01 | Approval workflow | Later |  |
+| EX-02 | Multi-level approval | Later |  |
+| EX-03 | Approval notifications | Later |  |
+| EX-04 | Approval history | Later |  |
+| EX-05 | Ticket dependency | Later |  |
+| EX-06 | Change management | Later |  |
+| EX-07 | Problem management | Later |  |
+| EX-08 | Incident management | Later |  |
+| EX-09 | Major incidents | Later |  |
+| EX-10 | Maintenance notices | Later |  |
+| EX-11 | On-call | Later |  |
+| EX-12 | Escalation matrix | Later |  |
+| EX-13 | Root cause analysis | Later |  |
+| EX-14 | Post-incident reports | Later |  |
+| EX-15 | Service catalog | Later |  |
