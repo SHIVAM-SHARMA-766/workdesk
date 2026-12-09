@@ -178,7 +178,7 @@ export interface TicketDetail { ticket: Ticket; messages: Message[]; unsubscribe
 export interface ReplyTemplate { id: number; name: string; body: string; created_at: string; updated_at: string }
 
 export interface RuleCondition { field: 'from' | 'to' | 'subject' | 'body' | 'mailbox' | 'category'; op: 'contains' | 'not_contains' | 'contains_any' | 'equals' | 'starts_with' | 'ends_with'; value: string }
-export interface RuleAction { type: 'set_group' | 'set_group_by_name' | 'set_project' | 'add_tag' | 'set_priority' | 'set_status' | 'mark_read'; value: string }
+export interface RuleAction { type: 'set_group' | 'set_group_by_name' | 'set_project' | 'add_tag' | 'set_priority' | 'set_status' | 'mark_read' | 'assign' | 'assign_round_robin'; value: string }
 export interface Rule {
   id: number
   name: string

@@ -25,8 +25,8 @@ type Condition struct {
 }
 
 type Action struct {
-	Type  string `json:"type"`  // set_group | set_group_by_name | set_project | add_tag | set_priority | set_status | mark_read
-	Value string `json:"value"` // group/project/tag id, priority, status; empty for mark_read
+	Type  string `json:"type"`  // set_group | set_group_by_name | set_project | add_tag | set_priority | set_status | mark_read | assign | assign_round_robin
+	Value string `json:"value"` // group/project/tag/person id, priority, status; person ids "3,7,9" for round-robin; empty for mark_read
 }
 
 type Rule struct {
@@ -87,6 +87,15 @@ func (r *Rule) validate() error {
 		case "set_group_by_name":
 			if strings.TrimSpace(a.Value) == "" || len([]rune(a.Value)) > 60 {
 				return badRequest("set_group_by_name needs a group name.")
+			}
+		case "assign":
+			if n, err := strconv.ParseInt(a.Value, 10, 64); err != nil || n <= 0 {
+				return badRequest("Assign needs a person.")
+			}
+		case "assign_round_robin":
+			ids := personIDs(a.Value)
+			if len(ids) < 2 || len(ids) > 50 {
+				return badRequest("Round-robin needs 2–50 people.")
 			}
 		case "mark_read":
 		default:
@@ -216,8 +225,23 @@ func applyRules(ctx context.Context, tx pgx.Tx, mb *Mailbox, ticketID int64, p *
 }
 
 func runRule(ctx context.Context, tx pgx.Tx, r Rule, ticketID int64, routing bool) error {
-	for _, a := range r.Actions {
-		if err := applyAction(ctx, tx, ticketID, a, routing); err != nil {
+	// Assignment runs after routing, so access is judged on the final project.
+	ordered := make([]Action, 0, len(r.Actions))
+	for _, pass := range []bool{false, true} {
+		for _, a := range r.Actions {
+			if isAssign(a.Type) == pass {
+				ordered = append(ordered, a)
+			}
+		}
+	}
+	for _, a := range ordered {
+		var err error
+		if isAssign(a.Type) {
+			err = ruleAssign(ctx, tx, r, ticketID, a)
+		} else {
+			err = applyAction(ctx, tx, ticketID, a, routing)
+		}
+		if err != nil {
 			return fmt.Errorf("rule %q action %s: %w", r.Name, a.Type, err)
 		}
 	}

@@ -610,7 +610,7 @@ function describeEvent(ev: ActivityEvent): string | null {
       if (d.priority) parts.push(`priority → ${PRIORITY_LABEL[d.priority as keyof typeof PRIORITY_LABEL] ?? String(d.priority)}`)
       if ('project' in d) parts.push(`moved to project ${String(d.project)}`)
       if ('group' in d) parts.push(d.group ? `moved to group ${String(d.group)}` : 'removed from its group')
-      if ('assignee' in d) parts.push(d.assignee ? `assigned to ${String(d.assignee)}` : 'unassigned')
+      if ('assignee' in d) parts.push((d.assignee ? `assigned to ${String(d.assignee)}` : 'unassigned') + (d.by_rule ? ` by rule “${String(d.by_rule)}”` : ''))
       if (d.snoozed_until) parts.push(`snoozed until ${fullTime(String(d.snoozed_until))}`)
       return parts.length ? parts.join(', ').replace(/^./, (c) => c.toUpperCase()) : null
     }

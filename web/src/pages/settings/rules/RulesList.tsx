@@ -19,7 +19,8 @@ export function RulesList() {
   const mbs = useQuery({ queryKey: ['mailboxes'], queryFn: () => get<{ items: Mailbox[] }>('/api/mailboxes') })
   const projects = useProjectCounts()
   const groups = useGroups()
-  const names = { tags: tags.data?.items ?? [], groups: groups.data?.items ?? [], projects: projects.data?.items ?? [] }
+  const allPeople = useQuery({ queryKey: ['agents'], queryFn: () => get<{ items: { id: number; name: string; email: string }[] }>('/api/agents') })
+  const names = { tags: tags.data?.items ?? [], groups: groups.data?.items ?? [], projects: projects.data?.items ?? [], people: allPeople.data?.items ?? [] }
   const refresh = () => qc.invalidateQueries({ queryKey: ['rules'] })
   const [notes, setNotes] = useState<Record<number, string>>({})
   const note = (id: number, text: string) => setNotes((m) => ({ ...m, [id]: text }))

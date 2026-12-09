@@ -7,6 +7,7 @@ import { ConfirmButton } from '../../../components/ConfirmButton'
 import { del, get, patch, post } from '../../../lib/api'
 import type { Mailbox, Rule, RuleAction, RuleCondition, Tag } from '../../../lib/types'
 import { useGroups, useProjectCounts } from '../../tickets/shared'
+import { personName, useTeam } from '../../../lib/team'
 import {
   ACTIONS, blankRule, describeAction, describeCondition, FIELDS, PRIORITY_VALUES, ruleProblems, STATUS_VALUES, TAB_OPS, TABS, TEMPLATES, TEXT_OPS,
 } from './ruleMeta'
@@ -25,7 +26,9 @@ export function RuleEditor() {
   const mbs = useQuery({ queryKey: ['mailboxes'], queryFn: () => get<{ items: Mailbox[] }>('/api/mailboxes') })
   const projects = useProjectCounts()
   const groups = useGroups()
-  const names = { tags: tags.data?.items ?? [], groups: groups.data?.items ?? [], projects: projects.data?.items ?? [] }
+  const { people } = useTeam()
+  const allPeople = useQuery({ queryKey: ['agents'], queryFn: () => get<{ items: { id: number; name: string; email: string }[] }>('/api/agents') })
+  const names = { tags: tags.data?.items ?? [], groups: groups.data?.items ?? [], projects: projects.data?.items ?? [], people: allPeople.data?.items ?? [] }
 
   const existing = isNew ? undefined : rules.data?.items.find((r) => String(r.id) === ruleId)
   const [rule, setRule] = useState<Partial<Rule> | null>(null)
@@ -239,6 +242,28 @@ export function RuleEditor() {
                               </select>
                         )}
                         {a.type === 'mark_read' && <p className="py-2 text-sm text-zinc-500">The ticket starts as read.</p>}
+                        {a.type === 'assign' && (
+                          <select className={`input py-1.5 ${empty ? 'border-red-400' : ''}`} aria-label={`Action ${i + 1} person`} value={a.value} onChange={(e) => setAct(i, { value: e.target.value })}>
+                            <option value="">Choose a person…</option>{people.map((p) => <option key={p.id} value={p.id}>{personName(p)}</option>)}
+                          </select>
+                        )}
+                        {a.type === 'assign_round_robin' && (() => {
+                          const picked = a.value.split(',').filter(Boolean)
+                          const flip = (id: string) => setAct(i, { value: (picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id]).join(',') })
+                          return (
+                            <div className="rounded-md border border-zinc-200 p-2" role="group" aria-label={`Action ${i + 1} people`}>
+                              {people.length === 0 && <p className="text-sm text-zinc-500">No agents yet. <Link to="/settings/agents/new" className="text-brand-600 hover:underline">Invite people</Link> first.</p>}
+                              <div className="grid gap-1 sm:grid-cols-2">
+                                {people.map((p) => (
+                                  <label key={p.id} className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-sm hover:bg-zinc-50">
+                                    <input type="checkbox" checked={picked.includes(String(p.id))} onChange={() => flip(String(p.id))} />{personName(p)}
+                                  </label>
+                                ))}
+                              </div>
+                              <p className="mt-1 text-xs text-zinc-500">{picked.length} picked · turns go in this order; people who cannot see the ticket are skipped.</p>
+                            </div>
+                          )
+                        })()}
                       </div>
                       <button type="button" className="btn-ghost justify-self-end p-2 disabled:opacity-30" disabled={acts.length === 1}
                         onClick={() => set({ actions: acts.filter((_, j) => j !== i) })} aria-label={`Remove action ${i + 1}`}><X size={15} /></button>
