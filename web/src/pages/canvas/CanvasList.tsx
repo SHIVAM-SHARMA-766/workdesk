@@ -4,7 +4,7 @@ import { useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { FormError } from '../../auth/AuthLayout'
 import { del, get, post } from '../../lib/api'
-import { dataURLToBlob, relTime } from '../../lib/format'
+import { ago, dataURLToBlob } from '../../lib/format'
 import type { Drawing } from '../../lib/types'
 import { Page } from '../Page'
 
@@ -100,7 +100,7 @@ export function CanvasList() {
             <div className="flex items-center gap-2 px-3 py-2">
               <Link to={`/canvas/${d.id}`} className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium">{d.title}</p>
-                <p className="text-xs text-zinc-500">{d.page_count} page{d.page_count > 1 ? 's' : ''} · {d.mode} · {relTime(d.updated_at)} ago</p>
+                <p className="text-xs text-zinc-500">{d.page_count} page{d.page_count > 1 ? 's' : ''} · {d.mode} · {ago(d.updated_at)}</p>
               </Link>
               <button className="hidden text-zinc-400 hover:text-red-600 group-hover:block" aria-label={`Delete ${d.title}`}
                 onClick={() => confirm(`Delete "${d.title}" and all its pages and history?`) && remove.mutate(d.id)}><Trash2 size={14} /></button>

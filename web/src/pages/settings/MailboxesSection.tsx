@@ -3,7 +3,7 @@ import { AlertCircle, CheckCircle2, Plus, RefreshCw, Trash2 } from 'lucide-react
 import { useState, type FormEvent } from 'react'
 import { FormError } from '../../auth/AuthLayout'
 import { del, get, patch, post } from '../../lib/api'
-import { relTime } from '../../lib/format'
+import { ago } from '../../lib/format'
 import type { Mailbox } from '../../lib/types'
 import { useProjectCounts } from '../tickets/shared'
 
@@ -111,7 +111,7 @@ function MailboxRow({ m, onChange }: { m: Mailbox; onChange: () => void }) {
                 : <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">Connected</span>}
           </p>
           <p className="text-xs text-zinc-500">
-            {m.last_sync_at ? (relTime(m.last_sync_at) === 'now' ? 'Synced just now' : `Synced ${relTime(m.last_sync_at)} ago`) : 'Not synced yet'}
+            {m.last_sync_at ? `Synced ${ago(m.last_sync_at)}` : 'Not synced yet'}
             {!m.enabled && ' · paused'}{m.ai_enabled && ' · AI on'}
           </p>
           <label className="mt-1.5 flex items-center gap-2 text-xs text-zinc-500">

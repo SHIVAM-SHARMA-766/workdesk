@@ -5,7 +5,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { FormError } from '../../auth/AuthLayout'
 import { LinkedItems } from '../../components/LinkedItems'
 import { del, get, patch, post } from '../../lib/api'
-import { relTime } from '../../lib/format'
+import { ago } from '../../lib/format'
 import type { Company, CompanyDetail, Contact, ContactDetail } from '../../lib/types'
 import { Drawer, Field, Section, StatusBadge, Timeline } from './shared'
 
@@ -41,7 +41,7 @@ export function People() {
               <td className="px-3 py-2"><span className="font-medium">{c.name}</span>{c.title && <span className="block text-xs text-zinc-500">{c.title}</span>}</td>
               <td className="px-3 py-2 text-zinc-600 dark:text-zinc-400">{c.company_name}</td>
               <td className="px-3 py-2 text-zinc-600 dark:text-zinc-400">{c.emails[0]}{c.emails.length > 1 && <span className="text-xs text-zinc-400"> +{c.emails.length - 1}</span>}</td>
-              <td className="px-3 py-2 text-xs text-zinc-500">{c.last_contact ? `${relTime(c.last_contact)} ago` : '—'}</td>
+              <td className="px-3 py-2 text-xs text-zinc-500">{c.last_contact ? `${ago(c.last_contact)}` : '—'}</td>
             </tr>
           ))}
         </tbody>

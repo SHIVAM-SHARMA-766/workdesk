@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { FormError } from '../../auth/AuthLayout'
 import { del, get, post } from '../../lib/api'
-import { relTime, ymd } from '../../lib/format'
+import { ago, ymd } from '../../lib/format'
 import type { CalEvent } from '../../lib/types'
 
 const KIND = {
@@ -86,7 +86,7 @@ export function FeedPanel() {
     <aside className="card h-fit p-4 text-sm">
       <h3 className="flex items-center gap-2 font-semibold"><Rss size={15} />Calendar feed</h3>
       <p className="mt-1 text-xs text-zinc-500">Subscribe in Google Calendar (Other calendars → From URL). Interviews get a 30-minute reminder. Google refreshes every few hours.</p>
-      {s?.active && !url && <p className="mt-3 text-xs">Active since {new Date(s.created_at!).toLocaleDateString()}{s.last_used_at ? `, last fetched ${relTime(s.last_used_at)} ago` : ', not fetched yet'}.</p>}
+      {s?.active && !url && <p className="mt-3 text-xs">Active since {new Date(s.created_at!).toLocaleDateString()}{s.last_used_at ? `, last fetched ${ago(s.last_used_at)}` : ', not fetched yet'}.</p>}
       {url && (
         <div className="mt-3 rounded-lg bg-emerald-50 p-2 dark:bg-emerald-950/40">
           <p className="mb-1 text-xs text-emerald-800 dark:text-emerald-200">Copy it now; it won't be shown again. Anyone with it can read your schedule.</p>

@@ -4,7 +4,7 @@ import { useState, type FormEvent } from 'react'
 import { FormError } from '../../auth/AuthLayout'
 import { MarkdownView } from '../../components/MarkdownView'
 import { del, get, patch, post } from '../../lib/api'
-import { fullTime, relTime } from '../../lib/format'
+import { ago, fullTime } from '../../lib/format'
 import type { KBPage, KBSpace, KBTemplate, KBTreeNode, KBVersion, ShareLink } from '../../lib/types'
 
 export function Modal({ title, onClose, children, wide }: { title: React.ReactNode; onClose: () => void; children: React.ReactNode; wide?: boolean }) {
@@ -143,8 +143,8 @@ export function ShareDialog({ pageId, onClose }: { pageId: number; onClose: () =
             return (
               <li key={s.id} className={`flex items-center gap-2 py-2 ${dead ? 'text-zinc-400' : ''}`}>
                 <span className="flex-1">
-                  Created {relTime(s.created_at)} ago · {s.revoked_at ? 'revoked' : dead ? 'expired' : `expires ${new Date(s.expires_at).toLocaleDateString()}`}
-                  <span className="block text-xs text-zinc-500">{s.views} view{s.views === 1 ? '' : 's'}{s.last_viewed_at && `, last ${relTime(s.last_viewed_at)} ago`}</span>
+                  Created {ago(s.created_at)} · {s.revoked_at ? 'revoked' : dead ? 'expired' : `expires ${new Date(s.expires_at).toLocaleDateString()}`}
+                  <span className="block text-xs text-zinc-500">{s.views} view{s.views === 1 ? '' : 's'}{s.last_viewed_at && `, last ${ago(s.last_viewed_at)}`}</span>
                 </span>
                 {!dead && <button className="btn-ghost py-1 text-red-600" onClick={() => revoke.mutate(s.id)}>Revoke</button>}
               </li>

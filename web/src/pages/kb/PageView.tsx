@@ -7,7 +7,7 @@ import { LinkedItems } from '../../components/LinkedItems'
 import { MarkdownView } from '../../components/MarkdownView'
 import { ApiError, del, get, patch, uploadRaw } from '../../lib/api'
 import { prepareImage } from '../../lib/images'
-import { relTime } from '../../lib/format'
+import { ago } from '../../lib/format'
 import { toggleTask } from '../../lib/markdown'
 import type { KBPage, KBPageDetail, KBSpace } from '../../lib/types'
 import { HistoryDialog, MoveDialog, ShareDialog } from './KBDialogs'
@@ -264,7 +264,7 @@ export function PageView() {
               <LinkedItems type="page" id={pageId} />
             </div>
           </section>
-          <p className="mt-8 text-xs text-zinc-400">Updated {relTime(d.page.updated_at)} ago · v{d.page.version}</p>
+          <p className="mt-8 text-xs text-zinc-400">Updated {ago(d.page.updated_at)} · v{d.page.version}</p>
         </article>
       )}
 

@@ -210,4 +210,24 @@ func TestCategoriesPoliciesSharedGroups(t *testing.T) {
 	if g, err := svc.UpdateGroup(ctx, promos.ID, GroupInput{AutoResolve: &minus}); err != nil || g.AutoResolve != nil {
 		t.Fatalf("clear policy: %+v %v", g, err)
 	}
+
+	// Tags: adding or removing one is noted in the ticket's activity, once.
+	var tagID int64
+	if err := pool.QueryRow(ctx, `INSERT INTO tags (name) VALUES ('Billing') RETURNING id`).Scan(&tagID); err != nil {
+		t.Fatal(err)
+	}
+	for _, on := range []bool{true, true, false, false} {
+		if err := svc.SetTag(ctx, secT.ID, tagID, on); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var added, removed int
+	_ = pool.QueryRow(ctx, `SELECT count(*) FILTER (WHERE action='tag_added' AND data->>'tag'='Billing'),
+		count(*) FILTER (WHERE action='tag_removed') FROM activity WHERE entity_type='ticket' AND entity_id=$1`, secT.ID).Scan(&added, &removed)
+	if added != 1 || removed != 1 {
+		t.Fatalf("tag activity: added %d removed %d, want 1 and 1", added, removed)
+	}
+	if err := svc.SetTag(ctx, secT.ID+999999, tagID, true); err != nil {
+		t.Fatalf("tag on a missing ticket should be a quiet no-op: %v", err)
+	}
 }

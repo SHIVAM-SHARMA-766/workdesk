@@ -7,7 +7,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { FormError } from '../../auth/AuthLayout'
 import { del, get, patch, post } from '../../lib/api'
-import { initials, relTime, slaLabel } from '../../lib/format'
+import { ago, initials, slaLabel } from '../../lib/format'
 import type { Mailbox, SavedView, Tag, Ticket, TicketGroup, TicketStatus } from '../../lib/types'
 import {
   MovePicker, Popover, PRIORITIES, PRIORITY_DOT, PRIORITY_LABEL, STATUS_LABEL, STATUSES, useGroups, useProjectCounts,
@@ -282,7 +282,6 @@ function TicketRow({ t, index, active, selected, onToggle, onOpen, groupsByProje
   const sla = t.sla_due_at && ['new', 'open'].includes(t.status) ? slaLabel(t.sla_due_at) : null
   const groupValue = t.group_id ? `g${t.group_id}` : t.project_id ? `p${t.project_id}` : ''
   const stop = (e: React.SyntheticEvent) => e.stopPropagation()
-  const ago = (iso: string) => (relTime(iso) === 'now' ? 'just now' : `${relTime(iso)} ago`)
   return (
     <li data-row={index} data-ticket={t.id} onClick={onOpen}
       className={`group relative flex cursor-pointer items-center gap-3 overflow-hidden rounded-lg border bg-white py-2 pl-4 pr-2 transition-shadow hover:shadow-md dark:bg-zinc-900 ${selected ? 'border-brand-300 bg-brand-50/50 dark:border-brand-500/40 dark:bg-brand-500/10' : 'border-zinc-200 dark:border-zinc-800'} ${active ? 'ring-2 ring-brand-400' : ''}`}>

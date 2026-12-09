@@ -5,7 +5,7 @@ import { Link } from 'react-router-dom'
 import { FormError } from '../../../auth/AuthLayout'
 import { ConfirmButton } from '../../../components/ConfirmButton'
 import { del, get, patch, post } from '../../../lib/api'
-import { relTime } from '../../../lib/format'
+import { ago } from '../../../lib/format'
 import type { Mailbox, Rule, Tag } from '../../../lib/types'
 import { useGroups, useProjectCounts } from '../../tickets/shared'
 import { describeAction, describeCondition, TEMPLATES } from './ruleMeta'
@@ -95,7 +95,7 @@ export function RulesList() {
                   <span className="font-medium text-zinc-500">When</span> {r.conditions.map(describeCondition).join(r.match_any ? ' or ' : ' and ')}
                 </p>
                 <p className="text-sm text-zinc-600 dark:text-zinc-400"><span className="font-medium text-zinc-500">Then</span> {r.actions.map((a) => describeAction(a, names)).join(', ')}</p>
-                <p className="mt-1.5 text-xs text-zinc-400">{r.hits} match{r.hits === 1 ? '' : 'es'}{r.last_hit_at ? ` · last ${relTime(r.last_hit_at)} ago` : ' · never matched yet'}</p>
+                <p className="mt-1.5 text-xs text-zinc-400">{r.hits} match{r.hits === 1 ? '' : 'es'}{r.last_hit_at ? ` · last ${ago(r.last_hit_at)}` : ' · never matched yet'}</p>
                 {notes[r.id] && <p className="mt-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-400" role="status">{notes[r.id]}</p>}
               </div>
               <div className="flex shrink-0 flex-col items-end gap-1.5 sm:flex-row sm:items-start">

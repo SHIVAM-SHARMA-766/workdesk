@@ -101,7 +101,7 @@ type ListFilter struct {
 	ProjectID  int64
 	GroupID    int64 // -1 = ungrouped
 	ProjectIDs []int64
-	GroupIDs   []int64 // 0 inside the list = ungrouped
+	GroupIDs   []int64  // 0 inside the list = ungrouped
 	Categories []string // primary | promotions | social | updates | forums
 	Due        string   // overdue | today | none
 	Statuses   []string
@@ -483,15 +483,27 @@ func (s *Service) UpdateTicket(ctx context.Context, id int64, p TicketPatch) (*T
 	return &t, err
 }
 
+// SetTag adds or removes a tag and notes it in the ticket's activity (only
+// when something actually changed, so repeated calls stay quiet).
 func (s *Service) SetTag(ctx context.Context, ticketID, tagID int64, on bool) error {
-	var err error
-	if on {
-		_, err = s.DB.Exec(ctx, `INSERT INTO entity_tags (tag_id, entity_type, entity_id)
-			SELECT $1, 'ticket', $2 WHERE EXISTS (SELECT 1 FROM tickets WHERE id=$2) ON CONFLICT DO NOTHING`, tagID, ticketID)
-	} else {
-		_, err = s.DB.Exec(ctx, `DELETE FROM entity_tags WHERE tag_id=$1 AND entity_type='ticket' AND entity_id=$2`, tagID, ticketID)
-	}
-	return err
+	return pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+		q := `DELETE FROM entity_tags WHERE tag_id=$1 AND entity_type='ticket' AND entity_id=$2`
+		action := "tag_removed"
+		if on {
+			q = `INSERT INTO entity_tags (tag_id, entity_type, entity_id)
+				SELECT $1, 'ticket', $2 WHERE EXISTS (SELECT 1 FROM tickets WHERE id=$2) ON CONFLICT DO NOTHING`
+			action = "tag_added"
+		}
+		ct, err := tx.Exec(ctx, q, tagID, ticketID)
+		if err != nil || ct.RowsAffected() == 0 {
+			return err
+		}
+		var name string
+		if err := tx.QueryRow(ctx, `SELECT name FROM tags WHERE id=$1`, tagID).Scan(&name); err != nil {
+			return err
+		}
+		return activity.Record(ctx, tx, "ticket", ticketID, action, map[string]any{"tag": name})
+	})
 }
 
 // AttachmentFile resolves an attachment id to its stored blob.

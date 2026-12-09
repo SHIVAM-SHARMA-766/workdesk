@@ -8,6 +8,13 @@ export function relTime(iso: string): string {
   return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
 }
 
+// "5m ago", "3d ago", or "on 1 Dec" once it is older than a week.
+export function ago(iso: string): string {
+  const r = relTime(iso)
+  if (r === 'now') return 'just now'
+  return /^\d+[mhd]$/.test(r) ? `${r} ago` : `on ${r}`
+}
+
 export function fullTime(iso: string): string {
   return new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 }
