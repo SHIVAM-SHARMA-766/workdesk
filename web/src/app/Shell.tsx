@@ -9,6 +9,7 @@ import { TopBar } from './TopBar'
 import { useNav } from './nav'
 import { NotificationBell } from '../pages/Notifications'
 import { ROLE_LABEL, useAccess } from '../lib/access'
+import { StatusChooser, StatusDot } from '../components/Availability'
 
 const COLLAPSE_KEY = 'wd.sidebar.collapsed'
 
@@ -45,6 +46,7 @@ function Sidebar({ collapsed, mobile, onToggle, onClose, onLogout }: {
   const badges = useNavBadges()
   const c = collapsed && !mobile
   const email = me?.user?.email ?? ''
+  const [statusOpen, setStatusOpen] = useState(false)
   const name = me?.user?.name || email
   const { nav } = useNav()
   const org = useQuery({ queryKey: ['settings'], queryFn: () => get<{ org_name: string }>('/api/settings'), staleTime: 300_000 })
@@ -89,19 +91,24 @@ function Sidebar({ collapsed, mobile, onToggle, onClose, onLogout }: {
         {c ? (
           <>
             <button className={`${item} ${idle} h-10 w-10 justify-center`} onClick={onLogout} aria-label="Sign out">
-              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-brand-600 text-xs font-semibold uppercase text-white">{email.charAt(0) || '?'}</span>
+              <span className="relative flex h-7 w-7 items-center justify-center rounded-full bg-brand-600 text-xs font-semibold uppercase text-white">{email.charAt(0) || '?'}<StatusDot away={!!me?.user?.away} /></span>
               <Tip show>{name} · Sign out</Tip>
             </button>
           </>
         ) : (
-          <div className="flex items-center gap-2 px-1 py-1">
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-600 text-xs font-semibold uppercase text-white">{email.charAt(0) || '?'}</span>
-            <Link to="/settings/profile" className="min-w-0 flex-1 leading-tight" title={`${email} · your profile`}>
-              <span className="block truncate text-xs font-medium text-zinc-800">{name}</span>
-              <span className="block truncate text-[11px] text-zinc-500">{me?.user ? ROLE_LABEL[me.user.role] : ''}</span>
-            </Link>
-            <button className="btn-ghost p-1.5" onClick={onLogout} aria-label="Sign out" title="Sign out"><LogOut size={15} /></button>
-          </div>
+          <>
+            {statusOpen && me?.user && <StatusChooser away={me.user.away} until={me.user.away_until} onDone={() => setStatusOpen(false)} />}
+            <div className="flex items-center gap-2 px-1 py-1">
+              <span className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-600 text-xs font-semibold uppercase text-white">{email.charAt(0) || '?'}<StatusDot away={!!me?.user?.away} /></span>
+              <div className="min-w-0 flex-1 leading-tight">
+                <Link to="/settings/profile" className="block truncate text-xs font-medium text-zinc-800 hover:text-brand-700" title={`${email} · your profile`}>{name}</Link>
+                <button className="block max-w-full truncate text-left text-[11px] text-zinc-500 hover:text-zinc-800" onClick={() => setStatusOpen(!statusOpen)} aria-expanded={statusOpen} aria-label="Change availability">
+                  {me?.user?.away ? <span className="text-amber-700">Away</span> : 'Available'} · {me?.user ? ROLE_LABEL[me.user.role] : ''}
+                </button>
+              </div>
+              <button className="btn-ghost p-1.5" onClick={onLogout} aria-label="Sign out" title="Sign out"><LogOut size={15} /></button>
+            </div>
+          </>
         )}
         {!mobile && (
           <button onClick={onToggle} aria-label={c ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!c}

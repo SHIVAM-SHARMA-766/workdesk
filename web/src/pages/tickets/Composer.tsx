@@ -8,6 +8,7 @@ import { bytes } from '../../lib/format'
 import { renderTemplate } from '../../lib/templateVars'
 import type { BouncedAddress, ReplyTemplate, Ticket, Upload } from '../../lib/types'
 import { BouncedWarning } from './Bounced'
+import { decodeMentions, MentionTextarea } from '../../components/Mentions'
 
 export type ComposeMode = 'reply' | 'note'
 
@@ -89,7 +90,7 @@ export function Composer({ ticket, bounced = [], mode, onMode, onClose, onSent, 
   const templates = useQuery({ queryKey: ['reply-templates'], queryFn: () => get<{ items: ReplyTemplate[] }>('/api/reply-templates') })
   const send = useMutation({
     mutationFn: async (andResolve: boolean) => {
-      if (mode === 'reply') await post(`/api/tickets/${id}/reply`, { body, cc: cc.split(/[,\s]+/).filter(Boolean), follow_up_days: followUp, attachment_ids: files.map((f) => f.id), send_to_bounced: confirmed })
+      if (mode === 'reply') await post(`/api/tickets/${id}/reply`, { body: decodeMentions(body).text, cc: cc.split(/[,\s]+/).filter(Boolean), follow_up_days: followUp, attachment_ids: files.map((f) => f.id), send_to_bounced: confirmed })
       else await post(`/api/tickets/${id}/notes`, { body })
       if (andResolve) await patch(`/api/tickets/${id}`, { status: 'resolved' })
       return andResolve
@@ -157,10 +158,10 @@ export function Composer({ ticket, bounced = [], mode, onMode, onClose, onSent, 
 
       {!note && <BouncedWarning list={flagged} armed={confirmed} />}
 
-      <textarea ref={ref} aria-label={note ? 'Note' : 'Reply'}
+      <MentionTextarea ref={ref} aria-label={note ? 'Note' : 'Reply'} mentions={note}
         className={`block min-h-36 w-full resize-y border-0 bg-transparent px-4 py-3 text-sm outline-none placeholder:text-zinc-400`}
-        placeholder={note ? 'Only you can see notes. Ctrl+Enter to add.' : 'Write your reply. Ctrl+Enter to send, Ctrl+Shift+Enter to send and resolve.'}
-        value={body} onChange={(e) => setBody(e.target.value)}
+        placeholder={note ? 'Only your team can see notes. Type @ to mention someone. Ctrl+Enter to add.' : 'Write your reply. Ctrl+Enter to send, Ctrl+Shift+Enter to send and resolve.'}
+        value={body} onChange={setBody}
         onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && canSend) { e.preventDefault(); trySend(e.shiftKey) } }} />
 
       {!note && files.length > 0 && (

@@ -511,6 +511,9 @@ func (s *Service) AddNote(ctx context.Context, ticketID int64, body string) (*Me
 		if _, err := tx.Exec(ctx, `UPDATE tickets SET updated_at=now() WHERE id=$1`, ticketID); err != nil {
 			return err
 		}
+		if err := notifyMentions(ctx, tx, ticketID, body); err != nil {
+			return err
+		}
 		return activity.Record(ctx, tx, "ticket", ticketID, "note_added", nil)
 	})
 	if err != nil {

@@ -53,6 +53,11 @@ type User struct {
 	Modules     []string `json:"modules"`
 	TOTPEnabled bool     `json:"totp_enabled"`
 	NotifyEmail bool     `json:"notify_email"`
+	// Away: not taking new work (round-robin skips them) until AwayUntil, or
+	// until they switch back when AwayUntil is nil.
+	Away      bool       `json:"away"`
+	AwayUntil *time.Time `json:"away_until"`
+	AwayNote  string     `json:"away_note"`
 	// Scopes narrows modules to some items (ticket projects, boards, spaces);
 	// a module not in the map is unrestricted.
 	Scopes map[string][]int64 `json:"scopes"`
@@ -236,10 +241,11 @@ func (s *Service) Lookup(ctx context.Context, token string) (*Session, error) {
 	var status string
 	var scoped []string
 	err := s.DB.QueryRow(ctx, `SELECT s.id, s.user_id, s.mfa_passed, s.last_seen_at, s.expires_at, u.email, u.totp_enabled,
-		u.name, u.role, u.modules, u.status, u.scoped, u.notify_email
+		u.name, u.role, u.modules, u.status, u.scoped, u.notify_email, u.away, u.away_until, u.away_note
 		FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash=$1`, h[:]).
 		Scan(&sess.ID, &sess.UserID, &sess.MFAPassed, &lastSeen, &expires, &sess.User.Email, &sess.User.TOTPEnabled,
-			&sess.User.Name, &sess.User.Role, &sess.User.Modules, &status, &scoped, &sess.User.NotifyEmail)
+			&sess.User.Name, &sess.User.Role, &sess.User.Modules, &status, &scoped, &sess.User.NotifyEmail,
+			&sess.User.Away, &sess.User.AwayUntil, &sess.User.AwayNote)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -247,6 +253,9 @@ func (s *Service) Lookup(ctx context.Context, token string) (*Session, error) {
 		return nil, err
 	}
 	now := s.now()
+	if sess.User.Away && sess.User.AwayUntil != nil && !sess.User.AwayUntil.After(now) {
+		sess.User.Away, sess.User.AwayUntil, sess.User.AwayNote = false, nil, "" // the away time is over
+	}
 	if now.After(expires) || (sess.MFAPassed && now.Sub(lastSeen) > s.IdleTTL) || status != "active" {
 		_, _ = s.DB.Exec(ctx, `DELETE FROM sessions WHERE id=$1`, sess.ID)
 		return nil, nil

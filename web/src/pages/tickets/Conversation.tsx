@@ -3,6 +3,7 @@ import { ChevronDown, MailCheck, MailWarning, MailX, Paperclip, StickyNote } fro
 import { useEffect, useRef, useState } from 'react'
 import { ago, bytes, initials } from '../../lib/format'
 import type { Message } from '../../lib/types'
+import { MentionText } from '../../components/Mentions'
 
 // Conversation pieces shared by the ticket page: message cards, the
 // sandboxed email frame. The reply editor lives in Composer.tsx.
@@ -114,7 +115,7 @@ function NoteCard({ m }: { m: Message }) {
               title="This note is a comment from the linked task">From task {m.from_issue_key}</Link>
           )}
         </p>
-        <p className="whitespace-pre-wrap">{m.text}</p>
+        <p className="whitespace-pre-wrap"><MentionText text={m.text} /></p>
       </div>
     </div>
   )

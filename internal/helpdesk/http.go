@@ -42,6 +42,10 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 	r("PATCH /api/ticket-projects/{id}", h.updateProject)
 	r("DELETE /api/ticket-projects/{id}", h.deleteProject)
 	r("GET /api/ticket-groups", h.listGroups)
+	r("GET /api/teams", h.listTeams)
+	r("POST /api/teams", h.saveTeam)
+	r("PATCH /api/teams/{id}", h.saveTeam)
+	r("DELETE /api/teams/{id}", h.deleteTeam)
 	r("GET /api/bounces", h.listBounces)
 	r("DELETE /api/bounces/{email}", h.clearBounce)
 	r("GET /api/customer-notifications", h.listNotices)
@@ -275,7 +279,7 @@ func filterFromValues(q url.Values) ListFilter {
 		ProjectID: project, GroupID: group, Statuses: split("status"), Priorities: split("priority"),
 		CreatedGTE: day("from", 0), CreatedLT: day("to", 1), Unread: q.Get("unread") == "1", Sort: q.Get("sort"),
 		ProjectIDs: ids(split("projects")), GroupIDs: ids(split("groups")), Categories: split("category"), Due: q.Get("due"),
-		Assignees: assignees(split("assignee")), Fields: fieldFilters(q),
+		Assignees: assignees(split("assignee")), Fields: fieldFilters(q), Teams: teamFilter(split("team")),
 	}
 }
 
@@ -479,6 +483,19 @@ func fieldFilters(q url.Values) map[int64][]string {
 			continue
 		}
 		out[id] = strings.Split(vs[0], ",")
+	}
+	return out
+}
+
+// teamFilter reads ?team=3,mine ("mine" = the caller's teams, as -1).
+func teamFilter(vs []string) []int64 {
+	var out []int64
+	for _, v := range vs {
+		if v == "mine" {
+			out = append(out, -1)
+		} else if n, err := strconv.ParseInt(v, 10, 64); err == nil && n > 0 {
+			out = append(out, n)
+		}
 	}
 	return out
 }

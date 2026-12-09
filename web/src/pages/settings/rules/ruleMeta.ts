@@ -31,7 +31,8 @@ export const ACTIONS: { key: RuleAction['type']; label: string; hint: string }[]
   { key: 'mark_read', label: 'Mark as read', hint: '' },
   { key: 'set_field', label: 'Set field', hint: 'Type or one of your ticket fields' },
   { key: 'assign', label: 'Assign to', hint: 'Only if nobody owns the ticket yet' },
-  { key: 'assign_round_robin', label: 'Assign round-robin', hint: 'Takes turns between the people picked; skips anyone who cannot see the ticket' },
+  { key: 'assign_round_robin', label: 'Assign round-robin', hint: 'Takes turns between the people picked; skips anyone away or who cannot see the ticket' },
+  { key: 'assign_team', label: 'Share among a team', hint: 'Takes turns between the team’s members who are not away; follows the team as people join or leave' },
 ]
 export const PRIORITY_VALUES = [['low', 'Low'], ['normal', 'Normal'], ['high', 'High'], ['urgent', 'Urgent']] as const
 export const STATUS_VALUES = [['open', 'Open'], ['pending', 'Waiting on them'], ['resolved', 'Resolved'], ['closed', 'Closed'], ['spam', 'Spam']] as const
@@ -54,7 +55,7 @@ export const TEMPLATES: { name: string; about: string; rule: Partial<Rule> }[] =
     rule: { name: 'CI failures', stop: false, match_any: false, conditions: [{ field: 'subject', op: 'contains_any', value: 'run failed, build failed, failed:' }], actions: [{ type: 'set_priority', value: 'high' }] } },
 ]
 
-export interface Names { tags: Tag[]; groups: TicketGroup[]; projects: ProjectCount[]; people?: { id: number; name: string; email: string }[]; fields?: TicketField[] }
+export interface Names { tags: Tag[]; groups: TicketGroup[]; projects: ProjectCount[]; people?: { id: number; name: string; email: string }[]; fields?: TicketField[]; teams?: { id: number; name: string }[] }
 const who = (n: Names, id: string) => { const p = n.people?.find((x) => String(x.id) === id.trim()); return p ? (p.name || p.email) : '(someone removed)' }
 
 export function describeCondition(c: RuleCondition): string {
@@ -89,6 +90,7 @@ export function describeAction(a: RuleAction, n: Names): string {
     }
     case 'assign': return `assign to ${who(n, a.value)}`
     case 'assign_round_robin': return `assign in turn to ${a.value.split(',').filter(Boolean).map((id) => who(n, id)).join(', ')}`
+    case 'assign_team': return `share among ${n.teams?.find((t) => String(t.id) === a.value)?.name ?? 'a team (missing)'}`
   }
 }
 

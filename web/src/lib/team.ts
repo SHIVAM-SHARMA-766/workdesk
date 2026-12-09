@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { get } from './api'
-import type { Teammate } from './types'
+import type { Team, Teammate } from './types'
 
 // People who can be given work: active, and not viewers. (The server still
 // checks module and project/board access when assigning.)
@@ -11,3 +11,11 @@ export function useTeam() {
 }
 
 export const personName = (p: Pick<Teammate, 'name' | 'email'>) => p.name || p.email
+
+// "Asha Rao (me) · away" for pickers.
+export const optionLabel = (p: Teammate, meId?: number) =>
+  `${personName(p)}${p.id === meId ? ' (me)' : ''}${p.away ? ' · away' : ''}`
+
+export function useTeams() {
+  return useQuery({ queryKey: ['teams'], queryFn: () => get<{ items: Team[] }>('/api/teams').then((r) => r.items), staleTime: 60_000 })
+}

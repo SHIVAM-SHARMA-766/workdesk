@@ -22,7 +22,9 @@ import type { NoticeTemplate } from '../../lib/types'
 import { PoliciesList } from './sla/PoliciesList'
 import { BusinessHoursList } from './sla/BusinessHours'
 import { OrganisationSection, ProfileSection } from './team/OrgSections'
+import { TeamsList } from './team/TeamsList'
 import { useAccess } from '../../lib/access'
+import { useTeams } from '../../lib/team'
 
 // Status line on a settings card. `ok` drives the "configured" tick and the
 // "x of y configured" count of its group; `warn` flags something to fix.
@@ -52,6 +54,13 @@ export const GROUPS: SettingGroup[] = [
         about: 'Everyone who signs in to this workdesk. Invite by email; each person gets a role (admin, agent or viewer) and access to the modules you pick. Two-factor sign-in is required for everyone.',
         help: { title: 'Roles at a glance', points: [<><b>Owner</b>: you. Everything, including other admins.</>, <><b>Admin</b>: agents, mailboxes, rules and every module.</>, <><b>Agent</b>: works in the modules you pick; no workspace settings.</>, <><b>Viewer</b>: read-only in the modules you pick — clients, auditors.</>, <>Deactivate someone who leaves: sign-in stops at once and their history stays.</>] },
         element: () => <AgentsList />,
+      },
+      {
+        key: 'teams', title: 'Teams', icon: UsersRound, keywords: 'agent groups l1 l2 soc devops queue round robin members lead cover availability',
+        desc: 'Groups of agents, what they cover and who leads them',
+        about: 'A team covers ticket projects or groups. Members are told about new tickets there, replies on unowned tickets go to them, and rules can share tickets among those who are available.',
+        help: { title: 'Setting up teams', points: [<>One team per kind of work: L1 support, SOC, DevOps.</>, <>Cover a whole project (a client) or only some groups inside it.</>, <>Use the rule action <b>Share among a team</b> to hand out tickets in turn; away members are skipped.</>, <>People can be on several teams.</>] },
+        element: () => <TeamsList />,
       },
       {
         key: 'organisation', title: 'Organisation', icon: Building2, keywords: 'company name primary mailbox system email invitations journal features',
@@ -213,6 +222,7 @@ export function useStatuses(): Record<string, Status | undefined> {
   const tags = useQuery({ queryKey: ['tags'], queryFn: () => get<{ items: unknown[] }>('/api/tags') })
   const projects = useQuery({ queryKey: ['project-counts'], queryFn: () => get<{ items: unknown[] }>('/api/tickets/project-counts'), enabled: isAdmin })
   const groups = useQuery({ queryKey: ['ticket-groups'], queryFn: () => get<{ items: unknown[] }>('/api/ticket-groups'), enabled: isAdmin })
+  const teamsQ = useTeams()
   const notices = useQuery({ queryKey: ['customer-notifications'], queryFn: () => get<{ items: NoticeTemplate[] }>('/api/customer-notifications'), enabled: isAdmin })
   const nOn = notices.data?.items.filter((n) => n.enabled).length
   const feed = useQuery({ queryKey: ['cal-feed'], queryFn: () => get<{ active: boolean }>('/api/calendar/feed'), enabled: isAdmin })
@@ -225,6 +235,7 @@ export function useStatuses(): Record<string, Status | undefined> {
     rules: rules.data && { text: rules.data.items.length ? `${count(rules.data.items.length, 'rule')} · ${rules.data.items.filter((r) => r.enabled).length} on` : 'No rules yet', ok: rules.data.items.length > 0 },
     templates: tpl.data && { text: tpl.data.items.length ? count(tpl.data.items.length, 'template') : 'No templates yet', ok: tpl.data.items.length > 0 },
     projects: projects.data && groups.data && { text: `${count(projects.data.items.length, 'project')} · ${count(groups.data.items.length, 'group')}`, ok: groups.data.items.length > 0 },
+    teams: teamsQ.data && { text: teamsQ.data.length ? count(teamsQ.data.length, 'team') : 'No teams yet', ok: teamsQ.data.length > 0 },
     'customer-notifications': notices.data && { text: nOn ? `${nOn} of ${notices.data.items.length} on` : 'All off', ok: !!nOn },
     tags: tags.data && { text: tags.data.items.length ? count(tags.data.items.length, 'tag') : 'No tags yet', ok: tags.data.items.length > 0 },
     'calendar-feed': feed.data && { text: feed.data.active ? 'Feed is on' : 'Off', ok: feed.data.active },

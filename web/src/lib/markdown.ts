@@ -34,6 +34,9 @@ marked.use({
         const id = encodeURIComponent(target.slice(8).trim())
         return `<a class="drawing-embed" href="/canvas/${id}" title="Open drawing"><img src="/api/drawings/${id}/thumbnail" alt="${esc(alias || `Drawing ${id}`)}" loading="lazy"></a>`
       }
+      if (low.startsWith('user:')) {
+        return `<span class="mention">@${esc(alias || 'someone')}</span>`
+      }
       if (low.startsWith('issue:')) {
         const key = target.slice(6).trim().toUpperCase()
         return `<a class="mention" href="/go/issue/${encodeURIComponent(key)}">${esc(alias || key)}</a>`

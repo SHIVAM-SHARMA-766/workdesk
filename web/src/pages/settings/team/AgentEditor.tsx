@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, ChevronLeft, ChevronRight, Copy, History, Mail, MailWarning, RotateCcw, ShieldAlert, ShieldCheck, UserMinus, UserPlus, UserX } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { AvailabilityPanel } from '../../../components/Availability'
 import { FormError } from '../../../auth/AuthLayout'
 import { ConfirmButton } from '../../../components/ConfirmButton'
 import { del, get, patch, post } from '../../../lib/api'
@@ -210,6 +211,12 @@ export function AgentEditor() {
         </form>
 
         <aside className="space-y-4">
+          {a && a.status === 'active' && a.role !== 'viewer' && (
+            <section className="card p-4 text-sm" aria-label="Availability">
+              <h2 className="mb-3 font-semibold">Availability</h2>
+              <AvailabilityPanel away={a.away} until={a.away_until} note={a.away_note} agentId={a.id} who={a.name || a.email} narrow />
+            </section>
+          )}
           {a && (
             <section className="card p-4 text-sm" aria-label="Account">
               <h2 className="font-semibold">Account</h2>

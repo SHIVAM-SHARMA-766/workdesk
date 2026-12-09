@@ -19,7 +19,7 @@ import { TicketTasks } from './TicketTasks'
 import { TagPicker } from './TagPicker'
 import { FieldInput } from './FieldInput'
 import { appliesTo, fieldText, isEmpty, sameValue, useFields } from '../../lib/fields'
-import { personName, useTeam } from '../../lib/team'
+import { optionLabel, personName, useTeam, useTeams } from '../../lib/team'
 import { useAccess } from '../../lib/access'
 import { TicketListPane } from './TicketListPane'
 
@@ -43,6 +43,7 @@ const changedFields = (a: Record<string, unknown>, b: Record<string, unknown>) =
 export function TicketPage() {
   const { people } = useTeam()
   const { user: me, readOnly } = useAccess()
+  const allTeams = useTeams()
   const fieldsQ = useFields()
   // Set when resolving was refused for empty required fields: they turn red.
   const [needFields, setNeedFields] = useState(false)
@@ -248,6 +249,10 @@ export function TicketPage() {
   if (detail.isPending) return <div className="p-8 text-sm text-zinc-500">Loading ticket…</div>
   if (detail.isError || !t || !eff || !base) return <div className="p-8"><FormError error={detail.error} /><Link to={back} className="mt-3 inline-block text-sm text-brand-600 hover:underline">Back to tickets</Link></div>
   const { messages, unsubscribe: unsubKind } = detail.data
+  const ticketTeams = detail.data.teams ?? []
+  // Members of the teams covering this ticket come first in the agent list.
+  const suggested = people.filter((p) => (allTeams.data ?? []).some((tm) => ticketTeams.some((x) => x.id === tm.id) && tm.members.includes(p.id)))
+  const assigneeAway = people.find((p) => p.id === eff.assignee_id && p.away)
   const lastUnsub = (activity.data?.items ?? []).find((ev) => ev.action === 'unsubscribed')
   const done = t.status === 'resolved' || t.status === 'closed'
   const projectGroups = (groups.data?.items ?? []).filter((g) => g.project_id === eff.project_id)
@@ -331,8 +336,18 @@ export function TicketPage() {
               onChange={(e) => edit({ assignee_id: Number(e.target.value) || null })} disabled={readOnly}>
               <option value={0}>Unassigned</option>
               {eff.assignee_id && !people.some((p) => p.id === eff.assignee_id) && <option value={eff.assignee_id}>{t.assignee_name || 'Someone'}</option>}
-              {people.map((p) => <option key={p.id} value={p.id}>{personName(p)}{p.id === me?.id ? ' (me)' : ''}</option>)}
+              {suggested.length > 0 ? (
+                <>
+                  <optgroup label={`${ticketTeams.map((x) => x.name).join(', ')} team`}>
+                    {suggested.map((p) => <option key={p.id} value={p.id}>{optionLabel(p, me?.id)}</option>)}
+                  </optgroup>
+                  <optgroup label="Everyone else">
+                    {people.filter((p) => !suggested.includes(p)).map((p) => <option key={p.id} value={p.id}>{optionLabel(p, me?.id)}</option>)}
+                  </optgroup>
+                </>
+              ) : people.map((p) => <option key={p.id} value={p.id}>{optionLabel(p, me?.id)}</option>)}
             </select>
+            {assigneeAway && <p className="mt-1 text-xs text-amber-700">{personName(assigneeAway)} is away{assigneeAway.away_until ? ` until ${fullTime(assigneeAway.away_until)}` : ''}{assigneeAway.away_note ? ` · ${assigneeAway.away_note}` : ''}.</p>}
             {!readOnly && me && eff.assignee_id !== me.id && (
               <button type="button" className="mt-1 text-xs text-brand-600 hover:underline" onClick={() => edit({ assignee_id: me.id })}>Assign to me</button>
             )}
@@ -383,6 +398,12 @@ export function TicketPage() {
             {group?.auto_resolve_days && <p className="mt-1 text-xs text-zinc-500">Auto-resolves after {group.auto_resolve_days} quiet days</p>}
             {projectGroups.length === 0 && eff.project_id !== null && <p className="mt-1 text-xs text-zinc-500">This project has no groups. <Link to="/settings/projects" className="text-brand-600 hover:underline">Add groups</Link></p>}
           </PropField>
+          <div aria-label="Teams">
+            <p className="label">Team</p>
+            {ticketTeams.length > 0
+              ? <div className="flex flex-wrap gap-1.5">{ticketTeams.map((x) => <span key={x.id} className="inline-flex items-center gap-1.5 rounded-full border border-zinc-200 px-2 py-0.5 text-xs"><span className="h-2 w-2 rounded-full" style={{ background: x.color }} />{x.name}</span>)}</div>
+              : <p className="text-xs text-zinc-500">No team covers this project or group.{me?.role === 'owner' || me?.role === 'admin' ? <> <Link to="/settings/teams" className="text-brand-600 hover:underline">Set up teams</Link></> : null}</p>}
+          </div>
           {customFields.length > 0 && (
             <div className="space-y-4 border-t border-zinc-100 pt-4" aria-label="Ticket fields">
               {customFields.map(fieldRow)}

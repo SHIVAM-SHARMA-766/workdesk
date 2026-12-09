@@ -9,15 +9,15 @@ Updated 2026-12-09. **Done** = shipped and tested. **Partial** = works but short
 | Area | Items | Done | Partial | Next | Later |
 |---|---|---|---|---|---|
 | 1. Ticket management | 25 | 12 | 6 | 4 | 3 |
-| 2. Conversation and communication | 18 | 11 | 4 | 3 | 0 |
+| 2. Conversation and communication | 18 | 12 | 4 | 2 | 0 |
 | 3. Email integration | 18 | 15 | 2 | 0 | 1 |
-| 4. Assignment and agents | 16 | 6 | 0 | 4 | 6 |
+| 4. Assignment and agents | 16 | 8 | 0 | 2 | 6 |
 | 5. SLA | 15 | 2 | 3 | 10 | 0 |
 | 6. Automation | 20 | 10 | 4 | 5 | 1 |
 | 7. Views, search, filtering | 22 | 18 | 2 | 2 | 0 |
 | 8. Customers and contacts | 15 | 3 | 6 | 1 | 5 |
 | 9. Knowledge base and portal | 20 | 8 | 2 | 0 | 10 |
-| 10. Notifications | 17 | 8 | 1 | 6 | 2 |
+| 10. Notifications | 17 | 12 | 0 | 3 | 2 |
 | 11. Reports and analytics | 22 | 0 | 0 | 13 | 9 |
 | 12. CSAT | 9 | 0 | 0 | 0 | 9 |
 | 13. Agent productivity | 15 | 12 | 0 | 1 | 2 |
@@ -27,14 +27,14 @@ Updated 2026-12-09. **Done** = shipped and tested. **Partial** = works but short
 | 17. AI | 15 | 0 | 0 | 0 | 15 |
 | 18. Security and compliance | 20 | 11 | 4 | 1 | 4 |
 | 19. Advanced / ITSM | 15 | 0 | 0 | 0 | 15 |
-| **Total** | **334** | **121** | **48** | **58** | **107** |
+| **Total** | **334** | **128** | **47** | **52** | **107** |
 
 ## Suggested order for “Next”
 
 1. **Ticket fields and type** (TM-08, TM-13, AD-09) — Settings → Ticket fields; shows in fields and filters.
 2. **SLA policies, business hours, holidays** (SLA-01…14, AD-12/13) — resolution and next-response targets, warnings, escalation.
 3. **Customer email**: auto-acknowledgement and templates (EM-16/17), bounce handling (EM-13).
-4. **Teams and availability** (AS-13, AS-08), new-ticket and customer-reply notifications (NT-01/04), mentions (TC-14, NT-05).
+4. ~~**Teams and availability** (AS-13, AS-08), new-ticket and customer-reply notifications (NT-01/04), mentions (TC-14, NT-05).~~ Done (WD-4).
 5. **Automation on update and on time** (AU-02/03/09/10), scenarios (AU-20).
 6. **Reports**: overview, response/resolution times, SLA, agent workload, backlog, CSV export (RP-*, VW-22).
 7. **Smaller gaps**: merge (TM-15), watchers (TM-21), forward and BCC (TC-13/09), shared views (VW-09), collision (AS-14), audit page (AD-20), custom statuses (AD-10), full data export (SC-12).
@@ -98,7 +98,7 @@ Agreed with the owner on 2026-12-09: these stay out until the core is complete.
 | TC-11 | Canned responses | Partial | Same as templates; no folders |
 | TC-12 | Signature | Partial | Per mailbox, not per agent |
 | TC-13 | Forward | Next |  |
-| TC-14 | @mention agents | Next | With a notification |
+| TC-14 | @mention agents | Done | Type @ in a note or task comment; picker of teammates; shown as a chip; the person is notified if they can see the ticket or board |
 | TC-15 | Timeline | Done |  |
 | TC-16 | Email notifications | Partial | Agents on assignment; nothing to customers yet |
 | TC-17 | Reopen on customer reply | Done |  |
@@ -138,12 +138,12 @@ Agreed with the owner on 2026-12-09: these stay out until the core is complete.
 | AS-05 | Skill-based | Later |  |
 | AS-06 | Group routing | Done | Rules |
 | AS-07 | Business-hours routing | Later |  |
-| AS-08 | Availability | Next | Available / away, skipped by round-robin |
+| AS-08 | Availability | Done | Away for a time or until switched back, with a note; set from the sidebar, the profile, or by an admin; skipped by round-robin and team alerts; shown in pickers |
 | AS-09 | Max tickets per agent | Later |  |
 | AS-10 | Unassigned queue | Done | View with count |
 | AS-11 | Workload dashboard | Next | Open / waiting / overdue per agent |
 | AS-12 | Transfer | Done |  |
-| AS-13 | Agent groups (teams) | Next | Teams like L1, SOC, DevOps |
+| AS-13 | Agent groups (teams) | Done | Settings → Teams: members, lead, colour; covers ticket projects or groups; team filter, team chips on tickets, rule action “Share among a team” |
 | AS-14 | Collision detection | Next | ‘Asha is viewing / replying’ |
 | AS-15 | Out of office | Later |  |
 | AS-16 | External collaborators | Later | Viewer role covers read-only |
@@ -271,11 +271,11 @@ Contacts exist from the interview CRM; they need reshaping into customers.
 
 | ID | Feature | Status | Notes |
 |---|---|---|---|
-| NT-01 | New ticket | Next | To group members once teams exist |
+| NT-01 | New ticket | Done | To members of the covering teams when no rule assigned it |
 | NT-02 | Assignment | Done | In-app + email |
 | NT-03 | Reassignment | Done |  |
-| NT-04 | Customer reply | Next | To the assignee |
-| NT-05 | Mentions | Next |  |
+| NT-04 | Customer reply | Done | To the assignee, or the team when unassigned |
+| NT-05 | Mentions | Done | In-app and email |
 | NT-06 | SLA warning | Done | In-app + email |
 | NT-07 | SLA breach | Done | Escalation on breach |
 | NT-08 | Escalation | Done |  |
@@ -284,7 +284,7 @@ Contacts exist from the interview CRM; they need reshaping into customers.
 | NT-11 | Email | Done |  |
 | NT-12 | In-app | Done | Bell + page |
 | NT-13 | Browser push | Later |  |
-| NT-14 | Preferences | Partial | Email on/off; not per event |
+| NT-14 | Preferences | Done | Per event, in-app and email, under a master email switch |
 | NT-15 | Templates | Later |  |
 | NT-16 | History | Done |  |
 | NT-17 | Read status | Done |  |

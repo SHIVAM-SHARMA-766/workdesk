@@ -497,6 +497,11 @@ func (s *Service) Ingest(ctx context.Context, mb *Mailbox, uid int64, raw []byte
 		} else if err := slaOutbound(ctx, tx, ticketID, p.Date); err != nil {
 			return err
 		}
+		if direction == "in" && !bounce {
+			if err := s.notifyInbound(ctx, tx, ticketID, p, res.Created); err != nil {
+				return err
+			}
+		}
 		// Acknowledge new customer mail; skip old mail brought in by a backfill.
 		if direction == "in" && res.Created && !bounce && s.now().Sub(p.Date) < ackMaxAge {
 			if err := queueNotice(ctx, tx, ticketID, "ack"); err != nil {

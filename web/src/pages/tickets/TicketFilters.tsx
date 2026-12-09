@@ -4,18 +4,18 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { get } from '../../lib/api'
 import type { Mailbox, Tag, TicketField, TicketStatus } from '../../lib/types'
 import { useFields } from '../../lib/fields'
-import { personName, useTeam } from '../../lib/team'
+import { personName, useTeam, useTeams } from '../../lib/team'
 import { useAccess } from '../../lib/access'
 import { Popover, PRIORITIES, PRIORITY_DOT, PRIORITY_LABEL, STATUS_LABEL, STATUSES, useGroups, useProjectCounts } from './shared'
 
 // URL params that make up a filter (and a saved view).
-export const FILTER_KEYS = ['view', 'projects', 'groups', 'status', 'priority', 'category', 'mailbox', 'tag', 'q', 'from', 'to', 'due', 'unread', 'sort', 'assignee'] as const
+export const FILTER_KEYS = ['view', 'projects', 'groups', 'status', 'priority', 'category', 'mailbox', 'tag', 'q', 'from', 'to', 'due', 'unread', 'sort', 'assignee', 'team'] as const
 // Filter values by URL key; ticket-field filters use keys like "f12".
 export type Filters = Partial<Record<string, string>>
 export const isFieldKey = (k: string) => /^f\d+$/.test(k)
 // Ticket fields that can be filtered on (dropdowns, multi-selects, checkboxes).
 export const filterable = (fs: TicketField[]) => fs.filter((f) => f.in_filters && (f.kind === 'dropdown' || f.kind === 'multi' || f.kind === 'checkbox'))
-export const BASE_PANEL_KEYS = ['q', 'assignee', 'projects', 'groups', 'status', 'priority', 'category', 'mailbox', 'tag', 'from', 'to', 'due', 'unread'] as const
+export const BASE_PANEL_KEYS = ['q', 'assignee', 'team', 'projects', 'groups', 'status', 'priority', 'category', 'mailbox', 'tag', 'from', 'to', 'due', 'unread'] as const
 
 export const CATEGORIES = [['primary', 'Primary'], ['updates', 'Updates'], ['promotions', 'Promotions'], ['social', 'Social'], ['forums', 'Forums']] as const
 export const DUE_LABEL: Record<string, string> = {
@@ -42,6 +42,7 @@ export function FilterPanel({ f, set, onClose, mailboxes, tags, fieldKeys = [] }
   const projects = useProjectCounts()
   const groups = useGroups()
   const { people } = useTeam()
+  const teams = useTeams()
   const { user: me } = useAccess()
   const fromUrl = () => Object.fromEntries(PANEL_KEYS.map((k) => [k, f[k] ?? ''])) as Filters
   const [d, setD] = useState<Filters>(fromUrl)
@@ -84,6 +85,10 @@ export function FilterPanel({ f, set, onClose, mailboxes, tags, fieldKeys = [] }
     { value: 'me', label: 'Me' }, { value: 'none', label: 'Unassigned', italic: true },
     ...people.filter((p) => p.id !== me?.id).map((p) => ({ value: String(p.id), label: personName(p) })),
   ]
+  const teamOpts: Option[] = [
+    { value: 'mine', label: 'My teams' },
+    ...(teams.data ?? []).map((t) => ({ value: String(t.id), label: t.name, color: t.color, count: t.open_tickets })),
+  ]
   const statusOpts: Option[] = (STATUSES as TicketStatus[]).map((s) => ({ value: s, label: STATUS_LABEL[s] }))
   const priorityOpts: Option[] = PRIORITIES.map((p) => ({ value: p, label: PRIORITY_LABEL[p], dotClass: PRIORITY_DOT[p] }))
   const dueOpts: Option[] = [{ value: '', label: 'Any' }, ...Object.entries(DUE_LABEL).map(([value, label]) => ({ value, label }))]
@@ -111,6 +116,7 @@ export function FilterPanel({ f, set, onClose, mailboxes, tags, fieldKeys = [] }
           </div>
         </FieldBlock>
         <Field label="Agent" options={agentOpts} value={d.assignee ?? ''} onChange={put('assignee')} placeholder="Anyone" />
+        {(teams.data?.length ?? 0) > 0 && <Field label="Team" options={teamOpts} value={d.team ?? ''} onChange={put('team')} placeholder="Any team" hint="Tickets in the projects and groups a team covers" />}
         <Field label="Projects" options={projectOpts} value={d.projects ?? ''} onChange={put('projects')} placeholder="Any project" />
         <Field label="Groups" options={groupOpts} value={d.groups ?? ''} onChange={put('groups')} placeholder="Any group"
           hint={selProjects.size ? 'Showing groups in the picked projects' : undefined} />

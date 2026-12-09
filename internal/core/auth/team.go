@@ -18,6 +18,7 @@ import (
 
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/access"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/activity"
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/notify"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/platform/httpx"
 )
 
@@ -90,7 +91,7 @@ var routeModule = map[string]string{
 // anyone with the module, so agents can see mailboxes, groups and rules).
 var adminWrites = map[string]bool{
 	"mailboxes": true, "automation-rules": true, "ticket-projects": true, "ticket-groups": true,
-	"reply-templates": true, "settings": true, "agents": true, "ticket-fields": true, "sla-policies": true, "business-hours": true, "customer-notifications": true,
+	"reply-templates": true, "settings": true, "agents": true, "ticket-fields": true, "sla-policies": true, "business-hours": true, "customer-notifications": true, "teams": true,
 }
 
 // adminPaths are admin-only writes inside otherwise open resources: making
@@ -244,13 +245,20 @@ type Agent struct {
 	// Scopes: modules narrowed to some items; missing means all.
 	Scopes      map[string][]int64 `json:"scopes"`
 	NotifyEmail bool               `json:"notify_email"`
+	Away        bool               `json:"away"` // right now (an elapsed away time reads as available)
+	AwayUntil   *time.Time         `json:"away_until"`
+	AwayNote    string             `json:"away_note"`
 }
+
+// AwaySQL is true for a user (alias u) who is away right now.
+const AwaySQL = `(u.away AND (u.away_until IS NULL OR u.away_until > now()))`
 
 const agentCols = `u.id, u.email, u.name, u.role, u.modules, u.status, u.totp_enabled, u.last_login_at,
 	(SELECT coalesce(nullif(b.name, ''), b.email) FROM users b WHERE b.id = u.invited_by),
 	t.created_at, t.expires_at, u.created_at, u.scoped, u.notify_email,
 	(SELECT coalesce(jsonb_object_agg(module, ids), '{}') FROM (
-		SELECT module, array_agg(ref_id ORDER BY ref_id) AS ids FROM user_access WHERE user_id = u.id GROUP BY module) x)`
+		SELECT module, array_agg(ref_id ORDER BY ref_id) AS ids FROM user_access WHERE user_id = u.id GROUP BY module) x),
+	` + AwaySQL + `, CASE WHEN ` + AwaySQL + ` THEN u.away_until END, CASE WHEN ` + AwaySQL + ` THEN u.away_note ELSE '' END`
 
 const agentFrom = ` FROM users u LEFT JOIN LATERAL (
 	SELECT created_at, expires_at FROM user_tokens WHERE user_id = u.id AND purpose = 'invite' AND used_at IS NULL
@@ -261,7 +269,7 @@ func scanAgent(row pgx.Row) (Agent, error) {
 	var scoped []string
 	var ids map[string][]int64
 	err := row.Scan(&a.ID, &a.Email, &a.Name, &a.Role, &a.Modules, &a.Status, &a.TOTPEnabled, &a.LastLoginAt,
-		&a.InvitedBy, &a.InviteSent, &a.InviteEnds, &a.CreatedAt, &scoped, &a.NotifyEmail, &ids)
+		&a.InvitedBy, &a.InviteSent, &a.InviteEnds, &a.CreatedAt, &scoped, &a.NotifyEmail, &ids, &a.Away, &a.AwayUntil, &a.AwayNote)
 	if a.Modules == nil {
 		a.Modules = []string{}
 	}
@@ -730,9 +738,58 @@ func (s *Service) CompleteReset(ctx context.Context, token, password string) err
 	})
 }
 
+// SetAvailability marks someone away (until a time, or until they come back)
+// or available again. People set their own; admins can set anyone's.
+func (s *Service) SetAvailability(ctx context.Context, by *Session, userID int64, away bool, until *time.Time, note string) error {
+	if userID != by.UserID && !by.User.IsAdmin() {
+		return errAdminOnly
+	}
+	note = strings.TrimSpace(note)
+	if len([]rune(note)) > 120 {
+		return httpx.NewError(http.StatusBadRequest, "invalid_availability", "Keep the note under 120 characters.")
+	}
+	if !away {
+		until, note = nil, ""
+	} else if until != nil && (!until.After(s.now()) || until.After(s.now().AddDate(0, 3, 0))) {
+		return httpx.NewError(http.StatusBadRequest, "invalid_availability", "Away until must be in the next three months.")
+	}
+	tag, err := s.DB.Exec(ctx, `UPDATE users SET away=$2, away_until=$3, away_note=$4, updated_at=now() WHERE id=$1 AND status='active'`, userID, away, until, note)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return httpx.ErrNotFound
+	}
+	data := map[string]any{"away": away}
+	if until != nil {
+		data["until"] = until
+	}
+	if userID != by.UserID {
+		data["by"] = by.UserID
+	}
+	return activity.Record(ctx, s.DB, "user", userID, "availability", data)
+}
+
 // UpdateProfile lets anyone change their own name and email notifications;
 // fields left nil stay as they are.
-func (s *Service) UpdateProfile(ctx context.Context, sess *Session, name *string, notifyEmail *bool) error {
+func (s *Service) UpdateProfile(ctx context.Context, sess *Session, name *string, notifyEmail *bool, prefs map[string]map[string]bool) error {
+	if prefs != nil {
+		for k, v := range prefs {
+			if !slices.ContainsFunc(notify.Events, func(e notify.Event) bool { return e.Key == k }) {
+				return httpx.NewError(http.StatusBadRequest, "invalid_prefs", "Unknown notification "+k+".")
+			}
+			for ch := range v {
+				if ch != "app" && ch != "email" {
+					return httpx.NewError(http.StatusBadRequest, "invalid_prefs", "Unknown channel "+ch+".")
+				}
+			}
+		}
+		// Store full choices so later default changes do not flip what someone picked.
+		full := notify.FillPrefs(prefs)
+		if _, err := s.DB.Exec(ctx, `UPDATE users SET notify_prefs=$2 WHERE id=$1`, sess.UserID, full); err != nil {
+			return err
+		}
+	}
 	if name != nil {
 		n := strings.TrimSpace(*name)
 		if n == "" || len([]rune(n)) > 80 {
@@ -757,6 +814,19 @@ func httpxPolicyError(msg string) error {
 func Assignee(ctx context.Context, q interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }, userID int64, module string, ref *int64) (string, error) {
+	return whoCan(ctx, q, userID, module, ref, false)
+}
+
+// CanSee is Assignee for reading: viewers count (used for @mentions).
+func CanSee(ctx context.Context, q interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}, userID int64, module string, ref *int64) (string, error) {
+	return whoCan(ctx, q, userID, module, ref, true)
+}
+
+func whoCan(ctx context.Context, q interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}, userID int64, module string, ref *int64, viewerOK bool) (string, error) {
 	var name, email, role, status string
 	var modules, scoped []string
 	err := q.QueryRow(ctx, `SELECT name, email, role, status, modules, scoped FROM users WHERE id=$1`, userID).
@@ -774,7 +844,7 @@ func Assignee(ctx context.Context, q interface {
 	switch {
 	case status != "active":
 		return "", httpx.NewError(http.StatusBadRequest, "invalid_assignee", name+" is not active.")
-	case role == RoleViewer:
+	case role == RoleViewer && !viewerOK:
 		return "", httpx.NewError(http.StatusBadRequest, "invalid_assignee", name+" is a viewer and cannot be assigned work.")
 	case !u.Can(module):
 		return "", httpx.NewError(http.StatusBadRequest, "invalid_assignee", name+" does not have access to "+moduleLabel[module]+".")

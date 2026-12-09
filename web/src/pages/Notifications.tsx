@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bell, CheckCheck, KanbanSquare, Ticket } from 'lucide-react'
+import { AtSign, Bell, CheckCheck, Inbox, KanbanSquare, MessageSquareReply, Ticket, Timer } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { get, post } from '../lib/api'
@@ -7,7 +7,14 @@ import { ago, fullTime } from '../lib/format'
 import type { AppNotification } from '../lib/types'
 import { Page } from './Page'
 
-const KIND_ICON: Record<string, typeof Bell> = { ticket_assigned: Ticket, issue_assigned: KanbanSquare }
+const KIND_ICON: Record<string, typeof Bell> = {
+  ticket_assigned: Ticket, issue_assigned: KanbanSquare, ticket_new: Inbox, ticket_reply: MessageSquareReply,
+  mention: AtSign, sla_reminder: Timer, sla_breach: Timer,
+}
+const KIND_LABEL: Record<string, string> = {
+  ticket_assigned: 'Assigned', issue_assigned: 'Assigned', ticket_new: 'New ticket', ticket_reply: 'Customer replied',
+  mention: 'Mentioned', sla_reminder: 'SLA', sla_breach: 'SLA overdue',
+}
 
 export function useUnreadNotifications() {
   return useQuery({
@@ -65,7 +72,7 @@ export function Notifications() {
           <div className="flex flex-col items-center px-6 py-14 text-center">
             <Bell size={28} className="text-zinc-300" />
             <p className="mt-3 font-medium">{onlyUnread ? 'No unread notifications' : 'Nothing yet'}</p>
-            <p className="mt-1 text-sm text-zinc-500">When a ticket or task is assigned to you, it shows up here.</p>
+            <p className="mt-1 text-sm text-zinc-500">Assignments, customer replies, new tickets for your teams and @mentions show up here. Choose which ones in your profile.</p>
           </div>
         )}
         <ul>
@@ -78,7 +85,7 @@ export function Notifications() {
                   <span className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${n.read_at ? 'bg-zinc-100 text-zinc-500' : 'bg-brand-100 text-brand-700'}`}><Icon size={15} /></span>
                   <span className="min-w-0 flex-1">
                     <span className={`block truncate text-sm ${n.read_at ? 'text-zinc-700' : 'font-semibold text-zinc-900'}`}>{n.title}</span>
-                    <span className="block text-xs text-zinc-500">{n.body}{n.actor ? ` · by ${n.actor}` : ''}</span>
+                    <span className="block text-xs text-zinc-500">{KIND_LABEL[n.kind] && <span className="mr-1.5 font-medium text-zinc-600">{KIND_LABEL[n.kind]}</span>}{n.body}{n.actor ? ` · by ${n.actor}` : ''}</span>
                   </span>
                   <span className="shrink-0 text-xs text-zinc-400" title={fullTime(n.created_at)}>{ago(n.created_at)}</span>
                   {!n.read_at && <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-brand-600" aria-label="Unread" />}

@@ -22,7 +22,39 @@ type DBTX interface {
 	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
 }
 
-// Send records a notification for one person. Telling someone about their
+// Event is a kind of notification people can choose how to receive.
+type Event struct {
+	Key   string   `json:"key"`
+	Label string   `json:"label"`
+	Hint  string   `json:"hint"`
+	App   bool     `json:"app"`   // default in-app
+	Email bool     `json:"email"` // default by email
+	Kinds []string `json:"-"`
+}
+
+// Events, in the order Profile shows them.
+var Events = []Event{
+	{Key: "assigned", Label: "Assigned to me", Hint: "A ticket or task is given to you, by a person or a rule.", App: true, Email: true, Kinds: []string{"ticket_assigned", "issue_assigned"}},
+	{Key: "ticket_reply", Label: "Customer replied", Hint: "A new email on a ticket you own (or, unassigned, one your team covers).", App: true, Email: true, Kinds: []string{"ticket_reply"}},
+	{Key: "ticket_new", Label: "New ticket for my team", Hint: "A new ticket arrives in a project or group one of your teams covers.", App: true, Email: false, Kinds: []string{"ticket_new"}},
+	{Key: "mention", Label: "Mentioned", Hint: "Someone @mentions you in a ticket note or a task comment.", App: true, Email: true, Kinds: []string{"mention"}},
+	{Key: "sla", Label: "SLA reminders and escalations", Hint: "A response or resolution is about to be due, or is overdue.", App: true, Email: true, Kinds: []string{"sla_reminder", "sla_breach"}},
+}
+
+// EventOf maps a notification kind to its event (nil: always delivered).
+func EventOf(kind string) *Event {
+	for i := range Events {
+		for _, k := range Events[i].Kinds {
+			if k == kind {
+				return &Events[i]
+			}
+		}
+	}
+	return nil
+}
+
+// Send records a notification for one person, the way they chose to get
+// this kind (in-app, email, both or neither). Telling someone about their
 // own action is pointless, so actor == user is skipped.
 func Send(ctx context.Context, db DBTX, userID, actorID int64, kind, title, body, href string) error {
 	if userID == 0 || userID == actorID {
@@ -35,9 +67,42 @@ func Send(ctx context.Context, db DBTX, userID, actorID int64, kind, title, body
 	if actorID != 0 {
 		actor = &actorID
 	}
-	_, err := db.Exec(ctx, `INSERT INTO notifications (user_id, kind, title, body, href, actor_id) VALUES ($1,$2,$3,$4,$5,$6)`,
-		userID, kind, title, body, href, actor)
+	key, app, email := "", true, true
+	if e := EventOf(kind); e != nil {
+		key, app, email = e.Key, e.App, e.Email
+	}
+	_, err := db.Exec(ctx, `INSERT INTO notifications (user_id, kind, title, body, href, actor_id, in_app, email_state)
+		SELECT u.id, $2, $3, $4, $5, $6, p.app, CASE WHEN p.email THEN '' ELSE 'skipped' END
+		FROM users u, LATERAL (SELECT coalesce((u.notify_prefs->$7->>'app')::boolean, $8) AS app,
+			coalesce((u.notify_prefs->$7->>'email')::boolean, $9) AS email) p
+		WHERE u.id = $1 AND (p.app OR p.email)`,
+		userID, kind, title, body, href, actor, key, app, email)
 	return err
+}
+
+// Prefs is a person's choice per event key, defaults filled in.
+type Prefs map[string]struct {
+	App   bool `json:"app"`
+	Email bool `json:"email"`
+}
+
+// FillPrefs returns stored choices merged over the defaults.
+func FillPrefs(stored map[string]map[string]bool) Prefs {
+	out := Prefs{}
+	for _, e := range Events {
+		v := out[e.Key]
+		v.App, v.Email = e.App, e.Email
+		if s, ok := stored[e.Key]; ok {
+			if a, ok := s["app"]; ok {
+				v.App = a
+			}
+			if m, ok := s["email"]; ok {
+				v.Email = m
+			}
+		}
+		out[e.Key] = v
+	}
+	return out
 }
 
 type Notification struct {
@@ -56,6 +121,7 @@ type Handler struct{ DB *pgxpool.Pool }
 func (h *Handler) Routes(mux *http.ServeMux, wrap func(http.HandlerFunc) http.HandlerFunc) {
 	mux.HandleFunc("GET /api/notifications", wrap(h.list))
 	mux.HandleFunc("GET /api/notifications/unread", wrap(h.unread))
+	mux.HandleFunc("GET /api/notifications/events", wrap(h.events))
 	mux.HandleFunc("POST /api/notifications/{id}/read", wrap(h.read))
 	mux.HandleFunc("POST /api/notifications/read-all", wrap(h.readAll))
 }
@@ -71,7 +137,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	rows, err := h.DB.Query(r.Context(), `SELECT n.id, n.kind, n.title, n.body, n.href,
 		coalesce(nullif(a.name, ''), a.email, ''), n.read_at, n.created_at
 		FROM notifications n LEFT JOIN users a ON a.id = n.actor_id
-		WHERE n.user_id=$1 AND (NOT $2 OR n.read_at IS NULL) AND ($3::bigint IS NULL OR n.id < $3)
+		WHERE n.user_id=$1 AND n.in_app AND (NOT $2 OR n.read_at IS NULL) AND ($3::bigint IS NULL OR n.id < $3)
 		ORDER BY n.id DESC LIMIT 50`, uid, q.Get("unread") == "1", before)
 	if err != nil {
 		httpx.Fail(w, r, err)
@@ -90,7 +156,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) unread(w http.ResponseWriter, r *http.Request) {
 	var n int
-	if err := h.DB.QueryRow(r.Context(), `SELECT count(*) FROM notifications WHERE user_id=$1 AND read_at IS NULL`, access.User(r.Context())).Scan(&n); err != nil {
+	if err := h.DB.QueryRow(r.Context(), `SELECT count(*) FROM notifications WHERE user_id=$1 AND in_app AND read_at IS NULL`, access.User(r.Context())).Scan(&n); err != nil {
 		httpx.Fail(w, r, err)
 		return
 	}
@@ -121,4 +187,14 @@ func (h *Handler) readAll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// events lists what Profile offers, with the signed-in person's choices.
+func (h *Handler) events(w http.ResponseWriter, r *http.Request) {
+	var stored map[string]map[string]bool
+	if err := h.DB.QueryRow(r.Context(), `SELECT notify_prefs FROM users WHERE id=$1`, access.User(r.Context())).Scan(&stored); err != nil {
+		httpx.Fail(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"items": Events, "prefs": FillPrefs(stored)})
 }

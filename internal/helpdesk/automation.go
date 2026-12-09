@@ -97,6 +97,10 @@ func (r *Rule) validate() error {
 			if len(ids) < 2 || len(ids) > 50 {
 				return badRequest("Round-robin needs 2–50 people.")
 			}
+		case "assign_team":
+			if n, err := strconv.ParseInt(a.Value, 10, 64); err != nil || n <= 0 {
+				return badRequest("Pick a team to share tickets among.")
+			}
 		case "set_field":
 			k, v, ok := strings.Cut(a.Value, "=")
 			if _, err := strconv.ParseInt(k, 10, 64); err != nil || !ok || strings.TrimSpace(v) == "" {

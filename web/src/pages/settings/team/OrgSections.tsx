@@ -6,7 +6,8 @@ import { FormError } from '../../../auth/AuthLayout'
 import { useRefreshMe } from '../../../auth/useMe'
 import { get, patch } from '../../../lib/api'
 import { MODULES, ROLE_LABEL, useAccess } from '../../../lib/access'
-import type { Mailbox } from '../../../lib/types'
+import type { Mailbox, NotifyEvent, NotifyPrefs } from '../../../lib/types'
+import { AvailabilityPanel } from '../../../components/Availability'
 
 interface AppSettings { org_name: string; system_mailbox_id: number; journal_enabled: boolean; load_remote_images: boolean }
 
@@ -105,7 +106,12 @@ export function ProfileSection() {
           <Saved show={saved} />
         </div>
       </form>
+      <section className="card p-5" aria-label="Availability">
+        <h3 className="mb-3 text-sm font-semibold">Availability</h3>
+        <AvailabilityPanel away={user.away} until={user.away_until} note={user.away_note} />
+      </section>
       <NotifySwitch />
+      <NotifyPrefsCard />
       <section className="card p-5 text-sm">
         <h3 className="font-semibold">Role and access</h3>
         <p className="mt-2"><span className="text-zinc-500">Role:</span> {ROLE_LABEL[user.role]}</p>
@@ -131,12 +137,50 @@ function NotifySwitch() {
       <label className="flex cursor-pointer items-start justify-between gap-4">
         <span>
           <span className="block text-sm font-semibold">Email notifications</span>
-          <span className="mt-0.5 block text-xs text-zinc-500">Email me at {user.email} when a ticket or task is assigned to me. The bell in the top bar shows them either way.</span>
+          <span className="mt-0.5 block text-xs text-zinc-500">The main switch for email to {user.email}. Pick which events email you below; the bell shows the in-app ones.</span>
         </span>
         <input type="checkbox" role="switch" className="peer sr-only" checked={on} onChange={(e) => save.mutate(e.target.checked)} aria-label="Email notifications" />
         <span className="relative mt-0.5 h-5 w-9 shrink-0 rounded-full bg-zinc-300 transition-colors after:absolute after:left-0.5 after:top-0.5 after:h-4 after:w-4 after:rounded-full after:bg-white after:shadow after:transition-transform peer-checked:bg-brand-600 peer-checked:after:translate-x-4 peer-focus-visible:ring-2 peer-focus-visible:ring-brand-500/40" />
       </label>
       <FormError error={save.error} />
+    </section>
+  )
+}
+
+// Per event: in-app and email (saved at once).
+function NotifyPrefsCard() {
+  const { user } = useAccess()
+  const qc = useQueryClient()
+  const q = useQuery({ queryKey: ['notify-events'], queryFn: () => get<{ items: NotifyEvent[]; prefs: NotifyPrefs }>('/api/notifications/events') })
+  const save = useMutation({
+    mutationFn: (prefs: NotifyPrefs) => patch('/api/auth/profile', { notify_prefs: prefs }),
+    onMutate: (prefs) => { qc.setQueryData(['notify-events'], (old: { items: NotifyEvent[]; prefs: NotifyPrefs } | undefined) => old && { ...old, prefs }) },
+    onSettled: () => qc.invalidateQueries({ queryKey: ['notify-events'] }),
+  })
+  if (!user || !q.data) return null
+  const prefs = q.data.prefs
+  const flip = (key: string, ch: 'app' | 'email') => save.mutate({ ...prefs, [key]: { ...prefs[key], [ch]: !prefs[key][ch] } })
+  return (
+    <section className="card overflow-hidden" aria-label="Notification preferences">
+      <div className="p-5 pb-3">
+        <h3 className="text-sm font-semibold">What to tell me about</h3>
+        <p className="mt-0.5 text-xs text-zinc-500">Turn both off to hear nothing about an event.{!user.notify_email && ' Email is off above, so no event emails you.'}</p>
+      </div>
+      <table className="w-full text-sm">
+        <thead className="bg-zinc-50 text-[11px] uppercase tracking-wide text-zinc-500">
+          <tr><th className="px-5 py-2 text-left font-semibold">Event</th><th className="w-20 px-2 text-center font-semibold">In-app</th><th className="w-20 px-2 text-center font-semibold">Email</th></tr>
+        </thead>
+        <tbody>
+          {q.data.items.map((e) => (
+            <tr key={e.key} className="border-t border-zinc-100" data-event={e.key}>
+              <td className="px-5 py-2.5"><span className="block font-medium text-zinc-800">{e.label}</span><span className="block text-xs text-zinc-500">{e.hint}</span></td>
+              <td className="text-center"><input type="checkbox" checked={prefs[e.key]?.app ?? true} onChange={() => flip(e.key, 'app')} aria-label={`${e.label}: in-app`} /></td>
+              <td className="text-center"><input type="checkbox" checked={prefs[e.key]?.email ?? false} disabled={!user.notify_email} onChange={() => flip(e.key, 'email')} aria-label={`${e.label}: email`} /></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {save.error && <div className="px-5 pb-4"><FormError error={save.error} /></div>}
     </section>
   )
 }

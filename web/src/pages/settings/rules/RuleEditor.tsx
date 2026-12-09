@@ -8,7 +8,7 @@ import { del, get, patch, post } from '../../../lib/api'
 import type { Mailbox, Rule, RuleAction, RuleCondition, Tag } from '../../../lib/types'
 import { useGroups, useProjectCounts } from '../../tickets/shared'
 import { useFields } from '../../../lib/fields'
-import { personName, useTeam } from '../../../lib/team'
+import { personName, useTeam, useTeams } from '../../../lib/team'
 import {
   ACTIONS, blankRule, describeAction, describeCondition, FIELDS, PRIORITY_VALUES, ruleProblems, STATUS_VALUES, TAB_OPS, TABS, TEMPLATES, TEXT_OPS,
 } from './ruleMeta'
@@ -30,7 +30,8 @@ export function RuleEditor() {
   const { people } = useTeam()
   const fieldsQ = useFields()
   const allPeople = useQuery({ queryKey: ['agents'], queryFn: () => get<{ items: { id: number; name: string; email: string }[] }>('/api/agents') })
-  const names = { tags: tags.data?.items ?? [], groups: groups.data?.items ?? [], projects: projects.data?.items ?? [], people: allPeople.data?.items ?? [], fields: fieldsQ.data ?? [] }
+  const teamsQ = useTeams()
+  const names = { tags: tags.data?.items ?? [], groups: groups.data?.items ?? [], projects: projects.data?.items ?? [], people: allPeople.data?.items ?? [], fields: fieldsQ.data ?? [], teams: teamsQ.data ?? [] }
 
   const existing = isNew ? undefined : rules.data?.items.find((r) => String(r.id) === ruleId)
   const [rule, setRule] = useState<Partial<Rule> | null>(null)
@@ -277,6 +278,14 @@ export function RuleEditor() {
                           <select className={`input py-1.5 ${empty ? 'border-red-400' : ''}`} aria-label={`Action ${i + 1} person`} value={a.value} onChange={(e) => setAct(i, { value: e.target.value })}>
                             <option value="">Choose a person…</option>{people.map((p) => <option key={p.id} value={p.id}>{personName(p)}</option>)}
                           </select>
+                        )}
+                        {a.type === 'assign_team' && (
+                          <div className="space-y-1">
+                            <select className={`input py-1.5 ${empty ? 'border-red-400' : ''}`} aria-label={`Action ${i + 1} team`} value={a.value} onChange={(e) => setAct(i, { value: e.target.value })}>
+                              <option value="">Choose a team…</option>{(teamsQ.data ?? []).map((t) => <option key={t.id} value={t.id}>{t.name} ({t.members.length})</option>)}
+                            </select>
+                            {teamsQ.data?.length === 0 && <p className="text-xs text-zinc-500">No teams yet. <Link to="/settings/teams/new" className="text-brand-600 hover:underline">Make one</Link> first.</p>}
+                          </div>
                         )}
                         {a.type === 'assign_round_robin' && (() => {
                           const picked = a.value.split(',').filter(Boolean)

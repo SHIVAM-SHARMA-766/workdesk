@@ -155,6 +155,8 @@ type ListFilter struct {
 	Scope  []int64
 	Scoped bool
 	TagIDs []int64 // carries any of these tags
+	// Teams: tickets any of these teams covers; -1 = the caller's teams.
+	Teams  []int64
 	Cursor string
 	Limit  int
 }
@@ -326,6 +328,21 @@ func filterSQL(f ListFilter, arg func(any) string) []string {
 	if f.Unread {
 		conds = append(conds, "t.unread")
 	}
+	if len(f.Teams) > 0 {
+		ids, mine := []int64{}, false
+		for _, v := range f.Teams {
+			if v == -1 {
+				mine = true
+			} else {
+				ids = append(ids, v)
+			}
+		}
+		pick := "tm.id = ANY(" + arg(ids) + ")"
+		if mine {
+			pick = "(" + pick + " OR tm.id IN (SELECT team_id FROM team_members WHERE user_id = " + arg(f.Me) + "))"
+		}
+		conds = append(conds, "EXISTS (SELECT 1 FROM teams tm WHERE "+pick+" AND "+covers("tm.id")+")")
+	}
 	if len(f.TagIDs) > 0 {
 		conds = append(conds, "EXISTS (SELECT 1 FROM entity_tags et WHERE et.entity_type='ticket' AND et.entity_id=t.id AND et.tag_id = ANY("+arg(f.TagIDs)+"))")
 	}
@@ -455,6 +472,8 @@ type TicketDetail struct {
 	Unsubscribe string `json:"unsubscribe"`
 	// Bounced: addresses on this conversation mail could not be delivered to.
 	Bounced []BouncedAddress `json:"bounced"`
+	// Teams covering the ticket (by its project and group).
+	Teams []TeamRef `json:"teams"`
 }
 
 func (s *Service) GetTicket(ctx context.Context, id int64, markRead bool) (*TicketDetail, error) {
@@ -483,6 +502,10 @@ func (s *Service) GetTicket(ctx context.Context, id int64, markRead bool) (*Tick
 	if err != nil {
 		return nil, err
 	}
+	teams, err := ticketTeams(ctx, s.DB, id)
+	if err != nil {
+		return nil, err
+	}
 	if s.loadImages(ctx) {
 		for i := range msgs {
 			if msgs[i].HasRemoteImages && msgs[i].HTML != "" {
@@ -497,7 +520,7 @@ func (s *Service) GetTicket(ctx context.Context, id int64, markRead bool) (*Tick
 		}
 		t.Unread = false
 	}
-	return &TicketDetail{Ticket: t, Messages: msgs, Unsubscribe: unsub, Bounced: bounced}, nil
+	return &TicketDetail{Ticket: t, Messages: msgs, Unsubscribe: unsub, Bounced: bounced, Teams: teams}, nil
 }
 
 func (s *Service) message(ctx context.Context, id int64) (*Message, error) {

@@ -30,6 +30,8 @@ func (h *Handler) TeamRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/agents/{id}/reactivate", RequireAdmin(h.setActive(true)))
 
 	mux.HandleFunc("PATCH /api/auth/profile", Require(h.updateProfile))
+	mux.HandleFunc("PUT /api/auth/availability", Require(h.setAvailability(false)))
+	mux.HandleFunc("PUT /api/agents/{id}/availability", RequireAdmin(h.setAvailability(true)))
 	// Tokens travel in the body (and in the link's #fragment), never in a
 	// URL path, so they do not end up in access logs.
 	mux.HandleFunc("POST /api/auth/invite/check", h.rateLimited(h.inviteInfo))
@@ -242,14 +244,15 @@ func (h *Handler) cancelInvite(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) updateProfile(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Name        *string `json:"name"`
-		NotifyEmail *bool   `json:"notify_email"`
+		Name        *string                    `json:"name"`
+		NotifyEmail *bool                      `json:"notify_email"`
+		NotifyPrefs map[string]map[string]bool `json:"notify_prefs"`
 	}
 	if err := httpx.Decode(w, r, &in); err != nil {
 		httpx.Fail(w, r, err)
 		return
 	}
-	if err := h.Svc.UpdateProfile(r.Context(), FromContext(r.Context()), in.Name, in.NotifyEmail); err != nil {
+	if err := h.Svc.UpdateProfile(r.Context(), FromContext(r.Context()), in.Name, in.NotifyEmail, in.NotifyPrefs); err != nil {
 		httpx.Fail(w, r, err)
 		return
 	}
@@ -367,4 +370,37 @@ func (h *Handler) reset(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+type availabilityIn struct {
+	Away  bool       `json:"away"`
+	Until *time.Time `json:"until"`
+	Note  string     `json:"note"`
+}
+
+// setAvailability: your own (PUT /api/auth/availability) or, for admins,
+// anyone's (PUT /api/agents/{id}/availability).
+func (h *Handler) setAvailability(other bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		sess := FromContext(r.Context())
+		id := sess.UserID
+		if other {
+			v, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+			if err != nil {
+				httpx.Fail(w, r, httpx.ErrNotFound)
+				return
+			}
+			id = v
+		}
+		var in availabilityIn
+		if err := httpx.Decode(w, r, &in); err != nil {
+			httpx.Fail(w, r, err)
+			return
+		}
+		if err := h.Svc.SetAvailability(r.Context(), sess, id, in.Away, in.Until, in.Note); err != nil {
+			httpx.Fail(w, r, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}
 }

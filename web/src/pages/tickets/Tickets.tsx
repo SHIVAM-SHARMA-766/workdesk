@@ -9,7 +9,7 @@ import { get, patch, post } from '../../lib/api'
 import { ago, initials } from '../../lib/format'
 import { dueState, useNow } from '../../components/Sla'
 import type { Mailbox, SavedView, Tag, Teammate, Ticket, TicketField, TicketGroup, TicketStatus } from '../../lib/types'
-import { personName, useTeam } from '../../lib/team'
+import { optionLabel, personName, useTeam, useTeams } from '../../lib/team'
 import { useAccess } from '../../lib/access'
 import { BASE_PANEL_KEYS, DUE_LABEL, FILTER_KEYS as BASE_FILTER_KEYS, FilterPanel, filterable, isFieldKey, type Filters } from './TicketFilters'
 import { fieldText, useFields } from '../../lib/fields'
@@ -271,7 +271,7 @@ export function Tickets() {
             <select className="input w-auto py-1 text-sm" value="" onChange={(e) => e.target.value !== '' && bulk.mutate({ patch: { assignee_id: Number(e.target.value) } })} aria-label="Assign to">
               <option value="">Assign to…</option>
               <option value="0">Unassigned</option>
-              {people.map((p) => <option key={p.id} value={p.id}>{personName(p)}{p.id === me?.id ? ' (me)' : ''}</option>)}
+              {people.map((p) => <option key={p.id} value={p.id}>{optionLabel(p, me?.id)}</option>)}
             </select>
             {typeField && (
               <select className="input w-auto py-1 text-sm" value="" aria-label="Set type"
@@ -402,7 +402,7 @@ function TicketRow({ t, index, active, selected, onToggle, onOpen, groupsByProje
             : <span className="truncate text-zinc-400">Unassigned</span>}>
           <option value="0">Unassigned</option>
           {t.assignee_id && !people.some((p) => p.id === t.assignee_id) && <option value={t.assignee_id}>{t.assignee_name}</option>}
-          {people.map((p) => <option key={p.id} value={p.id}>{personName(p)}{p.id === meId ? ' (me)' : ''}</option>)}
+          {people.map((p) => <option key={p.id} value={p.id}>{optionLabel(p, meId)}</option>)}
         </RowSelect>
       </div>
     </li>
@@ -438,9 +438,11 @@ function ActiveChips({ f, set, tags, mailboxes, projectName, groupName }: {
   f: Filters; set: (p: Filters) => void; tags: Tag[]; mailboxes: Mailbox[]; projectName: (id: string) => string; groupName: (id: string) => string
 }) {
   const { people } = useTeam()
+  const teams = useTeams()
   const fieldDefs = useFields().data ?? []
   const chips: [string, string, Filters][] = []
   const many = (v: string, name: (x: string) => string) => v.split(',').map(name).join(', ')
+  if (f.team) chips.push(['team', 'Team: ' + many(f.team, (v) => v === 'mine' ? 'My teams' : teams.data?.find((x) => String(x.id) === v)?.name ?? '#' + v), { team: '' }])
   if (f.assignee) chips.push(['assignee', 'Agent: ' + many(f.assignee, (a) => a === 'me' ? 'Me' : a === 'none' ? 'Unassigned' : personName(people.find((p) => String(p.id) === a) ?? { name: '#' + a, email: '' })), { assignee: '' }])
   if (f.projects) chips.push(['projects', 'Project: ' + many(f.projects, projectName), { projects: '' }])
   if (f.groups) chips.push(['groups', 'Group: ' + many(f.groups, groupName), { groups: '' }])

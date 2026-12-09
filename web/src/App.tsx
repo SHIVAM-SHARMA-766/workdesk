@@ -26,6 +26,7 @@ import { FieldEditor } from './pages/settings/fields/FieldEditor'
 import { PolicyEditor } from './pages/settings/sla/PolicyEditor'
 import { BusinessHoursEditor } from './pages/settings/sla/BusinessHours'
 import { NoticeEditor } from './pages/settings/notices/NoticeEditor'
+import { TeamEditor } from './pages/settings/team/TeamEditor'
 import { SettingsHome, SettingsLayout, SettingsPage } from './pages/settings/Settings'
 
 // Excalidraw is large: load it only when a drawing is opened.
@@ -78,6 +79,7 @@ export function App() {
           <Route path="sla-policies/:policyId" element={<AdminOnly><PolicyEditor /></AdminOnly>} />
           <Route path="business-hours/new" element={<AdminOnly><BusinessHoursEditor /></AdminOnly>} />
           <Route path="business-hours/:calendarId" element={<AdminOnly><BusinessHoursEditor /></AdminOnly>} />
+          <Route path="teams/:teamId" element={<AdminOnly><TeamEditor /></AdminOnly>} />
           <Route path="customer-notifications/:event" element={<AdminOnly><NoticeEditor /></AdminOnly>} />
           <Route path="ticket-fields/new" element={<AdminOnly><FieldEditor /></AdminOnly>} />
           <Route path="ticket-fields/:fieldId" element={<AdminOnly><FieldEditor /></AdminOnly>} />

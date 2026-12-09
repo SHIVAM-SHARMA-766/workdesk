@@ -18,6 +18,9 @@ export interface Agent {
   created_at: string
   scopes: Scopes
   notify_email: boolean
+  away: boolean
+  away_until: string | null
+  away_note: string
 }
 
 // Modules narrowed to some items: ticket project, board or space ids.
@@ -28,7 +31,7 @@ export interface InviteResult { agent: Agent; invite_url: string; mail_sent: boo
 
 export interface Me {
   state: AuthState
-  user?: { id: number; email: string; name: string; role: Role; modules: Module[]; totp_enabled: boolean; scopes: Scopes; notify_email: boolean }
+  user?: { id: number; email: string; name: string; role: Role; modules: Module[]; totp_enabled: boolean; scopes: Scopes; notify_email: boolean; away: boolean; away_until: string | null; away_note: string }
   recovery_codes_remaining?: number
 }
 
@@ -117,7 +120,16 @@ export interface Ticket {
 }
 
 // Someone work can be assigned to (GET /api/agents, as any signed-in person sees it).
-export interface Teammate { id: number; name: string; email: string; role: Role; status?: string }
+export interface Teammate { id: number; name: string; email: string; role: Role; status?: string; away?: boolean; away_until?: string | null; away_note?: string }
+
+export interface Team {
+  id: number; name: string; description: string; color: string; lead_id: number | null
+  members: number[]; project_ids: number[]; group_ids: number[]
+  available: number; open_tickets: number; unassigned: number
+}
+export interface TeamRef { id: number; name: string; color: string }
+export interface NotifyEvent { key: string; label: string; hint: string }
+export type NotifyPrefs = Record<string, { app: boolean; email: boolean }>
 
 export interface AppNotification {
   id: number
@@ -190,7 +202,7 @@ export interface Message {
 
 export interface BouncedAddress { email: string; reason: string; status: string; bounces: number; last_at: string; ticket_id: number | null }
 
-export interface TicketDetail { ticket: Ticket; messages: Message[]; unsubscribe: '' | 'one-click' | 'email' | 'link'; bounced: BouncedAddress[] }
+export interface TicketDetail { ticket: Ticket; messages: Message[]; unsubscribe: '' | 'one-click' | 'email' | 'link'; bounced: BouncedAddress[]; teams: TeamRef[] }
 
 export type NoticeEvent = 'ack' | 'resolved' | 'closed'
 export interface MailboxNotice { mailbox_id: number; email: string; name: string; mode: 'default' | 'custom' | 'off'; subject: string; body: string }
@@ -202,7 +214,7 @@ export interface NoticeTemplate {
 export interface ReplyTemplate { id: number; name: string; body: string; created_at: string; updated_at: string }
 
 export interface RuleCondition { field: 'from' | 'to' | 'subject' | 'body' | 'mailbox' | 'category'; op: 'contains' | 'not_contains' | 'contains_any' | 'equals' | 'starts_with' | 'ends_with'; value: string }
-export interface RuleAction { type: 'set_group' | 'set_group_by_name' | 'set_project' | 'add_tag' | 'set_priority' | 'set_status' | 'mark_read' | 'assign' | 'assign_round_robin' | 'set_field'; value: string }
+export interface RuleAction { type: 'set_group' | 'set_group_by_name' | 'set_project' | 'add_tag' | 'set_priority' | 'set_status' | 'mark_read' | 'assign' | 'assign_round_robin' | 'assign_team' | 'set_field'; value: string }
 export interface Rule {
   id: number
   name: string

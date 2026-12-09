@@ -1,3 +1,4 @@
+import { useTeams } from '../../../lib/team'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowDown, ArrowUp, Copy, Pencil, Play, Plus, Trash2, Zap } from 'lucide-react'
 import { useState } from 'react'
@@ -22,7 +23,8 @@ export function RulesList() {
   const groups = useGroups()
   const fieldsQ = useFields()
   const allPeople = useQuery({ queryKey: ['agents'], queryFn: () => get<{ items: { id: number; name: string; email: string }[] }>('/api/agents') })
-  const names = { tags: tags.data?.items ?? [], groups: groups.data?.items ?? [], projects: projects.data?.items ?? [], people: allPeople.data?.items ?? [], fields: fieldsQ.data ?? [] }
+  const teamsQ = useTeams()
+  const names = { tags: tags.data?.items ?? [], groups: groups.data?.items ?? [], projects: projects.data?.items ?? [], people: allPeople.data?.items ?? [], fields: fieldsQ.data ?? [], teams: teamsQ.data ?? [] }
   const refresh = () => qc.invalidateQueries({ queryKey: ['rules'] })
   const [notes, setNotes] = useState<Record<number, string>>({})
   const note = (id: number, text: string) => setNotes((m) => ({ ...m, [id]: text }))

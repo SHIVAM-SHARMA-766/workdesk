@@ -41,11 +41,20 @@ Freshdesk-style “Ticket fields” in Settings, used everywhere a ticket is.
 - [x] Tests: Go (report parsing for Gmail/Exim/delay/false positive, queue and send, mailbox modes, master switch, skip rules, bounce threading and flags, confirm, clear) and browser (e2e/notices.cjs)
 - [x] Fixed on the way: new sessions took last_seen from the database clock (idle-expiry test failed once the date moved on)
 
+## WD-4 Teams, availability, notifications, @mentions (FEATURES: AS-08/13, NT-01/04/05/14, TC-14) — done 2026-12-09
+
+- [x] Teams: Settings → Teams, a page per team (name, description, colour, members with a lead, ticket projects and groups it covers); delete disables rules that share among it
+- [x] Tickets: team chips in properties, covering-team members first in the agent picker, team filter (a team or "My teams") kept in saved views; rule action "Share among a team" (round-robin over available members)
+- [x] Availability: away for 1 hour / until 6 PM / tomorrow / Monday / a set time / until switched back, with a note; sidebar status dot and quick chooser, profile card, admin control on the agent page; elapsed away clears itself; away people are skipped by round-robin and team alerts and marked in every picker
+- [x] Notifications: new ticket for my team (when no rule assigned it), customer reply (assignee, else the team); skipped for spam, automated and backfilled mail
+- [x] @mentions in ticket notes and task comments: @ picker, stored as tokens, shown as chips (also in markdown); notifies people who can see the ticket or board; replies to customers carry plain names
+- [x] Preferences: per event, in-app and email, under the master email switch; notifications page shows the new kinds
+- [x] Tests: Go (teams, coverage, team round-robin, away rules, inbound alerts, mentions, preferences) and browser (e2e/teams.cjs)
+
 ## Next (from docs/FEATURES.md, in order)
 
-Next up: WD-4.
+Next up: WD-5.
 
-- WD-4 Teams (agent groups) and availability; new-ticket and customer-reply notifications; @mentions
 - WD-5 Automation on ticket update and on time; scenarios (one-click macros)
 - WD-6 Reports: overview, response / resolution times, SLA, workload, backlog, CSV export
 - WD-7 Task page of its own (history, markdown, attachments, reporter); epics that hold issues; story points

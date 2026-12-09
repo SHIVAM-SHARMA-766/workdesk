@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strconv"
 	"strings"
 	"time"
@@ -13,8 +14,11 @@ import (
 
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/access"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/activity"
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/auth"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/entity"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/links"
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/mention"
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/notify"
 )
 
 type TagRef struct {
@@ -711,6 +715,7 @@ func (s *Service) AddComment(ctx context.Context, issueID int64, body string) (C
 		return c, err
 	}
 	_ = activity.Record(ctx, s.DB, "issue", issueID, "commented", nil)
+	s.notifyMentions(ctx, issueID, body)
 	s.syncComment(ctx, issueID, c)
 	return c, nil
 }
@@ -834,4 +839,30 @@ func (s *Service) DueBetween(ctx context.Context, from, to string) ([]DueRef, er
 		out = []DueRef{}
 	}
 	return out, err
+}
+
+// notifyMentions tells each person @mentioned in a comment who can see the
+// board. The comment is saved already, so a failure is only logged.
+func (s *Service) notifyMentions(ctx context.Context, issueID int64, body string) {
+	ids := mention.IDs(body)
+	if len(ids) == 0 {
+		return
+	}
+	var project int64
+	var key, title string
+	if err := s.DB.QueryRow(ctx, `SELECT i.project_id, p.key || '-' || i.number, i.title FROM issues i JOIN projects p ON p.id = i.project_id WHERE i.id=$1`, issueID).
+		Scan(&project, &key, &title); err != nil {
+		slog.Warn("mentions: issue", "issue", issueID, "err", err)
+		return
+	}
+	actor := access.User(ctx)
+	for _, uid := range ids {
+		if _, err := auth.CanSee(ctx, s.DB, uid, access.Boards, &project); err != nil {
+			continue
+		}
+		if err := notify.Send(ctx, s.DB, uid, actor, "mention", key+" "+title,
+			"You were mentioned in a comment: “"+mention.Snippet(body, 160)+"”", fmt.Sprintf("/boards/%d?issue=%d", project, issueID)); err != nil {
+			slog.Warn("mentions: notify", "issue", issueID, "err", err)
+		}
+	}
 }

@@ -104,6 +104,7 @@ export function AgentsList() {
                         {a.status === 'active' && (a.totp_enabled
                           ? <ShieldCheck size={13} className="text-emerald-600" aria-label="Two-factor on" />
                           : <ShieldAlert size={13} className="text-amber-600" aria-label="Two-factor not set up" />)}
+                        {a.status === 'active' && a.away && <span className="rounded bg-amber-50 px-1.5 text-[10px] font-medium text-amber-700" title={a.away_until ? `Until ${fullTime(a.away_until)}` : 'Until they switch back'}>Away</span>}
                       </span>
                       <span className="block truncate text-xs text-zinc-500">{a.email}</span>
                       <span className="mt-1 flex items-center gap-2 md:hidden"><RoleBadge role={a.role} /><Access a={a} /></span>
