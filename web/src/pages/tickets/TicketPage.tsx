@@ -529,7 +529,7 @@ export function TicketPage() {
           <aside aria-label="Ticket properties"
             className={`${tab === 'details' ? 'flex' : 'hidden'} ${panel ? 'lg:flex' : 'lg:hidden'} w-full shrink-0 flex-col overflow-y-auto border-l border-zinc-200 bg-white lg:w-80 xl:w-auto xl:flex-row xl:overflow-hidden`}>
             <div className="xl:h-full xl:w-64 xl:border-r xl:border-zinc-200">{properties}</div>
-            <div className="border-t border-zinc-200 xl:h-full xl:w-72 xl:overflow-y-auto xl:border-t-0">
+            <div className="border-t border-zinc-200 xl:h-full xl:w-[19rem] xl:border-t-0">
               <TicketContext t={t} leave={leave} onNavigate={(to) => nav(to)} />
             </div>
           </aside>

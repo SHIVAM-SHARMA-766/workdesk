@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, ChevronDown, Clock, Copy, History, Info, Link2, Mail, UserPlus, UserRound } from 'lucide-react'
+import { Check, ChevronDown, Clock, Copy, History, Info, Link2, Mail, MoreHorizontal, UserPlus, UserRound } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { FormError } from '../../auth/AuthLayout'
@@ -7,37 +7,50 @@ import { LinkedItems } from '../../components/LinkedItems'
 import { TimePanel } from '../../components/Timer'
 import { get, post } from '../../lib/api'
 import { fullTime, initials } from '../../lib/format'
-import type { Ticket } from '../../lib/types'
-import { STATUS_LABEL } from './shared'
+import type { LinkItem, Ticket } from '../../lib/types'
+import { STATUS_LABEL, STATUS_STYLE } from './shared'
 
 const TAB_LABEL: Record<string, string> = { updates: 'Updates', promotions: 'Promotions', social: 'Social', forums: 'Forums' }
 
-// A titled section that folds; the open/closed choice is remembered per section.
-function Fold({ id, icon, title, extra, children, defaultOpen = true }: { id: string; icon: ReactNode; title: string; extra?: ReactNode; children: ReactNode; defaultOpen?: boolean }) {
-  const key = `wd.ticket.fold.${id}`
-  const [open, setOpen] = useState(() => { const v = localStorage.getItem(key); return v === null ? defaultOpen : v === '1' })
-  const toggle = () => setOpen((o) => { localStorage.setItem(key, o ? '0' : '1'); return !o })
+type SectionId = 'contact' | 'timeline' | 'time' | 'linked' | 'info'
+const SECTIONS: { id: SectionId; title: string; icon: typeof Info; defaultOpen: boolean }[] = [
+  { id: 'contact', title: 'Contact info', icon: UserRound, defaultOpen: true },
+  { id: 'timeline', title: 'Recent timeline', icon: History, defaultOpen: true },
+  { id: 'time', title: 'Time logs', icon: Clock, defaultOpen: false },
+  { id: 'linked', title: 'Linked items', icon: Link2, defaultOpen: false },
+  { id: 'info', title: 'Ticket info', icon: Info, defaultOpen: false },
+]
+const foldKey = (id: string) => `wd.ticket.fold.${id}`
+const hm = (mins: number) => (mins < 60 ? `${mins}m` : `${Math.floor(mins / 60)}h${mins % 60 ? ` ${mins % 60}m` : ''}`)
+
+// A titled section that folds; the open/closed choice is remembered per
+// section. `summary` stays visible in the header while it is folded.
+function Fold({ id, icon, title, summary, open, onToggle, children }: { id: SectionId; icon: ReactNode; title: string; summary?: ReactNode; open: boolean; onToggle: () => void; children: ReactNode }) {
   return (
-    <section className="border-b border-zinc-200" aria-label={title}>
-      <div className="flex items-center gap-2 px-4 py-3">
-        <button className="flex min-w-0 flex-1 items-center gap-2 text-left text-sm font-medium" onClick={toggle} aria-expanded={open}>
-          <span className="text-zinc-400">{icon}</span><span className="truncate">{title}</span>
-        </button>
-        {extra}
-        <button className="p-0.5 text-zinc-400 hover:text-zinc-700" onClick={toggle} aria-label={open ? `Fold ${title}` : `Open ${title}`}>
-          <ChevronDown size={15} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
-        </button>
-      </div>
+    <section id={`ctx-${id}`} className="scroll-mt-2 border-b border-zinc-200" aria-label={title}>
+      <button className="flex w-full items-center gap-2 px-4 py-3 text-left hover:bg-zinc-50" onClick={onToggle} aria-expanded={open}>
+        <span className="text-zinc-400">{icon}</span>
+        <span className="min-w-0 flex-1 truncate text-sm font-medium">{title}</span>
+        {summary != null && <span className="shrink-0 text-xs text-zinc-500">{summary}</span>}
+        <ChevronDown size={15} className={`shrink-0 text-zinc-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
       {open && <div className="px-4 pb-4">{children}</div>}
     </section>
   )
 }
 
 // Right-hand column of the ticket page: who wrote in, their other tickets,
-// time, links and where the mail came from.
+// time, links and where the mail came from. From xl an icon rail jumps to
+// (and opens) a section, like Freshdesk's context sidebar.
 export function TicketContext({ t, leave, onNavigate }: { t: Ticket; leave: (run: () => void) => void; onNavigate: (to: string) => void }) {
   const qc = useQueryClient()
   const [copied, setCopied] = useState(false)
+  const [open, setOpen] = useState<Record<SectionId, boolean>>(() => Object.fromEntries(SECTIONS.map((x) => {
+    const v = localStorage.getItem(foldKey(x.id)); return [x.id, v === null ? x.defaultOpen : v === '1']
+  })) as Record<SectionId, boolean>)
+  const setFold = (id: SectionId, v: boolean) => { localStorage.setItem(foldKey(id), v ? '1' : '0'); setOpen((o) => ({ ...o, [id]: v })) }
+  const jump = (id: SectionId) => { setFold(id, true); requestAnimationFrame(() => document.getElementById(`ctx-${id}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' })) }
+
   const contact = useQuery({
     queryKey: ['contact-by-email', t.requester_email],
     queryFn: () => get<{ contact: { id: number; name: string } | null }>(`/api/contacts/by-email?email=${encodeURIComponent(t.requester_email)}`).then((r) => r.contact),
@@ -50,71 +63,114 @@ export function TicketContext({ t, leave, onNavigate }: { t: Ticket; leave: (run
   // Their other tickets, newest activity first.
   const history = useQuery({
     queryKey: ['tickets', 'requester', t.requester_email],
-    queryFn: () => get<{ items: Ticket[]; next_cursor?: string }>(`/api/tickets?view=all&limit=6&q=${encodeURIComponent(t.requester_email)}`),
+    queryFn: () => get<{ items: Ticket[]; next_cursor?: string; total: number }>(`/api/tickets?view=all&limit=6&q=${encodeURIComponent(t.requester_email)}`),
     enabled: !!t.requester_email,
   })
+  const time = useQuery({ queryKey: ['time', 'ticket', t.id], queryFn: () => get<{ items: unknown[]; total_minutes: number }>(`/api/time?entity_type=ticket&entity_id=${t.id}`) })
+  const links = useQuery({ queryKey: ['links', 'ticket', t.id], queryFn: () => get<{ items: LinkItem[] }>(`/api/links?type=ticket&id=${t.id}`) })
   const others = (history.data?.items ?? []).filter((x) => x.id !== t.id && x.requester_email.toLowerCase() === t.requester_email.toLowerCase()).slice(0, 5)
+  const totalTheirs = history.data ? Math.max(history.data.total, others.length + 1) : undefined
   const copy = async () => { await navigator.clipboard.writeText(t.requester_email); setCopied(true); setTimeout(() => setCopied(false), 1500) }
+  const nLinks = links.data?.items.length ?? 0
+  const mins = time.data?.total_minutes ?? 0
 
-  return (
-    <div className="text-sm">
-      <Fold id="contact" icon={<UserRound size={15} />} title="Contact info">
-        <div className="flex items-start gap-3">
+  const summary: Partial<Record<SectionId, ReactNode>> = {
+    timeline: totalTheirs !== undefined ? `${totalTheirs} ticket${totalTheirs === 1 ? '' : 's'}` : undefined,
+    time: time.data ? (mins ? hm(mins) : 'None') : undefined,
+    linked: links.data ? (nLinks ? `${nLinks}` : 'None') : undefined,
+    info: `#${t.id}`,
+  }
+
+  const body: Record<SectionId, ReactNode> = {
+    contact: (
+      <>
+        <div className="flex items-center gap-3">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-50 text-xs font-semibold text-brand-700">{initials(t.requester_name, t.requester_email)}</span>
           <div className="min-w-0">
-            <p className="font-medium text-brand-700">{t.requester_name || t.requester_email.split('@')[0]}</p>
-            <p className="text-xs text-zinc-500">{t.requester_email.split('@')[1]}</p>
+            <p className="truncate font-medium text-zinc-900">{t.requester_name || t.requester_email.split('@')[0]}</p>
+            <p className="truncate text-xs text-zinc-500">{t.requester_email.split('@')[1]}{totalTheirs !== undefined && ` · ${totalTheirs} ticket${totalTheirs === 1 ? '' : 's'}`}</p>
           </div>
         </div>
-        <p className="label mt-3">Email</p>
-        <div className="flex items-start gap-1.5">
-          <span className="min-w-0 flex-1 break-all font-medium">{t.requester_email}</span>
-          <button className="shrink-0 rounded p-1 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700" onClick={copy} aria-label="Copy email address" title="Copy">
-            {copied ? <Check size={13} className="text-emerald-600" /> : <Copy size={13} />}
-          </button>
-        </div>
-        <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1">
+        <dl className="mt-3 space-y-2 rounded-lg bg-zinc-50 p-3 text-xs">
+          <div>
+            <dt className="text-zinc-500">Email</dt>
+            <dd className="mt-0.5 flex items-start gap-1.5">
+              <a href={`mailto:${t.requester_email}`} className="min-w-0 flex-1 break-all font-medium text-zinc-800 hover:text-brand-600">{t.requester_email}</a>
+              <button className="shrink-0 rounded p-0.5 text-zinc-400 hover:bg-zinc-200 hover:text-zinc-700" onClick={copy} aria-label="Copy email address" title="Copy">
+                {copied ? <Check size={13} className="text-emerald-600" /> : <Copy size={13} />}
+              </button>
+            </dd>
+          </div>
+          <div><dt className="text-zinc-500">Wrote to</dt><dd className="mt-0.5 truncate font-medium" style={{ color: t.mailbox_color }}>{t.mailbox_email}</dd></div>
+        </dl>
+        <div className="mt-3">
           {contact.data
-            ? <button className="flex items-center gap-1 text-brand-600 hover:underline" onClick={() => leave(() => onNavigate(`/contacts/people?contact=${contact.data!.id}`))}><UserRound size={13} />Open contact</button>
-            : <button className="flex items-center gap-1 text-brand-600 hover:underline disabled:opacity-50" disabled={toContact.isPending} onClick={() => leave(() => toContact.mutate())}><UserPlus size={13} />Save as contact</button>}
+            ? <button className="flex items-center gap-1 text-xs font-medium text-brand-600 hover:underline" onClick={() => leave(() => onNavigate(`/contacts/people?contact=${contact.data!.id}`))}><UserRound size={13} />Open contact</button>
+            : <button className="flex items-center gap-1 text-xs font-medium text-brand-600 hover:underline disabled:opacity-50" disabled={toContact.isPending} onClick={() => leave(() => toContact.mutate())}><UserPlus size={13} />Save as contact</button>}
         </div>
         <FormError error={toContact.error} />
-      </Fold>
-
-      <Fold id="timeline" icon={<History size={15} />} title="Recent timeline">
+      </>
+    ),
+    timeline: (
+      <>
         {history.isPending && <p className="text-xs text-zinc-500">Loading…</p>}
         {history.data && others.length === 0 && <p className="text-xs text-zinc-500">This is their first ticket.</p>}
-        <ol className="space-y-3">
-          {others.map((x) => (
-            <li key={x.id} className="flex gap-2.5">
-              <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-zinc-100 text-zinc-500"><Mail size={12} /></span>
-              <div className="min-w-0">
-                <button className="line-clamp-2 text-left hover:text-brand-600 hover:underline" onClick={() => leave(() => onNavigate(`/tickets/${x.id}`))}>{x.subject || '(no subject)'}</button>
-                <p className="text-xs text-zinc-500">#{x.id} · {fullTime(x.created_at)}</p>
-                <p className="text-xs text-zinc-500">Status: {STATUS_LABEL[x.status]}</p>
+        <ol className="relative">
+          {others.map((x, i) => (
+            <li key={x.id} className="relative flex gap-3 pb-4">
+              {i < others.length - 1 && <span className="absolute left-3 top-7 bottom-0 w-px bg-zinc-200" aria-hidden />}
+              <span className="relative z-10 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-zinc-200 bg-white text-zinc-500"><Mail size={11} /></span>
+              <div className="min-w-0 flex-1">
+                <button className="line-clamp-2 text-left text-[13px] leading-snug text-zinc-800 hover:text-brand-600 hover:underline" onClick={() => leave(() => onNavigate(`/tickets/${x.id}`))}>{x.subject || '(no subject)'}</button>
+                <p className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] text-zinc-500">
+                  <span className="font-mono">#{x.id}</span><span>·</span><span>{fullTime(x.created_at)}</span>
+                </p>
+                <span className={`mt-1 inline-block rounded px-1.5 py-px text-[10px] font-medium ${STATUS_STYLE[x.status]}`}>{STATUS_LABEL[x.status]}</span>
               </div>
             </li>
           ))}
         </ol>
         {others.length > 0 && (
-          <button className="mt-3 text-xs text-brand-600 hover:underline" onClick={() => leave(() => onNavigate(`/tickets?view=all&q=${encodeURIComponent(t.requester_email)}`))}>
-            View all their tickets
+          <button className="flex items-center gap-2 text-xs font-medium text-brand-600 hover:underline" onClick={() => leave(() => onNavigate(`/tickets?view=all&q=${encodeURIComponent(t.requester_email)}`))}>
+            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-brand-50"><MoreHorizontal size={12} /></span>View all their tickets
           </button>
         )}
-      </Fold>
+      </>
+    ),
+    time: <TimePanel type="ticket" id={t.id} />,
+    linked: nLinks
+      ? <LinkedItems type="ticket" id={t.id} />
+      : <p className="text-xs text-zinc-500">Nothing linked yet. Use <span className="font-medium">⋮ More → Create board issue</span> to turn this ticket into a task.</p>,
+    info: (
+      <dl className="space-y-1.5 text-xs">
+        <div className="flex justify-between gap-2"><dt className="shrink-0 text-zinc-500">Received in</dt><dd className="min-w-0 truncate" style={{ color: t.mailbox_color }}>{t.mailbox_email}</dd></div>
+        {t.category && <div className="flex justify-between gap-2"><dt className="text-zinc-500">Gmail tab</dt><dd>{TAB_LABEL[t.category] ?? t.category}</dd></div>}
+        <div className="flex justify-between gap-2"><dt className="text-zinc-500">Created</dt><dd>{fullTime(t.created_at)}</dd></div>
+        <div className="flex justify-between gap-2"><dt className="text-zinc-500">Last activity</dt><dd>{fullTime(t.last_message_at)}</dd></div>
+        <div className="flex justify-between gap-2"><dt className="text-zinc-500">Messages</dt><dd>{t.message_count}</dd></div>
+        <div className="flex justify-between gap-2"><dt className="text-zinc-500">Ticket</dt><dd><Link to={`/tickets/${t.id}`} className="font-mono">#{t.id}</Link></dd></div>
+      </dl>
+    ),
+  }
 
-      <Fold id="time" icon={<Clock size={15} />} title="Time logs" defaultOpen={false}><TimePanel type="ticket" id={t.id} /></Fold>
-      <Fold id="linked" icon={<Link2 size={15} />} title="Linked items" defaultOpen={false}><LinkedItems type="ticket" id={t.id} /></Fold>
-      <Fold id="info" icon={<Info size={15} />} title="Ticket info" defaultOpen={false}>
-        <dl className="space-y-1.5 text-xs">
-          <div className="flex justify-between gap-2"><dt className="text-zinc-500">Received in</dt><dd className="truncate" style={{ color: t.mailbox_color }}>{t.mailbox_email}</dd></div>
-          {t.category && <div className="flex justify-between gap-2"><dt className="text-zinc-500">Gmail tab</dt><dd>{TAB_LABEL[t.category] ?? t.category}</dd></div>}
-          <div className="flex justify-between gap-2"><dt className="text-zinc-500">Created</dt><dd>{fullTime(t.created_at)}</dd></div>
-          <div className="flex justify-between gap-2"><dt className="text-zinc-500">Last activity</dt><dd>{fullTime(t.last_message_at)}</dd></div>
-          <div className="flex justify-between gap-2"><dt className="text-zinc-500">Messages</dt><dd>{t.message_count}</dd></div>
-          <div className="flex justify-between gap-2"><dt className="text-zinc-500">Ticket</dt><dd><Link to={`/tickets/${t.id}`} className="font-mono">#{t.id}</Link></dd></div>
-        </dl>
-      </Fold>
+  return (
+    <div className="flex h-full text-sm">
+      <div className="min-w-0 flex-1 xl:overflow-y-auto">
+        {SECTIONS.map((x) => (
+          <Fold key={x.id} id={x.id} icon={<x.icon size={15} />} title={x.title} summary={summary[x.id]} open={open[x.id]} onToggle={() => setFold(x.id, !open[x.id])}>
+            {body[x.id]}
+          </Fold>
+        ))}
+      </div>
+      <nav aria-label="Jump to section" className="hidden w-11 shrink-0 flex-col items-center gap-1 border-l border-zinc-200 bg-zinc-50/60 py-2 xl:flex">
+        {SECTIONS.map((x) => (
+          <button key={x.id} onClick={() => jump(x.id)} aria-label={`Go to ${x.title}`} title={x.title}
+            className={`relative flex h-8 w-8 items-center justify-center rounded-md transition-colors ${open[x.id] ? 'bg-white text-brand-600 shadow-sm ring-1 ring-zinc-200' : 'text-zinc-500 hover:bg-white hover:text-zinc-800'}`}>
+            <x.icon size={16} />
+            {x.id === 'linked' && nLinks > 0 && <span className="absolute -right-0.5 -top-0.5 min-w-3.5 rounded-full bg-brand-600 px-1 text-[9px] font-semibold leading-3.5 text-white">{nLinks}</span>}
+          </button>
+        ))}
+      </nav>
     </div>
   )
 }
