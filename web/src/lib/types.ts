@@ -150,7 +150,7 @@ export interface Rule {
   hits: number
   last_hit_at: string | null
 }
-export interface SavedView { id: number; name: string; params: Record<string, string>; position: number }
+export interface SavedView { id: number; name: string; params: Record<string, string>; position: number; count: number }
 export interface Upload { id: number; filename: string; content_type: string; size: number }
 
 export interface Project {

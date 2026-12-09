@@ -119,6 +119,7 @@ type ListFilter struct {
 type ListResult struct {
 	Items      []Ticket `json:"items"`
 	NextCursor string   `json:"next_cursor,omitempty"`
+	Total      int      `json:"total"` // first page only; 0 on later pages
 }
 
 func encodeCursor(t time.Time, id int64) string {
@@ -165,24 +166,18 @@ func scanTicket(row pgx.Row) (Ticket, error) {
 	return t, err
 }
 
-func (s *Service) ListTickets(ctx context.Context, f ListFilter) (*ListResult, error) {
+// filterSQL turns a filter into WHERE conditions and their arguments; the
+// list, its total and saved-view counts all use it, so they always agree.
+func filterSQL(f ListFilter, arg func(any) string) []string {
 	where, ok := views[f.View]
 	if !ok {
 		where = views["inbox"]
-	}
-	if f.Limit <= 0 || f.Limit > 100 {
-		f.Limit = 50
 	}
 	// Explicit statuses replace the view's status rule (Freshdesk-style filters).
 	if len(f.Statuses) > 0 {
 		where = "true"
 	}
 	conds := []string{where}
-	args := []any{}
-	arg := func(v any) string {
-		args = append(args, v)
-		return "$" + strconv.Itoa(len(args))
-	}
 	if f.MailboxID != 0 {
 		conds = append(conds, "t.mailbox_id = "+arg(f.MailboxID))
 	}
@@ -255,6 +250,33 @@ func (s *Service) ListTickets(ctx context.Context, f ListFilter) (*ListResult, e
 		p := arg(q)
 		conds = append(conds, "(t.search @@ websearch_to_tsquery('simple', "+p+") OR EXISTS (SELECT 1 FROM messages m WHERE m.ticket_id = t.id AND m.search @@ websearch_to_tsquery('simple', "+p+")) OR t.requester_email ILIKE '%' || "+p+" || '%')")
 	}
+	return conds
+}
+
+// argList collects query arguments and hands out their $n placeholders.
+func argList() (*[]any, func(any) string) {
+	args := &[]any{}
+	return args, func(v any) string {
+		*args = append(*args, v)
+		return "$" + strconv.Itoa(len(*args))
+	}
+}
+
+// CountTickets counts the tickets a filter matches (cursor and sort ignored).
+func (s *Service) CountTickets(ctx context.Context, f ListFilter) (int, error) {
+	args, arg := argList()
+	conds := filterSQL(f, arg)
+	var n int
+	err := s.DB.QueryRow(ctx, `SELECT count(*) FROM tickets t WHERE `+strings.Join(conds, " AND "), *args...).Scan(&n)
+	return n, err
+}
+
+func (s *Service) ListTickets(ctx context.Context, f ListFilter) (*ListResult, error) {
+	if f.Limit <= 0 || f.Limit > 100 {
+		f.Limit = 50
+	}
+	args, arg := argList()
+	conds := filterSQL(f, arg)
 	order, offset := "t.last_message_at DESC, t.id DESC", 0
 	switch f.Sort {
 	case "created":
@@ -276,7 +298,7 @@ func (s *Service) ListTickets(ctx context.Context, f ListFilter) (*ListResult, e
 	}
 	sql := ticketSelect + " WHERE " + strings.Join(conds, " AND ") +
 		" ORDER BY " + order + " LIMIT " + arg(f.Limit+1) + " OFFSET " + arg(offset)
-	rows, err := s.DB.Query(ctx, sql, args...)
+	rows, err := s.DB.Query(ctx, sql, *args...)
 	if err != nil {
 		return nil, err
 	}
@@ -297,13 +319,21 @@ func (s *Service) ListTickets(ctx context.Context, f ListFilter) (*ListResult, e
 	if res.Items == nil {
 		res.Items = []Ticket{}
 	}
+	// The first page also says how many there are in all ("1–50 of 312").
+	if f.Cursor == "" {
+		if res.NextCursor == "" {
+			res.Total = len(res.Items)
+		} else if res.Total, err = s.CountTickets(ctx, f); err != nil {
+			return nil, err
+		}
+	}
 	return res, nil
 }
 
 // Counts returns unread-ish counters for the sidebar.
 func (s *Service) Counts(ctx context.Context) (map[string]int, error) {
 	out := map[string]int{}
-	for _, v := range []string{"inbox", "pending", "snoozed", "updates", "overdue"} {
+	for _, v := range []string{"inbox", "pending", "snoozed", "updates", "overdue", "active", "resolved", "all", "spam"} {
 		var n int
 		if err := s.DB.QueryRow(ctx, `SELECT count(*) FROM tickets t WHERE `+views[v]).Scan(&n); err != nil {
 			return nil, err

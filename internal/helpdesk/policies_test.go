@@ -230,4 +230,38 @@ func TestCategoriesPoliciesSharedGroups(t *testing.T) {
 	if err := svc.SetTag(ctx, secT.ID+999999, tagID, true); err != nil {
 		t.Fatalf("tag on a missing ticket should be a quiet no-op: %v", err)
 	}
+
+	// Saved views: counts use the same filter as the list; PATCH renames,
+	// replaces filters and moves; the first list page carries a total.
+	h := &Handler{Svc: svc}
+	var created SavedView
+	if code := callView(t, h, "POST", "/api/saved-views", 0, map[string]any{"name": " Promos ", "params": map[string]string{"view": "all", "category": "promotions", "bogus": "x"}}, &created); code != 201 {
+		t.Fatalf("create view: %d", code)
+	}
+	var listed struct{ Items []SavedView }
+	callView(t, h, "GET", "/api/saved-views", 0, nil, &listed)
+	if len(listed.Items) != 1 || listed.Items[0].Count != 1 || listed.Items[0].Params["bogus"] != "" || listed.Items[0].Name != "Promos" {
+		t.Fatalf("listed views: %+v", listed.Items)
+	}
+	var upd SavedView
+	if code := callView(t, h, "PATCH", "/api/saved-views/x", created.ID, map[string]any{"name": "Everything", "params": map[string]string{"view": "all"}}, &upd); code != 200 || upd.Name != "Everything" || upd.Count != 3 {
+		t.Fatalf("update view: %d %+v", code, upd)
+	}
+	if code := callView(t, h, "PATCH", "/api/saved-views/x", created.ID, map[string]any{"position": 5}, &upd); code != 200 || upd.Name != "Everything" || upd.Position != 5 || upd.Params["view"] != "all" {
+		t.Fatalf("move view: %d %+v", code, upd)
+	}
+	if code := callView(t, h, "PATCH", "/api/saved-views/x", created.ID, map[string]any{"name": "  "}, nil); code != 400 {
+		t.Fatalf("blank name accepted: %d", code)
+	}
+	if code := callView(t, h, "PATCH", "/api/saved-views/x", created.ID+999, map[string]any{"position": 1}, nil); code != 404 {
+		t.Fatalf("missing view: %d", code)
+	}
+	if res, _ := svc.ListTickets(ctx, ListFilter{View: "all", Limit: 2}); res.Total != 3 || res.NextCursor == "" {
+		t.Fatalf("total on first page: %d", res.Total)
+	} else if res2, _ := svc.ListTickets(ctx, ListFilter{View: "all", Limit: 2, Cursor: res.NextCursor}); res2.Total != 0 || len(res2.Items) != 1 {
+		t.Fatalf("second page: total %d items %d", res2.Total, len(res2.Items))
+	}
+	if c, _ := svc.Counts(ctx); c["all"] != 3 {
+		t.Fatalf("counts all: %v", c)
+	}
 }

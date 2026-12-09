@@ -6,6 +6,7 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -65,6 +66,7 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 
 	r("GET /api/saved-views", h.listViews)
 	r("POST /api/saved-views", h.createView)
+	r("PATCH /api/saved-views/{id}", h.updateView)
 	r("DELETE /api/saved-views/{id}", h.deleteView)
 
 	r("GET /api/reply-templates", h.listTemplates)
@@ -204,7 +206,17 @@ func (h *Handler) syncMailbox(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) listTickets(w http.ResponseWriter, r *http.Request) {
-	q := r.URL.Query()
+	res, err := h.Svc.ListTickets(r.Context(), filterFromValues(r.URL.Query()))
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, res)
+}
+
+// filterFromValues reads list filters from URL-style values: the ticket
+// list query string and saved views' params use the same keys.
+func filterFromValues(q url.Values) ListFilter {
 	mb, _ := strconv.ParseInt(q.Get("mailbox"), 10, 64)
 	tag, _ := strconv.ParseInt(q.Get("tag"), 10, 64)
 	limit, _ := strconv.Atoi(q.Get("limit"))
@@ -238,17 +250,12 @@ func (h *Handler) listTickets(w http.ResponseWriter, r *http.Request) {
 		t = t.AddDate(0, 0, plus)
 		return &t
 	}
-	res, err := h.Svc.ListTickets(r.Context(), ListFilter{
+	return ListFilter{
 		View: q.Get("view"), MailboxID: mb, TagID: tag, Query: q.Get("q"), Cursor: q.Get("cursor"), Limit: limit,
 		ProjectID: project, GroupID: group, Statuses: split("status"), Priorities: split("priority"),
 		CreatedGTE: day("from", 0), CreatedLT: day("to", 1), Unread: q.Get("unread") == "1", Sort: q.Get("sort"),
 		ProjectIDs: ids(split("projects")), GroupIDs: ids(split("groups")), Categories: split("category"), Due: q.Get("due"),
-	})
-	if err != nil {
-		fail(w, r, err)
-		return
 	}
-	httpx.JSON(w, http.StatusOK, res)
 }
 
 func (h *Handler) counts(w http.ResponseWriter, r *http.Request) {

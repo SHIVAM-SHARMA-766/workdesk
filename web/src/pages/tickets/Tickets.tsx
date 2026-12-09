@@ -1,29 +1,18 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  AlarmClock, AlertCircle, Archive, Bell, Bookmark, BookmarkPlus, Check, CheckCircle2, ChevronDown, Clock, Filter, Inbox as InboxIcon,
-  Layers, Mail, MailOpen, RefreshCw, ShieldOff, Trash2, X,
+  AlertCircle, Bookmark, BookmarkPlus, Check, CheckCircle2, ChevronDown, Filter, Mail, MailOpen, PanelLeftOpen, RefreshCw, ShieldOff, X,
 } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { FormError } from '../../auth/AuthLayout'
-import { del, get, patch, post } from '../../lib/api'
+import { get, patch, post } from '../../lib/api'
 import { ago, initials, slaLabel } from '../../lib/format'
 import type { Mailbox, SavedView, Tag, Ticket, TicketGroup, TicketStatus } from '../../lib/types'
+import { ViewsColumn, VIEWS } from './TicketViews'
 import {
   MovePicker, Popover, PRIORITIES, PRIORITY_DOT, PRIORITY_LABEL, STATUS_LABEL, STATUSES, useGroups, useProjectCounts,
 } from './shared'
 
-const VIEWS = [
-  { key: 'inbox', label: 'Open tickets', icon: InboxIcon, hint: 'New and open, from people (plus raised alerts)' },
-  { key: 'overdue', label: 'Overdue', icon: AlarmClock, hint: 'Past their response target' },
-  { key: 'pending', label: 'Waiting on them', icon: Clock, hint: 'You replied; waiting for an answer' },
-  { key: 'snoozed', label: 'Snoozed', icon: Bell, hint: 'Hidden until a set time' },
-  { key: 'updates', label: 'Updates', icon: Layers, hint: 'Newsletters, notifications, Gmail tabs' },
-  { key: 'active', label: 'All active', icon: Layers, hint: 'New, open and waiting, automated included' },
-  { key: 'resolved', label: 'Resolved', icon: Archive, hint: 'Resolved and closed' },
-  { key: 'all', label: 'All tickets', icon: Mail, hint: 'Everything except spam' },
-  { key: 'spam', label: 'Spam', icon: ShieldOff, hint: 'Marked as spam' },
-] as const
 
 const CATEGORIES = [['primary', 'Primary'], ['updates', 'Updates'], ['promotions', 'Promotions'], ['social', 'Social'], ['forums', 'Forums']] as const
 const CATEGORY_LABEL: Record<string, string> = { '': 'Primary', updates: 'Updates', promotions: 'Promotions', social: 'Social', forums: 'Forums' }
@@ -83,7 +72,7 @@ export function Tickets() {
   }, [params]) // eslint-disable-line react-hooks/exhaustive-deps
   const list = useInfiniteQuery({
     queryKey: ['tickets', apiQuery],
-    queryFn: ({ pageParam }) => get<{ items: Ticket[]; next_cursor?: string }>(`/api/tickets?${apiQuery}${pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ''}`),
+    queryFn: ({ pageParam }) => get<{ items: Ticket[]; next_cursor?: string; total: number }>(`/api/tickets?${apiQuery}${pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ''}`),
     initialPageParam: '',
     getNextPageParam: (last) => last.next_cursor || undefined,
   })
@@ -115,13 +104,29 @@ export function Tickets() {
     onSuccess: () => setTimeout(refreshAll, 2500),
   })
 
-  // Saved views store every filter param.
-  const views = useQuery({ queryKey: ['saved-views'], queryFn: () => get<{ items: SavedView[] }>('/api/saved-views') })
+  // Saved views store every filter param. `sv` in the URL remembers which
+  // saved view the list came from, so changes to it show as "Unsaved".
+  const views = useQuery({ queryKey: ['saved-views'], queryFn: () => get<{ items: SavedView[] }>('/api/saved-views'), refetchInterval: 60_000 })
   const currentParams = Object.fromEntries(FILTER_KEYS.filter((k) => f[k] && !(k === 'view' && f[k] === 'inbox')).map((k) => [k, f[k]!]))
-  const sameAs = (p: Record<string, string>) => FILTER_KEYS.every((k) => (p[k] ?? '') === (currentParams[k] ?? ''))
-  const activeView = views.data?.items.find((v) => sameAs(v.params))
-  const saveView = useMutation({ mutationFn: (name: string) => post('/api/saved-views', { name, params: currentParams }), onSuccess: () => qc.invalidateQueries({ queryKey: ['saved-views'] }) })
-  const deleteView = useMutation({ mutationFn: (id: number) => del(`/api/saved-views/${id}`), onSuccess: () => qc.invalidateQueries({ queryKey: ['saved-views'] }) })
+  const sameAs = (p: Record<string, string>) => FILTER_KEYS.every((k) => ((k === 'view' && p[k] === 'inbox' ? '' : p[k]) ?? '') === (currentParams[k] ?? ''))
+  const svParam = Number(params.get('sv')) || null
+  const activeView = svParam ? views.data?.items.find((v) => v.id === svParam) : views.data?.items.find((v) => sameAs(v.params))
+  const unsaved = !!activeView && !sameAs(activeView.params)
+  const applyParams = (p: Record<string, string>, sv: number | null) => {
+    const next = new URLSearchParams()
+    for (const k of FILTER_KEYS) if (p[k]) next.set(k, p[k])
+    if (sv) next.set('sv', String(sv))
+    setParams(next, { replace: true })
+  }
+  const pickDefault = (key: string) => applyParams(key === 'inbox' ? {} : { view: key }, null)
+  const pickSaved = (v: SavedView) => applyParams(v.params, v.id)
+  const updateView = useMutation({
+    mutationFn: () => patch(`/api/saved-views/${activeView!.id}`, { params: currentParams }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['saved-views'] }),
+  })
+  const [showViews, setShowViews] = useState(() => localStorage.getItem('wd.tickets.views') !== '0')
+  const toggleViews = () => setShowViews((v) => { localStorage.setItem('wd.tickets.views', v ? '0' : '1'); return !v })
+  const [createRequest, setCreateRequest] = useState(0)
 
   // Keyboard: j/k + Enter open, x select.
   const [cursor, setCursor] = useState(-1)
@@ -144,6 +149,7 @@ export function Tickets() {
   const allOn = tickets.length > 0 && tickets.every((t) => selected.has(t.id))
 
   const vdef = VIEWS.find((v) => v.key === view) ?? VIEWS[0]
+  const total = list.data?.pages[0]?.total ?? 0
   const activeFilters = PANEL_KEYS.filter((k) => f[k] && !(k === 'to' && f.from)).length
   const failing = mailboxes.data?.items.filter((m) => m.enabled && m.last_error) ?? []
   const groupsByProject = useMemo(() => {
@@ -154,61 +160,79 @@ export function Tickets() {
 
   return (
     <div className="flex h-full min-h-0">
+      {showViews && (
+        <div className="hidden lg:flex">
+          <ViewsColumn view={view} savedId={activeView?.id ?? null} saved={views.data?.items ?? []} counts={counts.data ?? {}} currentParams={currentParams}
+            onPickDefault={pickDefault} onPickSaved={pickSaved} onCollapse={toggleViews} createRequest={createRequest} />
+        </div>
+      )}
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Header: view switcher, search, sort, filters */}
+        {/* Header: view title and state, sort, count, filters */}
         <div className="border-b border-zinc-200 bg-white px-3 py-2.5 md:px-5 dark:border-zinc-800 dark:bg-zinc-900">
           <div className="flex flex-wrap items-center gap-2">
             <div className="mr-auto flex min-w-0 items-center gap-2">
+              {!showViews && <button className="btn-ghost hidden p-1.5 lg:flex" onClick={toggleViews} aria-label="Show views" title="Show views"><PanelLeftOpen size={16} /></button>}
               <input type="checkbox" className="hidden md:block" aria-label="Select all" checked={allOn} onChange={() => setSelected(allOn ? new Set() : new Set(tickets.map((t) => t.id)))} />
-              <Popover width="w-72" button={(o, t) => (
-                <button onClick={t} aria-haspopup="menu" aria-expanded={o} className="flex min-w-0 items-center gap-1.5 rounded-md px-2 py-1 text-left hover:bg-zinc-100 dark:hover:bg-zinc-800">
-                  <span className="truncate text-lg font-semibold tracking-tight">{activeView?.name ?? vdef.label}</span>
-                  <ChevronDown size={16} className="shrink-0 text-zinc-400" />
-                </button>
-              )}>
-                {(close) => (
-                  <div role="menu" className="max-h-[70vh] overflow-y-auto">
-                    <p className="px-2 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-wide text-zinc-400">Default views</p>
-                    {VIEWS.map((v) => (
-                      <button key={v.key} role="menuitem" title={v.hint} onClick={() => { close(); set({ view: v.key === 'inbox' ? '' : v.key }) }}
-                        className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-zinc-100 dark:hover:bg-zinc-800 ${view === v.key && !activeView ? 'font-medium text-brand-700 dark:text-brand-50' : ''}`}>
-                        <v.icon size={14} className="text-zinc-400" /><span className="flex-1">{v.label}</span>
-                        {!!counts.data?.[v.key] && <span className={`text-xs ${v.key === 'overdue' ? 'rounded bg-red-100 px-1.5 font-medium text-red-700 dark:bg-red-950 dark:text-red-300' : 'text-zinc-500'}`}>{counts.data[v.key]}</span>}
-                      </button>
-                    ))}
-                    <p className="mt-2 px-2 pb-1 text-[11px] font-semibold uppercase tracking-wide text-zinc-400">My views</p>
-                    {views.data?.items.length === 0 && <p className="px-2 pb-1 text-xs text-zinc-500">Filter the list, then save it as a view.</p>}
-                    {views.data?.items.map((sv) => (
-                      <div key={sv.id} className={`group flex items-center rounded text-sm hover:bg-zinc-100 dark:hover:bg-zinc-800 ${activeView?.id === sv.id ? 'font-medium text-brand-700 dark:text-brand-50' : ''}`}>
-                        <button role="menuitem" className="flex flex-1 items-center gap-2 truncate px-2 py-1.5 text-left"
-                          onClick={() => { close(); set(Object.fromEntries(FILTER_KEYS.map((k) => [k, sv.params[k] ?? ''])) as Filters) }}>
-                          <Bookmark size={14} className="shrink-0 text-zinc-400" /><span className="truncate">{sv.name}</span>
+              {/* Phones (and a hidden column): the views as a menu */}
+              <div className={showViews ? 'lg:hidden' : ''}>
+                <Popover width="w-72" button={(o, t) => (
+                  <button onClick={t} aria-haspopup="menu" aria-expanded={o} aria-label="Switch view" className="flex min-w-0 items-center gap-1 rounded-md px-1.5 py-1 hover:bg-zinc-100 dark:hover:bg-zinc-800">
+                    <ChevronDown size={16} className="shrink-0 text-zinc-400" />
+                  </button>
+                )}>
+                  {(close) => (
+                    <div role="menu" className="max-h-[70vh] overflow-y-auto">
+                      {(views.data?.items.length ?? 0) > 0 && <p className="px-2 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-wide text-zinc-400">My views</p>}
+                      {views.data?.items.map((sv) => (
+                        <button key={sv.id} role="menuitem" onClick={() => { close(); pickSaved(sv) }}
+                          className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-zinc-100 dark:hover:bg-zinc-800 ${activeView?.id === sv.id ? 'font-medium text-brand-700 dark:text-brand-50' : ''}`}>
+                          <Bookmark size={14} className="shrink-0 text-zinc-400" /><span className="flex-1 truncate">{sv.name}</span><span className="text-xs text-zinc-500">{sv.count || ''}</span>
                         </button>
-                        <button className="hidden px-2 text-zinc-400 hover:text-red-600 group-hover:block" aria-label={`Delete view ${sv.name}`}
-                          onClick={() => confirm(`Delete saved view "${sv.name}"?`) && deleteView.mutate(sv.id)}><Trash2 size={13} /></button>
-                      </div>
-                    ))}
-                    {Object.keys(currentParams).length > 0 && !activeView && (
-                      <button className="mt-1 flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-xs text-brand-600 hover:bg-zinc-100 dark:hover:bg-zinc-800"
-                        onClick={() => { close(); const n = prompt('Name this view'); if (n?.trim()) saveView.mutate(n.trim()) }}>
-                        <BookmarkPlus size={14} />Save current filters as a view
-                      </button>
-                    )}
-                  </div>
-                )}
-              </Popover>
-              <span className="hidden shrink-0 text-xs text-zinc-500 sm:inline">{list.isPending ? 'Loading…' : `${tickets.length}${list.hasNextPage ? '+' : ''}`}</span>
+                      ))}
+                      <p className="mt-1 px-2 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-wide text-zinc-400">Default views</p>
+                      {VIEWS.map((v) => (
+                        <button key={v.key} role="menuitem" title={v.hint} onClick={() => { close(); pickDefault(v.key) }}
+                          className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-zinc-100 dark:hover:bg-zinc-800 ${view === v.key && !activeView ? 'font-medium text-brand-700 dark:text-brand-50' : ''}`}>
+                          <v.icon size={14} className="text-zinc-400" /><span className="flex-1">{v.label}</span>
+                          {!!counts.data?.[v.key] && <span className="text-xs text-zinc-500">{counts.data[v.key]}</span>}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </Popover>
+              </div>
+              <h1 className="truncate text-lg font-semibold tracking-tight">
+                {unsaved && <span className="text-amber-600" title="Changed since the view was saved">*</span>}{activeView?.name ?? vdef.label}
+              </h1>
+              <span className="shrink-0 rounded-full bg-zinc-800 px-2 py-0.5 text-xs font-semibold tabular-nums text-white dark:bg-zinc-200 dark:text-zinc-900">{list.isPending ? '…' : total}</span>
+              {unsaved && (
+                <>
+                  <span className="shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-200">Unsaved</span>
+                  <button className="btn-ghost shrink-0 p-1.5" onClick={() => updateView.mutate()} disabled={updateView.isPending} aria-label="Save changes to this view" title="Save changes to this view"><Check size={15} /></button>
+                  <button className="btn-ghost shrink-0 p-1.5" onClick={() => activeView && pickSaved(activeView)} aria-label="Revert to the saved view" title="Revert to the saved view"><X size={15} /></button>
+                </>
+              )}
+              {!activeView && activeFilters > 0 && (
+                <button className="btn-ghost hidden shrink-0 py-1 text-xs text-brand-600 lg:flex" onClick={() => { if (!showViews) toggleViews(); setCreateRequest((n) => n + 1) }}>
+                  <BookmarkPlus size={14} />Save as view
+                </button>
+              )}
             </div>
-            <select className="input w-auto py-1.5 text-sm" value={f.sort ?? ''} onChange={(e) => set({ sort: e.target.value })} aria-label="Sort">
-              {SORTS.map((s) => <option key={s.key} value={s.key}>Sort: {s.label}</option>)}
-            </select>
+            <label className="flex items-center gap-1 text-sm text-zinc-500">
+              <span className="hidden sm:inline">Sort by:</span>
+              <select className="rounded-md border-0 bg-transparent py-1 pl-1 pr-6 text-sm font-medium text-zinc-800 hover:bg-zinc-100 focus:ring-2 focus:ring-brand-400 dark:text-zinc-200 dark:hover:bg-zinc-800" value={f.sort ?? ''} onChange={(e) => set({ sort: e.target.value })} aria-label="Sort">
+                {SORTS.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
+              </select>
+            </label>
+            <span className="hidden text-xs tabular-nums text-zinc-500 md:inline">{total > 0 ? `1–${tickets.length} of ${total}` : ''}</span>
             <button className="btn-ghost p-2" onClick={() => sync.mutate()} disabled={sync.isPending} title="Check mail now" aria-label="Check mail now">
               <RefreshCw size={15} className={sync.isPending || list.isFetching ? 'animate-spin' : ''} />
             </button>
-            <button className={`btn-ghost py-1.5 ${showFilters ? 'bg-zinc-200 dark:bg-zinc-800' : ''}`} onClick={toggleFilters} aria-pressed={showFilters}>
-              <Filter size={15} />Filters{activeFilters > 0 && <span className="rounded-full bg-brand-600 px-1.5 text-[10px] font-semibold leading-4 text-white">{activeFilters}</span>}
+            <button className={`btn-ghost border border-zinc-200 py-1.5 dark:border-zinc-700 ${showFilters ? 'bg-zinc-100 dark:bg-zinc-800' : ''}`} onClick={toggleFilters} aria-pressed={showFilters}>
+              <Filter size={15} />Filters{activeFilters > 0 && <span className="text-brand-600">({activeFilters})</span>}
             </button>
           </div>
+          <FormError error={updateView.error} />
           {failing.length > 0 && (
             <Link to="/settings/mailboxes" className="mt-2 flex items-center gap-2 rounded-md bg-red-50 px-3 py-1.5 text-xs text-red-700 dark:bg-red-950/40 dark:text-red-300">
               <AlertCircle size={13} />{failing.map((m) => m.email).join(', ')} cannot sync. Check the app password.
