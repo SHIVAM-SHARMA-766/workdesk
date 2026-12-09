@@ -43,6 +43,8 @@ type Deps struct {
 	Canvas   *canvas.Service
 	CRM      *crm.Service
 	Search   map[string]search.Searcher
+	// Mailer sends invitations and resets; defaults to the helpdesk's system mailbox.
+	Mailer auth.Mailer
 	Web      fs.FS // built SPA; nil in API-only mode
 }
 
@@ -69,6 +71,16 @@ func New(d Deps) http.Handler {
 	})
 
 	authH.Routes(mux)
+	settingsStore := &settings.Store{DB: d.DB}
+	authH.PublicURL = d.Cfg.PublicURL
+	authH.OrgName = settingsStore.OrgName
+	switch {
+	case d.Mailer != nil:
+		authH.Mailer = d.Mailer
+	case d.Helpdesk != nil:
+		authH.Mailer = d.Helpdesk
+	}
+	authH.TeamRoutes(mux)
 
 	tagsH := &tags.Handler{DB: d.DB}
 	mux.HandleFunc("GET /api/tags", auth.Require(tagsH.List))
@@ -76,10 +88,13 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("PATCH /api/tags/{id}", auth.Require(tagsH.Update))
 	mux.HandleFunc("DELETE /api/tags/{id}", auth.Require(tagsH.Delete))
 
-	actH := &activity.Handler{DB: d.DB}
+	actH := &activity.Handler{DB: d.DB, Viewer: func(r *http.Request) (int64, bool) {
+		s := auth.FromContext(r.Context())
+		return s.UserID, s.User.IsAdmin()
+	}}
 	mux.HandleFunc("GET /api/activity", auth.Require(actH.List))
 
-	(&settings.Store{DB: d.DB}).Routes(mux, auth.Require)
+	settingsStore.Routes(mux, auth.Require)
 
 	if d.Helpdesk != nil {
 		(&helpdesk.Handler{Svc: d.Helpdesk, Runner: d.Runner}).Routes(mux)
@@ -106,7 +121,12 @@ func New(d Deps) http.Handler {
 		return (d.Canvas != nil && canvas.IsRawUpload(r)) || (d.CRM != nil && crm.IsRawUpload(r)) || (d.KB != nil && kb.IsRawUpload(r))
 	}
 	if d.Search != nil {
-		(&search.Handler{Searchers: d.Search}).Routes(mux, auth.Require)
+		module := map[string]string{"ticket": "tickets", "issue": "boards", "page": "kb", "drawing": "canvas", "crm": "contacts"}
+		(&search.Handler{Searchers: d.Search, Allowed: func(r *http.Request, key string) bool {
+			s := auth.FromContext(r.Context())
+			m, ok := module[key]
+			return s != nil && (!ok || s.User.Can(m))
+		}}).Routes(mux, auth.Require)
 	}
 
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
@@ -116,7 +136,8 @@ func New(d Deps) http.Handler {
 		mux.Handle("/", spa(d.Web))
 	}
 
-	return httpx.Chain(mux,
+	// Gate (roles and module access) runs innermost, after the session is known.
+	return httpx.Chain(auth.Gate(mux),
 		httpx.Base(d.Cfg.TrustedProxies),
 		httpx.AllowIPs(d.Cfg.AllowedIPs),
 		httpx.SecurityHeaders,

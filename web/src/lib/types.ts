@@ -1,8 +1,28 @@
 export type AuthState = 'anonymous' | 'mfa_required' | 'mfa_setup_required' | 'ok'
 
+export type Role = 'owner' | 'admin' | 'agent' | 'viewer'
+export type Module = 'tickets' | 'boards' | 'kb' | 'canvas' | 'contacts' | 'journal'
+
+export interface Agent {
+  id: number
+  email: string
+  name: string
+  role: Role
+  modules: Module[]
+  status: 'invited' | 'active' | 'deactivated'
+  totp_enabled: boolean
+  last_login_at: string | null
+  invited_by: string | null
+  invite_sent_at: string | null
+  invite_expires_at: string | null
+  created_at: string
+}
+
+export interface InviteResult { agent: Agent; invite_url: string; mail_sent: boolean; mail_error?: string }
+
 export interface Me {
   state: AuthState
-  user?: { id: number; email: string; totp_enabled: boolean }
+  user?: { id: number; email: string; name: string; role: Role; modules: Module[]; totp_enabled: boolean }
   recovery_codes_remaining?: number
 }
 

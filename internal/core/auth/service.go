@@ -1,4 +1,5 @@
-// Package auth implements owner login, mandatory TOTP 2FA, recovery codes and sessions.
+// Package auth implements team login, mandatory TOTP 2FA, recovery codes,
+// sessions, roles and module access, invitations and password resets.
 package auth
 
 import (
@@ -45,9 +46,12 @@ type Service struct {
 }
 
 type User struct {
-	ID          int64  `json:"id"`
-	Email       string `json:"email"`
-	TOTPEnabled bool   `json:"totp_enabled"`
+	ID          int64    `json:"id"`
+	Email       string   `json:"email"`
+	Name        string   `json:"name"`
+	Role        string   `json:"role"`
+	Modules     []string `json:"modules"`
+	TOTPEnabled bool     `json:"totp_enabled"`
 }
 
 type Session struct {
@@ -84,9 +88,10 @@ func (s *Service) CreateOwner(ctx context.Context, email, password string) (int6
 			return err
 		}
 		if n > 0 {
-			return errors.New("owner already exists; workdesk is single-user")
+			return errors.New("an owner already exists; invite more people from Settings → Agents")
 		}
-		return tx.QueryRow(ctx, `INSERT INTO users (email, password_hash) VALUES ($1,$2) RETURNING id`, email, hash).Scan(&id)
+		return tx.QueryRow(ctx, `INSERT INTO users (email, password_hash, role, modules, status) VALUES ($1,$2,'owner',$3,'active') RETURNING id`,
+			email, hash, AllModules).Scan(&id)
 	})
 	return id, err
 }
@@ -130,11 +135,14 @@ func (s *Service) Login(ctx context.Context, email, password, ua string) (*Login
 		totpEnabled bool
 		failed      int
 		lockedUntil *time.Time
+		status      string
 	)
-	err := s.DB.QueryRow(ctx, `SELECT id, password_hash, totp_enabled, failed_logins, locked_until
+	err := s.DB.QueryRow(ctx, `SELECT id, password_hash, totp_enabled, failed_logins, locked_until, status
 		FROM users WHERE lower(email)=lower($1)`, strings.TrimSpace(email)).
-		Scan(&id, &hash, &totpEnabled, &failed, &lockedUntil)
-	if errors.Is(err, pgx.ErrNoRows) {
+		Scan(&id, &hash, &totpEnabled, &failed, &lockedUntil, &status)
+	// Unknown, invited (no password yet) and deactivated accounts all get the
+	// same answer and the same timing, so logins do not reveal who exists.
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && status != "active") {
 		_, _ = VerifyPassword(dummyHash(), password)
 		return nil, errInvalidLogin
 	}
@@ -220,9 +228,12 @@ func (s *Service) Lookup(ctx context.Context, token string) (*Session, error) {
 		lastSeen time.Time
 		expires  time.Time
 	)
-	err := s.DB.QueryRow(ctx, `SELECT s.id, s.user_id, s.mfa_passed, s.last_seen_at, s.expires_at, u.email, u.totp_enabled
+	var status string
+	err := s.DB.QueryRow(ctx, `SELECT s.id, s.user_id, s.mfa_passed, s.last_seen_at, s.expires_at, u.email, u.totp_enabled,
+		u.name, u.role, u.modules, u.status
 		FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash=$1`, h[:]).
-		Scan(&sess.ID, &sess.UserID, &sess.MFAPassed, &lastSeen, &expires, &sess.User.Email, &sess.User.TOTPEnabled)
+		Scan(&sess.ID, &sess.UserID, &sess.MFAPassed, &lastSeen, &expires, &sess.User.Email, &sess.User.TOTPEnabled,
+			&sess.User.Name, &sess.User.Role, &sess.User.Modules, &status)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -230,7 +241,7 @@ func (s *Service) Lookup(ctx context.Context, token string) (*Session, error) {
 		return nil, err
 	}
 	now := s.now()
-	if now.After(expires) || (sess.MFAPassed && now.Sub(lastSeen) > s.IdleTTL) {
+	if now.After(expires) || (sess.MFAPassed && now.Sub(lastSeen) > s.IdleTTL) || status != "active" {
 		_, _ = s.DB.Exec(ctx, `DELETE FROM sessions WHERE id=$1`, sess.ID)
 		return nil, nil
 	}
@@ -245,6 +256,9 @@ func (s *Service) Lookup(ctx context.Context, token string) (*Session, error) {
 // (new token defeats session fixation).
 func (s *Service) promote(ctx context.Context, tx pgx.Tx, sess *Session, ua string) (string, error) {
 	if _, err := tx.Exec(ctx, `DELETE FROM sessions WHERE id=$1`, sess.ID); err != nil {
+		return "", err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE users SET last_login_at=now() WHERE id=$1`, sess.UserID); err != nil {
 		return "", err
 	}
 	return s.newSession(ctx, tx, sess.UserID, true, ua, s.SessionTTL)

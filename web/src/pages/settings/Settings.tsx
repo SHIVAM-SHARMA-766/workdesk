@@ -1,7 +1,7 @@
 import { AlertCircle, ArrowUpRight, Check, ChevronLeft, ChevronRight, History, Lightbulb, Search, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, NavLink, Navigate, Outlet, useLocation, useParams } from 'react-router-dom'
-import { findItem, GROUPS, ITEMS, pushRecent, recentKeys, useStatuses, type SettingItem, type Status } from './registry'
+import { pushRecent, recentKeys, useSettings, useStatuses, type SettingItem, type Status } from './registry'
 
 // Settings is a hub of cards grouped by area (like Freshdesk's admin); each
 // setting has its own page at /settings/:key with the area list on the left.
@@ -11,6 +11,7 @@ export function SettingsLayout() {
   const key = parts[2] || undefined
   // Editors (e.g. /settings/rules/new) get the full width to work in.
   const focus = parts.length > 3
+  const { groups: GROUPS } = useSettings()
   return (
     <div className="flex min-h-full">
       <aside className={`sticky top-0 hidden ${focus ? '' : 'lg:block'} h-[100dvh] w-72 shrink-0 overflow-y-auto border-r border-zinc-200 bg-white px-3 py-6`}>
@@ -88,9 +89,10 @@ function Card({ item, status }: { item: SettingItem; status?: Status }) {
 export function SettingsHome() {
   const location = useLocation()
   const statuses = useStatuses()
+  const { groups: GROUPS, items: ITEMS, find: findItem } = useSettings()
   const [q, setQ] = useState('')
   const input = useRef<HTMLInputElement>(null)
-  const recent = useMemo(() => recentKeys().map(findItem).filter(Boolean) as SettingItem[], [])
+  const recent = useMemo(() => recentKeys().map(findItem).filter(Boolean) as SettingItem[], []) // eslint-disable-line react-hooks/exhaustive-deps
 
   // "/" jumps to the search box, as in the inbox.
   useEffect(() => {
@@ -184,6 +186,7 @@ export function SettingsHome() {
 
 export function SettingsPage() {
   const { key } = useParams()
+  const { items: ITEMS, find: findItem } = useSettings()
   const item = findItem(key)
   const statuses = useStatuses()
   useEffect(() => { if (item && !item.href) pushRecent(item.key) }, [item])

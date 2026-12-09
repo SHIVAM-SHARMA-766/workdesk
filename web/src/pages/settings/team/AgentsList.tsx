@@ -1,0 +1,122 @@
+import { useQuery } from '@tanstack/react-query'
+import { ChevronRight, Search, ShieldAlert, ShieldCheck, UserPlus } from 'lucide-react'
+import { useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { get } from '../../../lib/api'
+import { MODULES, ROLE_LABEL, useAccess } from '../../../lib/access'
+import { ago, fullTime, initials } from '../../../lib/format'
+import type { Agent } from '../../../lib/types'
+
+const TABS = [
+  { key: 'active', label: 'Active' },
+  { key: 'invited', label: 'Invited' },
+  { key: 'deactivated', label: 'Deactivated' },
+] as const
+
+const ROLE_STYLE: Record<string, string> = {
+  owner: 'bg-zinc-900 text-white', admin: 'bg-brand-50 text-brand-700', agent: 'bg-sky-50 text-sky-800', viewer: 'bg-zinc-100 text-zinc-700',
+}
+
+export function RoleBadge({ role }: { role: Agent['role'] }) {
+  return <span className={`inline-flex rounded px-1.5 py-0.5 text-[11px] font-medium ${ROLE_STYLE[role]}`}>{ROLE_LABEL[role]}</span>
+}
+
+export function Avatar({ a, size = 'h-9 w-9' }: { a: Pick<Agent, 'name' | 'email'>; size?: string }) {
+  return <span className={`flex ${size} shrink-0 items-center justify-center rounded-full bg-brand-50 text-xs font-semibold text-brand-700`}>{initials(a.name, a.email)}</span>
+}
+
+function Access({ a }: { a: Agent }) {
+  if (a.role === 'owner' || a.role === 'admin') return <span className="text-xs text-zinc-500">All modules</span>
+  return (
+    <span className="flex flex-wrap gap-1">
+      {MODULES.filter((m) => a.modules.includes(m.key)).map((m) => <span key={m.key} className="rounded bg-zinc-100 px-1.5 py-0.5 text-[11px] text-zinc-700">{m.label}</span>)}
+    </span>
+  )
+}
+
+// Settings → Agents: everyone on the team, by status, each opening its own page.
+export function AgentsList() {
+  const nav = useNavigate()
+  const { user } = useAccess()
+  const list = useQuery({ queryKey: ['agents'], queryFn: () => get<{ items: Agent[] }>('/api/agents') })
+  const [tab, setTab] = useState<(typeof TABS)[number]['key']>('active')
+  const [q, setQ] = useState('')
+  const all = list.data?.items ?? []
+  const count = (k: string) => all.filter((a) => a.status === k).length
+  const needle = q.trim().toLowerCase()
+  const rows = all.filter((a) => a.status === tab && (!needle || `${a.name} ${a.email}`.toLowerCase().includes(needle)))
+  const no2fa = all.filter((a) => a.status === 'active' && !a.totp_enabled).length
+
+  return (
+    <div>
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="flex rounded-lg border border-zinc-200 bg-white p-0.5" role="tablist" aria-label="Agent status">
+          {TABS.map((t) => (
+            <button key={t.key} role="tab" aria-selected={tab === t.key} onClick={() => setTab(t.key)}
+              className={`rounded-md px-3 py-1.5 text-sm ${tab === t.key ? 'bg-zinc-900 text-white' : 'text-zinc-600 hover:bg-zinc-100'}`}>
+              {t.label}<span className={`ml-1.5 text-xs ${tab === t.key ? 'text-zinc-300' : 'text-zinc-400'}`}>{count(t.key)}</span>
+            </button>
+          ))}
+        </div>
+        <div className="relative min-w-48 flex-1">
+          <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400" />
+          <input className="input py-1.5 pl-8" placeholder="Search by name or email" aria-label="Search agents" value={q} onChange={(e) => setQ(e.target.value)} />
+        </div>
+        <Link to="/settings/agents/new" className="btn-primary"><UserPlus size={15} />New agent</Link>
+      </div>
+
+      {no2fa > 0 && tab === 'active' && (
+        <p className="mt-3 flex items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+          <ShieldAlert size={14} />{no2fa} active {no2fa === 1 ? 'person has' : 'people have'} not finished two-factor setup; they are asked to on their next sign-in.
+        </p>
+      )}
+
+      <div className="card mt-4 overflow-hidden">
+        <div className="hidden grid-cols-[minmax(0,2fr)_6rem_minmax(0,1.6fr)_minmax(0,1.2fr)_1.5rem] gap-4 border-b border-zinc-200 bg-zinc-50 px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-zinc-500 md:grid">
+          <span>Name</span><span>Role</span><span>Access</span><span>{tab === 'invited' ? 'Invitation' : 'Last sign-in'}</span><span />
+        </div>
+        {list.isPending && <p className="px-4 py-6 text-sm text-zinc-500">Loading…</p>}
+        {list.data && rows.length === 0 && (
+          <p className="px-4 py-10 text-center text-sm text-zinc-500">
+            {needle ? `Nobody matches “${q.trim()}”.` : tab === 'invited' ? 'No pending invitations.' : tab === 'deactivated' ? 'Nobody is deactivated.' : 'No agents yet.'}
+          </p>
+        )}
+        <ul>
+          {rows.map((a) => {
+            const expired = a.invite_expires_at && new Date(a.invite_expires_at) < new Date()
+            return (
+              <li key={a.id} className="border-b border-zinc-100 last:border-0">
+                <button onClick={() => nav(`/settings/agents/${a.id}`)} data-agent={a.id}
+                  className="grid w-full grid-cols-[minmax(0,1fr)_1.5rem] items-center gap-4 px-4 py-3 text-left hover:bg-zinc-50 md:grid-cols-[minmax(0,2fr)_6rem_minmax(0,1.6fr)_minmax(0,1.2fr)_1.5rem]">
+                  <span className="flex min-w-0 items-center gap-3">
+                    <Avatar a={a} />
+                    <span className="min-w-0">
+                      <span className="flex items-center gap-1.5 truncate text-sm font-medium text-zinc-900">
+                        {a.name || a.email}{a.id === user?.id && <span className="text-xs font-normal text-zinc-500">(you)</span>}
+                        {a.status === 'active' && (a.totp_enabled
+                          ? <ShieldCheck size={13} className="text-emerald-600" aria-label="Two-factor on" />
+                          : <ShieldAlert size={13} className="text-amber-600" aria-label="Two-factor not set up" />)}
+                      </span>
+                      <span className="block truncate text-xs text-zinc-500">{a.email}</span>
+                      <span className="mt-1 flex items-center gap-2 md:hidden"><RoleBadge role={a.role} /><Access a={a} /></span>
+                    </span>
+                  </span>
+                  <span className="hidden md:block"><RoleBadge role={a.role} /></span>
+                  <span className="hidden md:block"><Access a={a} /></span>
+                  <span className="hidden text-xs text-zinc-500 md:block">
+                    {a.status === 'invited'
+                      ? (a.invite_expires_at
+                        ? <span className={expired ? 'text-red-600' : ''} title={fullTime(a.invite_expires_at)}>{expired ? 'Expired — resend it' : `Expires ${new Date(a.invite_expires_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`}</span>
+                        : 'Not sent')
+                      : a.last_login_at ? <span title={fullTime(a.last_login_at)}>{ago(a.last_login_at)}</span> : 'Never'}
+                  </span>
+                  <ChevronRight size={15} className="text-zinc-300" />
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      </div>
+    </div>
+  )
+}

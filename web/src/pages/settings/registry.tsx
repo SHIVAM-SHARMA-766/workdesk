@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import {
-  CalendarClock, FolderKanban, Info, Keyboard, KanbanSquare, Mail, MessageSquareText, Rss, Scissors, ShieldCheck, Tags, Workflow,
+  Building2, CalendarClock, CircleUser, FolderKanban, Info, Keyboard, KanbanSquare, Mail, MessageSquareText, Rss, Scissors, ShieldCheck, Tags, UsersRound, Workflow,
   type LucideIcon,
 } from 'lucide-react'
 import type { ReactNode } from 'react'
@@ -15,6 +15,9 @@ import { RulesList } from './rules/RulesList'
 import { SecuritySection } from './SecuritySection'
 import { TagsSection } from './TagsSection'
 import { TemplatesSection } from './TemplatesSection'
+import { AgentsList } from './team/AgentsList'
+import { OrganisationSection, ProfileSection } from './team/OrgSections'
+import { useAccess } from '../../lib/access'
 
 // Status line on a settings card. `ok` drives the "configured" tick and the
 // "x of y configured" count of its group; `warn` flags something to fix.
@@ -32,11 +35,28 @@ export interface SettingItem {
   href?: string // lives elsewhere in the app
 }
 
-export interface SettingGroup { key: string; title: string; desc: string; icon: LucideIcon; items: SettingItem[] }
+export interface SettingGroup { key: string; title: string; desc: string; icon: LucideIcon; items: SettingItem[]; admin?: boolean }
 
 export const GROUPS: SettingGroup[] = [
   {
-    key: 'channels', title: 'Tickets', desc: 'Mailboxes, projects and groups', icon: Mail,
+    key: 'team', title: 'Team', desc: 'Agents, roles and your organisation', icon: UsersRound, admin: true,
+    items: [
+      {
+        key: 'agents', title: 'Agents', icon: UsersRound, keywords: 'users team people invite roles permissions access admin viewer deactivate members staff',
+        desc: 'Invite people, set their role and the modules they can open',
+        about: 'Everyone who signs in to this workdesk. Invite by email; each person gets a role (admin, agent or viewer) and access to the modules you pick. Two-factor sign-in is required for everyone.',
+        help: { title: 'Roles at a glance', points: [<><b>Owner</b>: you. Everything, including other admins.</>, <><b>Admin</b>: agents, mailboxes, rules and every module.</>, <><b>Agent</b>: works in the modules you pick; no workspace settings.</>, <><b>Viewer</b>: read-only in the modules you pick — clients, auditors.</>, <>Deactivate someone who leaves: sign-in stops at once and their history stays.</>] },
+        element: () => <AgentsList />,
+      },
+      {
+        key: 'organisation', title: 'Organisation', icon: Building2, keywords: 'company name primary mailbox system email invitations journal features',
+        desc: 'Company name, primary mailbox and workspace features',
+        element: () => <OrganisationSection />,
+      },
+    ],
+  },
+  {
+    key: 'channels', title: 'Tickets', desc: 'Mailboxes, projects and groups', icon: Mail, admin: true,
     items: [
       {
         key: 'mailboxes', help: { title: 'Connecting Gmail', points: [<>Turn on 2-Step Verification for the Google account.</>, <>Google Account → Security → App passwords → create one named “workdesk”.</>, <>Paste the 16-letter password here. Mail stays in Gmail; workdesk keeps a copy for search.</>, <>Each mailbox feeds a default project. Change it any time; untransferred tickets move along.</>] }, title: 'Mailboxes', icon: Mail, keywords: 'gmail imap smtp app password sla signature sync email account',
@@ -53,7 +73,7 @@ export const GROUPS: SettingGroup[] = [
     ],
   },
   {
-    key: 'workflows', title: 'Workflows', desc: 'Automate triage and reply faster', icon: Workflow,
+    key: 'workflows', title: 'Workflows', desc: 'Automate triage and reply faster', icon: Workflow, admin: true,
     items: [
       {
         key: 'rules', help: { title: 'Writing good rules', points: [<>Order matters: rules run top to bottom. Put specific rules above broad ones.</>, <>Tick “Stop” on routing rules so a later, broader rule cannot override them.</>, <>Use “contains any of” with commas: github.com, gitlab.com.</>, <>Click Preview before saving to see which existing tickets match.</>, <>“Run on existing” applies a rule to tickets already here.</>] }, title: 'Automation rules', icon: Workflow, keywords: 'automation filter triage priority status tag condition action',
@@ -70,7 +90,7 @@ export const GROUPS: SettingGroup[] = [
     ],
   },
   {
-    key: 'organize', title: 'Organise', desc: 'Labels and per-board setup', icon: Tags,
+    key: 'organize', title: 'Organise', desc: 'Labels and per-board setup', icon: Tags, admin: true,
     items: [
       {
         key: 'tags', help: { title: 'Tags vs groups', points: [<>A ticket lives in one group; it can carry many tags.</>, <>Use groups for where work belongs (GitHub, Security) and tags for cross-cutting labels (invoice, follow-up).</>, <>Tags are shared with issues, pages, boards and contacts.</>] }, title: 'Tags', icon: Tags, keywords: 'labels colors categories',
@@ -84,7 +104,7 @@ export const GROUPS: SettingGroup[] = [
     ],
   },
   {
-    key: 'integrations', title: 'Integrations', desc: 'Connect workdesk to your browser and calendar', icon: Rss,
+    key: 'integrations', title: 'Integrations', desc: 'Connect workdesk to your browser and calendar', icon: Rss, admin: true,
     items: [
       {
         key: 'calendar-feed', help: { title: 'Subscribing', points: [<>Create the link and copy it once; it is not shown again.</>, <>Google Calendar → Other calendars → From URL → paste.</>, <>Google refreshes subscribed calendars every few hours.</>, <>Anyone with the link can read the schedule: turn it off or make a new one if it leaks.</>] }, title: 'Calendar feed', icon: CalendarClock, keywords: 'ics google calendar interviews subscribe url',
@@ -100,8 +120,13 @@ export const GROUPS: SettingGroup[] = [
     ],
   },
   {
-    key: 'account', title: 'Account', desc: 'Security, shortcuts and system info', icon: ShieldCheck,
+    key: 'account', title: 'Your account', desc: 'Profile, security, shortcuts and system info', icon: ShieldCheck,
     items: [
+      {
+        key: 'profile', title: 'Profile', icon: CircleUser, keywords: 'name me my account role access',
+        desc: 'Your name, role and what you can open',
+        element: () => <ProfileSection />,
+      },
       {
         key: 'security', help: { title: 'Staying safe', points: [<>Keep recovery codes somewhere offline; each works once.</>, <>Make new codes if fewer than three are left.</>, <>“Sign out everywhere” ends every session, including this one.</>] }, title: 'Security', icon: ShieldCheck, keywords: '2fa totp recovery codes sessions sign out password',
         desc: 'Two-factor, recovery codes and signed-in devices',
@@ -122,6 +147,15 @@ export const GROUPS: SettingGroup[] = [
 ]
 
 export const ITEMS = GROUPS.flatMap((g) => g.items.map((i) => ({ ...i, group: g })))
+
+// The settings the signed-in person may open: admin areas are hidden from
+// agents and viewers (the API refuses them anyway).
+export function useSettings() {
+  const { isAdmin } = useAccess()
+  const groups = GROUPS.filter((g) => isAdmin || !g.admin)
+  const items = ITEMS.filter((i) => isAdmin || !i.group.admin)
+  return { groups, items, find: (key: string | undefined) => items.find((i) => i.key === key) }
+}
 export const findItem = (key: string | undefined) => ITEMS.find((i) => i.key === key)
 
 // Recently opened settings, newest first, kept on this device.
@@ -139,14 +173,16 @@ const count = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? on
 // that edits the data, so the hub and the pages never disagree.
 export function useStatuses(): Record<string, Status | undefined> {
   const { data: me } = useMe()
+  const { isAdmin } = useAccess()
   const version = useVersion()
-  const mbs = useQuery({ queryKey: ['mailboxes'], queryFn: () => get<{ items: { enabled: boolean }[] }>('/api/mailboxes') })
-  const rules = useQuery({ queryKey: ['rules'], queryFn: () => get<{ items: { enabled: boolean }[] }>('/api/automation-rules') })
-  const tpl = useQuery({ queryKey: ['reply-templates'], queryFn: () => get<{ items: unknown[] }>('/api/reply-templates') })
+  const agents = useQuery({ queryKey: ['agents'], queryFn: () => get<{ items: { status: string }[] }>('/api/agents'), enabled: isAdmin })
+  const mbs = useQuery({ queryKey: ['mailboxes'], queryFn: () => get<{ items: { enabled: boolean }[] }>('/api/mailboxes'), enabled: isAdmin })
+  const rules = useQuery({ queryKey: ['rules'], queryFn: () => get<{ items: { enabled: boolean }[] }>('/api/automation-rules'), enabled: isAdmin })
+  const tpl = useQuery({ queryKey: ['reply-templates'], queryFn: () => get<{ items: unknown[] }>('/api/reply-templates'), enabled: isAdmin })
   const tags = useQuery({ queryKey: ['tags'], queryFn: () => get<{ items: unknown[] }>('/api/tags') })
-  const projects = useQuery({ queryKey: ['project-counts'], queryFn: () => get<{ items: unknown[] }>('/api/tickets/project-counts') })
-  const groups = useQuery({ queryKey: ['ticket-groups'], queryFn: () => get<{ items: unknown[] }>('/api/ticket-groups') })
-  const feed = useQuery({ queryKey: ['cal-feed'], queryFn: () => get<{ active: boolean }>('/api/calendar/feed') })
+  const projects = useQuery({ queryKey: ['project-counts'], queryFn: () => get<{ items: unknown[] }>('/api/tickets/project-counts'), enabled: isAdmin })
+  const groups = useQuery({ queryKey: ['ticket-groups'], queryFn: () => get<{ items: unknown[] }>('/api/ticket-groups'), enabled: isAdmin })
+  const feed = useQuery({ queryKey: ['cal-feed'], queryFn: () => get<{ active: boolean }>('/api/calendar/feed'), enabled: isAdmin })
   const codes = me?.recovery_codes_remaining ?? 10
   const nMb = mbs.data?.items.length
   return {
@@ -161,6 +197,7 @@ export function useStatuses(): Record<string, Status | undefined> {
     security: me && (codes < 3
       ? { text: `2FA on · only ${codes} recovery codes left`, warn: true, ok: true }
       : { text: `2FA on · ${codes} recovery codes`, ok: true }),
+    agents: agents.data && { text: `${agents.data.items.filter((a) => a.status === 'active').length} active${agents.data.items.some((a) => a.status === 'invited') ? ` · ${agents.data.items.filter((a) => a.status === 'invited').length} invited` : ''}`, ok: agents.data.items.length > 1 },
     about: version.data?.version ? { text: `Version ${version.data.version}` } : undefined,
   }
 }

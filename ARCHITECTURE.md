@@ -1,9 +1,10 @@
 # Workdesk — Architecture
 
-> Personal, single-user "work OS": helpdesk over 4 Gmail inboxes,
-> Jira/Trello-style boards, a knowledge hub, a whiteboard/diagram canvas
-> (Excalidraw base + draw.io features), and a contacts & interviews CRM —
-> all cross-linked, with Gemini-powered assists.
+> Self-hosted ticket and task management for one company serving many
+> clients: a Freshdesk-style helpdesk over connected mailboxes, Jira/Trello-style
+> boards, a knowledge hub, a whiteboard/diagram canvas (Excalidraw base +
+> draw.io features) and contacts — all cross-linked, used by a team of agents
+> with roles and per-module access. (It began as a single-user work OS.)
 
 ## 1. Goals and constraints
 
@@ -80,7 +81,12 @@ lands a box, migrate by restoring the latest backup there.
 ## 4. Modules
 
 ### 4.1 Core (shared kernel)
-- **Auth**: single owner account, Argon2id password, TOTP 2FA, recovery codes, session cookies (HttpOnly, SameSite=Strict), login rate limit, optional IP allowlist.
+- **Auth & team** (`internal/core/auth`): Argon2id passwords, mandatory TOTP 2FA, recovery codes, session cookies (HttpOnly, SameSite=Strict), login rate limit and lockout, optional IP allowlist.
+  - **Roles**: `owner` (exactly one), `admin`, `agent`, `viewer` (read-only). **Modules** per person: tickets, boards, kb, canvas, contacts, journal; owners and admins have all.
+  - **One gate for every API route** (`auth.Gate`, innermost middleware): the first path segment maps to a module (`/api/tickets…` → tickets); a person without the module gets 403. Viewers cannot write; admin-only resources (mailboxes, rules, ticket projects/groups, templates, settings, agents, board projects) refuse writes from non-admins; tags can be created by anyone but renamed/deleted only by admins. New endpoints are protected by their path.
+  - **Invitations and password resets** are one-time links (`user_tokens`, SHA-256 of the token stored; invite 7 days, reset 1 hour). The token travels in the link's `#fragment` and the request body — never a URL path — so it never lands in access logs. Forgot-password answers the same way for unknown addresses. Reset signs the person out everywhere; 2FA stays on.
+  - **Workspace mail** (`helpdesk.SendSystem`) goes from the primary mailbox chosen in Settings → Organisation (default: first connected), and is not stored as a ticket.
+  - Guards: nobody changes their own role/access or the owner; only the owner creates or changes admins; deactivation deletes sessions at once. Every change is in the activity log; non-admins never see others' sign-in or settings events.
 - **Links**: generic `links(src_type, src_id, dst_type, dst_id, kind)` table → any entity can link to any entity (ticket↔issue↔page↔board↔contact).
 - **Tags**: global tags, colour, usable on every entity.
 - **Activity / audit log**: append-only event stream per entity; powers timelines and the weekly review.
@@ -200,7 +206,8 @@ ai_jobs, ai_cache
 
 - Gmail app passwords and Gemini keys encrypted at rest (AES-256-GCM); master key only in `/etc/workdesk/env` (mode 600), sourced from `~/shivam/creds/.env`. Never in git.
 - TLS via Caddy; HSTS, CSP (strict, nonce-based), `X-Frame-Options`, `Referrer-Policy`.
-- 2FA mandatory; session revoke-all; login attempt lockout.
+- 2FA mandatory for every agent; session revoke-all; login attempt lockout; deactivated or invited accounts cannot sign in and get the same error as a wrong password.
+- Role and module checks are enforced server-side in one place (`auth.Gate`); the UI only hides what the API would refuse.
 - SSH key-only; OCI security list allows 22 (your IP if feasible), 80, 443 only; Ubuntu iptables rules opened to match (OCI images drop by default).
 - Outbound email HTML built server-side from Markdown; inbound HTML sanitized and sandboxed.
 - Note: on the Gemini **free tier Google may use prompts to improve its products** — email content sent to AI is covered by that. Per-mailbox AI toggle exists for this reason.

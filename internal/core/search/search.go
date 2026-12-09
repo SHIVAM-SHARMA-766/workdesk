@@ -22,7 +22,12 @@ type Result struct {
 
 type Searcher func(ctx context.Context, q string, limit int) ([]Result, error)
 
-type Handler struct{ Searchers map[string]Searcher }
+type Handler struct {
+	Searchers map[string]Searcher
+	// Allowed reports whether the caller may see results of a searcher
+	// (module access); nil allows everything.
+	Allowed func(r *http.Request, key string) bool
+}
 
 func (h *Handler) Routes(mux *http.ServeMux, wrap func(http.HandlerFunc) http.HandlerFunc) {
 	mux.HandleFunc("GET /api/search", wrap(h.search))
@@ -35,7 +40,10 @@ func (h *Handler) search(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var all []Result
-	for _, s := range h.Searchers {
+	for key, s := range h.Searchers {
+		if h.Allowed != nil && !h.Allowed(r, key) {
+			continue
+		}
 		res, err := s(r.Context(), q, 8)
 		if err != nil {
 			httpx.Fail(w, r, err)

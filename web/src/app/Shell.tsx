@@ -6,16 +6,19 @@ import { useMe } from '../auth/useMe'
 import { RunningTimer } from '../components/Timer'
 import { get, post } from '../lib/api'
 import { TopBar } from './TopBar'
-import { MOBILE_TABS, NAV } from './nav'
+import { useNav } from './nav'
+import { ROLE_LABEL, useAccess } from '../lib/access'
 
 const COLLAPSE_KEY = 'wd.sidebar.collapsed'
 
 // Badges shown on nav items: a count when the sidebar is open, a dot when it is collapsed.
 function useNavBadges(): Record<string, { count: number; urgent: boolean }> {
+  const { can } = useAccess()
   const counts = useQuery({
     queryKey: ['ticket-counts'],
     queryFn: () => get<Record<string, number>>('/api/tickets/counts'),
     refetchInterval: 60_000,
+    enabled: can('tickets'),
   })
   const inbox = counts.data?.inbox ?? 0
   const overdue = counts.data?.overdue ?? 0
@@ -41,6 +44,10 @@ function Sidebar({ collapsed, mobile, onToggle, onClose, onLogout }: {
   const badges = useNavBadges()
   const c = collapsed && !mobile
   const email = me?.user?.email ?? ''
+  const name = me?.user?.name || email
+  const { nav } = useNav()
+  const org = useQuery({ queryKey: ['settings'], queryFn: () => get<{ org_name: string }>('/api/settings'), staleTime: 300_000 })
+  const orgName = org.data?.org_name?.trim() || 'workdesk'
   const item = 'group relative flex items-center rounded-lg text-sm transition-colors'
   const idle = 'text-zinc-600 hover:bg-zinc-200/70 hover:text-zinc-900'
 
@@ -48,12 +55,12 @@ function Sidebar({ collapsed, mobile, onToggle, onClose, onLogout }: {
     <>
       <div className={`flex h-14 shrink-0 items-center gap-2.5 ${c ? 'justify-center' : 'px-4'}`}>
         <img src="/favicon.svg" alt="" className="h-7 w-7 shrink-0" />
-        {!c && <span className="text-[15px] font-semibold tracking-tight">workdesk</span>}
+        {!c && <span className="truncate text-[15px] font-semibold tracking-tight" title={orgName}>{orgName}</span>}
         {mobile && <button className="btn-ghost ml-auto p-1.5" onClick={onClose} aria-label="Close menu"><X size={18} /></button>}
       </div>
 
       <nav className={`flex-1 space-y-1 ${c ? 'flex flex-col items-center' : 'overflow-y-auto px-3'}`} aria-label="Main">
-        {NAV.map((n) => {
+        {nav.map((n) => {
           const b = badges[n.to]
           const tone = b?.urgent ? 'bg-red-500' : 'bg-brand-500'
           return (
@@ -82,13 +89,16 @@ function Sidebar({ collapsed, mobile, onToggle, onClose, onLogout }: {
           <>
             <button className={`${item} ${idle} h-10 w-10 justify-center`} onClick={onLogout} aria-label="Sign out">
               <span className="flex h-7 w-7 items-center justify-center rounded-full bg-brand-600 text-xs font-semibold uppercase text-white">{email.charAt(0) || '?'}</span>
-              <Tip show>{email} · Sign out</Tip>
+              <Tip show>{name} · Sign out</Tip>
             </button>
           </>
         ) : (
           <div className="flex items-center gap-2 px-1 py-1">
             <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-600 text-xs font-semibold uppercase text-white">{email.charAt(0) || '?'}</span>
-            <span className="min-w-0 flex-1 truncate text-xs text-zinc-500" title={email}>{email}</span>
+            <Link to="/settings/profile" className="min-w-0 flex-1 leading-tight" title={`${email} · your profile`}>
+              <span className="block truncate text-xs font-medium text-zinc-800">{name}</span>
+              <span className="block truncate text-[11px] text-zinc-500">{me?.user ? ROLE_LABEL[me.user.role] : ''}</span>
+            </Link>
             <button className="btn-ghost p-1.5" onClick={onLogout} aria-label="Sign out" title="Sign out"><LogOut size={15} /></button>
           </div>
         )}
@@ -113,6 +123,7 @@ function isTyping(t: EventTarget | null): boolean {
 
 export function Shell() {
   const badges = useNavBadges()
+  const { mobile } = useNav()
   const qc = useQueryClient()
   const location = useLocation()
   const [menuOpen, setMenuOpen] = useState(false)
@@ -187,8 +198,8 @@ export function Shell() {
       </div>
 
       {/* Mobile bottom tabs */}
-      <nav className="grid shrink-0 grid-cols-5 border-t border-zinc-200 bg-white pb-[env(safe-area-inset-bottom)] md:hidden" aria-label="Primary">
-        {MOBILE_TABS.map((n) => (
+      <nav className="grid shrink-0 border-t border-zinc-200 bg-white pb-[env(safe-area-inset-bottom)] md:hidden" aria-label="Primary" style={{ gridTemplateColumns: `repeat(${mobile.length}, minmax(0, 1fr))` }}>
+        {mobile.map((n) => (
           <NavLink key={n.to} to={n.to} end={n.to === '/'}
             className={({ isActive }) => `flex flex-col items-center gap-0.5 py-1.5 text-[10px] ${isActive ? 'text-brand-600' : 'text-zinc-500'}`}>
             <span className="relative flex">

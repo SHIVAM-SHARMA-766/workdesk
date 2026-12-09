@@ -4,8 +4,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { get } from '../lib/api'
 import type { SearchResult } from '../lib/types'
-import { ITEMS as SETTINGS } from '../pages/settings/registry'
-import { NAV } from './nav'
+import { useSettings } from '../pages/settings/registry'
+import { useNav } from './nav'
 
 const TYPES: { key: SearchResult['type']; label: string; icon: typeof Mail }[] = [
   { key: 'ticket', label: 'Tickets', icon: Mail }, { key: 'issue', label: 'Board issues', icon: KanbanSquare },
@@ -35,7 +35,9 @@ export function SearchPage() {
     placeholderData: (prev) => prev,
   })
   const lower = term.toLowerCase()
-  const nav = NAV.filter((n) => lower && n.label.toLowerCase().includes(lower))
+  const { nav: allNav } = useNav()
+  const nav = allNav.filter((n) => lower && n.label.toLowerCase().includes(lower))
+  const { items: SETTINGS } = useSettings()
   const settings = SETTINGS.filter((s) => lower.length >= 2 && `${s.title} ${s.desc} ${s.keywords ?? ''}`.toLowerCase().includes(lower)).slice(0, 6)
   const byType = useMemo(() => {
     const m = new Map<string, SearchResult[]>()

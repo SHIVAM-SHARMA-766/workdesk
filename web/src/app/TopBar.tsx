@@ -4,6 +4,7 @@ import { useState, type RefObject } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { get, post } from '../lib/api'
 import type { KBSpace } from '../lib/types'
+import { useAccess } from '../lib/access'
 import { Popover } from '../pages/tickets/shared'
 
 // Global header (desktop): search everything and create anything, like
@@ -21,14 +22,20 @@ export function TopBar({ searchRef }: { searchRef: RefObject<HTMLInputElement | 
           aria-label="Search everything" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') { setQ(''); e.currentTarget.blur() } }} />
         <span className="pointer-events-none absolute right-2 top-1/2 flex -translate-y-1/2 gap-0.5"><kbd className="kbd">Ctrl</kbd><kbd className="kbd">K</kbd></span>
       </form>
-      <div className="ml-auto"><NewMenu /></div>
+      <div className="ml-auto"><NewMenuIfAllowed /></div>
     </header>
   )
 }
 
+function NewMenuIfAllowed() {
+  const { readOnly } = useAccess()
+  return readOnly ? null : <NewMenu />
+}
+
 export function NewMenu() {
   const navigate = useNavigate()
-  const spaces = useQuery({ queryKey: ['kb-spaces'], queryFn: () => get<{ items: KBSpace[] }>('/api/kb/spaces') })
+  const { can } = useAccess()
+  const spaces = useQuery({ queryKey: ['kb-spaces'], queryFn: () => get<{ items: KBSpace[] }>('/api/kb/spaces'), enabled: can('kb') })
   const stamp = () => new Date().toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
   const page = useMutation({
     mutationFn: () => {
@@ -51,11 +58,11 @@ export function NewMenu() {
     )}>
       {(close) => (
         <div role="menu">
-          <button role="menuitem" className={item} onClick={() => { close(); navigate('/tickets/new') }}><Ticket size={15} className="text-zinc-500" />Ticket (send an email)</button>
-          <button role="menuitem" className={item} onClick={() => { close(); navigate('/boards') }}><KanbanSquare size={15} className="text-zinc-500" />Board issue</button>
-          <button role="menuitem" className={item} disabled={page.isPending} onClick={() => { close(); page.mutate() }}><BookOpen size={15} className="text-zinc-500" />Knowledge page</button>
-          <button role="menuitem" className={item} disabled={drawing.isPending} onClick={() => { close(); drawing.mutate() }}><PenTool size={15} className="text-zinc-500" />Drawing</button>
-          <button role="menuitem" className={item} onClick={() => { close(); today.mutate() }}><CalendarDays size={15} className="text-zinc-500" />Today's log</button>
+          {can('tickets') && <button role="menuitem" className={item} onClick={() => { close(); navigate('/tickets/new') }}><Ticket size={15} className="text-zinc-500" />Ticket (send an email)</button>}
+          {can('boards') && <button role="menuitem" className={item} onClick={() => { close(); navigate('/boards') }}><KanbanSquare size={15} className="text-zinc-500" />Board issue</button>}
+          {can('kb') && <button role="menuitem" className={item} disabled={page.isPending} onClick={() => { close(); page.mutate() }}><BookOpen size={15} className="text-zinc-500" />Knowledge page</button>}
+          {can('canvas') && <button role="menuitem" className={item} disabled={drawing.isPending} onClick={() => { close(); drawing.mutate() }}><PenTool size={15} className="text-zinc-500" />Drawing</button>}
+          {can('journal') && <button role="menuitem" className={item} onClick={() => { close(); today.mutate() }}><CalendarDays size={15} className="text-zinc-500" />Today's log</button>}
         </div>
       )}
     </Popover>

@@ -25,7 +25,10 @@ export function LoginPage() {
             value={email} onChange={(e) => setEmail(e.target.value)} />
         </div>
         <div>
-          <label className="label" htmlFor="password">Password</label>
+          <div className="flex items-baseline justify-between">
+            <label className="label" htmlFor="password">Password</label>
+            <a href="/forgot" className="text-xs text-brand-600 hover:underline">Forgot password?</a>
+          </div>
           <input id="password" className="input" type="password" autoComplete="current-password" required
             value={password} onChange={(e) => setPassword(e.target.value)} />
         </div>

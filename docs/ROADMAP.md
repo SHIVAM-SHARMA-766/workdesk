@@ -165,6 +165,22 @@ Tick items as they merge.
 - [x] List header: view name with total count, "*Name · Unsaved" when a saved view's filters change, with Save (update the view) and Revert; "Sort by", "1–50 of 312"; the views menu's prompt()/confirm() popups are gone
 - [x] API: list first page returns `total`; counts cover every default view; saved views return `count` and can be renamed, re-filtered or moved (`PATCH /api/saved-views/{id}`); list, totals and view counts share one filter builder
 
+## Commercial product — Team (2026-12-09)
+Direction: a professional, self-hosted ticket and task product (one company, many clients), not a personal tool.
+- [x] Roles (owner, admin, agent, viewer) and per-module access; one server-side gate for all API routes
+- [x] Settings → Agents: list (active / invited / deactivated, 2FA status, last sign-in), invite page, edit page with history; resend, cancel, deactivate, reactivate
+- [x] Invitations from the primary mailbox; accept page (name + password) then mandatory 2FA; fallback link when mail fails
+- [x] Forgot / reset password by email (1-hour link, signs out everywhere, 2FA stays)
+- [x] Settings → Organisation (company name in sidebar and emails, primary mailbox, Journal switch) and Profile
+- [x] Menu, My Day, New menu, search and routes follow the person's modules; activity hides others' sign-ins from non-admins
+- [ ] Agent field on tickets + assignees on tasks; "Assigned to me" / "Unassigned" views; notifications
+- [ ] Ticket ↔ task sync: task comments become private notes, ticket mail shows in the task's Activity tab; task gets its own page
+- [ ] Settings → Ticket fields (Type + custom fields)
+- [ ] Interview CRM becomes a "Job hunt" board (company per task, linked tickets from 3 mailboxes, KB page per company)
+- [ ] Calendar in the left rail (meetings)
+- [ ] Hide write controls for viewers in the UI (the API already refuses)
+- [ ] Client scoping: limit an agent to some ticket projects (clients)
+
 ## Polish pass B — Small gaps
 - [x] Knowledge images: paste, drag & drop or toolbar upload; large photos shrunk to 2400 px in the browser, HEIC/BMP converted; type checked against the bytes on the server; click to zoom; shared pages serve their own images through the share link (2026-12-09)
 - [ ] Markdown preview in issue descriptions and comments

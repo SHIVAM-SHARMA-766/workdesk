@@ -19,6 +19,10 @@ type Handler struct {
 	Svc           *Service
 	SecureCookies bool
 	limiter       *ipLimiter
+	// Team mail: invitations and password resets.
+	Mailer    Mailer
+	PublicURL string
+	OrgName   func(context.Context) string
 }
 
 func NewHandler(svc *Service, secure bool) *Handler {
@@ -171,7 +175,9 @@ func (h *Handler) me(w http.ResponseWriter, r *http.Request) {
 			httpx.Fail(w, r, err)
 			return
 		}
-		out["user"] = s.User
+		u := s.User
+		u.Modules = u.EffectiveModules()
+		out["user"] = u
 		out["recovery_codes_remaining"] = n
 	}
 	httpx.JSON(w, http.StatusOK, out)

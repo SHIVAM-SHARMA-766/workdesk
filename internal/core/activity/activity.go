@@ -49,7 +49,13 @@ func Record(ctx context.Context, db DBTX, entityType string, entityID int64, act
 	return err
 }
 
-type Handler struct{ DB *pgxpool.Pool }
+type Handler struct {
+	DB *pgxpool.Pool
+	// Viewer returns the caller's user id and whether they are an admin.
+	// Non-admins never see account or settings events (sign-ins, IPs) other
+	// than their own. nil means everything is visible (tests, CLI).
+	Viewer func(r *http.Request) (userID int64, admin bool)
+}
 
 // List returns recent events, optionally filtered by entity, newest first.
 // GET /api/activity?entity_type=&entity_id=&before=&limit=
@@ -71,12 +77,19 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 			eid = &id
 		}
 	}
+	restricted, self := false, int64(0)
+	if h.Viewer != nil {
+		uid, admin := h.Viewer(r)
+		restricted, self = !admin, uid
+	}
 	rows, err := h.DB.Query(r.Context(), `
 		SELECT id, entity_type, entity_id, action, data, host(ip), at FROM activity
 		WHERE ($1::text IS NULL OR entity_type = $1)
 		  AND ($2::bigint IS NULL OR entity_id = $2)
 		  AND ($3::bigint IS NULL OR id < $3)
-		ORDER BY id DESC LIMIT $4`, etype, eid, before, limit)
+		  AND (NOT $5 OR entity_type <> 'settings')
+		  AND (NOT $5 OR entity_type <> 'user' OR entity_id = $6)
+		ORDER BY id DESC LIMIT $4`, etype, eid, before, limit, restricted, self)
 	if err != nil {
 		httpx.Fail(w, r, err)
 		return

@@ -1,9 +1,12 @@
-import { lazy, Suspense } from 'react'
-import { Navigate, Route, Routes, useParams } from 'react-router-dom'
+import { lazy, Suspense, type ReactNode } from 'react'
+import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import { Shell } from './app/Shell'
 import { LoginPage } from './auth/LoginPage'
 import { MfaPage } from './auth/MfaPage'
 import { TotpSetupPage } from './auth/TotpSetupPage'
+import { ForgotPage, InvitePage, ResetPage } from './auth/TeamPages'
+import { useAccess } from './lib/access'
+import type { Module } from './lib/types'
 import { useMe } from './auth/useMe'
 import { BoardsHome, ProjectPage } from './pages/boards/Boards'
 import { CanvasList } from './pages/canvas/CanvasList'
@@ -17,13 +20,19 @@ import { TicketPage } from './pages/tickets/TicketPage'
 import { Tickets } from './pages/tickets/Tickets'
 import { NotFound } from './pages/NotFound'
 import { RuleEditor } from './pages/settings/rules/RuleEditor'
+import { AgentEditor } from './pages/settings/team/AgentEditor'
 import { SettingsHome, SettingsLayout, SettingsPage } from './pages/settings/Settings'
 
 // Excalidraw is large: load it only when a drawing is opened.
 const CanvasEditor = lazy(() => import('./pages/canvas/CanvasEditor'))
 
+// Pages reached from an email link work signed in or out.
+const PUBLIC: Record<string, () => ReactNode> = { '/invite': () => <InvitePage />, '/reset': () => <ResetPage />, '/forgot': () => <ForgotPage /> }
+
 export function App() {
   const me = useMe()
+  const { pathname } = useLocation()
+  if (PUBLIC[pathname] && (pathname !== '/forgot' || me.data?.state === 'anonymous')) return <>{PUBLIC[pathname]()}</>
   if (me.isPending) return <div className="flex h-full items-center justify-center text-sm text-zinc-500">Loading…</div>
   if (me.isError) return <div className="flex h-full items-center justify-center text-sm text-red-600">Cannot reach the server.</div>
 
@@ -37,28 +46,30 @@ export function App() {
     <Routes>
       <Route element={<Shell />}>
         <Route index element={<Home />} />
-        <Route path="tickets" element={<Tickets />} />
-        <Route path="tickets/new" element={<NewTicket />} />
-        <Route path="tickets/:id" element={<TicketPage />} />
+        <Route path="tickets" element={<Need m="tickets"><Tickets /></Need>} />
+        <Route path="tickets/new" element={<Need m="tickets"><NewTicket /></Need>} />
+        <Route path="tickets/:id" element={<Need m="tickets"><TicketPage /></Need>} />
         <Route path="search" element={<SearchPage />} />
         <Route path="inbox" element={<InboxRedirect />} />
-        <Route path="boards" element={<BoardsHome />} />
-        <Route path="boards/:id" element={<ProjectPage />} />
-        <Route path="kb/clip" element={<Clip />} />
-        <Route path="kb/w/:title" element={<WikiResolve />} />
-        <Route path="go/issue/:key" element={<GoIssue />} />
-        <Route path="kb" element={<KBLayout />}>
+        <Route path="boards" element={<Need m="boards"><BoardsHome /></Need>} />
+        <Route path="boards/:id" element={<Need m="boards"><ProjectPage /></Need>} />
+        <Route path="kb/clip" element={<Need m="kb"><Clip /></Need>} />
+        <Route path="kb/w/:title" element={<Need m="kb"><WikiResolve /></Need>} />
+        <Route path="go/issue/:key" element={<Need m="boards"><GoIssue /></Need>} />
+        <Route path="kb" element={<Need m="kb"><KBLayout /></Need>}>
           <Route index element={<KBHome />} />
           <Route path=":id" element={<KeyedPage />} />
         </Route>
-        <Route path="canvas" element={<CanvasList />} />
-        <Route path="canvas/:id" element={<Suspense fallback={<p className="p-6 text-sm text-zinc-500">Loading canvas…</p>}><CanvasEditor /></Suspense>} />
+        <Route path="canvas" element={<Need m="canvas"><CanvasList /></Need>} />
+        <Route path="canvas/:id" element={<Need m="canvas"><Suspense fallback={<p className="p-6 text-sm text-zinc-500">Loading canvas…</p>}><CanvasEditor /></Suspense></Need>} />
         <Route path="contacts" element={<Navigate to="/contacts/pipeline" replace />} />
-        <Route path="contacts/:tab" element={<CRM />} />
+        <Route path="contacts/:tab" element={<Need m="contacts"><CRM /></Need>} />
         <Route path="settings" element={<SettingsLayout />}>
           <Route index element={<SettingsHome />} />
-          <Route path="rules/new" element={<RuleEditor />} />
-          <Route path="rules/:ruleId" element={<RuleEditor />} />
+          <Route path="agents/new" element={<AdminOnly><AgentEditor /></AdminOnly>} />
+          <Route path="agents/:agentId" element={<AdminOnly><AgentEditor /></AdminOnly>} />
+          <Route path="rules/new" element={<AdminOnly><RuleEditor /></AdminOnly>} />
+          <Route path="rules/:ruleId" element={<AdminOnly><RuleEditor /></AdminOnly>} />
           <Route path=":key" element={<SettingsPage />} />
         </Route>
         <Route path="*" element={<NotFound />} />
@@ -80,4 +91,22 @@ function InboxRedirect() {
   sp.delete('t')
   const rest = sp.toString()
   return <Navigate to={t ? `/tickets/${t}` : `/tickets${rest ? `?${rest}` : ''}`} replace />
+}
+
+// A module page for someone without access to it.
+function Need({ m, children }: { m: Module; children: ReactNode }) {
+  const { can } = useAccess()
+  if (can(m)) return <>{children}</>
+  return (
+    <div className="mx-auto max-w-md px-6 py-20 text-center">
+      <p className="text-base font-semibold">You do not have access to this</p>
+      <p className="mt-1 text-sm text-zinc-500">Ask an admin to add this area to your account in Settings → Agents.</p>
+      <a href="/" className="btn-ghost mt-5 inline-flex border border-zinc-200">Go to My Day</a>
+    </div>
+  )
+}
+
+function AdminOnly({ children }: { children: ReactNode }) {
+  const { isAdmin } = useAccess()
+  return isAdmin ? <>{children}</> : <Navigate to="/settings" replace />
 }

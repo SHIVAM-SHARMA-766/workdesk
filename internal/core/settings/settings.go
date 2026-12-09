@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strings"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -18,9 +19,25 @@ type Settings struct {
 	// LoadRemoteImages shows email images automatically through the image proxy
 	// (sender learns the mail was opened, but not your IP). Gmail does the same.
 	LoadRemoteImages bool `json:"load_remote_images"`
+	// OrgName is the company name shown in emails and the sidebar.
+	OrgName string `json:"org_name"`
+	// SystemMailboxID sends workspace mail (invitations, password resets).
+	// 0 means the first connected mailbox.
+	SystemMailboxID int64 `json:"system_mailbox_id"`
+	// JournalEnabled turns on the daily journal for people given the module.
+	JournalEnabled bool `json:"journal_enabled"`
 }
 
-func Defaults() Settings { return Settings{LoadRemoteImages: true} }
+func Defaults() Settings { return Settings{LoadRemoteImages: true, JournalEnabled: true} }
+
+// OrgName returns the company name, or "" when unset.
+func (s *Store) OrgName(ctx context.Context) string {
+	st, err := s.Get(ctx)
+	if err != nil {
+		return ""
+	}
+	return st.OrgName
+}
 
 type Store struct{ DB *pgxpool.Pool }
 
@@ -64,7 +81,7 @@ func (s *Store) handlePatch(w http.ResponseWriter, r *http.Request) {
 		httpx.Fail(w, r, err)
 		return
 	}
-	known := map[string]bool{"load_remote_images": true}
+	known := map[string]bool{"load_remote_images": true, "org_name": true, "system_mailbox_id": true, "journal_enabled": true}
 	for k, v := range in {
 		if !known[k] {
 			httpx.Fail(w, r, httpx.NewError(http.StatusBadRequest, "unknown_setting", "Unknown setting "+k+"."))
@@ -75,6 +92,17 @@ func (s *Store) handlePatch(w http.ResponseWriter, r *http.Request) {
 		if err := json.Unmarshal([]byte(`{"`+k+`":`+string(v)+`}`), &probe); err != nil {
 			httpx.Fail(w, r, httpx.NewError(http.StatusBadRequest, "invalid_setting", "Invalid value for "+k+"."))
 			return
+		}
+		if k == "org_name" && len([]rune(strings.TrimSpace(probe.OrgName))) > 80 {
+			httpx.Fail(w, r, httpx.NewError(http.StatusBadRequest, "invalid_setting", "Company name must be at most 80 characters."))
+			return
+		}
+		if k == "system_mailbox_id" && probe.SystemMailboxID != 0 {
+			var ok bool
+			if err := s.DB.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM mailboxes WHERE id=$1)`, probe.SystemMailboxID).Scan(&ok); err != nil || !ok {
+				httpx.Fail(w, r, httpx.NewError(http.StatusBadRequest, "invalid_setting", "That mailbox does not exist."))
+				return
+			}
 		}
 	}
 	for k, v := range in {

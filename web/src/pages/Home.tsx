@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { CalendarDays, ShieldAlert } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useMe } from '../auth/useMe'
+import { useAccess } from '../lib/access'
 import { get } from '../lib/api'
 import { ymd } from '../lib/format'
 import type { ActivityEvent, CalEvent, Issue } from '../lib/types'
@@ -14,6 +15,7 @@ function greeting() {
 
 export function Home() {
   const { data: me } = useMe()
+  const { can, readOnly } = useAccess()
   const activity = useQuery({
     queryKey: ['activity', 'recent'],
     queryFn: () => get<{ items: ActivityEvent[] }>('/api/activity?limit=15'),
@@ -21,14 +23,15 @@ export function Home() {
   const due = useQuery({
     queryKey: ['issues-due'],
     queryFn: () => get<{ items: Issue[] }>(`/api/issues?open=1&due_to=${ymd()}&limit=50`),
+    enabled: can('boards'),
   })
-  const upcoming = useQuery({ queryKey: ['crm-upcoming'], queryFn: () => get<{ items: CalEvent[] }>('/api/crm/upcoming') })
+  const upcoming = useQuery({ queryKey: ['crm-upcoming'], queryFn: () => get<{ items: CalEvent[] }>('/api/crm/upcoming'), enabled: can('contacts') })
   const nextInterview = upcoming.data?.items.find((e) => e.kind === 'interview')
-  const counts = useQuery({ queryKey: ['ticket-counts'], queryFn: () => get<Record<string, number>>('/api/tickets/counts') })
+  const counts = useQuery({ queryKey: ['ticket-counts'], queryFn: () => get<Record<string, number>>('/api/tickets/counts'), enabled: can('tickets') })
   const lowCodes = (me?.recovery_codes_remaining ?? 10) <= 3
 
   return (
-    <Page title={greeting()} actions={<Link to="/kb" onClick={async (e) => { e.preventDefault(); const p = await get<{ id: number }>('/api/kb/daily'); window.history.pushState({}, '', `/kb/${p.id}`); window.dispatchEvent(new PopStateEvent('popstate')) }} className="btn-ghost"><CalendarDays size={15} />Today's log</Link>}>
+    <Page title={greeting()} actions={can('journal') && !readOnly && <Link to="/kb" onClick={async (e) => { e.preventDefault(); const p = await get<{ id: number }>('/api/kb/daily'); window.history.pushState({}, '', `/kb/${p.id}`); window.dispatchEvent(new PopStateEvent('popstate')) }} className="btn-ghost"><CalendarDays size={15} />Today's log</Link>}>
       {lowCodes && (
         <Link to="/settings/security" className="mb-6 flex items-center gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           <ShieldAlert size={18} />

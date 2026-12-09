@@ -72,3 +72,15 @@ var dummyHash = sync.OnceValue(func() string {
 	h, _ := HashPassword("timing-equaliser-not-a-password")
 	return h
 })
+
+// CheckPasswordPolicy returns a user-facing error for a password that is too
+// short or too long (argon2 input is capped to keep hashing cheap to attempt).
+func CheckPasswordPolicy(pw string) error {
+	if len(pw) < minPassword {
+		return httpxPolicyError(fmt.Sprintf("Use at least %d characters.", minPassword))
+	}
+	if len(pw) > 256 {
+		return httpxPolicyError("Use at most 256 characters.")
+	}
+	return nil
+}

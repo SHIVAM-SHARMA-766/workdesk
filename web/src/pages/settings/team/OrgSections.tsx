@@ -1,0 +1,119 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Check } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { FormError } from '../../../auth/AuthLayout'
+import { useRefreshMe } from '../../../auth/useMe'
+import { get, patch } from '../../../lib/api'
+import { MODULES, ROLE_LABEL, useAccess } from '../../../lib/access'
+import type { Mailbox } from '../../../lib/types'
+
+interface AppSettings { org_name: string; system_mailbox_id: number; journal_enabled: boolean; load_remote_images: boolean }
+
+function Saved({ show }: { show: boolean }) {
+  return show ? <span className="flex items-center gap-1 text-sm text-emerald-700" role="status"><Check size={14} />Saved</span> : null
+}
+
+// Settings → Organisation: company name, the mailbox that sends workspace
+// mail, and workspace-wide switches.
+export function OrganisationSection() {
+  const qc = useQueryClient()
+  const st = useQuery({ queryKey: ['settings'], queryFn: () => get<AppSettings>('/api/settings') })
+  const mbs = useQuery({ queryKey: ['mailboxes'], queryFn: () => get<{ items: Mailbox[] }>('/api/mailboxes') })
+  const [name, setName] = useState('')
+  const [mailbox, setMailbox] = useState(0)
+  const [journal, setJournal] = useState(true)
+  const [saved, setSaved] = useState(false)
+  useEffect(() => { if (st.data) { setName(st.data.org_name); setMailbox(st.data.system_mailbox_id); setJournal(st.data.journal_enabled) } }, [st.data])
+  const save = useMutation({
+    mutationFn: () => patch<AppSettings>('/api/settings', { org_name: name.trim(), system_mailbox_id: mailbox, journal_enabled: journal }),
+    onSuccess: (d) => { qc.setQueryData(['settings'], d); setSaved(true); setTimeout(() => setSaved(false), 2500) },
+  })
+  const dirty = !!st.data && (name.trim() !== st.data.org_name || mailbox !== st.data.system_mailbox_id || journal !== st.data.journal_enabled)
+  const list = mbs.data?.items ?? []
+  const effective = list.find((m) => m.id === mailbox) ?? list[0]
+
+  return (
+    <form className="space-y-5" onSubmit={(e) => { e.preventDefault(); save.mutate() }}>
+      <section className="card space-y-4 p-5">
+        <div>
+          <label className="label" htmlFor="org-name">Company name</label>
+          <input id="org-name" className="input max-w-md" maxLength={80} placeholder="e.g. dev2ops" value={name} onChange={(e) => setName(e.target.value)} />
+          <p className="mt-1 text-xs text-zinc-500">Shown at the top of the sidebar and in invitation and password emails.</p>
+        </div>
+        <div>
+          <label className="label" htmlFor="org-mailbox">Primary mailbox</label>
+          <select id="org-mailbox" className="input max-w-md" value={mailbox} onChange={(e) => setMailbox(Number(e.target.value))} disabled={!list.length}>
+            <option value={0}>{list[0] ? `First connected (${list[0].email})` : 'No mailbox connected'}</option>
+            {list.map((m) => <option key={m.id} value={m.id}>{m.display_name ? `${m.display_name} <${m.email}>` : m.email}</option>)}
+          </select>
+          <p className="mt-1 text-xs text-zinc-500">
+            {effective ? <>Invitations and password resets are sent from <span className="font-medium text-zinc-700">{effective.email}</span>. They are not saved as tickets.</> : <>Connect a mailbox in <Link to="/settings/mailboxes" className="text-brand-600 hover:underline">Mailboxes</Link> so workdesk can send invitations.</>}
+          </p>
+        </div>
+      </section>
+
+      <section className="card p-5">
+        <h3 className="text-sm font-semibold">Features</h3>
+        <label className="mt-3 flex cursor-pointer items-start justify-between gap-4">
+          <span>
+            <span className="block text-sm">Journal</span>
+            <span className="block text-xs text-zinc-500">A private daily log in Knowledge, for people given the Journal module in Agents.</span>
+          </span>
+          <input type="checkbox" role="switch" className="peer sr-only" checked={journal} onChange={(e) => setJournal(e.target.checked)} aria-label="Journal" />
+          <span className="relative mt-0.5 h-5 w-9 shrink-0 rounded-full bg-zinc-300 transition-colors after:absolute after:left-0.5 after:top-0.5 after:h-4 after:w-4 after:rounded-full after:bg-white after:shadow after:transition-transform peer-checked:bg-brand-600 peer-checked:after:translate-x-4 peer-focus-visible:ring-2 peer-focus-visible:ring-brand-500/40" />
+        </label>
+      </section>
+
+      <FormError error={save.error ?? st.error} />
+      <div className="flex items-center gap-3">
+        <button className="btn-primary" disabled={!dirty || save.isPending}>{save.isPending ? 'Saving…' : 'Save changes'}</button>
+        <Saved show={saved} />
+      </div>
+    </form>
+  )
+}
+
+// Settings → Profile: your own name, role and what you can open.
+export function ProfileSection() {
+  const { user } = useAccess()
+  const refresh = useRefreshMe()
+  const [name, setName] = useState(user?.name ?? '')
+  const [saved, setSaved] = useState(false)
+  useEffect(() => { setName(user?.name ?? '') }, [user?.name])
+  const save = useMutation({
+    mutationFn: () => patch('/api/auth/profile', { name: name.trim() }),
+    onSuccess: () => { refresh(); setSaved(true); setTimeout(() => setSaved(false), 2500) },
+  })
+  if (!user) return null
+  return (
+    <div className="space-y-5">
+      <form className="card space-y-4 p-5" onSubmit={(e) => { e.preventDefault(); save.mutate() }}>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label className="label" htmlFor="pf-name">Your name</label>
+            <input id="pf-name" className="input" required maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
+          </div>
+          <div>
+            <label className="label" htmlFor="pf-email">Email</label>
+            <input id="pf-email" className="input bg-zinc-50 text-zinc-600" readOnly value={user.email} />
+          </div>
+        </div>
+        <FormError error={save.error} />
+        <div className="flex items-center gap-3">
+          <button className="btn-primary" disabled={save.isPending || !name.trim() || name.trim() === user.name}>{save.isPending ? 'Saving…' : 'Save'}</button>
+          <Saved show={saved} />
+        </div>
+      </form>
+      <section className="card p-5 text-sm">
+        <h3 className="font-semibold">Role and access</h3>
+        <p className="mt-2"><span className="text-zinc-500">Role:</span> {ROLE_LABEL[user.role]}</p>
+        <p className="mt-1 text-zinc-500">You can open:</p>
+        <div className="mt-1.5 flex flex-wrap gap-1.5">
+          {MODULES.filter((m) => user.modules.includes(m.key)).map((m) => <span key={m.key} className="rounded bg-zinc-100 px-2 py-0.5 text-xs text-zinc-700">{m.label}</span>)}
+        </div>
+        <p className="mt-3 text-xs text-zinc-500">Only an admin can change your role or access. Password and two-factor live in <Link to="/settings/security" className="text-brand-600 hover:underline">Security</Link>.</p>
+      </section>
+    </div>
+  )
+}
