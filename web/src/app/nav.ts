@@ -1,4 +1,4 @@
-import { BookOpen, Home, KanbanSquare, PenTool, Settings, Ticket, Users } from 'lucide-react'
+import { BarChart3, BookOpen, Home, KanbanSquare, PenTool, Settings, Ticket, Users } from 'lucide-react'
 
 import { useAccess } from '../lib/access'
 import type { Module } from '../lib/types'
@@ -8,6 +8,7 @@ type NavItem = { to: string; label: string; short: string; icon: typeof Home; mo
 export const NAV: NavItem[] = [
   { to: '/', label: 'My Day', short: 'Today', icon: Home },
   { to: '/tickets', label: 'Tickets', short: 'Tickets', icon: Ticket, module: 'tickets' },
+  { to: '/reports', label: 'Reports', short: 'Reports', icon: BarChart3, module: 'tickets' },
   { to: '/boards', label: 'Boards', short: 'Boards', icon: KanbanSquare, module: 'boards' },
   { to: '/kb', label: 'Knowledge', short: 'Notes', icon: BookOpen, module: 'kb' },
   { to: '/canvas', label: 'Canvas', short: 'Canvas', icon: PenTool, module: 'canvas' },

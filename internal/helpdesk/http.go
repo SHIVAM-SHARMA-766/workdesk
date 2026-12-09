@@ -35,6 +35,8 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 	r("GET /api/tickets", h.listTickets)
 	r("POST /api/tickets", h.compose)
 	r("GET /api/tickets/counts", h.counts)
+	r("GET /api/tickets/export", h.exportTickets)
+	r("GET /api/reports/{name}", h.report)
 	r("GET /api/tickets/project-counts", h.projectCounts)
 	r("POST /api/tickets/bulk", h.bulk)
 	r("POST /api/tickets/bulk-scenario", h.bulkScenario)
@@ -272,8 +274,10 @@ func filterFromValues(q url.Values) ListFilter {
 		}
 		return out
 	}
+	// Dates are days in the browser's zone (?tz=), else the server's.
+	loc := locFrom(q)
 	day := func(k string, plus int) *time.Time {
-		t, err := time.ParseInLocation("2006-01-02", q.Get(k), time.Local)
+		t, err := time.ParseInLocation("2006-01-02", q.Get(k), loc)
 		if err != nil {
 			return nil
 		}
@@ -283,7 +287,7 @@ func filterFromValues(q url.Values) ListFilter {
 	return ListFilter{
 		View: q.Get("view"), MailboxIDs: ids(split("mailbox")), TagIDs: ids(split("tag")), Query: q.Get("q"), Cursor: q.Get("cursor"), Limit: limit,
 		ProjectID: project, GroupID: group, Statuses: split("status"), Priorities: split("priority"),
-		CreatedGTE: day("from", 0), CreatedLT: day("to", 1), Unread: q.Get("unread") == "1", Sort: q.Get("sort"),
+		CreatedGTE: day("from", 0), CreatedLT: day("to", 1), Unread: q.Get("unread") == "1", Auto: q.Get("auto"), Sort: q.Get("sort"),
 		ProjectIDs: ids(split("projects")), GroupIDs: ids(split("groups")), Categories: split("category"), Due: q.Get("due"),
 		Assignees: assignees(split("assignee")), Fields: fieldFilters(q), Teams: teamFilter(split("team")),
 	}

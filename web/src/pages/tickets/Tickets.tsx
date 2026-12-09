@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  AlertCircle, Bookmark, BookmarkPlus, Check, CheckCircle2, ChevronDown, Filter, Mail, MailOpen, PanelLeftOpen, RefreshCw, ShieldOff, X, Wand2,
+  AlertCircle, Bookmark, BookmarkPlus, Check, CheckCircle2, ChevronDown, Download, Filter, Mail, MailOpen, PanelLeftOpen, RefreshCw, ShieldOff, X, Wand2,
 } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
@@ -77,6 +77,8 @@ export function Tickets() {
     const sp = new URLSearchParams()
     for (const k of FILTER_KEYS) if (f[k]) sp.set(k, f[k]!)
     if (!sp.get('view')) sp.set('view', 'inbox')
+    // Created-date filters are days in this browser's time zone.
+    sp.set('tz', Intl.DateTimeFormat().resolvedOptions().timeZone)
     return sp.toString()
   }, [params]) // eslint-disable-line react-hooks/exhaustive-deps
   const list = useInfiniteQuery({
@@ -252,6 +254,9 @@ export function Tickets() {
               </select>
             </label>
             <span className="hidden text-xs tabular-nums text-zinc-500 md:inline">{total > 0 ? `1–${tickets.length} of ${total}` : ''}</span>
+            <a className="btn-ghost p-2" href={`/api/tickets/export?${apiQuery}`} download title={`Download ${total > 0 ? `these ${total} tickets` : 'these tickets'} as CSV`} aria-label="Download as CSV">
+              <Download size={15} />
+            </a>
             <button className="btn-ghost p-2" onClick={() => sync.mutate()} disabled={sync.isPending} title="Check mail now" aria-label="Check mail now">
               <RefreshCw size={15} className={sync.isPending || list.isFetching ? 'animate-spin' : ''} />
             </button>
@@ -485,6 +490,7 @@ function ActiveChips({ f, set, tags, mailboxes, projectName, groupName }: {
   if (f.tag) chips.push(['tag', (f.tag.includes(',') ? 'Tags: ' : 'Tag: ') + many(f.tag, (id) => tags.find((t) => String(t.id) === id)?.name ?? id), { tag: '' }])
   if (f.from || f.to) chips.push(['date', `Created ${f.from || '…'} → ${f.to || 'now'}`, { from: '', to: '' }])
   if (f.unread) chips.push(['unread', 'Unread', { unread: '' }])
+  if (f.auto) chips.push(['auto', f.auto === 'only' ? 'Automated mail only' : 'Automated mail hidden', { auto: '' }])
   if (f.q) chips.push(['q', `“${f.q}”`, { q: '' }])
   for (const [k, v] of Object.entries(f)) {
     if (!isFieldKey(k) || !v) continue

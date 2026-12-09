@@ -136,6 +136,7 @@ type ListFilter struct {
 	CreatedGTE *time.Time
 	CreatedLT  *time.Time
 	Unread     bool
+	Auto       string // hide | only: automated mail (newsletters, alerts)
 	Sort       string // activity (default) | created | due | priority
 	Query      string
 	TagID      int64
@@ -327,6 +328,12 @@ func filterSQL(f ListFilter, arg func(any) string) []string {
 	}
 	if f.Unread {
 		conds = append(conds, "t.unread")
+	}
+	switch f.Auto {
+	case "hide":
+		conds = append(conds, "NOT t.automated")
+	case "only":
+		conds = append(conds, "t.automated")
 	}
 	if len(f.Teams) > 0 {
 		ids, mine := []int64{}, false

@@ -79,7 +79,7 @@ func (u User) EffectiveModules() []string {
 var routeModule = map[string]string{
 	"tickets": "tickets", "messages": "tickets", "attachments": "tickets", "image-proxy": "tickets",
 	"saved-views": "tickets", "mailboxes": "tickets", "ticket-projects": "tickets", "ticket-groups": "tickets",
-	"reply-templates": "tickets", "automation-rules": "tickets", "uploads": "tickets", "ticket-fields": "tickets", "sla-policies": "tickets", "business-hours": "tickets", "bounces": "tickets", "customer-notifications": "tickets", "scenarios": "tickets",
+	"reply-templates": "tickets", "automation-rules": "tickets", "uploads": "tickets", "ticket-fields": "tickets", "sla-policies": "tickets", "business-hours": "tickets", "bounces": "tickets", "customer-notifications": "tickets", "scenarios": "tickets", "reports": "tickets",
 	"projects": "boards", "issues": "boards", "columns": "boards", "checklist": "boards", "comments": "boards", "sprints": "boards",
 	"kb": "kb", "thread": "boards",
 	"drawings": "canvas", "drawing-pages": "canvas",

@@ -61,10 +61,20 @@ Freshdesk-style “Ticket fields” in Settings, used everywhere a ticket is.
 - [x] Scenarios: shared (admins) or personal, own create / edit page under Settings → Scenarios; run from the ticket toolbar or on selected tickets in the list (two-step confirm); fields first, one transaction per ticket, required fields reported; "scenario applied" in history
 - [x] Tests: Go (validation, conditions, update rules, no loop, performer, time rules fire / once / re-arm / email, scenario permissions and bulk) and browser (e2e/automation.cjs)
 
+## WD-6 Reports (FEATURES: RP-01…16, RP-21/22, VW-22) — done 2026-12-09
+
+- [x] Reports page in the sidebar (anyone with Tickets; scoped to the projects they can see): Overview, Volume, Response & resolution, SLA, Agents & groups, Backlog
+- [x] Period presets or custom dates in the browser's time zone, compared with the previous period of the same length; the ticket list's filters (agent, team, project, group, priority, mailbox, tags, dropdown fields); automated mail left out unless asked; spam never counted
+- [x] Every number that maps to tickets opens the ticket list with the same filters (the list gained an "Automated mail" filter so counts match)
+- [x] Charts drawn in SVG (no library): bars, stacked bars, lines, weekday × hour heatmap; hover and arrow keys read values; each chart can show as a table and download as CSV
+- [x] Agents: workload now, resolved, resolution time, in-SLA %, replies, first response, notes; teams and groups tables; sortable columns
+- [x] Backlog: unresolved over time, age × priority, oldest tickets, most reopened; status log kept by a database trigger (migration 00027) so every status change counts
+- [x] CSV: tickets of a period from Reports, and the ticket list downloads every ticket its filters match (formulas defused, audit-logged)
+- [x] Tests: Go (definitions, previous period, scope, automated mail, zones, SLA counting, backlog over time, CSV) and browser (e2e/reports.cjs)
+
 ## Next (from docs/FEATURES.md, in order)
 
-Next up: WD-6.
+Next up: WD-7.
 
-- WD-6 Reports: overview, response / resolution times, SLA, workload, backlog, CSV export
 - WD-7 Task page of its own (history, markdown, attachments, reporter); epics that hold issues; story points
 - WD-8 Smaller gaps: merge, watchers, forward and BCC, shared views, collision detection, audit page, custom statuses, full export

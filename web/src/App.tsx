@@ -32,6 +32,7 @@ import { SettingsHome, SettingsLayout, SettingsPage } from './pages/settings/Set
 
 // Excalidraw is large: load it only when a drawing is opened.
 const CanvasEditor = lazy(() => import('./pages/canvas/CanvasEditor'))
+const Reports = lazy(() => import('./pages/reports/Reports').then((m) => ({ default: m.Reports })))
 
 // Pages reached from an email link work signed in or out.
 const PUBLIC: Record<string, () => ReactNode> = { '/invite': () => <InvitePage />, '/reset': () => <ResetPage />, '/forgot': () => <ForgotPage /> }
@@ -56,6 +57,7 @@ export function App() {
         <Route path="tickets" element={<Need m="tickets"><Tickets /></Need>} />
         <Route path="tickets/new" element={<Need m="tickets"><NewTicket /></Need>} />
         <Route path="tickets/:id" element={<Need m="tickets"><TicketPage /></Need>} />
+        <Route path="reports" element={<Need m="tickets"><Suspense fallback={<p className="p-6 text-sm text-zinc-500">Loading reports…</p>}><Reports /></Suspense></Need>} />
         <Route path="search" element={<SearchPage />} />
         <Route path="notifications" element={<Notifications />} />
         <Route path="inbox" element={<InboxRedirect />} />

@@ -9,15 +9,16 @@ import { useAccess } from '../../lib/access'
 import { Popover, PRIORITIES, PRIORITY_DOT, PRIORITY_LABEL, STATUS_LABEL, STATUSES, useGroups, useProjectCounts } from './shared'
 
 // URL params that make up a filter (and a saved view).
-export const FILTER_KEYS = ['view', 'projects', 'groups', 'status', 'priority', 'category', 'mailbox', 'tag', 'q', 'from', 'to', 'due', 'unread', 'sort', 'assignee', 'team'] as const
+export const FILTER_KEYS = ['view', 'projects', 'groups', 'status', 'priority', 'category', 'mailbox', 'tag', 'q', 'from', 'to', 'due', 'unread', 'auto', 'sort', 'assignee', 'team'] as const
 // Filter values by URL key; ticket-field filters use keys like "f12".
 export type Filters = Partial<Record<string, string>>
 export const isFieldKey = (k: string) => /^f\d+$/.test(k)
 // Ticket fields that can be filtered on (dropdowns, multi-selects, checkboxes).
 export const filterable = (fs: TicketField[]) => fs.filter((f) => f.in_filters && (f.kind === 'dropdown' || f.kind === 'multi' || f.kind === 'checkbox'))
-export const BASE_PANEL_KEYS = ['q', 'assignee', 'team', 'projects', 'groups', 'status', 'priority', 'category', 'mailbox', 'tag', 'from', 'to', 'due', 'unread'] as const
+export const BASE_PANEL_KEYS = ['q', 'assignee', 'team', 'projects', 'groups', 'status', 'priority', 'category', 'mailbox', 'tag', 'from', 'to', 'due', 'unread', 'auto'] as const
 
 export const CATEGORIES = [['primary', 'Primary'], ['updates', 'Updates'], ['promotions', 'Promotions'], ['social', 'Social'], ['forums', 'Forums']] as const
+export const AUTO_OPTS: Option[] = [{ value: '', label: 'Show' }, { value: 'hide', label: 'Hide' }, { value: 'only', label: 'Only automated' }]
 export const DUE_LABEL: Record<string, string> = {
   overdue: 'Overdue (any target)', response_overdue: 'Response overdue', resolution_overdue: 'Resolution overdue', today: 'Due today',
   breached: 'Missed a target', none: 'No SLA target',
@@ -31,7 +32,7 @@ const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart
 const presetOf = (from?: string, to?: string) =>
   !from && !to ? '' : CREATED_PRESETS.find((p) => p.days !== undefined && from === ymd(new Date(Date.now() - p.days * 86400_000)) && !to)?.key ?? 'custom'
 
-type Option = { value: string; label: string; color?: string; square?: boolean; dotClass?: string; count?: number; section?: string; italic?: boolean }
+export type Option = { value: string; label: string; color?: string; square?: boolean; dotClass?: string; count?: number; section?: string; italic?: boolean }
 
 // Filters panel, Freshdesk style: every field is a compact dropdown with
 // search; changes are staged and applied together. The Apply button shows
@@ -145,6 +146,7 @@ export function FilterPanel({ f, set, onClose, mailboxes, tags, fieldKeys = [] }
               value={d[`f${fd.id}`] ?? ''} onChange={put(`f${fd.id}`)} placeholder={`Any ${fd.label.toLowerCase()}`} />)}
         <Field label="Tags" options={tagOpts} value={d.tag ?? ''} onChange={put('tag')} placeholder="Any tag" empty="No tags yet" />
         <Field label="Received in" options={mailboxOpts} value={d.mailbox ?? ''} onChange={put('mailbox')} placeholder="Any mailbox" />
+        <Field label="Automated mail" options={AUTO_OPTS} value={d.auto ?? ''} onChange={put('auto')} single hint="Newsletters, alerts and other mail sent by machines" />
         <Field label="Gmail tab" options={categoryOpts} value={d.category ?? ''} onChange={put('category')} placeholder="Any tab" />
         <label className="flex cursor-pointer items-center justify-between gap-3 rounded-lg border border-zinc-200 px-3 py-2 text-sm">
           <span>Unread only</span>
@@ -189,7 +191,7 @@ function Dot({ o }: { o: Option }) {
 
 // A dropdown field: picked values show as chips; the menu has a search box
 // once the list is long. `value` is a comma list (or one value when single).
-function Field({ label, options, value, onChange, single, placeholder = 'Any', hint, empty = 'Nothing to pick' }: {
+export function Field({ label, options, value, onChange, single, placeholder = 'Any', hint, empty = 'Nothing to pick' }: {
   label: string; options: Option[]; value: string; onChange: (v: string) => void; single?: boolean; placeholder?: string; hint?: string; empty?: string
 }) {
   const picked = single ? (value ? [value] : []) : value.split(',').filter(Boolean)

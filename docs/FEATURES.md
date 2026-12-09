@@ -4,7 +4,7 @@ Updated 2026-12-09. **Done** = shipped and tested. **Partial** = works but short
 
 ## Summary
 
-**334 items: 162 done (49%), 41 partial, 26 next, 105 later.**
+**334 items: 181 done (54%), 41 partial, 12 next, 100 later.**
 
 | Area | Items | Done | Partial | Next | Later |
 |---|---|---|---|---|---|
@@ -14,11 +14,11 @@ Updated 2026-12-09. **Done** = shipped and tested. **Partial** = works but short
 | 4. Assignment and agents | 16 | 8 | 0 | 2 | 6 |
 | 5. SLA | 15 | 14 | 0 | 1 | 0 |
 | 6. Automation | 20 | 18 | 1 | 0 | 1 |
-| 7. Views, search, filtering | 22 | 18 | 2 | 2 | 0 |
+| 7. Views, search, filtering | 22 | 19 | 2 | 1 | 0 |
 | 8. Customers and contacts | 15 | 3 | 6 | 1 | 5 |
 | 9. Knowledge base and portal | 20 | 8 | 2 | 0 | 10 |
 | 10. Notifications | 17 | 15 | 0 | 0 | 2 |
-| 11. Reports and analytics | 22 | 0 | 0 | 13 | 9 |
+| 11. Reports and analytics | 22 | 18 | 0 | 0 | 4 |
 | 12. CSAT | 9 | 0 | 0 | 0 | 9 |
 | 13. Agent productivity | 15 | 12 | 0 | 1 | 2 |
 | 14. Channels | 12 | 1 | 2 | 0 | 9 |
@@ -27,7 +27,7 @@ Updated 2026-12-09. **Done** = shipped and tested. **Partial** = works but short
 | 17. AI | 15 | 0 | 0 | 0 | 15 |
 | 18. Security and compliance | 20 | 11 | 4 | 1 | 4 |
 | 19. Advanced / ITSM | 15 | 0 | 0 | 0 | 15 |
-| **Total** | **334** | **162** | **41** | **26** | **105** |
+| **Total** | **334** | **181** | **41** | **12** | **100** |
 
 ## Suggested order for “Next”
 
@@ -36,7 +36,7 @@ Updated 2026-12-09. **Done** = shipped and tested. **Partial** = works but short
 3. **Customer email**: auto-acknowledgement and templates (EM-16/17), bounce handling (EM-13).
 4. ~~**Teams and availability** (AS-13, AS-08), new-ticket and customer-reply notifications (NT-01/04), mentions (TC-14, NT-05).~~ Done (WD-4).
 5. ~~**Automation on update and on time** (AU-02/03/09/10), scenarios (AU-20).~~ Done (WD-5).
-6. **Reports**: overview, response/resolution times, SLA, agent workload, backlog, CSV export (RP-*, VW-22).
+6. ~~**Reports**: overview, response/resolution times, SLA, agent workload, backlog, CSV export (RP-*, VW-22).~~ Done (WD-6).
 7. **Smaller gaps**: merge (TM-15), watchers (TM-21), forward and BCC (TC-13/09), shared views (VW-09), collision (AS-14), audit page (AD-20), custom statuses (AD-10), full data export (SC-12).
 
 ## Dropped for now (and why)
@@ -218,7 +218,7 @@ Agreed with the owner on 2026-12-09: these stay out until the core is complete.
 | VW-19 | Bulk select | Done |  |
 | VW-20 | Bulk actions | Done | Status, priority, agent, group, tag, read |
 | VW-21 | Saved filters | Done | = My views |
-| VW-22 | Export CSV | Next |  |
+| VW-22 | Export CSV | Done | Ticket list downloads every ticket its filters match |
 
 ## 8. Customers and contacts
 
@@ -291,32 +291,32 @@ Contacts exist from the interview CRM; they need reshaping into customers.
 
 ## 11. Reports and analytics
 
-Nothing beyond the counts on My Day today.
+Reports page (WD-6): six tabs over a date range with the ticket list’s filters; every number opens the matching tickets.
 
 | ID | Feature | Status | Notes |
 |---|---|---|---|
-| RP-01 | Overview dashboard | Next |  |
-| RP-02 | Volume | Next |  |
-| RP-03 | Resolution | Next |  |
-| RP-04 | First response time | Next |  |
-| RP-05 | Resolution time | Next |  |
-| RP-06 | SLA compliance | Next |  |
-| RP-07 | SLA breaches | Next |  |
-| RP-08 | Agent performance | Next |  |
-| RP-09 | Group performance | Later |  |
-| RP-10 | Top customers | Later |  |
-| RP-11 | By priority | Next |  |
-| RP-12 | By category | Next |  |
-| RP-13 | By source | Later |  |
-| RP-14 | Backlog ageing | Next |  |
-| RP-15 | Reopened | Later |  |
-| RP-16 | Agent workload | Next |  |
+| RP-01 | Overview dashboard | Done | Headline numbers vs the previous period, created/resolved chart, queue right now |
+| RP-02 | Volume | Done | Per day/week/month, weekday × hour heatmap, breakdowns |
+| RP-03 | Resolution | Done | Resolved in period, resolved on first reply, replies per ticket |
+| RP-04 | First response time | Done | Median / average / 90th percentile, spread, trend (clock time) |
+| RP-05 | Resolution time | Done | Median / average / 90th percentile, spread, trend |
+| RP-06 | SLA compliance | Done | Response and resolution met %, by policy and priority, trend |
+| RP-07 | SLA breaches | Done | Missed counts, links to the tickets, overdue now |
+| RP-08 | Agent performance | Done | Resolved, resolution time, in-SLA %, replies, first response, notes |
+| RP-09 | Group performance | Done | Groups and teams tables |
+| RP-10 | Top customers | Done | Top 10 requesters in the period |
+| RP-11 | By priority | Done |  |
+| RP-12 | By category | Done | Type and every dropdown field |
+| RP-13 | By source | Done | By mailbox |
+| RP-14 | Backlog ageing | Done | Age × priority, unresolved over time, oldest tickets |
+| RP-15 | Reopened | Done | Count, rate, most reopened tickets |
+| RP-16 | Agent workload | Done | Open / waiting / snoozed, overdue, urgent per agent |
 | RP-17 | CSAT | Later |  |
 | RP-18 | Custom reports | Later |  |
 | RP-19 | Dashboard widgets | Later |  |
 | RP-20 | Scheduled reports | Later |  |
-| RP-21 | Export | Next | CSV |
-| RP-22 | Period comparison | Later |  |
+| RP-21 | Export | Done | CSV per chart/table, and every ticket of the period |
+| RP-22 | Period comparison | Done | Every headline against the previous period of the same length |
 
 ## 12. CSAT
 
