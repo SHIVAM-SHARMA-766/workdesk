@@ -264,7 +264,7 @@ func applyAction(ctx context.Context, tx pgx.Tx, ticketID int64, a Action, routi
 			_, err = tx.Exec(ctx, `UPDATE tickets t SET group_id = g.id, project_id = g.project_id, updated_at = now()
 				FROM ticket_groups g WHERE t.id=$1 AND g.id=$2::bigint`, ticketID, a.Value)
 			if err == nil {
-				err = applyGroupSLA(ctx, tx, ticketID)
+				err = recomputeSLA(ctx, tx, ticketID)
 			}
 		}
 	case "set_group_by_name":
@@ -274,7 +274,7 @@ func applyAction(ctx context.Context, tx pgx.Tx, ticketID int64, a Action, routi
 			_, err = tx.Exec(ctx, `UPDATE tickets t SET group_id = g.id, updated_at = now()
 				FROM ticket_groups g WHERE t.id=$1 AND g.project_id = t.project_id AND lower(g.name) = lower($2)`, ticketID, a.Value)
 			if err == nil {
-				err = applyGroupSLA(ctx, tx, ticketID)
+				err = recomputeSLA(ctx, tx, ticketID)
 			}
 		}
 	case "set_project":
@@ -282,18 +282,24 @@ func applyAction(ctx context.Context, tx pgx.Tx, ticketID int64, a Action, routi
 			_, err = tx.Exec(ctx, `UPDATE tickets SET project_id = p.id,
 				group_id = CASE WHEN group_id IN (SELECT id FROM ticket_groups WHERE project_id = p.id) THEN group_id END, updated_at = now()
 				FROM ticket_projects p WHERE tickets.id=$1 AND p.id=$2::bigint`, ticketID, a.Value)
+			if err == nil {
+				err = recomputeSLA(ctx, tx, ticketID)
+			}
 		}
 	case "add_tag":
 		_, err = tx.Exec(ctx, `INSERT INTO entity_tags (tag_id, entity_type, entity_id)
 			SELECT $1::bigint, 'ticket', $2 WHERE EXISTS (SELECT 1 FROM tags WHERE id=$1::bigint) ON CONFLICT DO NOTHING`, a.Value, ticketID)
 	case "set_priority":
-		_, err = tx.Exec(ctx, `UPDATE tickets SET priority=$2,
-			sla_due_at = CASE WHEN sla_due_at IS NULL THEN NULL
-			                  ELSE coalesce(last_inbound_at, created_at) + `+fmt.Sprintf(slaIntervalSQL, "$2")+` END
-			WHERE id=$1`, ticketID, a.Value)
+		if _, err = tx.Exec(ctx, `UPDATE tickets SET priority=$2 WHERE id=$1`, ticketID, a.Value); err == nil {
+			err = recomputeSLA(ctx, tx, ticketID)
+		}
 	case "set_status":
-		_, err = tx.Exec(ctx, `UPDATE tickets SET status=$2, snoozed_until=NULL,
-			sla_due_at = CASE WHEN $2 IN ('resolved','closed','spam') THEN NULL ELSE sla_due_at END WHERE id=$1`, ticketID, a.Value)
+		var before string
+		if err = tx.QueryRow(ctx, `SELECT status FROM tickets WHERE id=$1`, ticketID).Scan(&before); err == nil {
+			if _, err = tx.Exec(ctx, `UPDATE tickets SET status=$2, snoozed_until=NULL WHERE id=$1`, ticketID, a.Value); err == nil {
+				err = slaTransition(ctx, tx, ticketID, before, a.Value, time.Now())
+			}
+		}
 	case "mark_read":
 		_, err = tx.Exec(ctx, `UPDATE tickets SET unread=false WHERE id=$1`, ticketID)
 	case "set_field":

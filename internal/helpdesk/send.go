@@ -355,9 +355,20 @@ func (s *Service) Reply(ctx context.Context, ticketID int64, in ReplyInput) (*Me
 		if id, err = recordOutbound(ctx, tx, ticketID, mb, sm); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `UPDATE tickets SET message_count = message_count + 1, last_message_at=$2, last_outbound_at=$2,
+		var before, after string
+		if err := tx.QueryRow(ctx, `SELECT status FROM tickets WHERE id=$1`, ticketID).Scan(&before); err != nil {
+			return err
+		}
+		if err := tx.QueryRow(ctx, `UPDATE tickets SET message_count = message_count + 1, last_message_at=$2, last_outbound_at=$2,
 			unread=false, status = CASE WHEN status IN ('new','open') THEN 'pending' ELSE status END,
-			follow_up_at=$3, sla_due_at=NULL, updated_at=now() WHERE id=$1`, ticketID, sm.at, followUpAt(sm.at, in.FollowUpDays)); err != nil {
+			follow_up_at=$3, updated_at=now() WHERE id=$1 RETURNING status`, ticketID, sm.at, followUpAt(sm.at, in.FollowUpDays)).Scan(&after); err != nil {
+			return err
+		}
+		// The reply stops the response clock; Waiting on them may pause the rest.
+		if err := slaOutbound(ctx, tx, ticketID, sm.at); err != nil {
+			return err
+		}
+		if err := slaTransition(ctx, tx, ticketID, before, after, s.now()); err != nil {
 			return err
 		}
 		return activity.Record(ctx, tx, "ticket", ticketID, "replied", map[string]any{"to": reqEmail})
@@ -417,6 +428,9 @@ func (s *Service) Compose(ctx context.Context, in ComposeInput) (int64, error) {
 			return err
 		}
 		if _, err := recordOutbound(ctx, tx, ticketID, mb, sm); err != nil {
+			return err
+		}
+		if err := slaNewOutboundTicket(ctx, tx, ticketID, sm.at); err != nil {
 			return err
 		}
 		return activity.Record(ctx, tx, "ticket", ticketID, "composed", map[string]any{"to": to[0].Email})

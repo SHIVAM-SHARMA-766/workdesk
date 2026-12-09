@@ -384,6 +384,12 @@ func (s *Service) Ingest(ctx context.Context, mb *Mailbox, uid int64, raw []byte
 			res.Skipped = true
 			return nil
 		}
+		oldStatus := "" // "" = the ticket is new
+		if ticketID != 0 {
+			if err := tx.QueryRow(ctx, `SELECT status FROM tickets WHERE id=$1`, ticketID).Scan(&oldStatus); err != nil {
+				return err
+			}
+		}
 		if ticketID == 0 {
 			req := p.From
 			if direction == "out" && len(p.To) > 0 {
@@ -429,27 +435,37 @@ func (s *Service) Ingest(ctx context.Context, mb *Mailbox, uid int64, raw []byte
 				last_message_at = GREATEST(last_message_at, $2), last_inbound_at = GREATEST(coalesce(last_inbound_at, $2), $2),
 				status = CASE WHEN status IN ('resolved','closed','pending','snoozed') THEN 'open' ELSE status END,
 				snoozed_until = NULL, follow_up_at = NULL,
-				sla_due_at = CASE WHEN automated OR status = 'spam' THEN NULL
-				                  -- Mail from over a day before the mailbox was connected is backlog, not overdue work.
-				                  WHEN $2::timestamptz < $3::timestamptz - interval '1 day' THEN sla_due_at
-				                  WHEN sla_due_at IS NULL THEN $2::timestamptz + `+fmt.Sprintf(slaIntervalSQL, "priority")+`
-				                  ELSE sla_due_at END,
-				updated_at = now() WHERE id=$1`, ticketID, p.Date, mb.CreatedAt)
+				updated_at = now() WHERE id=$1`, ticketID, p.Date)
 		} else {
 			_, err = tx.Exec(ctx, `UPDATE tickets SET message_count = message_count + 1,
 				last_message_at = GREATEST(last_message_at, $2), last_outbound_at = GREATEST(coalesce(last_outbound_at, $2), $2),
-				sla_due_at = NULL, updated_at = now() WHERE id=$1`, ticketID, p.Date)
+				updated_at = now() WHERE id=$1`, ticketID, p.Date)
 		}
 		if err != nil {
+			return err
+		}
+		// SLA: account for a reopen first, then rules (which may change status,
+		// priority or group), then start or stop the clocks for this message.
+		var cur string
+		if err := tx.QueryRow(ctx, `SELECT status FROM tickets WHERE id=$1`, ticketID).Scan(&cur); err != nil {
+			return err
+		}
+		if err := slaTransition(ctx, tx, ticketID, oldStatus, cur, s.now()); err != nil {
 			return err
 		}
 		if direction == "in" {
 			if err := applyRules(ctx, tx, mb, ticketID, p, res.Created); err != nil {
 				return err
 			}
-			if err := applyGroupSLA(ctx, tx, ticketID); err != nil {
+			if err := slaInbound(ctx, tx, ticketID, p.Date, res.Created); err != nil {
 				return err
 			}
+		} else if res.Created {
+			if err := slaNewOutboundTicket(ctx, tx, ticketID, p.Date); err != nil {
+				return err
+			}
+		} else if err := slaOutbound(ctx, tx, ticketID, p.Date); err != nil {
+			return err
 		}
 		res.TicketID, res.MessageID = ticketID, msgID
 		action := "message_received"
@@ -494,6 +510,7 @@ func (s *Service) WakeSnoozed(ctx context.Context) (int64, error) {
 		return 0, err
 	}
 	for _, id := range ids {
+		_ = pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error { return slaTransition(ctx, tx, id, "snoozed", "open", s.now()) })
 		_ = activity.Record(ctx, s.DB, "ticket", id, "snooze_ended", nil)
 	}
 	return int64(len(ids)), nil
@@ -502,14 +519,24 @@ func (s *Service) WakeSnoozed(ctx context.Context) (int64, error) {
 // DueFollowUps reopens tickets where we asked to be reminded and the other
 // side has not replied since. (An inbound reply clears follow_up_at.)
 func (s *Service) DueFollowUps(ctx context.Context) (int64, error) {
-	rows, err := s.DB.Query(ctx, `UPDATE tickets SET status='open', unread=true, follow_up_at=NULL, snoozed_until=NULL, updated_at=now()
-		WHERE follow_up_at <= $1 RETURNING id`, s.now())
+	rows, err := s.DB.Query(ctx, `WITH due AS (SELECT id, status FROM tickets WHERE follow_up_at <= $1 FOR UPDATE)
+		UPDATE tickets t SET status='open', unread=true, follow_up_at=NULL, snoozed_until=NULL, updated_at=now()
+		FROM due WHERE t.id = due.id RETURNING t.id, due.status`, s.now())
 	if err != nil {
 		return 0, err
 	}
-	ids, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	type was struct {
+		id     int64
+		status string
+	}
+	hits, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (was, error) { var w was; err := r.Scan(&w.id, &w.status); return w, err })
 	if err != nil {
 		return 0, err
+	}
+	ids := make([]int64, len(hits))
+	for i, h := range hits {
+		ids[i] = h.id
+		_ = pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error { return slaTransition(ctx, tx, h.id, h.status, "open", s.now()) })
 	}
 	for _, id := range ids {
 		_ = activity.Record(ctx, s.DB, "ticket", id, "follow_up_due", nil)

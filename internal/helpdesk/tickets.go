@@ -55,6 +55,16 @@ type Ticket struct {
 	AssigneeName   string     `json:"assignee_name"`
 	// Fields: values of ticket fields (Type and custom), by field id.
 	Fields map[string]any `json:"fields"`
+	// SLA: SLADueAt is the current response due time (first or next);
+	// FirstResponse says which. Paused: the clocks are stopped.
+	ResolutionDue      *time.Time `json:"resolution_due"`
+	SLAPolicyID        *int64     `json:"sla_policy_id"`
+	SLAPolicyName      string     `json:"sla_policy_name"`
+	FirstResponse      bool       `json:"first_response"`
+	FirstRespondedAt   *time.Time `json:"first_responded_at"`
+	SLAPaused          bool       `json:"sla_paused"`
+	ResponseBreached   bool       `json:"response_breached"`
+	ResolutionBreached bool       `json:"resolution_breached"`
 }
 
 type Attachment struct {
@@ -96,7 +106,7 @@ var views = map[string]string{
 	// Automated mail stays in Updates unless a rule raised it to high/urgent.
 	"inbox":    `t.status IN ('new','open') AND (NOT t.automated OR t.priority IN ('high','urgent'))`,
 	"pending":  `t.status = 'pending'`,
-	"overdue":  `t.sla_due_at < now() AND t.status IN ('new','open')`,
+	"overdue":  `(t.sla_due_at < now() OR t.resolution_due < now()) AND t.status IN ('new','open')`,
 	"snoozed":  `t.status = 'snoozed'`,
 	"resolved": `t.status IN ('resolved','closed')`,
 	"updates":  `t.status IN ('new','open') AND t.automated AND t.priority NOT IN ('high','urgent')`,
@@ -180,7 +190,9 @@ const ticketSelect = `SELECT t.id, t.mailbox_id, mb.email, mb.color, t.subject, 
 	          FROM entity_tags et JOIN tags tg ON tg.id = et.tag_id
 	          WHERE et.entity_type = 'ticket' AND et.entity_id = t.id), '[]'),
 	t.project_id, coalesce(pr.key, ''), coalesce(pr.name, ''), coalesce(pr.color, ''), t.group_id, coalesce(g.name, ''), coalesce(g.color, ''), t.category,
-	t.assignee_id, coalesce(nullif(au.name, ''), au.email, ''), t.fields
+	t.assignee_id, coalesce(nullif(au.name, ''), au.email, ''), t.fields,
+	t.resolution_due, t.sla_policy_id, coalesce((SELECT sp.name FROM sla_policies sp WHERE sp.id = t.sla_policy_id), ''),
+	t.first_responded_at IS NULL, t.first_responded_at, t.sla_paused_at IS NOT NULL, t.response_breached, t.resolution_breached
 	FROM tickets t JOIN mailboxes mb ON mb.id = t.mailbox_id
 	LEFT JOIN ticket_projects pr ON pr.id = t.project_id LEFT JOIN ticket_groups g ON g.id = t.group_id
 	LEFT JOIN users au ON au.id = t.assignee_id`
@@ -191,7 +203,8 @@ func scanTicket(row pgx.Row) (Ticket, error) {
 	err := row.Scan(&t.ID, &t.MailboxID, &t.MailboxEmail, &t.MailboxColor, &t.Subject, &t.RequesterEmail, &t.RequesterName,
 		&t.Status, &t.Priority, &t.SnoozedUntil, &t.FollowUpAt, &t.SLADueAt, &t.Unread, &t.Automated, &t.MessageCount, &t.LastMessageAt, &t.CreatedAt,
 		&t.Snippet, &tags, &t.ProjectID, &t.ProjectKey, &t.ProjectName, &t.ProjectColor, &t.GroupID, &t.GroupName, &t.GroupColor, &t.Category,
-		&t.AssigneeID, &t.AssigneeName, &t.Fields)
+		&t.AssigneeID, &t.AssigneeName, &t.Fields,
+		&t.ResolutionDue, &t.SLAPolicyID, &t.SLAPolicyName, &t.FirstResponse, &t.FirstRespondedAt, &t.SLAPaused, &t.ResponseBreached, &t.ResolutionBreached)
 	if err == nil {
 		err = json.Unmarshal(tags, &t.Tags)
 	}
@@ -282,11 +295,17 @@ func filterSQL(f ListFilter, arg func(any) string) []string {
 	}
 	switch f.Due {
 	case "overdue":
+		conds = append(conds, "(t.sla_due_at < now() OR t.resolution_due < now()) AND t.status IN ('new','open')")
+	case "response_overdue":
 		conds = append(conds, "t.sla_due_at < now() AND t.status IN ('new','open')")
+	case "resolution_overdue":
+		conds = append(conds, "t.resolution_due < now() AND t.status IN ('new','open')")
 	case "today":
-		conds = append(conds, "t.sla_due_at >= now() AND t.sla_due_at < date_trunc('day', now()) + interval '1 day' AND t.status IN ('new','open')")
+		conds = append(conds, "least(t.sla_due_at, t.resolution_due) >= now() AND least(t.sla_due_at, t.resolution_due) < date_trunc('day', now()) + interval '1 day' AND t.status IN ('new','open')")
+	case "breached":
+		conds = append(conds, "(t.response_breached OR t.resolution_breached)")
 	case "none":
-		conds = append(conds, "t.sla_due_at IS NULL")
+		conds = append(conds, "t.sla_due_at IS NULL AND t.resolution_due IS NULL")
 	}
 	if st := keep(f.Statuses, validStatus); len(st) > 0 {
 		conds = append(conds, "t.status = ANY("+arg(st)+")")
@@ -355,7 +374,7 @@ func (s *Service) ListTickets(ctx context.Context, f ListFilter) (*ListResult, e
 	case "created":
 		order = "t.created_at DESC, t.id DESC"
 	case "due":
-		order = "t.sla_due_at ASC NULLS LAST, t.last_message_at DESC, t.id DESC"
+		order = "least(t.sla_due_at, t.resolution_due) ASC NULLS LAST, t.last_message_at DESC, t.id DESC"
 	case "priority":
 		order = "CASE t.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END, t.last_message_at DESC, t.id DESC"
 	}
@@ -546,6 +565,7 @@ func (s *Service) UpdateTicket(ctx context.Context, id int64, p TicketPatch) (*T
 		if err := tx.QueryRow(ctx, `SELECT status, priority FROM tickets WHERE id=$1 FOR UPDATE`, id).Scan(&status, &priority); err != nil {
 			return err
 		}
+		before := status
 		var snooze *time.Time
 		if p.Status != nil {
 			if !validStatus[*p.Status] {
@@ -595,15 +615,13 @@ func (s *Service) UpdateTicket(ctx context.Context, id int64, p TicketPatch) (*T
 		}
 		_, err := tx.Exec(ctx, `UPDATE tickets SET status=$2, priority=$3,
 			snoozed_until = CASE WHEN $2 = 'snoozed' THEN $4::timestamptz ELSE NULL END,
-			sla_due_at = CASE WHEN $2 IN ('resolved','closed','spam') THEN NULL
-			                  WHEN sla_due_at IS NOT NULL AND $3 <> priority
-			                    THEN coalesce(last_inbound_at, created_at) + `+fmt.Sprintf(slaIntervalSQL, "$3")+`
-			                  ELSE sla_due_at END,
 			unread = coalesce($5::boolean, unread), updated_at=now() WHERE id=$1`, id, status, priority, snooze, p.Unread)
 		if err != nil {
 			return err
 		}
-		if err := applyGroupSLA(ctx, tx, id); err != nil {
+		// Pause/resume on a status change, and re-time for any other change
+		// (priority, project, group, type all pick the policy and targets).
+		if err := slaTransition(ctx, tx, id, before, status, s.now()); err != nil {
 			return err
 		}
 		if p.AssigneeID != nil {

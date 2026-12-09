@@ -107,16 +107,15 @@ func TestCategoriesPoliciesSharedGroups(t *testing.T) {
 	_, _ = svc.CreateGroup(ctx, GroupInput{ProjectID: other, Name: sptr("Security")})
 	promos, _ := svc.CreateGroup(ctx, GroupInput{ProjectID: project, Name: sptr("Promotions")})
 
-	// Group policies: Security answers within 2h; Promotions auto-resolves after 3 quiet days.
-	two, three := 2, 3
-	if _, err := svc.UpdateGroup(ctx, sec.ID, GroupInput{SLAHours: &two}); err != nil {
+	// Security answers within 2h (an SLA policy for the group); Promotions auto-resolves after 3 quiet days.
+	three := 3
+	two := Target{First: 120, Next: 120, Resolve: 0, Business: true}
+	if _, err := svc.CreatePolicy(ctx, PolicyInput{Name: sptr("Security 2h"), GroupIDs: &[]int64{sec.ID},
+		Targets: &map[string]Target{"urgent": two, "high": two, "normal": two, "low": two}}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := svc.UpdateGroup(ctx, promos.ID, GroupInput{AutoResolve: &three}); err != nil {
 		t.Fatal(err)
-	}
-	if g, _ := svc.Groups(ctx, project); g[0].SLAHours == nil && g[1].SLAHours == nil {
-		t.Fatal("sla_hours not stored")
 	}
 
 	for _, r := range []Rule{
