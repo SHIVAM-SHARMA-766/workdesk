@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/access"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/activity"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/entity"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/links"
@@ -193,6 +194,9 @@ func (s *Service) ListIssues(ctx context.Context, f IssueListFilter) ([]Issue, e
 	conds := []string{"NOT p.archived"}
 	args := []any{}
 	arg := func(v any) string { args = append(args, v); return "$" + strconv.Itoa(len(args)) }
+	if ids, limited := access.LimitFor(ctx, access.Boards); limited {
+		conds = append(conds, "i.project_id = ANY("+arg(ids)+")")
+	}
 	if f.ProjectID != 0 {
 		conds = append(conds, "i.project_id = "+arg(f.ProjectID))
 	}
@@ -665,6 +669,9 @@ func (s *Service) AddComment(ctx context.Context, issueID int64, body string) (C
 
 // FromTicket creates an issue from a helpdesk ticket and links the two.
 func (s *Service) FromTicket(ctx context.Context, ticketID, projectID int64, columnID *int64) (Issue, error) {
+	if !access.AllowsIn(ctx, access.Boards, projectID) {
+		return Issue{}, pgx.ErrNoRows
+	}
 	b, err := s.Tickets.TicketBrief(ctx, ticketID)
 	if err != nil {
 		if errors.Is(err, entity.ErrNotFound) {
@@ -767,7 +774,8 @@ func (s *Service) DueBetween(ctx context.Context, from, to string) ([]DueRef, er
 		'/boards/' || i.project_id || '?issue=' || i.id
 		FROM issues i JOIN projects p ON p.id = i.project_id
 		WHERE NOT p.archived AND i.completed_at IS NULL AND i.due_date BETWEEN $1::date AND $2::date
-		ORDER BY i.due_date, i.id`, from, to)
+		  AND ($3::bigint[] IS NULL OR i.project_id = ANY($3))
+		ORDER BY i.due_date, i.id`, from, to, scopeArg(ctx))
 	if err != nil {
 		return nil, err
 	}

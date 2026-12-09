@@ -7,8 +7,9 @@ import { ConfirmButton } from '../../../components/ConfirmButton'
 import { del, get, patch, post } from '../../../lib/api'
 import { MODULES, ROLES, useAccess } from '../../../lib/access'
 import { ago, fullTime } from '../../../lib/format'
-import type { ActivityEvent, Agent, InviteResult, Module, Role } from '../../../lib/types'
+import type { ActivityEvent, Agent, InviteResult, Module, Role, Scopes } from '../../../lib/types'
 import { Avatar, RoleBadge } from './AgentsList'
+import { ScopePicker, useScopeItems, type ScopeModule } from './ScopePicker'
 
 const ACTION_TEXT: Record<string, string> = {
   invited: 'Invited', invite_resent: 'Invitation sent again', joined: 'Joined', updated: 'Role or access changed',
@@ -60,16 +61,20 @@ export function AgentEditor() {
   const [name, setName] = useState('')
   const [role, setRole] = useState<Exclude<Role, 'owner'>>('agent')
   const [modules, setModules] = useState<Module[]>(['tickets'])
+  const [scopes, setScopes] = useState<Scopes>({})
+  const scopeItems = useScopeItems()
   const [result, setResult] = useState<InviteResult | null>(null)
   const [saved, setSaved] = useState(false)
   useEffect(() => {
     if (!a) return
-    setName(a.name); setEmail(a.email); setModules(a.modules)
+    setName(a.name); setEmail(a.email); setModules(a.modules); setScopes(a.scopes ?? {})
     if (a.role !== 'owner') setRole(a.role)
   }, [a?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const refresh = () => { qc.invalidateQueries({ queryKey: ['agents'] }); qc.invalidateQueries({ queryKey: ['agent', agentId] }); qc.invalidateQueries({ queryKey: ['activity', 'user', agentId] }) }
-  const body = { name, role, modules: role === 'admin' ? [] : modules }
+  // Only modules they have keep a scope; admins see everything.
+  const sentScopes: Scopes = role === 'admin' ? {} : Object.fromEntries(Object.entries(scopes).filter(([m]) => modules.includes(m as Module)))
+  const body = { name, role, modules: role === 'admin' ? [] : modules, scopes: sentScopes }
   const create = useMutation({
     mutationFn: () => post<InviteResult>('/api/agents', { ...body, email }),
     onSuccess: (r) => { qc.invalidateQueries({ queryKey: ['agents'] }); setResult(r) },
@@ -84,8 +89,10 @@ export function AgentEditor() {
 
   const locked = !!a && (a.role === 'owner' || a.id === user?.id || (a.role === 'admin' && !isOwner))
   const lockReason = !a ? '' : a.id === user?.id ? 'This is you. Another admin can change your role and access.' : a.role === 'owner' ? 'The owner’s account cannot be changed by others.' : 'Only the owner can change another admin.'
-  const dirty = !!a && (name !== a.name || role !== a.role || (role !== 'admin' && modules.slice().sort().join() !== a.modules.slice().sort().join()))
-  const valid = name.trim() !== '' && (role === 'admin' || modules.length > 0) && (!isNew || /\S+@\S+\.\S+/.test(email))
+  const scopeKey = (sc: Scopes) => JSON.stringify(Object.entries(sc).map(([k, v]) => [k, [...(v ?? [])].sort((x, y) => x - y)]).sort())
+  const dirty = !!a && (name !== a.name || role !== a.role || (role !== 'admin' && (modules.slice().sort().join() !== a.modules.slice().sort().join() || scopeKey(sentScopes) !== scopeKey(a.scopes ?? {}))))
+  const emptyScope = Object.values(sentScopes).some((v) => !v?.length)
+  const valid = name.trim() !== '' && (role === 'admin' || (modules.length > 0 && !emptyScope)) && (!isNew || /\S+@\S+\.\S+/.test(email))
   const submit = (e: FormEvent) => { e.preventDefault(); if (isNew) create.mutate(); else save.mutate() }
   const flip = (m: Module) => setModules((cur) => cur.includes(m) ? cur.filter((x) => x !== m) : [...cur, m])
 
@@ -158,14 +165,21 @@ export function AgentEditor() {
                   <div className="grid gap-2 sm:grid-cols-2">
                     {MODULES.map((m) => {
                       const on = modules.includes(m.key)
+                      const scopable = m.key === 'tickets' || m.key === 'boards' || m.key === 'kb'
                       return (
-                        <label key={m.key} className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 ${on ? 'border-brand-300 bg-brand-50/40' : 'border-zinc-200 hover:border-zinc-300'}`}>
-                          <input type="checkbox" className="mt-0.5" checked={on} onChange={() => flip(m.key)} />
-                          <span>
-                            <span className="block text-sm font-medium">{m.label}</span>
-                            <span className="block text-xs text-zinc-500">{m.hint}</span>
-                          </span>
-                        </label>
+                        <div key={m.key} className={`rounded-lg border p-3 ${on ? 'border-brand-300 bg-brand-50/40' : 'border-zinc-200 hover:border-zinc-300'} ${on && scopable ? 'sm:col-span-2' : ''}`} data-module={m.key}>
+                          <label className="flex cursor-pointer items-start gap-3">
+                            <input type="checkbox" className="mt-0.5" checked={on} onChange={() => flip(m.key)} />
+                            <span>
+                              <span className="block text-sm font-medium">{m.label}</span>
+                              <span className="block text-xs text-zinc-500">{m.hint}</span>
+                            </span>
+                          </label>
+                          {on && scopable && (
+                            <ScopePicker module={m.key as ScopeModule} items={scopeItems[m.key as ScopeModule]} value={scopes[m.key as ScopeModule]}
+                              onChange={(v) => setScopes((cur) => { const next = { ...cur }; if (v === undefined) delete next[m.key as ScopeModule]; else next[m.key as ScopeModule] = v; return next })} />
+                          )}
+                        </div>
                       )
                     })}
                   </div>

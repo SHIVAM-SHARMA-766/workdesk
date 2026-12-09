@@ -6,11 +6,13 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/access"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/activity"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/platform/httpx"
 )
@@ -54,10 +56,10 @@ func scanGroup(row pgx.Row) (Group, error) {
 }
 
 func (s *Service) Groups(ctx context.Context, projectID int64) ([]Group, error) {
-	q := `SELECT ` + groupCols + ` FROM ticket_groups g`
-	args := []any{}
+	q := `SELECT ` + groupCols + ` FROM ticket_groups g WHERE ($1::bigint[] IS NULL OR g.project_id = ANY($1))`
+	args := []any{scopeArg(ctx)}
 	if projectID > 0 {
-		q += ` WHERE g.project_id = $1`
+		q += ` AND g.project_id = $2`
 		args = append(args, projectID)
 	}
 	rows, err := s.DB.Query(ctx, q+` ORDER BY g.project_id, g.position, lower(g.name)`, args...)
@@ -173,7 +175,7 @@ func (s *Service) ProjectCounts(ctx context.Context) ([]ProjectCount, error) {
 		(SELECT count(*) FROM tickets t WHERE t.project_id = p.id AND t.status IN ('new','open'))::int,
 		(SELECT count(*) FROM tickets t WHERE t.project_id = p.id AND t.group_id IS NULL AND t.status IN ('new','open'))::int,
 		(SELECT count(*) FROM mailboxes m WHERE m.project_id = p.id)::int
-		FROM ticket_projects p WHERE NOT p.archived ORDER BY lower(p.name)`)
+		FROM ticket_projects p WHERE NOT p.archived AND ($1::bigint[] IS NULL OR p.id = ANY($1)) ORDER BY lower(p.name)`, scopeArg(ctx))
 	if err != nil {
 		return nil, err
 	}
@@ -198,6 +200,12 @@ func (s *Service) Bulk(ctx context.Context, in BulkInput) (int, error) {
 	}
 	n := 0
 	for _, id := range in.IDs {
+		if ids, limited := access.LimitFor(ctx, access.Tickets); limited {
+			var pid *int64
+			if err := s.DB.QueryRow(ctx, `SELECT project_id FROM tickets WHERE id=$1`, id).Scan(&pid); err != nil || pid == nil || !slices.Contains(ids, *pid) {
+				continue // not theirs (or gone): skip quietly
+			}
+		}
 		if _, err := s.UpdateTicket(ctx, id, in.Patch); err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				continue // deleted meanwhile

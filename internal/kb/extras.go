@@ -18,6 +18,9 @@ import (
 // Daily returns the journal page for a date (YYYY-MM-DD, default today),
 // creating it from the daily template on first open.
 func (s *Service) Daily(ctx context.Context, date string) (Page, error) {
+	if _, journal := spaceScope(ctx); !journal {
+		return Page{}, invalid("the journal is not turned on for your account")
+	}
 	if date == "" {
 		date = s.now().Format("2006-01-02")
 	}

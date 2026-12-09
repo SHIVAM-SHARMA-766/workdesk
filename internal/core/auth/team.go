@@ -8,12 +8,15 @@ import (
 	"errors"
 	"net/http"
 	"net/mail"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/access"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/activity"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/platform/httpx"
 )
@@ -87,23 +90,62 @@ var routeModule = map[string]string{
 // anyone with the module, so agents can see mailboxes, groups and rules).
 var adminWrites = map[string]bool{
 	"mailboxes": true, "automation-rules": true, "ticket-projects": true, "ticket-groups": true,
-	"reply-templates": true, "settings": true, "agents": true, "projects": true,
+	"reply-templates": true, "settings": true, "agents": true,
 }
 
-// Gate enforces roles and module access for every /api/ route in one place,
-// so a new endpoint is protected by its path rather than by remembering to
-// add a check. It runs after the session middleware.
-func Gate(next http.Handler) http.Handler {
+// adminPaths are admin-only writes inside otherwise open resources: making
+// a board and changing its settings and columns. Tasks and sprints stay open.
+var adminPaths = regexp.MustCompile(`^/api/(projects|projects/\d+|projects/\d+/columns|columns/\d+)$`)
+
+// itemRoute finds the ticket project, board or space behind a by-id API path,
+// so out-of-scope items are refused in one place for every endpoint.
+type itemRoute struct {
+	re     *regexp.Regexp
+	module string
+	// sql returns (ref id, is the journal space) for the captured key.
+	sql string
+}
+
+var itemRoutes = []itemRoute{
+	{regexp.MustCompile(`^/api/tickets/(\d+)(?:/|$)`), access.Tickets, `SELECT project_id, false FROM tickets WHERE id=$1`},
+	{regexp.MustCompile(`^/api/messages/(\d+)(?:/|$)`), access.Tickets, `SELECT t.project_id, false FROM messages m JOIN tickets t ON t.id=m.ticket_id WHERE m.id=$1`},
+	{regexp.MustCompile(`^/api/attachments/(\d+)(?:/|$)`), access.Tickets, `SELECT t.project_id, false FROM attachments a JOIN messages m ON m.id=a.message_id JOIN tickets t ON t.id=m.ticket_id WHERE a.id=$1`},
+	{regexp.MustCompile(`^/api/projects/(\d+)(?:/|$)`), access.Boards, `SELECT id, false FROM projects WHERE id=$1`},
+	{regexp.MustCompile(`^/api/issues/(\d+)(?:/|$)`), access.Boards, `SELECT project_id, false FROM issues WHERE id=$1`},
+	{regexp.MustCompile(`^/api/issues/by-key/([^/]+)$`), access.Boards, `SELECT id, false FROM projects WHERE upper(key) = upper(split_part($1::text, '-', 1))`},
+	{regexp.MustCompile(`^/api/columns/(\d+)(?:/|$)`), access.Boards, `SELECT project_id, false FROM board_columns WHERE id=$1`},
+	{regexp.MustCompile(`^/api/sprints/(\d+)(?:/|$)`), access.Boards, `SELECT project_id, false FROM sprints WHERE id=$1`},
+	{regexp.MustCompile(`^/api/checklist/(\d+)(?:/|$)`), access.Boards, `SELECT i.project_id, false FROM issue_checklist c JOIN issues i ON i.id=c.issue_id WHERE c.id=$1`},
+	{regexp.MustCompile(`^/api/comments/(\d+)(?:/|$)`), access.Boards, `SELECT i.project_id, false FROM issue_comments c JOIN issues i ON i.id=c.issue_id WHERE c.id=$1`},
+	{regexp.MustCompile(`^/api/kb/spaces/(\d+)(?:/|$)`), access.KB, `SELECT id, kind='journal' FROM spaces WHERE id=$1`},
+	{regexp.MustCompile(`^/api/kb/pages/(\d+)(?:/|$)`), access.KB, `SELECT s.id, s.kind='journal' FROM pages p JOIN spaces s ON s.id=p.space_id WHERE p.id=$1`},
+	{regexp.MustCompile(`^/api/kb/shares/(\d+)(?:/|$)`), access.KB, `SELECT s.id, s.kind='journal' FROM share_links l JOIN pages p ON p.id=l.page_id JOIN spaces s ON s.id=p.space_id WHERE l.id=$1`},
+	{regexp.MustCompile(`^/api/kb/assets/(\d+)(?:/|$)`), access.KB, `SELECT s.id, s.kind='journal' FROM page_assets a JOIN pages p ON p.id=a.page_id JOIN spaces s ON s.id=p.space_id WHERE a.id=$1`},
+}
+
+// Gate enforces roles, module access and item scopes for every /api/ route
+// in one place, so a new endpoint is protected by its path rather than by
+// remembering to add a check. It runs after the session middleware, and
+// puts the person's scope in the context for list queries.
+func (h *Handler) Gate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s := FromContext(r.Context())
 		if s == nil || !s.MFAPassed || !strings.HasPrefix(r.URL.Path, "/api/") {
 			next.ServeHTTP(w, r)
 			return
 		}
-		seg, rest, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/api/"), "/")
-		write := r.Method != http.MethodGet && r.Method != http.MethodHead
 		u := s.User
+		if !u.IsAdmin() {
+			r = r.WithContext(access.With(r.Context(), &access.Scope{Limits: u.Scopes, Modules: u.EffectiveModules()}))
+		}
+		seg, _, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/api/"), "/")
+		write := r.Method != http.MethodGet && r.Method != http.MethodHead
 		if m, ok := routeModule[seg]; ok && !u.Can(m) {
+			httpx.Fail(w, r, errForbidden)
+			return
+		}
+		// Making a board task or a knowledge article from a ticket needs that module too.
+		if seg == "tickets" && ((strings.HasSuffix(r.URL.Path, "/issue") && !u.Can("boards")) || (strings.HasSuffix(r.URL.Path, "/article") && !u.Can("kb"))) {
 			httpx.Fail(w, r, errForbidden)
 			return
 		}
@@ -114,7 +156,7 @@ func Gate(next http.Handler) http.Handler {
 			case u.Role == RoleViewer:
 				httpx.Fail(w, r, errReadOnly)
 				return
-			case adminWrites[seg] && !u.IsAdmin():
+			case (adminWrites[seg] || adminPaths.MatchString(r.URL.Path)) && !u.IsAdmin():
 				httpx.Fail(w, r, errAdminOnly)
 				return
 			case seg == "tags" && r.Method != http.MethodPost && !u.IsAdmin():
@@ -123,9 +165,51 @@ func Gate(next http.Handler) http.Handler {
 				return
 			}
 		}
-		_ = rest
+		if !u.IsAdmin() {
+			if err := h.checkItem(r.Context(), u, r.URL.Path); err != nil {
+				httpx.Fail(w, r, err)
+				return
+			}
+		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// checkItem refuses a by-id path whose item lies outside the person's scope.
+// Out-of-scope items answer 404, as if they did not exist.
+func (h *Handler) checkItem(ctx context.Context, u User, path string) error {
+	for _, rt := range itemRoutes {
+		m := rt.re.FindStringSubmatch(path)
+		if m == nil {
+			continue
+		}
+		var ref *int64
+		var journal bool
+		var key any = m[1]
+		if n, err := strconv.ParseInt(m[1], 10, 64); err == nil {
+			key = n
+		}
+		err := h.Svc.DB.QueryRow(ctx, rt.sql, key).Scan(&ref, &journal)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil // the handler answers 404
+		}
+		if err != nil {
+			return err
+		}
+		if journal {
+			// The journal is its own module, whatever spaces are picked.
+			if !u.Can("journal") {
+				return httpx.ErrNotFound
+			}
+			return nil
+		}
+		ids, limited := u.Scopes[rt.module]
+		if limited && (ref == nil || !slices.Contains(ids, *ref)) {
+			return httpx.ErrNotFound
+		}
+		return nil
+	}
+	return nil
 }
 
 // RequireAdmin wraps handlers only admins may call (reads included).
@@ -155,11 +239,15 @@ type Agent struct {
 	InviteSent  *time.Time `json:"invite_sent_at"`
 	InviteEnds  *time.Time `json:"invite_expires_at"`
 	CreatedAt   time.Time  `json:"created_at"`
+	// Scopes: modules narrowed to some items; missing means all.
+	Scopes map[string][]int64 `json:"scopes"`
 }
 
 const agentCols = `u.id, u.email, u.name, u.role, u.modules, u.status, u.totp_enabled, u.last_login_at,
 	(SELECT coalesce(nullif(b.name, ''), b.email) FROM users b WHERE b.id = u.invited_by),
-	t.created_at, t.expires_at, u.created_at`
+	t.created_at, t.expires_at, u.created_at, u.scoped,
+	(SELECT coalesce(jsonb_object_agg(module, ids), '{}') FROM (
+		SELECT module, array_agg(ref_id ORDER BY ref_id) AS ids FROM user_access WHERE user_id = u.id GROUP BY module) x)`
 
 const agentFrom = ` FROM users u LEFT JOIN LATERAL (
 	SELECT created_at, expires_at FROM user_tokens WHERE user_id = u.id AND purpose = 'invite' AND used_at IS NULL
@@ -167,10 +255,19 @@ const agentFrom = ` FROM users u LEFT JOIN LATERAL (
 
 func scanAgent(row pgx.Row) (Agent, error) {
 	var a Agent
+	var scoped []string
+	var ids map[string][]int64
 	err := row.Scan(&a.ID, &a.Email, &a.Name, &a.Role, &a.Modules, &a.Status, &a.TOTPEnabled, &a.LastLoginAt,
-		&a.InvitedBy, &a.InviteSent, &a.InviteEnds, &a.CreatedAt)
+		&a.InvitedBy, &a.InviteSent, &a.InviteEnds, &a.CreatedAt, &scoped, &ids)
 	if a.Modules == nil {
 		a.Modules = []string{}
+	}
+	a.Scopes = map[string][]int64{}
+	for _, m := range scoped {
+		a.Scopes[m] = ids[m]
+		if a.Scopes[m] == nil {
+			a.Scopes[m] = []int64{}
+		}
 	}
 	return a, err
 }
@@ -202,6 +299,9 @@ type AgentInput struct {
 	Name    string   `json:"name"`
 	Role    string   `json:"role"`
 	Modules []string `json:"modules"`
+	// Scopes narrows tickets/boards/kb to the listed ticket projects, boards
+	// or spaces. Leave a module out to give all of it.
+	Scopes map[string][]int64 `json:"scopes"`
 }
 
 func cleanModules(in []string) []string {
@@ -232,7 +332,87 @@ func (in *AgentInput) validate(creating bool) error {
 	if in.Role != RoleAdmin && len(in.Modules) == 0 {
 		return httpx.NewError(http.StatusBadRequest, "no_modules", "Give access to at least one module.")
 	}
+	clean := map[string][]int64{}
+	if in.Role != RoleAdmin {
+		for m, ids := range in.Scopes {
+			if !slices.Contains(access.Scopable, m) {
+				return httpx.NewError(http.StatusBadRequest, "invalid_scope", "Only tickets, boards and knowledge can be narrowed.")
+			}
+			if !slices.Contains(in.Modules, m) {
+				continue // no access to the module at all
+			}
+			out := []int64{}
+			for _, id := range ids {
+				if id > 0 && !slices.Contains(out, id) {
+					out = append(out, id)
+				}
+			}
+			if len(out) == 0 {
+				return httpx.NewError(http.StatusBadRequest, "empty_scope", "Pick at least one item, or give access to all of "+moduleLabel[m]+".")
+			}
+			slices.Sort(out)
+			clean[m] = out
+		}
+	}
+	in.Scopes = clean
 	return nil
+}
+
+var moduleLabel = map[string]string{access.Tickets: "Tickets", access.Boards: "Boards", access.KB: "Knowledge"}
+
+// scopeTable is where each narrowable module's items live.
+var scopeTable = map[string]string{access.Tickets: "ticket_projects", access.Boards: "projects", access.KB: "spaces"}
+
+// saveScopes replaces someone's narrowed access, checking every id exists.
+func saveScopes(ctx context.Context, tx pgx.Tx, userID int64, scopes map[string][]int64) error {
+	keys := []string{}
+	for m, ids := range scopes {
+		var n int
+		if err := tx.QueryRow(ctx, `SELECT count(*) FROM `+scopeTable[m]+` WHERE id = ANY($1)`, ids).Scan(&n); err != nil {
+			return err
+		}
+		if n != len(ids) {
+			return httpx.NewError(http.StatusBadRequest, "invalid_scope", "Some of the picked "+strings.ToLower(moduleLabel[m])+" items no longer exist. Reload and try again.")
+		}
+		keys = append(keys, m)
+	}
+	slices.Sort(keys)
+	if _, err := tx.Exec(ctx, `UPDATE users SET scoped=$2 WHERE id=$1`, userID, keys); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM user_access WHERE user_id=$1`, userID); err != nil {
+		return err
+	}
+	for m, ids := range scopes {
+		if _, err := tx.Exec(ctx, `INSERT INTO user_access (user_id, module, ref_id) SELECT $1, $2, unnest($3::bigint[])`, userID, m, ids); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// loadScopes reads the narrowed modules for a session.
+func (s *Service) loadScopes(ctx context.Context, userID int64, scoped []string) (map[string][]int64, error) {
+	out := map[string][]int64{}
+	for _, m := range scoped {
+		out[m] = []int64{}
+	}
+	rows, err := s.DB.Query(ctx, `SELECT module, ref_id FROM user_access WHERE user_id=$1 ORDER BY ref_id`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var m string
+		var id int64
+		if err := rows.Scan(&m, &id); err != nil {
+			return nil, err
+		}
+		if _, ok := out[m]; ok {
+			out[m] = append(out[m], id)
+		}
+	}
+	return out, rows.Err()
 }
 
 func newToken() (string, []byte, error) {
@@ -280,10 +460,13 @@ func (s *Service) InviteAgent(ctx context.Context, by *Session, in AgentInput) (
 			}
 			return err
 		}
+		if err := saveScopes(ctx, tx, id, in.Scopes); err != nil {
+			return err
+		}
 		if tok, err = s.issueToken(ctx, tx, id, by.UserID, "invite", inviteTTL); err != nil {
 			return err
 		}
-		return activity.Record(ctx, tx, "user", id, "invited", map[string]any{"by": by.UserID, "role": in.Role, "modules": in.Modules})
+		return activity.Record(ctx, tx, "user", id, "invited", map[string]any{"by": by.UserID, "role": in.Role, "modules": in.Modules, "scopes": in.Scopes})
 	})
 	if err != nil {
 		return Agent{}, "", err
@@ -352,8 +535,12 @@ func (s *Service) UpdateAgent(ctx context.Context, by *Session, id int64, in Age
 		if _, err := tx.Exec(ctx, `UPDATE users SET name=$2, role=$3, modules=$4, updated_at=now() WHERE id=$1`, id, in.Name, in.Role, in.Modules); err != nil {
 			return err
 		}
+		if err := saveScopes(ctx, tx, id, in.Scopes); err != nil {
+			return err
+		}
 		return activity.Record(ctx, tx, "user", id, "updated", map[string]any{"by": by.UserID,
-			"from": map[string]any{"role": target.Role, "modules": target.Modules}, "to": map[string]any{"role": in.Role, "modules": in.Modules}})
+			"from": map[string]any{"role": target.Role, "modules": target.Modules, "scopes": target.Scopes},
+			"to":   map[string]any{"role": in.Role, "modules": in.Modules, "scopes": in.Scopes}})
 	})
 	if err != nil {
 		return Agent{}, err

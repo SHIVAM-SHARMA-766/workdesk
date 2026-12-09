@@ -9,3 +9,5 @@ web/dist/*
 .dev-master-key
 /data/
 web/public/fonts/
+
+/e2e/.state/

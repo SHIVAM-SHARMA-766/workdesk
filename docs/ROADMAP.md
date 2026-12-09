@@ -179,7 +179,10 @@ Direction: a professional, self-hosted ticket and task product (one company, man
 - [ ] Interview CRM becomes a "Job hunt" board (company per task, linked tickets from 3 mailboxes, KB page per company)
 - [ ] Calendar in the left rail (meetings)
 - [ ] Hide write controls for viewers in the UI (the API already refuses)
-- [ ] Client scoping: limit an agent to some ticket projects (clients)
+- [x] Item scopes: limit an agent to some ticket projects (clients), boards and knowledge spaces; enforced on every list and by-id endpoint (2026-12-09)
+- [x] Browser checks live in the repo (`e2e/`), not in a scratch folder
+- [ ] Saved views and the journal are shared by everyone today: make "My views" and daily logs per person
+- [ ] Time entries list across scopes (time logs on items outside a person's scope)
 
 ## Polish pass B — Small gaps
 - [x] Knowledge images: paste, drag & drop or toolbar upload; large photos shrunk to 2400 px in the browser, HEIC/BMP converted; type checked against the bytes on the server; click to zoom; shared pages serve their own images through the share link (2026-12-09)

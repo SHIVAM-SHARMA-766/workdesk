@@ -19,8 +19,8 @@ func (s *Service) Search(ctx context.Context, q string, limit int) ([]search.Res
 		ts_rank(i.search, to_tsquery('simple', $1)) + CASE WHEN upper(p.key || '-' || i.number) = upper($2) THEN 5 ELSE 0 END
 		  - CASE WHEN i.completed_at IS NOT NULL THEN 0.05 ELSE 0 END
 		FROM issues i JOIN projects p ON p.id = i.project_id
-		WHERE NOT p.archived AND (i.search @@ to_tsquery('simple', $1) OR upper(p.key || '-' || i.number) = upper($2))
-		ORDER BY 5 DESC LIMIT $3`, tq, q, limit)
+		WHERE NOT p.archived AND ($4::bigint[] IS NULL OR i.project_id = ANY($4)) AND (i.search @@ to_tsquery('simple', $1) OR upper(p.key || '-' || i.number) = upper($2))
+		ORDER BY 5 DESC LIMIT $3`, tq, q, limit, scopeArg(ctx))
 	if err != nil {
 		return nil, err
 	}

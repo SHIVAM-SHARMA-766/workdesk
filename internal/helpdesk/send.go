@@ -12,6 +12,7 @@ import (
 	"io"
 	"net"
 	netmail "net/mail"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -21,6 +22,7 @@ import (
 	"github.com/emersion/go-smtp"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/access"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/activity"
 )
 
@@ -390,6 +392,9 @@ func (s *Service) Compose(ctx context.Context, in ComposeInput) (int64, error) {
 	mb, err := s.Mailbox(ctx, in.MailboxID)
 	if err != nil {
 		return 0, err
+	}
+	if ids, limited := access.LimitFor(ctx, access.Tickets); limited && (mb.ProjectID == nil || !slices.Contains(ids, *mb.ProjectID)) {
+		return 0, fmt.Errorf("%w: you cannot send from this mailbox; its tickets belong to a project you do not have", ErrInvalidPatch)
 	}
 	to, err := parseAddrs(in.To)
 	if err != nil {

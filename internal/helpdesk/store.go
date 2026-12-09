@@ -96,7 +96,8 @@ func (s *Service) password(m *Mailbox) (string, error) {
 }
 
 func (s *Service) Mailboxes(ctx context.Context) ([]*Mailbox, error) {
-	rows, err := s.DB.Query(ctx, `SELECT `+mailboxCols+` FROM mailboxes ORDER BY id`)
+	// People limited to some projects see only the mailboxes feeding them.
+	rows, err := s.DB.Query(ctx, `SELECT `+mailboxCols+` FROM mailboxes WHERE ($1::bigint[] IS NULL OR project_id = ANY($1)) ORDER BY id`, scopeArg(ctx))
 	if err != nil {
 		return nil, err
 	}

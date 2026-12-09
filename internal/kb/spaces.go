@@ -36,11 +36,20 @@ func (s *Service) Spaces(ctx context.Context) ([]Space, error) {
 	if err := s.ensureDefaults(ctx); err != nil {
 		return nil, err
 	}
-	rows, err := s.DB.Query(ctx, spaceSelect+` ORDER BY CASE s.kind WHEN 'normal' THEN 0 WHEN 'journal' THEN 1 ELSE 2 END, s.position, lower(s.name)`)
+	scope, journal := spaceScope(ctx)
+	rows, err := s.DB.Query(ctx, spaceSelect+` WHERE `+spaceVisible("s", "$1", "$2")+` ORDER BY CASE s.kind WHEN 'normal' THEN 0 WHEN 'journal' THEN 1 ELSE 2 END, s.position, lower(s.name)`, scope, journal)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Space, error) { return scanSpace(r) })
+}
+
+// spaceAllowed reports whether the person may open (and write in) a space.
+func (s *Service) spaceAllowed(ctx context.Context, spaceID int64) (bool, error) {
+	scope, journal := spaceScope(ctx)
+	var ok bool
+	err := s.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM spaces s WHERE s.id=$3 AND `+spaceVisible("s", "$1", "$2")+`)`, scope, journal, spaceID).Scan(&ok)
+	return ok, err
 }
 
 func (s *Service) Space(ctx context.Context, id int64) (Space, error) {

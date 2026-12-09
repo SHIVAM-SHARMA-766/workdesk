@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/activity"
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/access"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/entity"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/platform/httpx"
 )
@@ -64,6 +65,11 @@ func (s *Service) For(ctx context.Context, typ string, id int64) ([]Link, error)
 	}
 	out := make([]Link, 0, len(items))
 	for _, l := range items {
+		if ok, err := s.visible(ctx, l.Type, l.EntityID); err != nil {
+			return nil, err
+		} else if !ok {
+			continue // outside the person's modules or scope
+		}
 		label, href, err := s.Entities.Resolve(ctx, l.Type, l.EntityID)
 		if errors.Is(err, entity.ErrNotFound) {
 			continue // dangling (record deleted)
@@ -140,4 +146,42 @@ func (h *Handler) delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// visible applies module access and item scopes to the far end of a link, so
+// a link never reveals a ticket, task or page the person cannot open.
+func (s *Service) visible(ctx context.Context, typ string, id int64) (bool, error) {
+	sc := access.From(ctx)
+	if sc == nil {
+		return true, nil
+	}
+	var module, sql string
+	switch typ {
+	case "ticket":
+		module, sql = access.Tickets, `SELECT coalesce(project_id, 0) FROM tickets WHERE id=$1`
+	case "issue":
+		module, sql = access.Boards, `SELECT project_id FROM issues WHERE id=$1`
+	case "page":
+		module, sql = access.KB, `SELECT CASE WHEN s.kind = 'journal' THEN -1 ELSE s.id END FROM pages p JOIN spaces s ON s.id = p.space_id WHERE p.id=$1`
+	case "drawing":
+		return sc.Can("canvas"), nil
+	case "contact", "company", "application":
+		return sc.Can("contacts"), nil
+	default:
+		return true, nil
+	}
+	if !sc.Can(module) {
+		return false, nil
+	}
+	var ref int64
+	if err := s.DB.QueryRow(ctx, sql, id).Scan(&ref); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return true, nil // dangling: Resolve drops it
+		}
+		return false, err
+	}
+	if ref == -1 {
+		return sc.Can("journal"), nil
+	}
+	return sc.Allows(module, ref), nil
 }

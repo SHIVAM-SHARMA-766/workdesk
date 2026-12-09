@@ -13,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/access"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/activity"
 )
 
@@ -113,9 +114,13 @@ type ListFilter struct {
 	Query      string
 	TagID      int64
 	MailboxIDs []int64 // any of these mailboxes
-	TagIDs     []int64 // carries any of these tags
-	Cursor     string
-	Limit      int
+	// Scope limits the list to the person's ticket projects (set from the
+	// request context by ListTickets and CountTickets).
+	Scope  []int64
+	Scoped bool
+	TagIDs []int64 // carries any of these tags
+	Cursor string
+	Limit  int
 }
 
 type ListResult struct {
@@ -180,6 +185,9 @@ func filterSQL(f ListFilter, arg func(any) string) []string {
 		where = "true"
 	}
 	conds := []string{where}
+	if f.Scoped {
+		conds = append(conds, "t.project_id = ANY("+arg(f.Scope)+")")
+	}
 	if f.MailboxID != 0 {
 		conds = append(conds, "t.mailbox_id = "+arg(f.MailboxID))
 	}
@@ -272,6 +280,7 @@ func argList() (*[]any, func(any) string) {
 
 // CountTickets counts the tickets a filter matches (cursor and sort ignored).
 func (s *Service) CountTickets(ctx context.Context, f ListFilter) (int, error) {
+	f.Scope, f.Scoped = access.LimitFor(ctx, access.Tickets)
 	args, arg := argList()
 	conds := filterSQL(f, arg)
 	var n int
@@ -280,6 +289,7 @@ func (s *Service) CountTickets(ctx context.Context, f ListFilter) (int, error) {
 }
 
 func (s *Service) ListTickets(ctx context.Context, f ListFilter) (*ListResult, error) {
+	f.Scope, f.Scoped = access.LimitFor(ctx, access.Tickets)
 	if f.Limit <= 0 || f.Limit > 100 {
 		f.Limit = 50
 	}
@@ -341,9 +351,10 @@ func (s *Service) ListTickets(ctx context.Context, f ListFilter) (*ListResult, e
 // Counts returns unread-ish counters for the sidebar.
 func (s *Service) Counts(ctx context.Context) (map[string]int, error) {
 	out := map[string]int{}
+	scope := scopeArg(ctx)
 	for _, v := range []string{"inbox", "pending", "snoozed", "updates", "overdue", "active", "resolved", "all", "spam"} {
 		var n int
-		if err := s.DB.QueryRow(ctx, `SELECT count(*) FROM tickets t WHERE `+views[v]).Scan(&n); err != nil {
+		if err := s.DB.QueryRow(ctx, `SELECT count(*) FROM tickets t WHERE (`+views[v]+`) AND ($1::bigint[] IS NULL OR t.project_id = ANY($1))`, scope).Scan(&n); err != nil {
 			return nil, err
 		}
 		out[v] = n
@@ -563,7 +574,7 @@ func transfer(ctx context.Context, tx pgx.Tx, id int64, projectID, groupID *int6
 			return fmt.Errorf("%w: a ticket always belongs to a project", ErrInvalidPatch)
 		}
 		var name string
-		if err := tx.QueryRow(ctx, `SELECT name FROM ticket_projects WHERE id=$1`, *projectID).Scan(&name); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT name FROM ticket_projects WHERE id=$1`, *projectID).Scan(&name); err != nil || !access.AllowsIn(ctx, access.Tickets, *projectID) {
 			return fmt.Errorf("%w: unknown project", ErrInvalidPatch)
 		}
 		newProject = projectID

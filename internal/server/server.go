@@ -45,7 +45,7 @@ type Deps struct {
 	Search   map[string]search.Searcher
 	// Mailer sends invitations and resets; defaults to the helpdesk's system mailbox.
 	Mailer auth.Mailer
-	Web      fs.FS // built SPA; nil in API-only mode
+	Web    fs.FS // built SPA; nil in API-only mode
 }
 
 func New(d Deps) http.Handler {
@@ -137,7 +137,7 @@ func New(d Deps) http.Handler {
 	}
 
 	// Gate (roles and module access) runs innermost, after the session is known.
-	return httpx.Chain(auth.Gate(mux),
+	return httpx.Chain(authH.Gate(mux),
 		httpx.Base(d.Cfg.TrustedProxies),
 		httpx.AllowIPs(d.Cfg.AllowedIPs),
 		httpx.SecurityHeaders,

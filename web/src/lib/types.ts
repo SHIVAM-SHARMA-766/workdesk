@@ -16,13 +16,18 @@ export interface Agent {
   invite_sent_at: string | null
   invite_expires_at: string | null
   created_at: string
+  scopes: Scopes
 }
+
+// Modules narrowed to some items: ticket project, board or space ids.
+// A module left out is unrestricted.
+export type Scopes = Partial<Record<'tickets' | 'boards' | 'kb', number[]>>
 
 export interface InviteResult { agent: Agent; invite_url: string; mail_sent: boolean; mail_error?: string }
 
 export interface Me {
   state: AuthState
-  user?: { id: number; email: string; name: string; role: Role; modules: Module[]; totp_enabled: boolean }
+  user?: { id: number; email: string; name: string; role: Role; modules: Module[]; totp_enabled: boolean; scopes: Scopes }
   recovery_codes_remaining?: number
 }
 

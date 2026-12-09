@@ -1,0 +1,62 @@
+// Package access carries what the signed-in person may see inside each
+// module (which ticket projects, boards and knowledge spaces) through the
+// request context, so every module can narrow its queries the same way.
+package access
+
+import (
+	"context"
+	"slices"
+)
+
+// Modules that can be narrowed to some items.
+const (
+	Tickets = "tickets" // ticket_projects.id
+	Boards  = "boards"  // projects.id (board projects)
+	KB      = "kb"      // spaces.id
+)
+
+var Scopable = []string{Tickets, Boards, KB}
+
+// Scope lists the allowed ids per module. A module missing from the map is
+// unrestricted. A nil *Scope (admins, background jobs, tests) allows all.
+type Scope struct {
+	Limits map[string][]int64
+	// Modules the person can open at all (tickets, boards, kb, canvas,
+	// contacts, journal); nil means every module.
+	Modules []string
+}
+
+// Can reports whether a module is open to the person at all.
+func (s *Scope) Can(module string) bool {
+	return s == nil || s.Modules == nil || slices.Contains(s.Modules, module)
+}
+
+type ctxKey struct{}
+
+func With(ctx context.Context, s *Scope) context.Context { return context.WithValue(ctx, ctxKey{}, s) }
+
+func From(ctx context.Context) *Scope { s, _ := ctx.Value(ctxKey{}).(*Scope); return s }
+
+// Limit returns the allowed ids and true when the module is narrowed.
+func (s *Scope) Limit(module string) ([]int64, bool) {
+	if s == nil || s.Limits == nil {
+		return nil, false
+	}
+	ids, ok := s.Limits[module]
+	if ok && ids == nil {
+		ids = []int64{}
+	}
+	return ids, ok
+}
+
+// Allows reports whether one item is visible.
+func (s *Scope) Allows(module string, id int64) bool {
+	ids, limited := s.Limit(module)
+	return !limited || slices.Contains(ids, id)
+}
+
+// LimitFor is Limit read straight from a context.
+func LimitFor(ctx context.Context, module string) ([]int64, bool) { return From(ctx).Limit(module) }
+
+// AllowsIn is Allows read straight from a context.
+func AllowsIn(ctx context.Context, module string, id int64) bool { return From(ctx).Allows(module, id) }

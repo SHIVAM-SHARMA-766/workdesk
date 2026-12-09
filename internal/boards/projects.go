@@ -90,7 +90,7 @@ func scanProject(row pgx.Row) (Project, error) {
 }
 
 func (s *Service) Projects(ctx context.Context, includeArchived bool) ([]Project, error) {
-	rows, err := s.DB.Query(ctx, projectSelect+` WHERE $1 OR NOT p.archived ORDER BY p.archived, lower(p.name)`, includeArchived)
+	rows, err := s.DB.Query(ctx, projectSelect+` WHERE ($1 OR NOT p.archived) AND ($2::bigint[] IS NULL OR p.id = ANY($2)) ORDER BY p.archived, lower(p.name)`, includeArchived, scopeArg(ctx))
 	if err != nil {
 		return nil, err
 	}

@@ -83,7 +83,9 @@ func (s *Service) Page(ctx context.Context, id int64) (Page, error) {
 
 // PageByTitle resolves a [[wiki link]] target (case-insensitive, oldest wins).
 func (s *Service) PageByTitle(ctx context.Context, title string) (Page, error) {
-	return scanPage(s.DB.QueryRow(ctx, `SELECT `+pageCols+` FROM pages WHERE lower(title)=lower($1) ORDER BY id LIMIT 1`, strings.TrimSpace(title)))
+	scope, journal := spaceScope(ctx)
+	return scanPage(s.DB.QueryRow(ctx, `SELECT `+pageCols+` FROM pages WHERE lower(title)=lower($1)
+		AND space_id IN (SELECT s.id FROM spaces s WHERE `+spaceVisible("s", "$2", "$3")+`) ORDER BY id LIMIT 1`, strings.TrimSpace(title), scope, journal))
 }
 
 type TreeNode struct {
@@ -274,6 +276,12 @@ func (s *Service) CreatePage(ctx context.Context, in PageInput) (Page, error) {
 }
 
 func (s *Service) insertPage(ctx context.Context, tx pgx.Tx, spaceID int64, parentID *int64, title, body string, daily *string, source string) (int64, error) {
+	// Every new page (create, clip, daily log, ticket article) lands in a space the person can open.
+	if ok, err := s.spaceAllowed(ctx, spaceID); err != nil {
+		return 0, err
+	} else if !ok {
+		return 0, invalid("you do not have access to that space")
+	}
 	if parentID != nil && *parentID == 0 {
 		parentID = nil
 	}
@@ -334,6 +342,11 @@ func (s *Service) UpdatePage(ctx context.Context, id int64, in PageInput) (Page,
 		}
 		spaceID, parentID := cur.SpaceID, cur.ParentID
 		if in.SpaceID != nil && *in.SpaceID != cur.SpaceID {
+			if ok, err := s.spaceAllowed(ctx, *in.SpaceID); err != nil {
+				return err
+			} else if !ok {
+				return invalid("you do not have access to that space")
+			}
 			spaceID, parentID = *in.SpaceID, nil
 			// Children move with their parent.
 			if _, err := tx.Exec(ctx, `WITH RECURSIVE sub AS (SELECT id FROM pages WHERE parent_id=$1
@@ -492,8 +505,9 @@ func (s *Service) Detail(ctx context.Context, id int64) (*PageDetail, error) {
 	if d.Children, err = refs(`SELECT id, title, space_id FROM pages WHERE parent_id=$1 ORDER BY position, lower(title)`, id); err != nil {
 		return nil, err
 	}
+	scope, journal := spaceScope(ctx)
 	if d.Backlinks, err = refs(`SELECT DISTINCT p.id, p.title, p.space_id FROM page_links l JOIN pages p ON p.id = l.src_page_id
-		WHERE l.dst_page_id=$1 ORDER BY p.title`, id); err != nil {
+		WHERE l.dst_page_id=$1 AND p.space_id IN (SELECT s.id FROM spaces s WHERE `+spaceVisible("s", "$2", "$3")+`) ORDER BY p.title`, id, scope, journal); err != nil {
 		return nil, err
 	}
 	rows, err := s.DB.Query(ctx, `SELECT dst_title, dst_page_id FROM page_links WHERE src_page_id=$1`, id)

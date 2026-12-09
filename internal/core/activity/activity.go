@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/access"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/platform/httpx"
 )
 
@@ -77,6 +78,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 			eid = &id
 		}
 	}
+	sc := access.From(r.Context())
 	restricted, self := false, int64(0)
 	if h.Viewer != nil {
 		uid, admin := h.Viewer(r)
@@ -89,7 +91,18 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		  AND ($3::bigint IS NULL OR id < $3)
 		  AND (NOT $5 OR entity_type <> 'settings')
 		  AND (NOT $5 OR entity_type <> 'user' OR entity_id = $6)
-		ORDER BY id DESC LIMIT $4`, etype, eid, before, limit, restricted, self)
+		  -- Module access and item scopes (ticket projects, boards, spaces).
+		  AND (entity_type <> 'ticket' OR ($7 AND ($8::bigint[] IS NULL OR entity_id IN (SELECT id FROM tickets WHERE project_id = ANY($8)))))
+		  AND (entity_type NOT IN ('issue', 'project', 'sprint') OR ($9 AND ($10::bigint[] IS NULL OR
+		       (entity_type = 'issue' AND entity_id IN (SELECT id FROM issues WHERE project_id = ANY($10))) OR
+		       (entity_type = 'project' AND entity_id = ANY($10)) OR
+		       (entity_type = 'sprint' AND entity_id IN (SELECT id FROM sprints WHERE project_id = ANY($10))))))
+		  AND (entity_type <> 'page' OR ($11 AND ($12::bigint[] IS NULL OR entity_id IN (SELECT id FROM pages WHERE space_id = ANY($12)))))
+		  AND (entity_type <> 'drawing' OR $13)
+		  AND (entity_type NOT IN ('contact', 'company', 'application') OR $14)
+		ORDER BY id DESC LIMIT $4`, etype, eid, before, limit, restricted, self,
+		sc.Can("tickets"), limitArg(sc, access.Tickets), sc.Can("boards"), limitArg(sc, access.Boards),
+		sc.Can("kb"), limitArg(sc, access.KB), sc.Can("canvas"), sc.Can("contacts"))
 	if err != nil {
 		httpx.Fail(w, r, err)
 		return
@@ -104,4 +117,11 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.JSON(w, http.StatusOK, map[string]any{"items": events})
+}
+
+func limitArg(sc *access.Scope, module string) []int64 {
+	if ids, ok := sc.Limit(module); ok {
+		return ids
+	}
+	return nil
 }

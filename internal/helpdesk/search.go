@@ -19,9 +19,9 @@ func (s *Service) Search(ctx context.Context, q string, limit int) ([]search.Res
 		  + coalesce((SELECT max(ts_rank(m.search, to_tsquery('simple', $1))) * 0.5 FROM messages m WHERE m.ticket_id = t.id), 0)
 		  - CASE WHEN t.automated THEN 0.2 ELSE 0 END
 		FROM tickets t
-		WHERE t.status <> 'spam' AND (t.search @@ to_tsquery('simple', $1)
+		WHERE t.status <> 'spam' AND ($3::bigint[] IS NULL OR t.project_id = ANY($3)) AND (t.search @@ to_tsquery('simple', $1)
 		   OR EXISTS (SELECT 1 FROM messages m WHERE m.ticket_id = t.id AND m.search @@ to_tsquery('simple', $1)))
-		ORDER BY 4 DESC, t.last_message_at DESC LIMIT $2`, tq, limit)
+		ORDER BY 4 DESC, t.last_message_at DESC LIMIT $2`, tq, limit, scopeArg(ctx))
 	if err != nil {
 		return nil, err
 	}

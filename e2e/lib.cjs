@@ -1,0 +1,86 @@
+// Shared helpers for the browser end-to-end checks (see README.md).
+const crypto = require('crypto')
+const fs = require('fs')
+const path = require('path')
+const { chromium } = require(process.env.PLAYWRIGHT_CORE || 'playwright-core')
+
+const BASE = process.env.BASE || 'http://127.0.0.1:18080'
+const STATE = process.env.E2E_STATE || path.join(__dirname, '.state')
+const SECRET_FILE = path.join(STATE, 'owner-totp.txt')
+
+function b32(s) {
+  const a = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
+  let bits = ''
+  const out = []
+  for (const c of s.toUpperCase().replace(/[^A-Z2-7]/g, '')) bits += a.indexOf(c).toString(2).padStart(5, '0')
+  for (let i = 0; i + 8 <= bits.length; i += 8) out.push(parseInt(bits.slice(i, i + 8), 2))
+  return Buffer.from(out)
+}
+function totp(secret) {
+  const ctr = Buffer.alloc(8)
+  ctr.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000)))
+  const h = crypto.createHmac('sha1', b32(secret)).update(ctr).digest()
+  const o = h[h.length - 1] & 15
+  return String((h.readUInt32BE(o) & 0x7fffffff) % 1e6).padStart(6, '0')
+}
+// The server refuses a code twice, so wait for a fresh 30-second window.
+const freshWindow = () => new Promise((r) => setTimeout(r, (30 - (Date.now() / 1000) % 30) * 1000 + 300))
+
+async function launch() {
+  return chromium.launch({ executablePath: process.env.CHROMIUM || '/usr/bin/chromium', headless: true })
+}
+
+// Signs a page in with password + TOTP. On a first sign-in it sets up 2FA and
+// keeps the secret in .state/ (never committed) for the next run.
+async function signIn(page, { email, password, secretFile = SECRET_FILE } = {}) {
+  email = email || process.env.EMAIL
+  password = password || process.env.PASSWORD
+  await page.goto(BASE)
+  await page.fill('#email', email)
+  await page.fill('#password', password)
+  await page.click('button:has-text("Continue")')
+  await page.waitForSelector('#code, input[autocomplete=one-time-code]')
+  if (await page.locator('text=Set up two-factor authentication').count()) {
+    const secret = (await page.locator('code').first().textContent()).trim()
+    fs.mkdirSync(path.dirname(secretFile), { recursive: true })
+    fs.writeFileSync(secretFile, secret, { mode: 0o600 })
+    await freshWindow()
+    await page.fill('#code', totp(secret))
+    await page.click('button:has-text("Enable 2FA")')
+    await page.waitForSelector('text=Save your recovery codes')
+    await page.click('label:has-text("I have saved") input')
+    await page.click('button:has-text("Continue to workdesk")')
+  } else {
+    const secret = fs.readFileSync(secretFile, 'utf8').trim()
+    await freshWindow()
+    await page.fill('input[autocomplete=one-time-code]', totp(secret))
+    await page.click('button:has-text("Verify")')
+  }
+  await page.waitForSelector('nav[aria-label=Main]')
+}
+
+// fetch from inside the signed-in page (cookies + CSRF header).
+const api = (page, method, p, body) => page.evaluate(async ([m, p, b]) => {
+  const r = await fetch(p, { method: m, headers: { 'X-Workdesk': '1', 'Content-Type': 'application/json' }, body: b ? JSON.stringify(b) : undefined })
+  return { status: r.status, body: r.status === 204 ? null : await r.json().catch(() => null) }
+}, [method, p, body])
+
+function run(name, fn) {
+  ;(async () => {
+    const browser = await launch()
+    const errs = []
+    try {
+      await fn({ browser, errs, step: (s) => console.log('STEP', s) })
+      if (errs.length) throw new Error('page errors: ' + errs.join(' | '))
+      console.log('ALL OK', name)
+    } catch (e) {
+      const at = (e.stack || '').split('\n').find((l) => /e2e\/(?!lib)/.test(l)) || ''
+      console.log('FAIL', name, e.message.split('\n')[0], at.trim())
+      process.exitCode = 1
+    } finally {
+      await browser.close()
+    }
+  })()
+}
+
+module.exports = { BASE, STATE, totp, freshWindow, launch, signIn, api, run }

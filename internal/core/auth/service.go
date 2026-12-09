@@ -52,6 +52,9 @@ type User struct {
 	Role        string   `json:"role"`
 	Modules     []string `json:"modules"`
 	TOTPEnabled bool     `json:"totp_enabled"`
+	// Scopes narrows modules to some items (ticket projects, boards, spaces);
+	// a module not in the map is unrestricted.
+	Scopes map[string][]int64 `json:"scopes"`
 }
 
 type Session struct {
@@ -229,11 +232,12 @@ func (s *Service) Lookup(ctx context.Context, token string) (*Session, error) {
 		expires  time.Time
 	)
 	var status string
+	var scoped []string
 	err := s.DB.QueryRow(ctx, `SELECT s.id, s.user_id, s.mfa_passed, s.last_seen_at, s.expires_at, u.email, u.totp_enabled,
-		u.name, u.role, u.modules, u.status
+		u.name, u.role, u.modules, u.status, u.scoped
 		FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash=$1`, h[:]).
 		Scan(&sess.ID, &sess.UserID, &sess.MFAPassed, &lastSeen, &expires, &sess.User.Email, &sess.User.TOTPEnabled,
-			&sess.User.Name, &sess.User.Role, &sess.User.Modules, &status)
+			&sess.User.Name, &sess.User.Role, &sess.User.Modules, &status, &scoped)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -249,6 +253,12 @@ func (s *Service) Lookup(ctx context.Context, token string) (*Session, error) {
 		_, _ = s.DB.Exec(ctx, `UPDATE sessions SET last_seen_at=$2 WHERE id=$1`, sess.ID, now)
 	}
 	sess.User.ID = sess.UserID
+	sess.User.Scopes = map[string][]int64{}
+	if len(scoped) > 0 && !sess.User.IsAdmin() {
+		if sess.User.Scopes, err = s.loadScopes(ctx, sess.UserID, scoped); err != nil {
+			return nil, err
+		}
+	}
 	return &sess, nil
 }
 

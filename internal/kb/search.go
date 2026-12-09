@@ -14,9 +14,12 @@ func (s *Service) Search(ctx context.Context, q string, limit int) ([]search.Res
 	if tq == "" {
 		return nil, nil
 	}
+	scope, journal := spaceScope(ctx)
 	rows, err := s.DB.Query(ctx, `SELECT 'page', id, title, left(regexp_replace(body, '\s+', ' ', 'g'), 140), '',
 		ts_rank(search, to_tsquery('simple', $1)) + CASE WHEN lower(title) LIKE lower($2) || '%' THEN 1 ELSE 0 END
-		FROM pages WHERE search @@ to_tsquery('simple', $1) ORDER BY 6 DESC LIMIT $3`, tq, q, limit)
+		FROM pages WHERE search @@ to_tsquery('simple', $1)
+		  AND space_id IN (SELECT s.id FROM spaces s WHERE `+spaceVisible("s", "$4", "$5")+`)
+		ORDER BY 6 DESC LIMIT $3`, tq, q, limit, scope, journal)
 	if err != nil {
 		return nil, err
 	}
