@@ -2,7 +2,7 @@
 
 One feature at a time, production grade: no gaps in features, no shortcuts
 in UI/UX, tests (Go + browser) before it ships. Mirrored on the “Workdesk
-development” board (key WD) once Claude's agent account exists.
+development” board (key WD, desk.dev2ops.in/boards/4), updated with `node scripts/board.cjs` as the Claude agent.
 Status: todo · doing · done.
 
 ## WD-1 Ticket fields and Type (FEATURES: TM-08, TM-13, AD-09) — done 2026-12-09
