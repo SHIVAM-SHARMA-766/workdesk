@@ -241,12 +241,13 @@ type Agent struct {
 	InviteEnds  *time.Time `json:"invite_expires_at"`
 	CreatedAt   time.Time  `json:"created_at"`
 	// Scopes: modules narrowed to some items; missing means all.
-	Scopes map[string][]int64 `json:"scopes"`
+	Scopes      map[string][]int64 `json:"scopes"`
+	NotifyEmail bool               `json:"notify_email"`
 }
 
 const agentCols = `u.id, u.email, u.name, u.role, u.modules, u.status, u.totp_enabled, u.last_login_at,
 	(SELECT coalesce(nullif(b.name, ''), b.email) FROM users b WHERE b.id = u.invited_by),
-	t.created_at, t.expires_at, u.created_at, u.scoped,
+	t.created_at, t.expires_at, u.created_at, u.scoped, u.notify_email,
 	(SELECT coalesce(jsonb_object_agg(module, ids), '{}') FROM (
 		SELECT module, array_agg(ref_id ORDER BY ref_id) AS ids FROM user_access WHERE user_id = u.id GROUP BY module) x)`
 
@@ -259,7 +260,7 @@ func scanAgent(row pgx.Row) (Agent, error) {
 	var scoped []string
 	var ids map[string][]int64
 	err := row.Scan(&a.ID, &a.Email, &a.Name, &a.Role, &a.Modules, &a.Status, &a.TOTPEnabled, &a.LastLoginAt,
-		&a.InvitedBy, &a.InviteSent, &a.InviteEnds, &a.CreatedAt, &scoped, &ids)
+		&a.InvitedBy, &a.InviteSent, &a.InviteEnds, &a.CreatedAt, &scoped, &a.NotifyEmail, &ids)
 	if a.Modules == nil {
 		a.Modules = []string{}
 	}
@@ -303,6 +304,8 @@ type AgentInput struct {
 	// Scopes narrows tickets/boards/kb to the listed ticket projects, boards
 	// or spaces. Leave a module out to give all of it.
 	Scopes map[string][]int64 `json:"scopes"`
+	// NotifyEmail turns email copies of notifications on or off; nil keeps it.
+	NotifyEmail *bool `json:"notify_email"`
 }
 
 func cleanModules(in []string) []string {
@@ -453,8 +456,8 @@ func (s *Service) InviteAgent(ctx context.Context, by *Session, in AgentInput) (
 	var id int64
 	var tok string
 	err := pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
-		err := tx.QueryRow(ctx, `INSERT INTO users (email, password_hash, name, role, modules, status, invited_by)
-			VALUES ($1, '', $2, $3, $4, 'invited', $5) RETURNING id`, in.Email, in.Name, in.Role, in.Modules, by.UserID).Scan(&id)
+		err := tx.QueryRow(ctx, `INSERT INTO users (email, password_hash, name, role, modules, status, invited_by, notify_email)
+			VALUES ($1, '', $2, $3, $4, 'invited', $5, coalesce($6, true)) RETURNING id`, in.Email, in.Name, in.Role, in.Modules, by.UserID, in.NotifyEmail).Scan(&id)
 		if err != nil {
 			if strings.Contains(err.Error(), "users_email_key") {
 				return httpx.NewError(http.StatusConflict, "email_taken", "Someone with this email is already on the team.")
@@ -533,7 +536,8 @@ func (s *Service) UpdateAgent(ctx context.Context, by *Session, id int64, in Age
 		return Agent{}, httpx.NewError(http.StatusForbidden, "admin_peer", "Only the owner can make someone an admin.")
 	}
 	err = pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `UPDATE users SET name=$2, role=$3, modules=$4, updated_at=now() WHERE id=$1`, id, in.Name, in.Role, in.Modules); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE users SET name=$2, role=$3, modules=$4, notify_email=coalesce($5, notify_email), updated_at=now() WHERE id=$1`,
+			id, in.Name, in.Role, in.Modules, in.NotifyEmail); err != nil {
 			return err
 		}
 		if err := saveScopes(ctx, tx, id, in.Scopes); err != nil {
@@ -725,13 +729,20 @@ func (s *Service) CompleteReset(ctx context.Context, token, password string) err
 	})
 }
 
-// UpdateProfile lets anyone change their own display name.
-func (s *Service) UpdateProfile(ctx context.Context, sess *Session, name string) error {
-	name = strings.TrimSpace(name)
-	if name == "" || len([]rune(name)) > 80 {
-		return httpx.NewError(http.StatusBadRequest, "invalid_name", "Name must be 1–80 characters.")
+// UpdateProfile lets anyone change their own name and email notifications;
+// fields left nil stay as they are.
+func (s *Service) UpdateProfile(ctx context.Context, sess *Session, name *string, notifyEmail *bool) error {
+	if name != nil {
+		n := strings.TrimSpace(*name)
+		if n == "" || len([]rune(n)) > 80 {
+			return httpx.NewError(http.StatusBadRequest, "invalid_name", "Name must be 1–80 characters.")
+		}
+		name = &n
 	}
-	_, err := s.DB.Exec(ctx, `UPDATE users SET name=$2, updated_at=now() WHERE id=$1`, sess.UserID, name)
+	_, err := s.DB.Exec(ctx, `UPDATE users SET name=coalesce($2, name), notify_email=coalesce($3, notify_email), updated_at=now() WHERE id=$1`, sess.UserID, name, notifyEmail)
+	if err == nil && notifyEmail != nil {
+		_ = activity.Record(ctx, s.DB, "user", sess.UserID, "notify_email", map[string]any{"on": *notifyEmail})
+	}
 	return err
 }
 

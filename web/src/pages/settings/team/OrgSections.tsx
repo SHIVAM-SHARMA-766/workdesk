@@ -105,6 +105,7 @@ export function ProfileSection() {
           <Saved show={saved} />
         </div>
       </form>
+      <NotifySwitch />
       <section className="card p-5 text-sm">
         <h3 className="font-semibold">Role and access</h3>
         <p className="mt-2"><span className="text-zinc-500">Role:</span> {ROLE_LABEL[user.role]}</p>
@@ -115,5 +116,27 @@ export function ProfileSection() {
         <p className="mt-3 text-xs text-zinc-500">Only an admin can change your role or access. Password and two-factor live in <Link to="/settings/security" className="text-brand-600 hover:underline">Security</Link>.</p>
       </section>
     </div>
+  )
+}
+
+// Your own email notifications switch (saved at once).
+function NotifySwitch() {
+  const { user } = useAccess()
+  const refresh = useRefreshMe()
+  const save = useMutation({ mutationFn: (on: boolean) => patch('/api/auth/profile', { notify_email: on }), onSuccess: () => refresh() })
+  if (!user) return null
+  const on = save.isPending ? !!save.variables : user.notify_email
+  return (
+    <section className="card p-5">
+      <label className="flex cursor-pointer items-start justify-between gap-4">
+        <span>
+          <span className="block text-sm font-semibold">Email notifications</span>
+          <span className="mt-0.5 block text-xs text-zinc-500">Email me at {user.email} when a ticket or task is assigned to me. The bell in the top bar shows them either way.</span>
+        </span>
+        <input type="checkbox" role="switch" className="peer sr-only" checked={on} onChange={(e) => save.mutate(e.target.checked)} aria-label="Email notifications" />
+        <span className="relative mt-0.5 h-5 w-9 shrink-0 rounded-full bg-zinc-300 transition-colors after:absolute after:left-0.5 after:top-0.5 after:h-4 after:w-4 after:rounded-full after:bg-white after:shadow after:transition-transform peer-checked:bg-brand-600 peer-checked:after:translate-x-4 peer-focus-visible:ring-2 peer-focus-visible:ring-brand-500/40" />
+      </label>
+      <FormError error={save.error} />
+    </section>
   )
 }

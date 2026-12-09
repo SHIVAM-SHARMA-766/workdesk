@@ -52,6 +52,7 @@ type User struct {
 	Role        string   `json:"role"`
 	Modules     []string `json:"modules"`
 	TOTPEnabled bool     `json:"totp_enabled"`
+	NotifyEmail bool     `json:"notify_email"`
 	// Scopes narrows modules to some items (ticket projects, boards, spaces);
 	// a module not in the map is unrestricted.
 	Scopes map[string][]int64 `json:"scopes"`
@@ -234,10 +235,10 @@ func (s *Service) Lookup(ctx context.Context, token string) (*Session, error) {
 	var status string
 	var scoped []string
 	err := s.DB.QueryRow(ctx, `SELECT s.id, s.user_id, s.mfa_passed, s.last_seen_at, s.expires_at, u.email, u.totp_enabled,
-		u.name, u.role, u.modules, u.status, u.scoped
+		u.name, u.role, u.modules, u.status, u.scoped, u.notify_email
 		FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash=$1`, h[:]).
 		Scan(&sess.ID, &sess.UserID, &sess.MFAPassed, &lastSeen, &expires, &sess.User.Email, &sess.User.TOTPEnabled,
-			&sess.User.Name, &sess.User.Role, &sess.User.Modules, &status, &scoped)
+			&sess.User.Name, &sess.User.Role, &sess.User.Modules, &status, &scoped, &sess.User.NotifyEmail)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}

@@ -62,19 +62,20 @@ export function AgentEditor() {
   const [role, setRole] = useState<Exclude<Role, 'owner'>>('agent')
   const [modules, setModules] = useState<Module[]>(['tickets'])
   const [scopes, setScopes] = useState<Scopes>({})
+  const [notifyEmail, setNotifyEmail] = useState(true)
   const scopeItems = useScopeItems()
   const [result, setResult] = useState<InviteResult | null>(null)
   const [saved, setSaved] = useState(false)
   useEffect(() => {
     if (!a) return
-    setName(a.name); setEmail(a.email); setModules(a.modules); setScopes(a.scopes ?? {})
+    setName(a.name); setEmail(a.email); setModules(a.modules); setScopes(a.scopes ?? {}); setNotifyEmail(a.notify_email)
     if (a.role !== 'owner') setRole(a.role)
   }, [a?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const refresh = () => { qc.invalidateQueries({ queryKey: ['agents'] }); qc.invalidateQueries({ queryKey: ['agent', agentId] }); qc.invalidateQueries({ queryKey: ['activity', 'user', agentId] }) }
   // Only modules they have keep a scope; admins see everything.
   const sentScopes: Scopes = role === 'admin' ? {} : Object.fromEntries(Object.entries(scopes).filter(([m]) => modules.includes(m as Module)))
-  const body = { name, role, modules: role === 'admin' ? [] : modules, scopes: sentScopes }
+  const body = { name, role, modules: role === 'admin' ? [] : modules, scopes: sentScopes, notify_email: notifyEmail }
   const create = useMutation({
     mutationFn: () => post<InviteResult>('/api/agents', { ...body, email }),
     onSuccess: (r) => { qc.invalidateQueries({ queryKey: ['agents'] }); setResult(r) },
@@ -90,7 +91,7 @@ export function AgentEditor() {
   const locked = !!a && (a.role === 'owner' || a.id === user?.id || (a.role === 'admin' && !isOwner))
   const lockReason = !a ? '' : a.id === user?.id ? 'This is you. Another admin can change your role and access.' : a.role === 'owner' ? 'The owner’s account cannot be changed by others.' : 'Only the owner can change another admin.'
   const scopeKey = (sc: Scopes) => JSON.stringify(Object.entries(sc).map(([k, v]) => [k, [...(v ?? [])].sort((x, y) => x - y)]).sort())
-  const dirty = !!a && (name !== a.name || role !== a.role || (role !== 'admin' && (modules.slice().sort().join() !== a.modules.slice().sort().join() || scopeKey(sentScopes) !== scopeKey(a.scopes ?? {}))))
+  const dirty = !!a && (name !== a.name || role !== a.role || notifyEmail !== a.notify_email || (role !== 'admin' && (modules.slice().sort().join() !== a.modules.slice().sort().join() || scopeKey(sentScopes) !== scopeKey(a.scopes ?? {}))))
   const emptyScope = Object.values(sentScopes).some((v) => !v?.length)
   const valid = name.trim() !== '' && (role === 'admin' || (modules.length > 0 && !emptyScope)) && (!isNew || /\S+@\S+\.\S+/.test(email))
   const submit = (e: FormEvent) => { e.preventDefault(); if (isNew) create.mutate(); else save.mutate() }
@@ -187,6 +188,13 @@ export function AgentEditor() {
               {role !== 'admin' && modules.length === 0 && <p className="mt-1.5 text-xs text-red-600">Pick at least one module.</p>}
               {role === 'viewer' && <p className="mt-1.5 text-xs text-zinc-500">Viewers can read these modules but not change anything.</p>}
             </div>
+            <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-zinc-200 p-3">
+              <input type="checkbox" className="mt-0.5" checked={notifyEmail} onChange={(e) => setNotifyEmail(e.target.checked)} />
+              <span>
+                <span className="block text-sm font-medium">Email notifications</span>
+                <span className="block text-xs text-zinc-500">Email them when a ticket or task is assigned to them. They can change this in their profile.</span>
+              </span>
+            </label>
           </fieldset>
 
           <FormError error={create.error ?? save.error} />

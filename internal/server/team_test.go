@@ -247,6 +247,18 @@ func TestTeam(t *testing.T) {
 	if st != 204 {
 		t.Fatalf("viewer profile: %d", st)
 	}
+	// Email notifications: everyone switches their own; admins can for others.
+	st, _ = viewer.do("PATCH", "/api/auth/profile", map[string]any{"notify_email": false})
+	if st != 204 {
+		t.Fatalf("notify toggle: %d", st)
+	}
+	st, body = viewer.do("GET", "/api/auth/me", nil)
+	expect(t, st, 200, body, `"notify_email":false`)
+	expect(t, st, 200, body, `"name":"Victor"`) // name kept when only the switch changes
+	st, body = owner.do("PATCH", "/api/agents/"+itoa(inv.Agent.ID), map[string]any{"name": "Priya N", "role": "agent", "modules": []string{"tickets", "boards"}, "notify_email": false})
+	expect(t, st, 200, body, `"notify_email":false`)
+	st, body = owner.do("PATCH", "/api/agents/"+itoa(inv.Agent.ID), map[string]any{"name": "Priya N", "role": "agent", "modules": []string{"tickets", "boards"}})
+	expect(t, st, 200, body, `"notify_email":false`) // left out = unchanged
 
 	// Guards: nobody changes themselves or the owner; only the owner makes admins.
 	st, body = owner.do("PATCH", "/api/agents/1", map[string]any{"name": "Me", "role": "agent", "modules": []string{"tickets"}})

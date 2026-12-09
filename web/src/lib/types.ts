@@ -17,6 +17,7 @@ export interface Agent {
   invite_expires_at: string | null
   created_at: string
   scopes: Scopes
+  notify_email: boolean
 }
 
 // Modules narrowed to some items: ticket project, board or space ids.
@@ -27,7 +28,7 @@ export interface InviteResult { agent: Agent; invite_url: string; mail_sent: boo
 
 export interface Me {
   state: AuthState
-  user?: { id: number; email: string; name: string; role: Role; modules: Module[]; totp_enabled: boolean; scopes: Scopes }
+  user?: { id: number; email: string; name: string; role: Role; modules: Module[]; totp_enabled: boolean; scopes: Scopes; notify_email: boolean }
   recovery_codes_remaining?: number
 }
 

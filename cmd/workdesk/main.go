@@ -28,6 +28,7 @@ import (
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/entity"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/files"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/links"
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/notify"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/search"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/settings"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/timetrack"
@@ -173,6 +174,8 @@ func run(ctx context.Context, cfg *config.Config, args []string) error {
 			ProxyKey: deriveKey(cfg.MasterKey, "image-proxy"), Settings: &settings.Store{DB: pool}}
 		runner := helpdesk.NewRunner(hd, time.Minute)
 		go runner.Run(ctx)
+		// Email copies of notifications, from the primary mailbox.
+		go (&notify.Emailer{DB: pool, Mail: hd, PublicURL: cfg.PublicURL, OrgName: (&settings.Store{DB: pool}).OrgName}).Run(ctx)
 		bd := &boards.Service{DB: pool, Tickets: hd}
 		kbs := &kb.Service{DB: pool, Tickets: hd, IssueIDByKey: bd.IssueIDByKey, PublicURL: cfg.PublicURL, Files: hd.Files}
 		cv := &canvas.Service{DB: pool, Files: hd.Files}

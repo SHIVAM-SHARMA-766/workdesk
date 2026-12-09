@@ -242,13 +242,14 @@ func (h *Handler) cancelInvite(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) updateProfile(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Name string `json:"name"`
+		Name        *string `json:"name"`
+		NotifyEmail *bool   `json:"notify_email"`
 	}
 	if err := httpx.Decode(w, r, &in); err != nil {
 		httpx.Fail(w, r, err)
 		return
 	}
-	if err := h.Svc.UpdateProfile(r.Context(), FromContext(r.Context()), in.Name); err != nil {
+	if err := h.Svc.UpdateProfile(r.Context(), FromContext(r.Context()), in.Name, in.NotifyEmail); err != nil {
 		httpx.Fail(w, r, err)
 		return
 	}
