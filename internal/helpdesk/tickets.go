@@ -53,6 +53,8 @@ type Ticket struct {
 	Category       string     `json:"category"` // Gmail tab; "" = Primary
 	AssigneeID     *int64     `json:"assignee_id"`
 	AssigneeName   string     `json:"assignee_name"`
+	// Fields: values of ticket fields (Type and custom), by field id.
+	Fields map[string]any `json:"fields"`
 }
 
 type Attachment struct {
@@ -129,6 +131,11 @@ type ListFilter struct {
 	// Me is the caller (set from the request context by ListTickets and
 	// CountTickets) for the "mine" view and the "me" assignee.
 	Me int64
+	// Fields filters ticket fields: ?f<id>=choice,choice (dropdowns,
+	// multi-selects, "none") or yes/no (checkboxes). fieldKinds is filled in
+	// by ListTickets and CountTickets.
+	Fields     map[int64][]string
+	fieldKinds map[int64]string
 	// Scope limits the list to the person's ticket projects (set from the
 	// request context by ListTickets and CountTickets).
 	Scope  []int64
@@ -173,7 +180,7 @@ const ticketSelect = `SELECT t.id, t.mailbox_id, mb.email, mb.color, t.subject, 
 	          FROM entity_tags et JOIN tags tg ON tg.id = et.tag_id
 	          WHERE et.entity_type = 'ticket' AND et.entity_id = t.id), '[]'),
 	t.project_id, coalesce(pr.key, ''), coalesce(pr.name, ''), coalesce(pr.color, ''), t.group_id, coalesce(g.name, ''), coalesce(g.color, ''), t.category,
-	t.assignee_id, coalesce(nullif(au.name, ''), au.email, '')
+	t.assignee_id, coalesce(nullif(au.name, ''), au.email, ''), t.fields
 	FROM tickets t JOIN mailboxes mb ON mb.id = t.mailbox_id
 	LEFT JOIN ticket_projects pr ON pr.id = t.project_id LEFT JOIN ticket_groups g ON g.id = t.group_id
 	LEFT JOIN users au ON au.id = t.assignee_id`
@@ -184,7 +191,7 @@ func scanTicket(row pgx.Row) (Ticket, error) {
 	err := row.Scan(&t.ID, &t.MailboxID, &t.MailboxEmail, &t.MailboxColor, &t.Subject, &t.RequesterEmail, &t.RequesterName,
 		&t.Status, &t.Priority, &t.SnoozedUntil, &t.FollowUpAt, &t.SLADueAt, &t.Unread, &t.Automated, &t.MessageCount, &t.LastMessageAt, &t.CreatedAt,
 		&t.Snippet, &tags, &t.ProjectID, &t.ProjectKey, &t.ProjectName, &t.ProjectColor, &t.GroupID, &t.GroupName, &t.GroupColor, &t.Category,
-		&t.AssigneeID, &t.AssigneeName)
+		&t.AssigneeID, &t.AssigneeName, &t.Fields)
 	if err == nil {
 		err = json.Unmarshal(tags, &t.Tags)
 	}
@@ -209,6 +216,7 @@ func filterSQL(f ListFilter, arg func(any) string) []string {
 	if f.Scoped {
 		conds = append(conds, "t.project_id = ANY("+arg(f.Scope)+")")
 	}
+	conds = append(conds, fieldFilterSQL(f.Fields, f.fieldKinds, arg)...)
 	if len(f.Assignees) > 0 {
 		ids, none := []int64{}, false
 		for _, a := range f.Assignees {
@@ -321,6 +329,9 @@ func argList() (*[]any, func(any) string) {
 func (s *Service) CountTickets(ctx context.Context, f ListFilter) (int, error) {
 	f.Scope, f.Scoped = access.LimitFor(ctx, access.Tickets)
 	f.Me = access.User(ctx)
+	if err := s.resolveFieldFilters(ctx, &f); err != nil {
+		return 0, err
+	}
 	args, arg := argList()
 	conds := filterSQL(f, arg)
 	var n int
@@ -331,6 +342,9 @@ func (s *Service) CountTickets(ctx context.Context, f ListFilter) (int, error) {
 func (s *Service) ListTickets(ctx context.Context, f ListFilter) (*ListResult, error) {
 	f.Scope, f.Scoped = access.LimitFor(ctx, access.Tickets)
 	f.Me = access.User(ctx)
+	if err := s.resolveFieldFilters(ctx, &f); err != nil {
+		return nil, err
+	}
 	if f.Limit <= 0 || f.Limit > 100 {
 		f.Limit = 50
 	}
@@ -514,6 +528,8 @@ type TicketPatch struct {
 	GroupID   *int64 `json:"group_id"`
 	// AssigneeID gives the ticket to a person; 0 unassigns.
 	AssigneeID *int64 `json:"assignee_id"`
+	// Fields sets ticket field values by field id; null or "" clears one.
+	Fields map[string]json.RawMessage `json:"fields"`
 }
 
 var (
@@ -559,6 +575,22 @@ func (s *Service) UpdateTicket(ctx context.Context, id int64, p TicketPatch) (*T
 		if p.ProjectID != nil || p.GroupID != nil {
 			if err := transfer(ctx, tx, id, p.ProjectID, p.GroupID, changes); err != nil {
 				return err
+			}
+		}
+		if len(p.Fields) > 0 {
+			if err := s.setFields(ctx, tx, id, p.Fields, changes); err != nil {
+				return err
+			}
+		}
+		// Required fields must be filled before a ticket is resolved or closed
+		// (by a person: rules and auto-resolve do not go through here).
+		if (status == "resolved" || status == "closed") && (changes["status"] != nil || changes["fields"] != nil) {
+			missing, err := s.missingRequired(ctx, tx, id)
+			if err != nil {
+				return err
+			}
+			if len(missing) > 0 {
+				return &ErrRequiredFields{Labels: missing}
 			}
 		}
 		_, err := tx.Exec(ctx, `UPDATE tickets SET status=$2, priority=$3,

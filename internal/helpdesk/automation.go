@@ -97,6 +97,11 @@ func (r *Rule) validate() error {
 			if len(ids) < 2 || len(ids) > 50 {
 				return badRequest("Round-robin needs 2–50 people.")
 			}
+		case "set_field":
+			k, v, ok := strings.Cut(a.Value, "=")
+			if _, err := strconv.ParseInt(k, 10, 64); err != nil || !ok || strings.TrimSpace(v) == "" {
+				return badRequest("Set field needs a field and a value.")
+			}
 		case "mark_read":
 		default:
 			return badRequest("Unknown action " + a.Type + ".")
@@ -291,6 +296,8 @@ func applyAction(ctx context.Context, tx pgx.Tx, ticketID int64, a Action, routi
 			sla_due_at = CASE WHEN $2 IN ('resolved','closed','spam') THEN NULL ELSE sla_due_at END WHERE id=$1`, ticketID, a.Value)
 	case "mark_read":
 		_, err = tx.Exec(ctx, `UPDATE tickets SET unread=false WHERE id=$1`, ticketID)
+	case "set_field":
+		err = ruleSetField(ctx, tx, ticketID, a.Value)
 	}
 	return err
 }

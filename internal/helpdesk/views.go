@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -118,7 +119,7 @@ func viewValues(p map[string]string) url.Values {
 func cleanParams(in map[string]string) map[string]string {
 	clean := map[string]string{}
 	for k, v := range in {
-		if viewParamKeys[k] && v != "" && len(v) <= 200 {
+		if (viewParamKeys[k] || isFieldParam(k)) && v != "" && len(v) <= 200 {
 			clean[k] = v
 		}
 	}
@@ -167,4 +168,13 @@ func (h *Handler) updateView(w http.ResponseWriter, r *http.Request) {
 	}
 	v.Count, _ = h.Svc.CountTickets(r.Context(), filterFromValues(viewValues(v.Params)))
 	httpx.JSON(w, http.StatusOK, v)
+}
+
+// isFieldParam is a ticket-field filter key such as "f12".
+func isFieldParam(k string) bool {
+	if len(k) < 2 || len(k) > 12 || k[0] != 'f' {
+		return false
+	}
+	_, err := strconv.ParseInt(k[1:], 10, 64)
+	return err == nil
 }

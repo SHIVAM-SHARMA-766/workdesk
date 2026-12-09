@@ -194,7 +194,26 @@ type BulkInput struct {
 	RemoveTag int64       `json:"remove_tag"`
 }
 
+// BulkResult: how many changed, and tickets left alone because required
+// fields are empty (when resolving or closing).
+type BulkResult struct {
+	Updated     int     `json:"updated"`
+	NeedsFields []int64 `json:"needs_fields"`
+}
+
 func (s *Service) Bulk(ctx context.Context, in BulkInput) (int, error) {
+	r, err := s.BulkUpdate(ctx, in)
+	return r.Updated, err
+}
+
+func (s *Service) BulkUpdate(ctx context.Context, in BulkInput) (BulkResult, error) {
+	res := BulkResult{NeedsFields: []int64{}}
+	n, err := s.bulk(ctx, in, &res)
+	res.Updated = n
+	return res, err
+}
+
+func (s *Service) bulk(ctx context.Context, in BulkInput, res *BulkResult) (int, error) {
 	if len(in.IDs) == 0 || len(in.IDs) > 500 {
 		return 0, badRequest("Pick 1–500 tickets.")
 	}
@@ -209,6 +228,10 @@ func (s *Service) Bulk(ctx context.Context, in BulkInput) (int, error) {
 		if _, err := s.UpdateTicket(ctx, id, in.Patch); err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				continue // deleted meanwhile
+			}
+			if errors.As(err, new(*ErrRequiredFields)) {
+				res.NeedsFields = append(res.NeedsFields, id)
+				continue
 			}
 			return n, fmt.Errorf("ticket %d: %w", id, err)
 		}
@@ -299,7 +322,7 @@ func (h *Handler) bulk(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, err)
 		return
 	}
-	n, err := h.Svc.Bulk(r.Context(), in)
+	res, err := h.Svc.BulkUpdate(r.Context(), in)
 	if err != nil {
 		if errors.Is(err, ErrInvalidPatch) {
 			err = badRequest(err.Error())
@@ -307,7 +330,7 @@ func (h *Handler) bulk(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, err)
 		return
 	}
-	httpx.JSON(w, http.StatusOK, map[string]int{"updated": n})
+	httpx.JSON(w, http.StatusOK, res)
 }
 
 // --- Ticket projects (separate from board projects) ---

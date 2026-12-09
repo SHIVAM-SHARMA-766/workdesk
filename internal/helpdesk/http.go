@@ -42,6 +42,11 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 	r("PATCH /api/ticket-projects/{id}", h.updateProject)
 	r("DELETE /api/ticket-projects/{id}", h.deleteProject)
 	r("GET /api/ticket-groups", h.listGroups)
+	r("GET /api/ticket-fields", h.listFields)
+	r("POST /api/ticket-fields", h.createField)
+	r("PATCH /api/ticket-fields/{id}", h.updateField)
+	r("POST /api/ticket-fields/{id}/move", h.moveField)
+	r("DELETE /api/ticket-fields/{id}", h.deleteField)
 	r("POST /api/ticket-groups", h.createGroup)
 	r("PATCH /api/ticket-groups/{id}", h.updateGroup)
 	r("DELETE /api/ticket-groups/{id}", h.deleteGroup)
@@ -93,6 +98,8 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 		err = httpx.NewError(http.StatusConflict, "duplicate", "That mailbox is already connected.")
 	case errors.Is(err, ErrInvalidPatch), errors.Is(err, ErrEmptyBody):
 		err = httpx.NewError(http.StatusBadRequest, "invalid", err.Error())
+	case errors.As(err, new(*ErrRequiredFields)):
+		err = httpx.NewError(http.StatusUnprocessableEntity, "required_fields", err.Error())
 	}
 	httpx.Fail(w, r, err)
 }
@@ -253,7 +260,7 @@ func filterFromValues(q url.Values) ListFilter {
 		ProjectID: project, GroupID: group, Statuses: split("status"), Priorities: split("priority"),
 		CreatedGTE: day("from", 0), CreatedLT: day("to", 1), Unread: q.Get("unread") == "1", Sort: q.Get("sort"),
 		ProjectIDs: ids(split("projects")), GroupIDs: ids(split("groups")), Categories: split("category"), Due: q.Get("due"),
-		Assignees: assignees(split("assignee")),
+		Assignees: assignees(split("assignee")), Fields: fieldFilters(q),
 	}
 }
 
@@ -441,6 +448,22 @@ func assignees(vs []string) []int64 {
 				out = append(out, n)
 			}
 		}
+	}
+	return out
+}
+
+// fieldFilters reads ?f12=choice,choice&f15=yes into field filters.
+func fieldFilters(q url.Values) map[int64][]string {
+	out := map[int64][]string{}
+	for k, vs := range q {
+		if len(k) < 2 || k[0] != 'f' {
+			continue
+		}
+		id, err := strconv.ParseInt(k[1:], 10, 64)
+		if err != nil || id <= 0 || len(vs) == 0 || vs[0] == "" {
+			continue
+		}
+		out[id] = strings.Split(vs[0], ",")
 	}
 	return out
 }
