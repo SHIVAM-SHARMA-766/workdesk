@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Check, ChevronDown, FolderInput, Search } from 'lucide-react'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { get } from '../../lib/api'
 import type { Priority, ProjectCount, TicketGroup, TicketStatus } from '../../lib/types'
 
@@ -57,24 +57,49 @@ export function useGroups() {
 }
 
 // A small popover anchored to a button; closes on outside click or Esc.
+// The panel is fixed-positioned from the button's on-screen box, so a
+// scrolling or overflow-hidden parent (toolbars, tables) can never clip it.
+// It flips above the button when there is no room below.
 export function Popover({ button, children, align = 'left', width = 'w-64' }: {
   button: (open: boolean, toggle: () => void) => ReactNode; children: (close: () => void) => ReactNode; align?: 'left' | 'right'; width?: string
 }) {
   const [open, setOpen] = useState(false)
+  const [pos, setPos] = useState<CSSProperties>({})
   const ref = useRef<HTMLDivElement>(null)
+  const panel = useRef<HTMLDivElement>(null)
+  const place = () => {
+    const r = ref.current?.getBoundingClientRect()
+    if (!r) return
+    const below = window.innerHeight - r.bottom - 8
+    const above = r.top - 8
+    const up = below < 240 && above > below
+    const style: CSSProperties = { maxHeight: Math.max(160, (up ? above : below) - 4) }
+    if (up) style.bottom = window.innerHeight - r.top + 4; else style.top = r.bottom + 4
+    if (align === 'right') style.right = Math.max(8, window.innerWidth - r.right); else style.left = Math.max(8, r.left)
+    setPos(style)
+  }
+  useLayoutEffect(() => { if (open) place() }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!open) return
     const onDown = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false) }
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
+    // preventDefault marks the Esc as used, so page-level Esc (go back) skips it.
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); setOpen(false) } }
+    // Scrolling the page under an open menu would leave it floating: follow the button.
+    const onMove = (e: Event) => { if (!panel.current?.contains(e.target as Node)) place() }
     document.addEventListener('mousedown', onDown)
     document.addEventListener('keydown', onKey)
-    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey) }
-  }, [open])
+    window.addEventListener('resize', onMove)
+    window.addEventListener('scroll', onMove, true)
+    return () => {
+      document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey)
+      window.removeEventListener('resize', onMove); window.removeEventListener('scroll', onMove, true)
+    }
+  }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div ref={ref} className="relative">
       {button(open, () => setOpen((v) => !v))}
       {open && (
-        <div className={`card absolute top-full z-30 mt-1 ${width} p-1 shadow-xl ${align === 'right' ? 'right-0' : 'left-0'}`}>
+        <div ref={panel} data-popover="" style={pos} className={`card fixed z-50 ${width} overflow-y-auto p-1 shadow-xl`}>
           {children(() => setOpen(false))}
         </div>
       )}

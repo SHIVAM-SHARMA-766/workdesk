@@ -213,7 +213,7 @@ export function TicketPage() {
       if (e.key === 'e') closeOut.mutate({ status: 'resolved', tid: currentId() })
       if (e.key === 'j') { const n = neighbour(1); if (n) leave(() => go(n)) }
       if (e.key === 'k') { const n = neighbour(-1); if (n) leave(() => go(n)) }
-      if (e.key === 'Escape' && !document.querySelector('.card.absolute')) leave(() => nav(back))
+      if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('[data-popover]')) leave(() => nav(back))
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
