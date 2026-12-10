@@ -228,6 +228,9 @@ func (s *Service) bulk(ctx context.Context, in BulkInput, res *BulkResult) (int,
 				res.NeedsFields = append(res.NeedsFields, id)
 				continue
 			}
+			if _, merged := isMerged(err); merged {
+				continue // merged into another ticket: nothing to change
+			}
 			return n, fmt.Errorf("ticket %d: %w", id, err)
 		}
 		if in.AddTag > 0 {

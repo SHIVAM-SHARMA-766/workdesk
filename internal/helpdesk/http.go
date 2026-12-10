@@ -79,6 +79,8 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 	r("POST /api/tickets/{id}/scenarios/{sid}", h.runScenario)
 	r("POST /api/tickets/{id}/reply", h.reply)
 	r("POST /api/tickets/{id}/notes", h.note)
+	r("POST /api/tickets/{id}/merge", h.merge)
+	r("PUT /api/tickets/{id}/cc", h.setCc)
 	r("POST /api/tickets/{id}/unsubscribe", h.unsubscribe)
 	r("PUT /api/tickets/{id}/tags/{tag}", h.tag(true))
 	r("DELETE /api/tickets/{id}/tags/{tag}", h.tag(false))
@@ -125,6 +127,8 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 		err = httpx.NewError(http.StatusBadRequest, "invalid", err.Error())
 	case errors.As(err, new(*ErrBouncedRecipient)):
 		err = httpx.NewError(http.StatusConflict, "bounced_recipient", err.Error())
+	case errors.As(err, new(*ErrMerged)):
+		err = httpx.NewError(http.StatusConflict, "merged", err.Error())
 	case errors.As(err, new(*ErrRequiredFields)):
 		err = httpx.NewError(http.StatusUnprocessableEntity, "required_fields", err.Error())
 	}

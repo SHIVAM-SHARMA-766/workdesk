@@ -110,6 +110,7 @@ function NoteCard({ m }: { m: Message }) {
           <StickyNote size={13} className="text-amber-600" /><span className="font-medium text-amber-800">Private note</span>
           {m.author_name ? <span className="text-zinc-600">by {m.author_name}</span> : m.from_name && <span className="inline-flex items-center gap-1 text-zinc-600"><Zap size={11} className="text-amber-500" />{m.from_name}</span>}
           <span className="text-zinc-400">·</span><When iso={m.sent_at} />
+          {m.merged_from_id != null && <span className="rounded bg-sky-50 px-1.5 text-[10px] font-medium text-sky-700" title="Moved here when that ticket was merged into this one">from #{m.merged_from_id}</span>}
           {m.from_issue_key && (
             <Link to={m.from_issue_url} className="ml-auto inline-flex items-center gap-1 rounded bg-white px-1.5 py-0.5 text-[11px] font-medium text-brand-700 ring-1 ring-amber-200 hover:underline"
               title="This note is a comment from the linked task">From task {m.from_issue_key}</Link>
@@ -145,9 +146,10 @@ function MailCard({ m, first }: { m: Message; first?: boolean }) {
         <div className="space-y-0.5 px-4 pb-2 pt-3">
           <p className="flex flex-wrap items-center gap-x-1.5 text-sm">
             <span className="font-semibold text-brand-700" title={m.from_email}>{m.from_name || m.from_email}</span>
-            <span className="text-zinc-500">{out ? 'replied' : first ? 'reported via email' : 'replied'}</span>
+            <span className="text-zinc-500">{out ? 'replied' : first ? 'reported via email' : m.merged_from_id != null ? 'wrote' : 'replied'}</span>
             {out && m.author_name && <span className="text-zinc-500">(sent by {m.author_name})</span>}
             {m.auto_submitted && <span className="rounded bg-zinc-100 px-1.5 text-[10px] text-zinc-500">automated</span>}
+            {m.merged_from_id != null && <span className="rounded bg-sky-50 px-1.5 text-[10px] font-medium text-sky-700" title="Moved here when that ticket was merged into this one">from #{m.merged_from_id}</span>}
             <span className="text-zinc-400">·</span><When iso={m.sent_at} />
           </p>
           <Recipients label="To" list={m.to} />

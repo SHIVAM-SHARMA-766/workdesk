@@ -4,11 +4,11 @@ Updated 2026-12-10. **Done** = shipped and tested. **Partial** = works but short
 
 ## Summary
 
-**334 items: 182 done (54%), 41 partial, 11 next, 100 later.**
+**334 items: 183 done (55%), 41 partial, 10 next, 100 later.**
 
 | Area | Items | Done | Partial | Next | Later |
 |---|---|---|---|---|---|
-| 1. Ticket management | 25 | 14 | 6 | 2 | 3 |
+| 1. Ticket management | 25 | 15 | 6 | 1 | 3 |
 | 2. Conversation and communication | 18 | 12 | 4 | 2 | 0 |
 | 3. Email integration | 18 | 15 | 2 | 0 | 1 |
 | 4. Assignment and agents | 16 | 8 | 0 | 2 | 6 |
@@ -27,7 +27,7 @@ Updated 2026-12-10. **Done** = shipped and tested. **Partial** = works but short
 | 17. AI | 15 | 0 | 0 | 0 | 15 |
 | 18. Security and compliance | 20 | 11 | 4 | 1 | 4 |
 | 19. Advanced / ITSM | 15 | 0 | 0 | 0 | 15 |
-| **Total** | **334** | **182** | **41** | **11** | **100** |
+| **Total** | **334** | **183** | **41** | **10** | **100** |
 
 ## Suggested order for “Next”
 
@@ -37,7 +37,7 @@ Updated 2026-12-10. **Done** = shipped and tested. **Partial** = works but short
 4. ~~**Teams and availability** (AS-13, AS-08), new-ticket and customer-reply notifications (NT-01/04), mentions (TC-14, NT-05).~~ Done (WD-4).
 5. ~~**Automation on update and on time** (AU-02/03/09/10), scenarios (AU-20).~~ Done (WD-5).
 6. ~~**Reports**: overview, response/resolution times, SLA, agent workload, backlog, CSV export (RP-*, VW-22).~~ Done (WD-6).
-7. **Smaller gaps**: merge (TM-15), watchers (TM-21), forward and BCC (TC-13/09), shared views (VW-09), collision (AS-14), audit page (AD-20), custom statuses (AD-10), full data export (SC-12).
+7. **Smaller gaps**: ~~merge (TM-15)~~ done, watchers (TM-21), forward and BCC (TC-13/09), shared views (VW-09), collision (AS-14), audit page (AD-20), custom statuses (AD-10), full data export (SC-12).
 
 ## Dropped for now (and why)
 
@@ -69,7 +69,7 @@ Agreed with the owner on 2026-12-09: these stay out until the core is complete.
 | TM-12 | Tags | Done | Created inline on the ticket |
 | TM-13 | Custom fields | Done | Seven kinds, per-project, required when resolving, in filters and rules |
 | TM-14 | Due date | Partial | Response due (SLA) only; no manual resolve-by date yet |
-| TM-15 | Merge | Next |  |
+| TM-15 | Merge | Done | Own page (ticket menu or 2+ selected): pick the primary, search to add; conversation, time, links, tags move; others close pointing at it; requesters as Cc on replies |
 | TM-16 | Split | Later |  |
 | TM-17 | Clone | Later |  |
 | TM-18 | Delete | Partial | Spam only; no permanent delete |

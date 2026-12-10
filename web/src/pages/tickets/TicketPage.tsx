@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Activity, ArrowLeft, Bell, BookOpen, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CornerUpLeft, KanbanSquare, Mail, MailMinus,
-  MailOpen, MoreVertical, PanelLeftOpen, PanelRightClose, PanelRightOpen, RotateCcw, ShieldOff, StickyNote, Wand2, X, Zap,
+  Merge, MailOpen, MoreVertical, PanelLeftOpen, PanelRightClose, PanelRightOpen, RotateCcw, ShieldOff, StickyNote, Wand2, X, Zap,
 } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
@@ -241,9 +241,10 @@ export function TicketPage() {
         return
       }
       if ((e.target as HTMLElement).closest('input, textarea, select, [contenteditable]') || e.metaKey || e.ctrlKey || e.altKey) return
-      if (e.key === 'r') { e.preventDefault(); startCompose('reply') }
-      if (e.key === 'n') { e.preventDefault(); startCompose('note') }
-      if (e.key === 'e') closeOut.mutate({ status: 'resolved', tid: currentId() })
+      const isMerged = detail.data?.ticket.merged_into_id != null
+      if (e.key === 'r' && !isMerged) { e.preventDefault(); startCompose('reply') }
+      if (e.key === 'n' && !isMerged) { e.preventDefault(); startCompose('note') }
+      if (e.key === 'e' && !isMerged) closeOut.mutate({ status: 'resolved', tid: currentId() })
       if (e.key === 'j') { const n = neighbour(1); if (n) leave(() => go(n)) }
       if (e.key === 'k') { const n = neighbour(-1); if (n) leave(() => go(n)) }
       if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('[data-popover]')) leave(() => nav(back))
@@ -261,6 +262,8 @@ export function TicketPage() {
   const assigneeAway = people.find((p) => p.id === eff.assignee_id && p.away)
   const lastUnsub = (activity.data?.items ?? []).find((ev) => ev.action === 'unsubscribed')
   const done = t.status === 'resolved' || t.status === 'closed'
+  // A merged ticket is a pointer: read it, but the work happens in the other.
+  const mergedInto = t.merged_into_id
   const projectGroups = (groups.data?.items ?? []).filter((g) => g.project_id === eff.project_id)
   const group = (groups.data?.items ?? []).find((g) => g.id === eff.group_id)
   const allTags = tags.data?.items ?? []
@@ -290,7 +293,7 @@ export function TicketPage() {
   }
   const properties = (
     <section className="flex flex-col xl:h-full" aria-label="Properties">
-      <div className="flex-1 xl:overflow-y-auto">
+      <fieldset disabled={mergedInto != null} className="min-w-0 flex-1 xl:overflow-y-auto">
         <div className="border-b border-zinc-200 px-4 py-3">
           <div className="flex items-center justify-between gap-2">
             <p className="text-lg font-semibold">{STATUS_LABEL[t.status]}</p>
@@ -354,7 +357,7 @@ export function TicketPage() {
               ) : people.map((p) => <option key={p.id} value={p.id}>{optionLabel(p, me?.id)}</option>)}
             </select>
             {assigneeAway && <p className="mt-1 text-xs text-amber-700">{personName(assigneeAway)} is away{assigneeAway.away_until ? ` until ${fullTime(assigneeAway.away_until)}` : ''}{assigneeAway.away_note ? ` · ${assigneeAway.away_note}` : ''}.</p>}
-            {!readOnly && me && eff.assignee_id !== me.id && (
+            {!readOnly && mergedInto == null && me && eff.assignee_id !== me.id && (
               <button type="button" className="mt-1 text-xs text-brand-600 hover:underline" onClick={() => edit({ assignee_id: me.id })}>Assign to me</button>
             )}
           </PropField>
@@ -415,21 +418,22 @@ export function TicketPage() {
               {customFields.map(fieldRow)}
             </div>
           )}
+          <CcField t={t} locked={readOnly || mergedInto != null} onSaved={refresh} />
           <div className="border-t border-zinc-100 pt-4"><TicketTasks ticketId={t.id} leave={leave} onNavigate={(to) => nav(to)} /></div>
         </div>
-      </div>
+      </fieldset>
 
       {resolving && missing.length > 0 && (
         <p className="border-t border-red-100 bg-red-50 px-4 py-2 text-xs text-red-700" role="alert">
           Fill in {missing.map((f) => f.label).join(', ')} to resolve this ticket.
         </p>
       )}
-      <div className="sticky bottom-0 flex items-center gap-2 border-t border-zinc-200 bg-white px-4 py-3">
+      {mergedInto == null && <div className="sticky bottom-0 flex items-center gap-2 border-t border-zinc-200 bg-white px-4 py-3">
         <button className="btn-primary flex-1 justify-center" disabled={!dirty || save.isPending} onClick={() => save.mutate()} title="Ctrl+S">
           {save.isPending ? 'Updating…' : 'Update'}
         </button>
         {dirty && <button className="btn-ghost border border-zinc-200" disabled={save.isPending} onClick={discardEdits}>Discard</button>}
-      </div>
+      </div>}
       {save.error && <div className="px-4 pb-3"><FormError error={save.error} /></div>}
     </section>
   )
@@ -479,6 +483,7 @@ export function TicketPage() {
             {!listOpen && <button className="btn-ghost hidden shrink-0 p-1.5 lg:flex" onClick={toggleList} aria-label="Show ticket list" title="Show ticket list"><PanelLeftOpen size={16} /></button>}
             <button className="btn-ghost shrink-0 p-1.5" onClick={() => leave(() => nav(back))} aria-label="Back to tickets" title="Back to tickets (Esc)"><ArrowLeft size={17} /></button>
             <span className="mx-0.5 h-5 w-px shrink-0 bg-zinc-200" />
+            {mergedInto == null && <>
             <button className={barBtn} onClick={() => startCompose('reply')} title="Reply (r)"><CornerUpLeft size={14} />Reply</button>
             <button className={barBtn} onClick={() => startCompose('note')} title="Add an internal note (n)"><StickyNote size={14} />Note</button>
             {done
@@ -504,10 +509,14 @@ export function TicketPage() {
                 confirmLabel={unsubKind === 'email' ? 'Send unsubscribe email?' : unsubKind === 'link' ? 'Open unsubscribe page?' : 'Unsubscribe?'}
                 title={unsubKind === 'one-click' ? 'Ask the sender to stop this mail (one click, no email sent)' : unsubKind === 'email' ? 'Sends an unsubscribe email from this mailbox' : 'Opens the sender’s unsubscribe page'}
                 ariaLabel="Unsubscribe from this sender"><MailMinus size={14} />{unsubscribe.isPending ? 'Unsubscribing…' : 'Unsubscribe'}</ConfirmButton>)}
+            </>}
             <Popover width="w-64" button={(open, toggle) => <button className={`${barBtn} px-2 ${open ? 'bg-zinc-100' : ''}`} onClick={toggle} aria-label="More actions" title="More actions" aria-haspopup="menu" aria-expanded={open}><MoreVertical size={14} /></button>}>
               {(close) => (
                 <div className="max-h-[70vh] overflow-y-auto text-sm" role="menu">
                   <MenuItem icon={<MailOpen size={14} />} onClick={() => { close(); leave(() => markUnread.mutate()) }}>Mark as unread and go back</MenuItem>
+                  {!readOnly && mergedInto == null && t.status !== 'spam' && (
+                    <MenuItem icon={<Merge size={14} />} onClick={() => { close(); leave(() => nav(`/tickets/merge?ids=${t.id}`, { state: { back: `/tickets/${t.id}` } })) }}>Merge with other tickets…</MenuItem>
+                  )}
                   <p className="mt-1 border-t border-zinc-100 px-2 pb-1 pt-2 text-[11px] font-medium uppercase tracking-wide text-zinc-400">Create board issue in</p>
                   {boards.data?.items.filter((p) => !p.archived).map((p) => (
                     <MenuItem key={p.id} icon={<KanbanSquare size={14} />} disabled={toIssue.isPending} onClick={() => { close(); leave(() => toIssue.mutate(p.id)) }}>
@@ -554,6 +563,13 @@ export function TicketPage() {
           </div>
         </header>
 
+        {mergedInto != null && (
+          <div className="flex flex-wrap items-center gap-2 border-b border-sky-200 bg-sky-50 px-4 py-2.5 text-sm text-sky-900 md:px-6" role="status">
+            <Merge size={15} className="shrink-0" />
+            <span className="flex-1">This ticket was merged into <b>#{mergedInto}</b>{t.merged_at && <span className="text-sky-700" title={fullTime(t.merged_at)}> {ago(t.merged_at)}</span>}. Its conversation, time and links moved there; reply on that ticket.</span>
+            <Link to={`/tickets/${mergedInto}`} className="btn-primary py-1 text-xs">Open #{mergedInto}</Link>
+          </div>
+        )}
         {notice?.id === id && (
           <div className="flex items-center gap-2 border-b border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-900 md:px-6" role="status">
             <Check size={14} /><span className="flex-1">{notice.text}</span>
@@ -598,7 +614,9 @@ export function TicketPage() {
               <div className="mt-5 space-y-4">
                 {thread.map((x) => x.node)}
                 <div className="sm:pl-11">
-                {composeMode
+                {mergedInto != null
+                  ? <p className="rounded-xl border border-dashed border-zinc-300 px-4 py-3 text-sm text-zinc-500">Replies and notes go on <Link to={`/tickets/${mergedInto}`} className="font-medium text-brand-600 hover:underline">#{mergedInto}</Link>.</p>
+                  : composeMode
                   ? <Composer key={id} ticket={t} bounced={detail.data.bounced ?? []} mode={composeMode} onMode={(m) => setCompose({ id, mode: m })} onClose={stopCompose} onSent={refresh}
                     onResolved={() => { const next = nextAfter(id); if (next) go(next); else nav(back) }} />
                   : (
@@ -695,9 +713,17 @@ function describeEvent(ev: ActivityEvent): string | null {
         for (const [label, v] of Object.entries(d.fields as Record<string, string>)) parts.push(v ? `${label} → ${v}` : `${label} cleared`)
       }
       if ('assignee' in d) parts.push((d.assignee ? `assigned to ${String(d.assignee)}` : 'unassigned') + (d.by_rule ? ` by rule “${String(d.by_rule)}”` : ''))
+      if ('cc' in d) parts.push(d.cc ? `Cc on replies → ${String(d.cc)}` : 'Cc on replies cleared')
       if (d.snoozed_until) parts.push(`snoozed until ${fullTime(String(d.snoozed_until))}`)
       return parts.length ? parts.join(', ').replace(/^./, (c) => c.toUpperCase()) : null
     }
+    case 'merged': {
+      const list = Array.isArray(d.tickets) ? (d.tickets as { id: number }[]) : []
+      const n = Number(d.messages ?? 0)
+      return `Merged ${list.map((x) => `#${x.id}`).join(', ')} into this ticket (${n} message${n === 1 ? '' : 's'} moved)` +
+        (Array.isArray(d.cc_added) && d.cc_added.length ? `; Cc ${(d.cc_added as string[]).join(', ')}` : '')
+    }
+    case 'merged_into': return `Merged into #${String(d.into ?? '')}`
     case 'tag_added': return `Tagged “${String(d.tag ?? '')}”`
     case 'tag_removed': return `Tag “${String(d.tag ?? '')}” removed`
     case 'unsubscribed': return d.method === 'link' ? 'Opened the sender’s unsubscribe page' : d.method === 'email' ? 'Unsubscribe email sent' : 'Unsubscribed from this sender'
@@ -710,4 +736,44 @@ function describeEvent(ev: ActivityEvent): string | null {
     case 'replied': return Array.isArray(d.despite_bounce) ? `Replied despite an earlier bounce (${(d.despite_bounce as string[]).join(', ')})` : null
     default: return null
   }
+}
+
+// Addresses copied on every reply (merge adds the other requesters here).
+function CcField({ t, locked, onSaved }: { t: Ticket; locked: boolean; onSaved: () => void }) {
+  const [adding, setAdding] = useState('')
+  const save = useMutation({
+    mutationFn: (emails: string[]) => put<Ticket>(`/api/tickets/${t.id}/cc`, { emails }),
+    onSuccess: () => { setAdding(''); onSaved() },
+  })
+  const cc = t.cc_emails ?? []
+  const add = () => {
+    const more = adding.split(/[,\s]+/).map((x) => x.trim().toLowerCase()).filter(Boolean)
+    if (more.length) save.mutate([...cc, ...more.filter((x) => !cc.includes(x))])
+  }
+  return (
+    <div aria-label="Cc on replies">
+      <label htmlFor="prop-cc" className="label">Cc on replies</label>
+      {cc.length > 0 && (
+        <ul className="mb-1.5 flex flex-wrap gap-1.5">
+          {cc.map((e) => (
+            <li key={e} className="inline-flex max-w-full items-center gap-1 rounded-full border border-zinc-200 bg-zinc-50 py-0.5 pl-2 pr-1 text-xs">
+              <span className="truncate" title={e}>{e}</span>
+              {!locked && <button type="button" className="rounded-full p-0.5 text-zinc-400 hover:bg-zinc-200 hover:text-zinc-700" aria-label={`Stop copying ${e}`}
+                disabled={save.isPending} onClick={() => save.mutate(cc.filter((x) => x !== e))}><X size={11} /></button>}
+            </li>
+          ))}
+        </ul>
+      )}
+      {!locked && (
+        <form className="flex gap-1.5" onSubmit={(e) => { e.preventDefault(); add() }}>
+          <input id="prop-cc" className="input py-1 text-xs" placeholder={cc.length ? 'Add another address' : 'name@company.com'} value={adding}
+            onChange={(e) => setAdding(e.target.value)} disabled={save.isPending} />
+          <button className="btn-ghost shrink-0 border border-zinc-200 px-2 py-1 text-xs" disabled={!adding.trim() || save.isPending}>Add</button>
+        </form>
+      )}
+      {cc.length === 0 && locked && <p className="text-xs text-zinc-500">Nobody</p>}
+      {cc.length === 0 && !locked && <p className="mt-1 text-xs text-zinc-500">Prefilled as Cc on every reply.</p>}
+      {save.error && <FormError error={save.error} />}
+    </div>
+  )
 }

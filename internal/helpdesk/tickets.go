@@ -65,6 +65,10 @@ type Ticket struct {
 	SLAPaused          bool       `json:"sla_paused"`
 	ResponseBreached   bool       `json:"response_breached"`
 	ResolutionBreached bool       `json:"resolution_breached"`
+	// Merge: a merged ticket is closed and points at the one it went into.
+	MergedIntoID *int64     `json:"merged_into_id"`
+	MergedAt     *time.Time `json:"merged_at"`
+	CcEmails     []string   `json:"cc_emails"` // copied on every reply
 }
 
 type Attachment struct {
@@ -98,9 +102,11 @@ type Message struct {
 	// AuthorName: the teammate who wrote a note or sent a reply.
 	AuthorName string `json:"author_name"`
 	// FromIssueID/FromIssueKey: the task a note was copied from.
-	FromIssueID  *int64       `json:"from_issue_id"`
-	FromIssueKey string       `json:"from_issue_key"`
-	FromIssueURL string       `json:"from_issue_url"`
+	FromIssueID  *int64 `json:"from_issue_id"`
+	FromIssueKey string `json:"from_issue_key"`
+	FromIssueURL string `json:"from_issue_url"`
+	// MergedFromID: the ticket this message was in before a merge.
+	MergedFromID *int64       `json:"merged_from_id"`
 	Attachments  []Attachment `json:"attachments"`
 }
 
@@ -199,7 +205,8 @@ const ticketSelect = `SELECT t.id, t.mailbox_id, mb.email, mb.color, t.subject, 
 	t.project_id, coalesce(pr.key, ''), coalesce(pr.name, ''), coalesce(pr.color, ''), t.group_id, coalesce(g.name, ''), coalesce(g.color, ''), t.category,
 	t.assignee_id, coalesce(nullif(au.name, ''), au.email, ''), t.fields,
 	t.resolution_due, t.sla_policy_id, coalesce((SELECT sp.name FROM sla_policies sp WHERE sp.id = t.sla_policy_id), ''),
-	t.first_responded_at IS NULL, t.first_responded_at, t.sla_paused_at IS NOT NULL, t.response_breached, t.resolution_breached
+	t.first_responded_at IS NULL, t.first_responded_at, t.sla_paused_at IS NOT NULL, t.response_breached, t.resolution_breached,
+	t.merged_into_id, t.merged_at, t.cc_emails
 	FROM tickets t JOIN mailboxes mb ON mb.id = t.mailbox_id
 	LEFT JOIN ticket_projects pr ON pr.id = t.project_id LEFT JOIN ticket_groups g ON g.id = t.group_id
 	LEFT JOIN users au ON au.id = t.assignee_id`
@@ -211,7 +218,8 @@ func scanTicket(row pgx.Row) (Ticket, error) {
 		&t.Status, &t.Priority, &t.SnoozedUntil, &t.FollowUpAt, &t.SLADueAt, &t.Unread, &t.Automated, &t.MessageCount, &t.LastMessageAt, &t.CreatedAt,
 		&t.Snippet, &tags, &t.ProjectID, &t.ProjectKey, &t.ProjectName, &t.ProjectColor, &t.GroupID, &t.GroupName, &t.GroupColor, &t.Category,
 		&t.AssigneeID, &t.AssigneeName, &t.Fields,
-		&t.ResolutionDue, &t.SLAPolicyID, &t.SLAPolicyName, &t.FirstResponse, &t.FirstRespondedAt, &t.SLAPaused, &t.ResponseBreached, &t.ResolutionBreached)
+		&t.ResolutionDue, &t.SLAPolicyID, &t.SLAPolicyName, &t.FirstResponse, &t.FirstRespondedAt, &t.SLAPaused, &t.ResponseBreached, &t.ResolutionBreached,
+		&t.MergedIntoID, &t.MergedAt, &t.CcEmails)
 	if err == nil {
 		err = json.Unmarshal(tags, &t.Tags)
 	}
@@ -358,7 +366,12 @@ func filterSQL(f ListFilter, arg func(any) string) []string {
 	}
 	if q := strings.TrimSpace(f.Query); q != "" {
 		p := arg(q)
-		conds = append(conds, "(t.search @@ websearch_to_tsquery('simple', "+p+") OR EXISTS (SELECT 1 FROM messages m WHERE m.ticket_id = t.id AND m.search @@ websearch_to_tsquery('simple', "+p+")) OR t.requester_email ILIKE '%' || "+p+" || '%')")
+		byID := ""
+		// "#123" or "123" also finds that ticket by number.
+		if n, err := strconv.ParseInt(strings.TrimPrefix(q, "#"), 10, 64); err == nil && n > 0 {
+			byID = " OR t.id = " + arg(n)
+		}
+		conds = append(conds, "(t.search @@ websearch_to_tsquery('simple', "+p+") OR EXISTS (SELECT 1 FROM messages m WHERE m.ticket_id = t.id AND m.search @@ websearch_to_tsquery('simple', "+p+")) OR t.requester_email ILIKE '%' || "+p+" || '%'"+byID+")")
 	}
 	return conds
 }
@@ -549,7 +562,7 @@ func (s *Service) messages(ctx context.Context, where string, args ...any) ([]Me
 		coalesce((SELECT coalesce(nullif(u.name, ''), u.email) FROM users u WHERE u.id = m.author_id), ''),
 		m.from_issue_id, coalesce((SELECT p.key || '-' || i.number || '|/tasks/' || p.key || '-' || i.number
 		  FROM issues i JOIN projects p ON p.id = i.project_id WHERE i.id = m.from_issue_id), ''),
-		m.kind, m.bounce
+		m.kind, m.bounce, m.merged_from_id
 		FROM messages m `+where, args...)
 	if err != nil {
 		return nil, err
@@ -561,7 +574,7 @@ func (s *Service) messages(ctx context.Context, where string, args ...any) ([]Me
 		var bounce []byte
 		if err := r.Scan(&m.ID, &m.TicketID, &m.Direction, &m.FromEmail, &m.FromName, &to, &cc, &m.Subject, &m.Text,
 			&m.HTML, &m.HasRemoteImages, &m.AutoSubmitted, &m.SentAt, &atts, &m.AuthorName, &m.FromIssueID, &issueRef,
-			&m.Kind, &bounce); err != nil {
+			&m.Kind, &bounce, &m.MergedFromID); err != nil {
 			return m, err
 		}
 		if len(bounce) > 0 {
@@ -630,8 +643,13 @@ func (s *Service) updateTicketTx(ctx context.Context, tx pgx.Tx, id int64, p Tic
 	changes := map[string]any{}
 	{
 		var status, priority string
-		if err := tx.QueryRow(ctx, `SELECT status, priority FROM tickets WHERE id=$1 FOR UPDATE`, id).Scan(&status, &priority); err != nil {
+		var mergedInto *int64
+		if err := tx.QueryRow(ctx, `SELECT status, priority, merged_into_id FROM tickets WHERE id=$1 FOR UPDATE`, id).Scan(&status, &priority, &mergedInto); err != nil {
 			return err
+		}
+		// A merged ticket only takes read/unread; the work lives in the other.
+		if mergedInto != nil && (p.Status != nil || p.Priority != nil || p.ProjectID != nil || p.GroupID != nil || p.AssigneeID != nil || len(p.Fields) > 0) {
+			return &ErrMerged{Into: *mergedInto}
 		}
 		before := status
 		var snooze *time.Time

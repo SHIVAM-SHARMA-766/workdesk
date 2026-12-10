@@ -86,8 +86,13 @@ Freshdesk-style “Ticket fields” in Settings, used everywhere a ticket is.
 - [x] New task page of its own (board “New task”, “New epic”), starting in the sprint and epic being viewed; files; “create and add another”; quick add stays on the board
 - [x] Tests: Go (reporter, points, history with actor, no-op, moves, epic rules and progress, board epic filter, comment edit/delete rights, description mentions, attachment typing, scope for attachments and comments) and browser (e2e/tasks.cjs)
 
-## Next (from docs/FEATURES.md, in order)
+## WD-8 Smaller gaps — in progress
 
-Next up: WD-8.
-
-- WD-8 Smaller gaps: merge, watchers, forward and BCC, shared views, collision detection, audit page, custom statuses, full export
+- [x] Merge (TM-15), 2026-12-10: merge page of its own (ticket "More" menu, or 2+ selected in the list): pick the primary (oldest by default), search by #number/words/email with the requester's other tickets suggested, summary, two-step confirm. Messages (marked "from #N"), time, links and tags move; the primary's counters and unread follow; the others close quietly (no rules, notices or SLA; pending notices skipped) and show "Merged into #X" with replies, notes and edits refused (bulk skips them). Optional: the other requesters become the ticket's Cc on replies, a list kept on the ticket ("Cc on replies" in properties, prefilled in the composer). Reports count a merged conversation once. Ticket search matches #number. Migration 00029. Tests: Go (TestMerge) and browser (e2e/merge.cjs)
+- [ ] Watchers (TM-21)
+- [ ] Forward and BCC (TC-13/09)
+- [ ] Shared views (VW-09)
+- [ ] Collision detection (AS-14)
+- [ ] Audit page (AD-20)
+- [ ] Custom statuses (AD-10)
+- [ ] Full data export (SC-12)

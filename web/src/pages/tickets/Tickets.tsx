@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  AlertCircle, Bookmark, BookmarkPlus, Check, CheckCircle2, ChevronDown, Download, Filter, Mail, MailOpen, PanelLeftOpen, RefreshCw, ShieldOff, X, Wand2,
+  AlertCircle, Bookmark, BookmarkPlus, Check, CheckCircle2, ChevronDown, Download, Filter, Mail, MailOpen, Merge, PanelLeftOpen, RefreshCw, ShieldOff, X, Wand2,
 } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
@@ -32,7 +32,7 @@ const avatarColor = (s: string) => AVATAR[[...s].reduce((a, c) => a + c.charCode
 
 export function Tickets() {
   const { people } = useTeam()
-  const { user: me } = useAccess()
+  const { user: me, readOnly } = useAccess()
   const [params, setParams] = useSearchParams()
   const location = useLocation()
   const nav = useNavigate()
@@ -312,6 +312,10 @@ export function Tickets() {
             <button className="btn-ghost py-1" onClick={() => bulk.mutate({ patch: { unread: false } })} title="Mark as read"><MailOpen size={14} />Read</button>
             <button className="btn-ghost py-1" onClick={() => bulk.mutate({ patch: { unread: true } })} title="Mark as unread"><Mail size={14} />Unread</button>
             <button className="btn-ghost py-1" onClick={() => bulk.mutate({ patch: { status: 'resolved' } })}><CheckCircle2 size={14} />Resolve</button>
+            {!readOnly && selected.size >= 2 && selected.size <= 21 && (
+              <button className="btn-ghost py-1" title="Merge the selected tickets into one"
+                onClick={() => nav(`/tickets/merge?ids=${[...selected].join(',')}`, { state: { back: `/tickets${location.search}` } })}><Merge size={14} />Merge</button>
+            )}
             <button className="btn-ghost py-1 text-red-600" onClick={() => bulk.mutate({ patch: { status: 'spam' } })}><ShieldOff size={14} />Spam</button>
             {(scenarios.data?.length ?? 0) > 0 && (armedScenario ? (
               <span className="flex items-center gap-1.5 rounded-md bg-violet-50 px-2 py-0.5 text-sm text-violet-900" role="group" aria-label="Confirm scenario">
@@ -398,6 +402,7 @@ function TicketRow({ t, index, active, selected, onToggle, onOpen, groupsByProje
           <span className={`truncate text-[15px] ${t.unread ? 'font-semibold text-zinc-900' : 'font-medium text-zinc-800'}`}>{t.subject || '(no subject)'}</span>
           <span className="shrink-0 font-mono text-xs text-zinc-400">#{t.id}</span>
           {t.message_count > 1 && <span className="shrink-0 rounded bg-zinc-100 px-1 text-[10px] text-zinc-500">{t.message_count}</span>}
+          {t.merged_into_id != null && <span className="shrink-0 rounded bg-sky-50 px-1.5 text-[10px] font-medium text-sky-700">Merged into #{t.merged_into_id}</span>}
         </p>
         <p className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 text-xs text-zinc-500">
           <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: t.mailbox_color }} title={`via ${t.mailbox_email}`} />

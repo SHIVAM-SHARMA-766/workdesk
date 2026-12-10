@@ -188,6 +188,8 @@ func (s *Service) prepareReport(ctx context.Context, f *ReportFilter) error {
 func (f ReportFilter) query(from, to time.Time) *rq {
 	args, arg := argList()
 	conds := filterSQL(f.ListFilter, arg)
+	// A merged ticket's conversation counts once, in the ticket it went into.
+	conds = append(conds, "t.merged_into_id IS NULL")
 	if !f.Automated {
 		conds = append(conds, "NOT t.automated")
 	}

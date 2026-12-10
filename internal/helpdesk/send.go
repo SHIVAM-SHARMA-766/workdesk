@@ -350,9 +350,13 @@ func (s *Service) Reply(ctx context.Context, ticketID int64, in ReplyInput) (*Me
 		mailboxID                  int64
 		subject, reqEmail, reqName string
 	)
-	if err := s.DB.QueryRow(ctx, `SELECT mailbox_id, subject, requester_email, requester_name FROM tickets WHERE id=$1`, ticketID).
-		Scan(&mailboxID, &subject, &reqEmail, &reqName); err != nil {
+	var mergedInto *int64
+	if err := s.DB.QueryRow(ctx, `SELECT mailbox_id, subject, requester_email, requester_name, merged_into_id FROM tickets WHERE id=$1`, ticketID).
+		Scan(&mailboxID, &subject, &reqEmail, &reqName, &mergedInto); err != nil {
 		return nil, err
+	}
+	if mergedInto != nil {
+		return nil, &ErrMerged{Into: *mergedInto}
 	}
 	if reqEmail == "" {
 		return nil, errors.New("ticket has no requester address")
@@ -521,6 +525,9 @@ func (s *Service) AddNote(ctx context.Context, ticketID int64, body string) (*Me
 func (s *Service) addNoteTx(ctx context.Context, tx pgx.Tx, ticketID int64, body string) (int64, error) {
 	var id int64
 	err := func() error {
+		if err := notMerged(ctx, tx, ticketID); err != nil {
+			return err
+		}
 		if err := tx.QueryRow(ctx, `INSERT INTO messages (ticket_id, mailbox_id, direction, text_body, sent_at, author_id)
 			SELECT id, mailbox_id, 'note', $2, $3, nullif($4::bigint, 0) FROM tickets WHERE id=$1 RETURNING id`, ticketID, body, s.now(), access.User(ctx)).Scan(&id); err != nil {
 			return err

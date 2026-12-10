@@ -43,8 +43,9 @@ export function Composer({ ticket, bounced = [], mode, onMode, onClose, onSent, 
   const id = ticket.id
   const initial = useRef(loadDraft(id))
   const [body, setBody] = useState(initial.current?.body ?? '')
-  const [cc, setCc] = useState(initial.current?.cc ?? '')
-  const [showCc, setShowCc] = useState(!!initial.current?.cc)
+  // The ticket's saved Cc list prefills replies (a draft keeps its own).
+  const [cc, setCc] = useState(initial.current?.cc ?? (ticket.cc_emails ?? []).join(', '))
+  const [showCc, setShowCc] = useState(!!initial.current?.cc || (ticket.cc_emails ?? []).length > 0)
   const [files, setFiles] = useState<Upload[]>(initial.current?.files ?? [])
   const [followUp, setFollowUp] = useState(0)
   const [savedNote, setSavedNote] = useState(initial.current ? 'Draft restored' : '')

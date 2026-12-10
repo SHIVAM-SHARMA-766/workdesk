@@ -119,6 +119,9 @@ export interface Ticket {
   sla_paused: boolean
   response_breached: boolean
   resolution_breached: boolean
+  merged_into_id: number | null // merged tickets are closed and point here
+  merged_at: string | null
+  cc_emails: string[] // copied on every reply
 }
 
 // Someone work can be assigned to (GET /api/agents, as any signed-in person sees it).
@@ -200,6 +203,7 @@ export interface Message {
   // '' mail or note · 'notice' an automatic customer email · 'bounce' a delivery failure
   kind: '' | 'notice' | 'bounce'
   bounce?: { recipients: string[]; status: string; reason: string; permanent: boolean }
+  merged_from_id: number | null // the ticket it was in before a merge
 }
 
 export interface BouncedAddress { email: string; reason: string; status: string; bounces: number; last_at: string; ticket_id: number | null }
