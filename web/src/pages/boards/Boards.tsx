@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CalendarDays, Columns3, List, Plus, Search, Settings2 } from 'lucide-react'
+import { CalendarDays, Columns3, Layers, List, Plus, Search, Settings2 } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { personName, useTeam } from '../../lib/team'
 import { useAccess } from '../../lib/access'
@@ -7,11 +7,11 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { FormError } from '../../auth/AuthLayout'
 import { get, post } from '../../lib/api'
 import { suggestKey } from '../../lib/projectKey'
-import type { Board, Project } from '../../lib/types'
+import type { Board, Issue, Project } from '../../lib/types'
 import { Page } from '../Page'
 import { BoardView } from './BoardView'
 import { CalendarView } from './CalendarView'
-import { IssueDrawer } from './IssueDrawer'
+import { EpicsView } from './EpicsView'
 import { ListView } from './ListView'
 import { ProjectSettings } from './ProjectSettings'
 
@@ -80,9 +80,13 @@ export function ProjectPage() {
   const sprint = params.get('sprint') ?? ''
   const q = params.get('q') ?? ''
   const assignee = params.get('assignee') ?? ''
+  const epic = params.get('epic') ?? ''
   const { people } = useTeam()
-  const { user: me } = useAccess()
-  const issueId = Number(params.get('issue')) || null
+  const { user: me, readOnly } = useAccess()
+  const nav = useNavigate()
+  // Older links opened a drawer with ?issue=<id>; tasks have their own page now.
+  const legacyIssue = params.get('issue')
+  useEffect(() => { if (legacyIssue) nav(`/tasks/${legacyIssue}`, { replace: true }) }, [legacyIssue, nav])
   const [search, setSearch] = useState(q)
   const [settings, setSettings] = useState(false)
   const set = (patch: Record<string, string | null>) => {
@@ -90,14 +94,25 @@ export function ProjectPage() {
     for (const [k, v] of Object.entries(patch)) v ? next.set(k, v) : next.delete(k)
     setParams(next, { replace: true })
   }
-  const boardKey = ['board', projectId, sprint, q, assignee]
+  const boardKey = ['board', projectId, sprint, q, assignee, epic]
   const board = useQuery({
     queryKey: boardKey,
-    queryFn: () => get<Board>(`/api/projects/${projectId}/board?${new URLSearchParams({ sprint, q, assignee })}`),
+    queryFn: () => get<Board>(`/api/projects/${projectId}/board?${new URLSearchParams({ sprint, q, assignee, epic })}`),
   })
+  // Ctrl/Cmd-click opens the task in a new tab.
+  const open = (is: Issue, e?: { ctrlKey: boolean; metaKey: boolean }) => {
+    if (e && (e.ctrlKey || e.metaKey)) window.open(`/tasks/${is.key}`, '_blank', 'noopener')
+    else nav(`/tasks/${is.key}`)
+  }
+  // New task starts in the sprint and epic being looked at.
+  const effSprint = sprint || board.data?.sprint || ''
+  const newParams = new URLSearchParams()
+  if (/^\d+$/.test(effSprint)) newParams.set('sprint', effSprint)
+  if (/^\d+$/.test(epic)) newParams.set('epic', epic)
+  const newHref = `/boards/${projectId}/new${newParams.size ? `?${newParams}` : ''}`
   const p = board.data?.project
   const tab = (key: string, label: string, Icon: typeof List) => (
-    <button onClick={() => set({ view: key === 'board' ? null : key })}
+    <button role="tab" aria-selected={view === key} onClick={() => set({ view: key === 'board' ? null : key })}
       className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-sm ${view === key ? 'bg-zinc-200/70 font-medium' : 'text-zinc-600 hover:bg-zinc-100'}`}>
       <Icon size={14} />{label}
     </button>
@@ -110,9 +125,16 @@ export function ProjectPage() {
         <span className="text-zinc-300">/</span>
         {p && <span className="rounded px-1.5 py-0.5 font-mono text-xs font-semibold text-white" style={{ background: p.color }}>{p.key}</span>}
         <h1 className="font-semibold">{p?.name ?? '…'}</h1>
-        <div className="flex gap-1 md:ml-4">{tab('board', 'Board', Columns3)}{tab('list', 'List', List)}{tab('calendar', 'Calendar', CalendarDays)}</div>
+        <div className="flex gap-1 md:ml-4" role="tablist" aria-label="Views">{tab('board', 'Board', Columns3)}{tab('list', 'List', List)}{tab('epics', 'Epics', Layers)}{tab('calendar', 'Calendar', CalendarDays)}</div>
         <div className="flex w-full flex-wrap items-center gap-2 md:ml-auto md:w-auto">
-          {view !== 'calendar' && (
+          {(view === 'board' || view === 'list') && (board.data?.epics.length ?? 0) > 0 && (
+            <select className="input w-auto max-w-48 py-1 text-sm" value={epic} onChange={(e) => set({ epic: e.target.value || null })} aria-label="Epic">
+              <option value="">All epics</option>
+              <option value="none">No epic</option>
+              {board.data?.epics.filter((x) => !x.done || String(x.id) === epic).map((x) => <option key={x.id} value={x.id}>{x.key} {x.title}</option>)}
+            </select>
+          )}
+          {view !== 'calendar' && view !== 'epics' && (
             <select className="input w-auto py-1 text-sm" value={sprint || board.data?.sprint || 'all'} onChange={(e) => set({ sprint: e.target.value })} aria-label="Sprint">
               <option value="all">All issues</option>
               <option value="backlog">Backlog (no sprint)</option>
@@ -121,7 +143,7 @@ export function ProjectPage() {
               ))}
             </select>
           )}
-          {view !== 'calendar' && (
+          {view !== 'calendar' && view !== 'epics' && (
             <select className="input w-auto py-1 text-sm" value={assignee} onChange={(e) => set({ assignee: e.target.value || null })} aria-label="Assignee">
               <option value="">Everyone</option>
               <option value="me">My tasks</option>
@@ -129,20 +151,23 @@ export function ProjectPage() {
               {people.filter((x) => x.id !== me?.id).map((x) => <option key={x.id} value={x.id}>{personName(x)}</option>)}
             </select>
           )}
-          <form onSubmit={(e) => { e.preventDefault(); set({ q: search || null }) }} className="relative">
+          {view !== 'epics' && <form onSubmit={(e) => { e.preventDefault(); set({ q: search || null }) }} className="relative">
             <Search size={14} className="absolute left-2.5 top-2 text-zinc-400" />
-            <input className="input w-40 py-1 pl-8 text-sm md:w-48" placeholder="Filter issues" value={search} onChange={(e) => setSearch(e.target.value)} />
-          </form>
+            <input className="input w-40 py-1 pl-8 text-sm md:w-48" placeholder="Filter issues" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Filter issues" />
+          </form>}
           <button className="btn-ghost py-1" onClick={() => setSettings(true)}><Settings2 size={14} />Settings</button>
+          {!readOnly && (
+            <Link to={view === 'epics' ? `/boards/${projectId}/new?type=epic` : newHref} className="btn-primary py-1"><Plus size={14} />{view === 'epics' ? 'New epic' : 'New task'}</Link>
+          )}
         </div>
       </div>
       <div className="min-h-0 flex-1 overflow-auto">
         {board.isError && <p className="p-6"><FormError error={board.error} /></p>}
-        {board.data && view === 'board' && <BoardView board={board.data} queryKey={boardKey} onOpen={(iid) => set({ issue: String(iid) })} />}
-        {board.data && view === 'list' && <ListView board={board.data} onOpen={(iid) => set({ issue: String(iid) })} />}
-        {board.data && view === 'calendar' && <CalendarView projectId={projectId} onOpen={(iid) => set({ issue: String(iid) })} />}
+        {board.data && view === 'board' && <BoardView board={board.data} queryKey={boardKey} onOpen={open} epic={epic} />}
+        {board.data && view === 'list' && <ListView board={board.data} />}
+        {board.data && view === 'epics' && <EpicsView board={board.data} onFilter={(id) => set({ view: null, epic: String(id), sprint: 'all' })} />}
+        {board.data && view === 'calendar' && <CalendarView projectId={projectId} onOpen={open} />}
       </div>
-      {issueId && <IssueDrawer key={issueId} id={issueId} onClose={() => set({ issue: null })} onOpen={(iid) => set({ issue: String(iid) })} />}
       {settings && board.data && <ProjectSettings board={board.data} onClose={() => setSettings(false)} />}
     </div>
   )

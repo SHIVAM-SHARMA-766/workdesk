@@ -178,9 +178,9 @@ export function WikiResolve() {
 export function GoIssue() {
   const { key = '' } = useParams()
   const nav = useNavigate()
-  const q = useQuery({ queryKey: ['issue-key', key], queryFn: () => get<{ id: number; project_id: number }>(`/api/issues/by-key/${encodeURIComponent(key)}`), retry: false })
-  useEffect(() => { if (q.data) nav(`/boards/${q.data.project_id}?issue=${q.data.id}`, { replace: true }) }, [q.data, nav])
-  return <p className="p-8 text-sm text-zinc-500">{q.isError ? `No issue ${key}.` : 'Opening…'}</p>
+  // Tasks have their own page, which also says when a key doesn't exist.
+  useEffect(() => { nav(`/tasks/${encodeURIComponent(key)}`, { replace: true }) }, [key, nav])
+  return <p className="p-8 text-sm text-zinc-500">Opening…</p>
 }
 
 // /kb/clip?url=&title=&sel= — web clipper bookmarklet target.

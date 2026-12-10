@@ -1,5 +1,5 @@
 // Assigning a ticket and a task: the owner picks an agent on the ticket page
-// and in the task drawer; the agent gets notifications, finds the work under
+// and on the task page; the agent gets notifications, finds the work under
 // "Assigned to me", on My Day and with the board's "My tasks" filter.
 const { execFileSync } = require('child_process')
 const crypto = require('crypto')
@@ -50,16 +50,16 @@ run('assign', async ({ browser, errs, step }) => {
     await owner.screenshot({ path: path.join(STATE, 'assign-ticket.png') })
     step(`owner assigned ticket #${t.id} from the Agent field`)
 
-    // Task drawer: assign a task on the first board.
+    // Task page: assign a task on the first board (old ?issue= links redirect to it).
     const board = (await api(owner, 'GET', '/api/projects')).body.items.find((b) => !b.archived)
     const created = await api(owner, 'POST', `/api/projects/${board.id}/issues`, { title: 'E2E assign task' })
     const issue = created.body
     await owner.goto(`${BASE}/boards/${board.id}?issue=${issue.id}`)
-    await owner.waitForSelector('select[aria-label=Assignee]')
-    await owner.selectOption('aside select[aria-label=Assignee], select[aria-label=Assignee] >> nth=-1', String(id))
+    await owner.waitForURL(/\/tasks\//)
+    await owner.selectOption('#f-assignee', String(id))
     await owner.waitForFunction(async ([iid, uid]) => (await (await fetch('/api/issues/' + iid)).json()).issue?.assignee_id === uid
       || (await (await fetch('/api/issues/' + iid)).json()).assignee_id === uid, [issue.id, id])
-    step(`owner assigned task ${issue.key} in the drawer`)
+    step(`owner assigned task ${issue.key} on its page`)
 
     // Agent: bell badge, notifications page, views, My Day, board filter.
     await agent.goto(BASE + '/')

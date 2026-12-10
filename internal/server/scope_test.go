@@ -162,6 +162,23 @@ func TestScopes(t *testing.T) {
 	notFound("GET", "/api/issues/by-key/GLX-1", nil)
 	notFound("POST", "/api/projects/"+itoa(b2.ID)+"/issues", map[string]any{"title": "sneak"})
 	notFound("POST", "/api/tickets/"+itoa(tA)+"/issue", map[string]any{"project_id": b2.ID})
+	notFound("GET", "/api/projects/"+itoa(b2.ID)+"/meta", nil)
+	// Task attachments and comments on a board they can't see (WD-7).
+	var att, com int64
+	sum := strings.Repeat("ab", 32)
+	if _, err := pool.Exec(ctx, `INSERT INTO files (sha256, size) VALUES ($1, 1) ON CONFLICT DO NOTHING`, sum); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `INSERT INTO issue_attachments (issue_id, file_sha256, filename, content_type, size) VALUES ($1,$2,'x.txt','text/plain',1) RETURNING id`, i2.ID, sum).Scan(&att); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `INSERT INTO issue_comments (issue_id, body) VALUES ($1, 'secret') RETURNING id`, i2.ID).Scan(&com); err != nil {
+		t.Fatal(err)
+	}
+	notFound("GET", "/api/issue-attachments/"+itoa(att), nil)
+	notFound("DELETE", "/api/issue-attachments/"+itoa(att), nil)
+	notFound("PATCH", "/api/comments/"+itoa(com), map[string]any{"body": "edited"})
+	notFound("DELETE", "/api/comments/"+itoa(com), nil)
 	st, _ = agent.do("GET", "/api/issues/"+itoa(i1.ID), nil)
 	if st != 200 {
 		t.Fatalf("own issue: %d", st)

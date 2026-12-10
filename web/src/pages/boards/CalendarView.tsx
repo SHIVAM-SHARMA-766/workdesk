@@ -7,7 +7,7 @@ import { ymd } from '../../lib/format'
 import type { Issue } from '../../lib/types'
 
 // Month grid of issues by due date (subtasks included). Weeks start on Monday.
-export function CalendarView({ projectId, onOpen }: { projectId?: number; onOpen: (id: number) => void }) {
+export function CalendarView({ projectId, onOpen }: { projectId?: number; onOpen: (is: Issue, e?: { ctrlKey: boolean; metaKey: boolean }) => void }) {
   const [month, setMonth] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1) })
   const first = new Date(month)
   const start = new Date(first); start.setDate(1 - ((first.getDay() + 6) % 7))
@@ -41,7 +41,7 @@ export function CalendarView({ projectId, onOpen }: { projectId?: number; onOpen
             <div key={key} className={`min-h-24 border-b border-r border-zinc-100 p-1 ${inMonth ? '' : 'bg-zinc-50/60'}`}>
               <div className={`mb-1 text-right ${key === today ? 'font-bold text-brand-600' : inMonth ? 'text-zinc-500' : 'text-zinc-300'}`}>{d.getDate()}</div>
               {(byDay.get(key) ?? []).map((is) => (
-                <button key={is.id} onClick={() => onOpen(is.id)} title={`${is.key} ${is.title}`}
+                <button key={is.id} onClick={(e) => onOpen(is, e)} title={`${is.key} ${is.title}`}
                   className={`mb-0.5 flex w-full items-center gap-1 truncate rounded px-1 py-0.5 text-left hover:bg-zinc-100 ${is.completed_at ? 'text-zinc-400 line-through' : key < today ? 'text-red-600' : ''}`}>
                   <IssueTypeIcon type={is.type} size={11} /><span className="truncate">{is.title}</span>
                 </button>

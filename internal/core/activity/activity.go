@@ -30,6 +30,8 @@ type Event struct {
 	Data       json.RawMessage `json:"data"`
 	IP         *string         `json:"ip,omitempty"`
 	At         time.Time       `json:"at"`
+	ActorID    *int64          `json:"actor_id"`
+	ActorName  string          `json:"actor_name"`
 }
 
 func Record(ctx context.Context, db DBTX, entityType string, entityID int64, action string, data map[string]any) error {
@@ -45,8 +47,10 @@ func Record(ctx context.Context, db DBTX, entityType string, entityID int64, act
 		s := a.String()
 		ip = &s
 	}
-	_, err = db.Exec(ctx, `INSERT INTO activity (entity_type, entity_id, action, data, ip) VALUES ($1,$2,$3,$4,$5::inet)`,
-		entityType, entityID, action, b, ip)
+	// The signed-in person, if any (0 outside a request: jobs, rules, CLI).
+	_, err = db.Exec(ctx, `INSERT INTO activity (entity_type, entity_id, action, data, ip, actor_id)
+		VALUES ($1,$2,$3,$4,$5::inet, nullif($6::bigint, 0))`,
+		entityType, entityID, action, b, ip, access.User(ctx))
 	return err
 }
 
@@ -85,10 +89,11 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		restricted, self = !admin, uid
 	}
 	rows, err := h.DB.Query(r.Context(), `
-		SELECT id, entity_type, entity_id, action, data, host(ip), at FROM activity
+		SELECT a.id, a.entity_type, a.entity_id, a.action, a.data, host(a.ip), a.at, a.actor_id, coalesce(nullif(u.name, ''), u.email, '')
+		FROM activity a LEFT JOIN users u ON u.id = a.actor_id
 		WHERE ($1::text IS NULL OR entity_type = $1)
 		  AND ($2::bigint IS NULL OR entity_id = $2)
-		  AND ($3::bigint IS NULL OR id < $3)
+		  AND ($3::bigint IS NULL OR a.id < $3)
 		  AND (NOT $5 OR entity_type <> 'settings')
 		  AND (NOT $5 OR entity_type <> 'user' OR entity_id = $6)
 		  -- Module access and item scopes (ticket projects, boards, spaces).
@@ -102,7 +107,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		  -- Journal pages are private to their writer, admins included.
 		  AND (entity_type <> 'page' OR entity_id NOT IN (SELECT id FROM pages WHERE owner_id IS NOT NULL AND owner_id IS DISTINCT FROM nullif($15::bigint, 0)))
 		  AND (entity_type NOT IN ('contact', 'company', 'application') OR $14)
-		ORDER BY id DESC LIMIT $4`, etype, eid, before, limit, restricted, self,
+		ORDER BY a.id DESC LIMIT $4`, etype, eid, before, limit, restricted, self,
 		sc.Can("tickets"), limitArg(sc, access.Tickets), sc.Can("boards"), limitArg(sc, access.Boards),
 		sc.Can("kb"), limitArg(sc, access.KB), sc.Can("canvas"), sc.Can("contacts"), access.User(r.Context()))
 	if err != nil {
@@ -111,7 +116,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	}
 	events, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Event, error) {
 		var e Event
-		err := row.Scan(&e.ID, &e.EntityType, &e.EntityID, &e.Action, &e.Data, &e.IP, &e.At)
+		err := row.Scan(&e.ID, &e.EntityType, &e.EntityID, &e.Action, &e.Data, &e.IP, &e.At, &e.ActorID, &e.ActorName)
 		return e, err
 	})
 	if err != nil {

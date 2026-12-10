@@ -33,7 +33,7 @@ func TestCommentMentions(t *testing.T) {
 		return
 	}
 	n, text := count(dev)
-	if n != 1 || !strings.Contains(text, "MN-1 Rotate keys") || !strings.Contains(text, "@dev can you take this") || !strings.Contains(text, fmt.Sprintf("?issue=%d", is.ID)) {
+	if n != 1 || !strings.Contains(text, "MN-1 Rotate keys") || !strings.Contains(text, "@dev can you take this") || !strings.Contains(text, "/tasks/MN-1") {
 		t.Fatalf("dev: %d %s", n, text)
 	}
 	if n, _ := count(noBoards); n != 0 {

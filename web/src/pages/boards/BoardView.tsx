@@ -1,15 +1,18 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { CheckSquare, ListTree, Plus } from 'lucide-react'
+import { CheckSquare, Layers, ListTree, Plus } from 'lucide-react'
 import { useState, type DragEvent, type FormEvent } from 'react'
 import { IssueTypeIcon, PRIORITY_DOT } from '../../components/IssueTypeIcon'
 import { post } from '../../lib/api'
 import { initials, dueLabel } from '../../lib/format'
 import type { Board, BoardColumn, Issue } from '../../lib/types'
+import { fmtPoints, PointsBadge } from '../tasks/TaskSections'
+
+type OpenFn = (is: Issue, e?: { ctrlKey: boolean; metaKey: boolean }) => void
 
 // Kanban with native HTML5 drag and drop. A drop computes the cards above and
 // below the drop point and sends them as after_id/before_id; the server
 // assigns a fractional position between them.
-export function BoardView({ board, queryKey, onOpen }: { board: Board; queryKey: unknown[]; onOpen: (id: number) => void }) {
+export function BoardView({ board, queryKey, onOpen, epic }: { board: Board; queryKey: unknown[]; onOpen: OpenFn; epic?: string }) {
   const qc = useQueryClient()
   const [dragId, setDragId] = useState<number | null>(null)
   const [drop, setDrop] = useState<{ col: number; index: number } | null>(null)
@@ -79,6 +82,7 @@ export function BoardView({ board, queryKey, onOpen }: { board: Board; queryKey:
         {board.columns.map((col) => {
           const cards = byCol.get(col.id) ?? []
           const over = col.wip_limit != null && cards.length > col.wip_limit
+          const points = cards.reduce((n, c) => n + (c.story_points ?? 0), 0)
           return (
             <div key={col.id} className="flex w-[82vw] shrink-0 snap-start flex-col rounded-xl bg-zinc-100/80 md:w-72"
               onDragOver={(e) => onDragOver(e, col)} onDrop={(e) => onDrop(e, col)} onDragLeave={(e) => {
@@ -87,19 +91,20 @@ export function BoardView({ board, queryKey, onOpen }: { board: Board; queryKey:
               <div className={`flex items-center gap-2 rounded-t-xl px-3 py-2.5 text-sm ${over ? 'bg-red-100 text-red-800' : ''}`}>
                 <span className="font-medium">{col.name}</span>
                 <span className="text-xs text-zinc-500">{cards.length}{col.wip_limit != null && ` / ${col.wip_limit}`}</span>
+                {points > 0 && <span className="rounded-full bg-white/70 px-1.5 text-[11px] text-zinc-600" title={`${points} story points in ${col.name}`}>{fmtPoints(points)} pts</span>}
                 {col.category === 'done' && <span className="ml-auto text-[10px] uppercase tracking-wide text-zinc-400">done</span>}
               </div>
               <div className="flex min-h-16 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-2">
                 {cards.map((is, i) => (
                   <div key={is.id}>
                     {drop?.col === col.id && drop.index === i && <DropLine />}
-                    <Card issue={is} dragging={dragId === is.id} onOpen={() => onOpen(is.id)}
+                    <Card issue={is} dragging={dragId === is.id} onOpen={(e) => onOpen(is, e)}
                       onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(is.id)); setDragId(is.id) }}
                       onDragEnd={() => { setDragId(null); setDrop(null) }} />
                   </div>
                 ))}
                 {drop?.col === col.id && drop.index === cards.length && <DropLine />}
-                <QuickAdd projectId={board.project.id} columnId={col.id} sprint={board.sprint} />
+                <QuickAdd projectId={board.project.id} columnId={col.id} sprint={board.sprint} epic={epic} />
               </div>
             </div>
           )
@@ -125,14 +130,19 @@ function DropLine() {
 }
 
 function Card({ issue: is, dragging, onOpen, onDragStart, onDragEnd }: {
-  issue: Issue; dragging: boolean; onOpen: () => void; onDragStart: (e: DragEvent) => void; onDragEnd: () => void
+  issue: Issue; dragging: boolean; onOpen: (e?: { ctrlKey: boolean; metaKey: boolean }) => void; onDragStart: (e: DragEvent) => void; onDragEnd: () => void
 }) {
   const done = !!is.completed_at
   return (
-    <div data-card draggable onDragStart={onDragStart} onDragEnd={onDragEnd} onClick={onOpen} role="button" tabIndex={0}
-      onKeyDown={(e) => { if (e.key === 'Enter') onOpen() }}
+    <div data-card draggable onDragStart={onDragStart} onDragEnd={onDragEnd} onClick={(e) => onOpen(e)} role="link" tabIndex={0} aria-label={`${is.key} ${is.title}`}
+      onKeyDown={(e) => { if (e.key === 'Enter') onOpen(e) }}
       className={`cursor-pointer rounded-lg border border-zinc-200 bg-white p-2.5 text-sm shadow-sm hover:border-brand-400 ${dragging ? 'opacity-40' : ''}`}>
       <p className={`leading-snug ${done ? 'text-zinc-400 line-through' : ''}`}>{is.title}</p>
+      {is.epic_key && (
+        <p className="mt-1 flex items-center gap-1 truncate text-[11px] text-violet-700" title={`Epic ${is.epic_key} ${is.epic_title}`}>
+          <Layers size={11} className="shrink-0" /><span className="truncate">{is.epic_title}</span>
+        </p>
+      )}
       {is.tags.length > 0 && (
         <div className="mt-1.5 flex flex-wrap gap-1">
           {is.tags.map((t) => <span key={t.id} className="rounded px-1.5 text-[10px] text-white" style={{ background: t.color }}>{t.name}</span>)}
@@ -144,6 +154,7 @@ function Card({ issue: is, dragging, onOpen, onDragStart, onDragEnd }: {
         <span className={`h-2 w-2 rounded-full ${PRIORITY_DOT[is.priority]}`} title={`${is.priority} priority`} />
         {is.subtask_count > 0 && <span className="flex items-center gap-0.5" title="Subtasks"><ListTree size={12} />{is.subtasks_done}/{is.subtask_count}</span>}
         {is.checklist_total > 0 && <span className="flex items-center gap-0.5" title="Checklist"><CheckSquare size={12} />{is.checklist_done}/{is.checklist_total}</span>}
+        {is.story_points != null && <PointsBadge points={is.story_points} />}
         {is.due_date && (() => { const d = dueLabel(is.due_date, done); return <span className={`ml-auto rounded px-1.5 ${d.cls}`}>{d.text}</span> })()}
         {is.assignee_id && (
           <span className={`${is.due_date ? '' : 'ml-auto'} flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand-100 text-[9px] font-semibold text-brand-700`}
@@ -154,13 +165,13 @@ function Card({ issue: is, dragging, onOpen, onDragStart, onDragEnd }: {
   )
 }
 
-function QuickAdd({ projectId, columnId, sprint }: { projectId: number; columnId: number; sprint: string }) {
+function QuickAdd({ projectId, columnId, sprint, epic }: { projectId: number; columnId: number; sprint: string; epic?: string }) {
   const qc = useQueryClient()
   const [open, setOpen] = useState(false)
   const [title, setTitle] = useState('')
   const sprintId = /^\d+$/.test(sprint) ? Number(sprint) : undefined
   const add = useMutation({
-    mutationFn: () => post(`/api/projects/${projectId}/issues`, { title, column_id: columnId, sprint_id: sprintId }),
+    mutationFn: () => post(`/api/projects/${projectId}/issues`, { title, column_id: columnId, sprint_id: sprintId, epic_id: epic && /^\d+$/.test(epic) ? Number(epic) : undefined }),
     onSuccess: () => { setTitle(''); qc.invalidateQueries({ queryKey: ['board', projectId] }) },
   })
   const submit = (e: FormEvent) => { e.preventDefault(); if (title.trim()) add.mutate() }

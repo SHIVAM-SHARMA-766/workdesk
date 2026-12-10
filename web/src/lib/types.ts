@@ -50,6 +50,8 @@ export interface ActivityEvent {
   data: Record<string, unknown>
   ip?: string
   at: string
+  actor_id?: number | null
+  actor_name?: string
 }
 
 export interface Mailbox {
@@ -297,7 +299,21 @@ export interface Issue {
   tags: TagRef[]
   assignee_id: number | null
   assignee_name: string
+  story_points: number | null
+  reporter_id: number | null
+  reporter_name: string
+  // The epic it belongs to (a subtask shows its parent's).
+  epic_id: number | null
+  epic_key: string
+  epic_title: string
+  // Epics only: progress of the issues in it.
+  epic_total: number
+  epic_done: number
+  epic_points: number
+  epic_points_done: number
 }
+
+export interface EpicRef { id: number; key: string; title: string; done: boolean }
 
 export interface Sprint {
   id: number
@@ -311,18 +327,32 @@ export interface Sprint {
   done: number
 }
 
-export interface Board { project: Project; columns: BoardColumn[]; issues: Issue[]; sprints: Sprint[]; sprint: string }
+export interface Board { project: Project; columns: BoardColumn[]; issues: Issue[]; sprints: Sprint[]; sprint: string; epics: EpicRef[] }
 
 export interface ChecklistItem { id: number; text: string; done: boolean; position: number }
-export interface IssueComment { id: number; body: string; created_at: string; author_name: string }
+export interface IssueComment { id: number; body: string; created_at: string; updated_at: string; author_name: string; author_id: number | null }
+export interface IssueAttachment {
+  id: number
+  filename: string
+  content_type: string
+  size: number
+  uploaded_by: number | null
+  uploader_name: string
+  created_at: string
+  url: string
+}
 export interface IssueDetail {
   issue: Issue
+  project: Project
   parent: Issue | null
   subtasks: Issue[]
   checklist: ChecklistItem[]
   comments: IssueComment[]
   columns: BoardColumn[]
   sprints: Sprint[]
+  epics: EpicRef[]
+  epic_issues: Issue[]
+  attachments: IssueAttachment[]
 }
 
 export interface TimeEntry {

@@ -13,6 +13,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/files"
+
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/activity"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/helpdesk"
 )
@@ -28,6 +30,7 @@ type Service struct {
 	DB      *pgxpool.Pool
 	Tickets TicketSource
 	Now     func() time.Time
+	Files   *files.Store // task attachments
 }
 
 func (s *Service) now() time.Time {
@@ -41,7 +44,12 @@ func (s *Service) now() time.Time {
 var (
 	ErrInvalid  = errors.New("invalid")
 	ErrConflict = errors.New("conflict")
+	// ErrForbidden: allowed on the board, but not this action (e.g. editing
+	// someone else's comment).
+	ErrForbidden = errors.New("forbidden")
 )
+
+func forbidden(msg string) error { return fmt.Errorf("%w: %s", ErrForbidden, msg) }
 
 func invalid(format string, a ...any) error {
 	return fmt.Errorf("%w: %s", ErrInvalid, fmt.Sprintf(format, a...))

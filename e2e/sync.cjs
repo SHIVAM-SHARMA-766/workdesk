@@ -20,7 +20,7 @@ run('sync', async ({ browser, errs, step }) => {
     const link = (await api(page, 'GET', `/api/links?type=ticket&id=${t.id}`)).body.items.filter((l) => l.type === 'issue').pop()
     issueId = link.entity_id
     await page.click(`section[aria-label=Properties] button[title="Open the task"] >> nth=-1`)
-    await page.waitForURL(/\/boards\/\d+\?issue=\d+/)
+    await page.waitForURL(/\/tasks\/[A-Z0-9]+-\d+$/)
 
     // Ticket thread tab shows the ticket's emails.
     await page.click('[role=tab]:has-text("Ticket thread")')
@@ -32,9 +32,9 @@ run('sync', async ({ browser, errs, step }) => {
     // A comment on the task becomes a note on the ticket.
     const text = 'E2E sync comment ' + Date.now().toString(36)
     await page.click('[role=tab]:has-text("Comments")')
-    await page.waitForSelector('text=Comments are also added to the linked ticket')
-    await page.fill('textarea[placeholder^="Write a comment"]', text)
-    await page.press('textarea[placeholder^="Write a comment"]', 'Control+Enter')
+    await page.waitForSelector('text=Also added to the linked ticket as a private note.')
+    await page.fill('textarea[aria-label="Write a comment"]', text)
+    await page.press('textarea[aria-label="Write a comment"]', 'Control+Enter')
     await page.waitForFunction((tx) => document.body.innerText.includes(tx), text)
     await page.goto(`${BASE}/tickets/${t.id}`)
     await page.waitForSelector(`text=${text}`)

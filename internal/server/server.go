@@ -121,7 +121,7 @@ func New(d Deps) http.Handler {
 		(&crm.Handler{Svc: d.CRM}).Routes(mux)
 	}
 	httpx.RawUploadAllowed = func(r *http.Request) bool {
-		return (d.Canvas != nil && canvas.IsRawUpload(r)) || (d.CRM != nil && crm.IsRawUpload(r)) || (d.KB != nil && kb.IsRawUpload(r))
+		return (d.Canvas != nil && canvas.IsRawUpload(r)) || (d.CRM != nil && crm.IsRawUpload(r)) || (d.KB != nil && kb.IsRawUpload(r)) || (d.Boards != nil && boards.IsRawUpload(r))
 	}
 	if d.Search != nil {
 		module := map[string]string{"ticket": "tickets", "issue": "boards", "page": "kb", "drawing": "canvas", "crm": "contacts"}

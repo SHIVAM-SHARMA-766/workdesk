@@ -124,9 +124,13 @@ lands a box, migrate by restoring the latest backup there.
 - **Bounces** (`parse.go` `detectBounce`, `bounces.go`): delivery reports (DSN parts, `X-Failed-Recipients`, mailer-daemon notices) become `Parsed.Bounce`; ingest threads them by the original Message-ID as `kind='bounce'` (with the report as JSON) without reopening or SLA; hard bounces upsert `bounced_addresses`. `Reply`/`Compose` return 409 `bounced_recipient` unless `send_to_bounced` is set; `DELETE /api/bounces/{email}` marks an address fixed.
 
 ### 4.3 Boards (Jira/Trello-like)
-- Projects → issues (type, status, priority, assignee=me, labels, due date, estimate, subtasks, checklists).
-- Views: Kanban (drag-drop, WIP limits), list, calendar; simple sprints/milestones.
+- Projects → issues (type, status, priority, assignee, reporter, story points, labels, due date, estimate, subtasks, checklists, attachments).
+- Views: Kanban (drag-drop, WIP limits, points per column), list, Epics, calendar; simple sprints/milestones.
 - "Convert ticket to issue" keeps the link and the thread.
+- **Task page** (`/tasks/KEY`, `TaskPage.tsx`; migration 00028): each task has its own page (the old `/boards/{id}?issue={id}` drawer links redirect). Markdown description with preview, task checkboxes and @mentions (newly mentioned people are notified, as in comments); comments in Markdown that their author can edit (delete: author or admin; the copy on linked tickets keeps the original); a History tab built from the activity log. `UpdateIssue` snapshots the readable fields before and after and records `updated` with `{changes: {field: [from, to]}}` (description only as "edited"); moves record from/to column; checklist, tags, files, subtasks and comment edits have their own actions. `activity.actor_id` is filled from the signed-in person on every new row (NULL for jobs and older rows). New tasks get their own page too (`/boards/{id}/new`, fed by `GET /api/projects/{id}/meta`); the board keeps quick add.
+- **Attachments** (`attachments.go`): `issue_attachments` rows over the shared content-addressed file store; `POST /api/issues/{id}/attachments` (multipart, ≤20 MB, ≤100 per task) is let through the JSON-only middleware by `boards.IsRawUpload`. Inline-safe types (images, PDF, plain text) are kept only when the bytes match, so an HTML file can't pass as an image; everything else downloads. Served from `/api/issue-attachments/{id}` with a sandbox CSP and `nosniff`, scoped by the gate like other by-id paths. Pasting or dropping a file into a description or comment attaches it and links it.
+- **Epics**: issues of type `epic` hold issues through `issues.epic_id` (separate from `parent_id`); a subtask follows its parent's epic (`epicOf` in SQL). Rules: the epic is in the same project and of type epic; epics are not subtasks, not in an epic and have no subtasks; an epic holding issues can't change type; becoming a subtask or an epic leaves the epic. Epic progress (issues and points done) comes with every issue row. The board leaves epics out of the columns and filters by `?epic=<id>|none`; existing subtasks of epics became issues in them in the migration.
+- **Story points**: `issues.story_points` numeric(5,1), 0–999, one decimal; shown on cards, summed per column, in the list, and as epic progress.
 
 ### 4.4 Knowledge Hub (Confluence/Notion-like)
 - Page tree (spaces → pages), CodeMirror Markdown editor with preview and autosave, optimistic concurrency (stale tabs get a conflict, never overwrite), `[[wiki-links]]` + backlinks, version history with restore.
@@ -207,12 +211,12 @@ mail_messages(id, mailbox_id, gm_msgid, gm_thrid, message_id, in_reply_to, from,
 tickets(id, mailbox_id, thread_key, requester_contact_id, subject, status, priority,
         sla_due_at, snoozed_until)
 ticket_events(ticket_id, kind, payload, at)          -- replies, notes, status changes
-projects, issues, issue_checklists, sprints
+projects, issues(+reporter_id, epic_id, story_points), issue_checklists, issue_attachments, sprints
 spaces, pages, page_versions
 boards, board_pages(board_id, idx, scene jsonb), board_versions
 contacts, companies, interactions
 applications, interview_rounds, questions, offers
-tags, entity_tags, links, activity, reminders, automation_rules, automation_runs, scenarios, ticket_status_log
+tags, entity_tags, links, activity(+actor_id), reminders, automation_rules, automation_runs, scenarios, ticket_status_log
 files, time_entries, templates, goals, milestones
 embeddings(entity_type, entity_id, chunk, vector)
 ai_jobs, ai_cache

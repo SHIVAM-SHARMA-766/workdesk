@@ -9,6 +9,8 @@ import { useAccess } from './lib/access'
 import type { Module } from './lib/types'
 import { useMe } from './auth/useMe'
 import { BoardsHome, ProjectPage } from './pages/boards/Boards'
+import { NewTask } from './pages/tasks/NewTask'
+import { TaskPage } from './pages/tasks/TaskPage'
 import { CanvasList } from './pages/canvas/CanvasList'
 import { CRM } from './pages/crm/CRM'
 import { Home } from './pages/Home'
@@ -63,6 +65,8 @@ export function App() {
         <Route path="inbox" element={<InboxRedirect />} />
         <Route path="boards" element={<Need m="boards"><BoardsHome /></Need>} />
         <Route path="boards/:id" element={<Need m="boards"><ProjectPage /></Need>} />
+        <Route path="boards/:id/new" element={<Need m="boards"><NewTask /></Need>} />
+        <Route path="tasks/:ref" element={<Need m="boards"><TaskPage /></Need>} />
         <Route path="kb/clip" element={<Need m="kb"><Clip /></Need>} />
         <Route path="kb/w/:title" element={<Need m="kb"><WikiResolve /></Need>} />
         <Route path="go/issue/:key" element={<Need m="boards"><GoIssue /></Need>} />

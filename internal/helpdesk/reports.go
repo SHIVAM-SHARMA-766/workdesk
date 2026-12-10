@@ -36,9 +36,9 @@ const reportMaxDays = 731
 type ReportFilter struct {
 	ListFilter
 	From, To  time.Time // [From, To)
-	TZ        string // the browser's zone name (Go)
-	pgTZ      string // the same zone as Postgres knows it (see prepareReport)
-	Grain     string // day | week | month
+	TZ        string    // the browser's zone name (Go)
+	pgTZ      string    // the same zone as Postgres knows it (see prepareReport)
+	Grain     string    // day | week | month
 	Automated bool
 }
 
@@ -256,7 +256,7 @@ type PeriodStats struct {
 	FirstResponse TimeStat `json:"first_response"`
 	Resolution    TimeStat `json:"resolution"`
 	// Customer tickets created in the period still waiting for a first reply.
-	AwaitingReply int `json:"awaiting_reply"`
+	AwaitingReply int       `json:"awaiting_reply"`
 	SLA           SLACounts `json:"sla"`
 }
 
@@ -264,13 +264,13 @@ type PeriodStats struct {
 // first-response target only counts tickets the customer started (a ticket
 // an agent wrote first has nothing to respond to).
 type SLACounts struct {
-	WithPolicy     int `json:"with_policy"`
-	RespMet        int `json:"resp_met"`
-	RespBreached   int `json:"resp_breached"`
-	RespPending    int `json:"resp_pending"`
-	ResMet         int `json:"res_met"`
-	ResBreached    int `json:"res_breached"`
-	ResPending     int `json:"res_pending"`
+	WithPolicy   int `json:"with_policy"`
+	RespMet      int `json:"resp_met"`
+	RespBreached int `json:"resp_breached"`
+	RespPending  int `json:"resp_pending"`
+	ResMet       int `json:"res_met"`
+	ResBreached  int `json:"res_breached"`
+	ResPending   int `json:"res_pending"`
 }
 
 const slaCountsSQL = `count(*) FILTER (WHERE sla_policy_id IS NOT NULL),
@@ -324,16 +324,16 @@ func (f ReportFilter) info() RangeInfo {
 
 // NowStats describe the queue right now (filters apply, the range does not).
 type NowStats struct {
-	Unresolved         int `json:"unresolved"`
-	New                int `json:"new"`
-	Open               int `json:"open"`
-	Pending            int `json:"pending"`
-	Snoozed            int `json:"snoozed"`
-	Unassigned         int `json:"unassigned"`
-	Overdue            int `json:"overdue"`
-	ResponseOverdue    int `json:"response_overdue"`
-	ResolutionOverdue  int `json:"resolution_overdue"`
-	UrgentHigh         int `json:"urgent_high"`
+	Unresolved        int `json:"unresolved"`
+	New               int `json:"new"`
+	Open              int `json:"open"`
+	Pending           int `json:"pending"`
+	Snoozed           int `json:"snoozed"`
+	Unassigned        int `json:"unassigned"`
+	Overdue           int `json:"overdue"`
+	ResponseOverdue   int `json:"response_overdue"`
+	ResolutionOverdue int `json:"resolution_overdue"`
+	UrgentHigh        int `json:"urgent_high"`
 }
 
 func (s *Service) nowStats(ctx context.Context, f ReportFilter) (NowStats, error) {
@@ -458,19 +458,19 @@ type FieldBreakdown struct {
 }
 
 type VolumeReport struct {
-	Range      RangeInfo        `json:"range"`
-	Created    int              `json:"created"`
-	PrevCreated int             `json:"prev_created"`
-	Resolved   int              `json:"resolved"`
-	Series     []SeriesPoint    `json:"series"`
-	Heatmap    [7][24]int       `json:"heatmap"` // [Monday…Sunday][hour], local time
-	Mailboxes  []Slice          `json:"mailboxes"`
-	Priorities []Slice          `json:"priorities"`
-	Projects   []Slice          `json:"projects"`
-	Groups     []Slice          `json:"groups"`
-	Fields     []FieldBreakdown `json:"fields"`
-	Tags       []Slice          `json:"tags"`
-	Customers  []Slice          `json:"customers"` // key = email
+	Range       RangeInfo        `json:"range"`
+	Created     int              `json:"created"`
+	PrevCreated int              `json:"prev_created"`
+	Resolved    int              `json:"resolved"`
+	Series      []SeriesPoint    `json:"series"`
+	Heatmap     [7][24]int       `json:"heatmap"` // [Monday…Sunday][hour], local time
+	Mailboxes   []Slice          `json:"mailboxes"`
+	Priorities  []Slice          `json:"priorities"`
+	Projects    []Slice          `json:"projects"`
+	Groups      []Slice          `json:"groups"`
+	Fields      []FieldBreakdown `json:"fields"`
+	Tags        []Slice          `json:"tags"`
+	Customers   []Slice          `json:"customers"` // key = email
 }
 
 func (s *Service) VolumeReport(ctx context.Context, f ReportFilter) (*VolumeReport, error) {
@@ -591,24 +591,24 @@ type Dist struct {
 }
 
 type PriorityTimes struct {
-	Priority       string   `json:"priority"`
-	Created        int      `json:"created"`
-	FirstResponse  *float64 `json:"first_response"`
-	Resolved       int      `json:"resolved"`
-	Resolution     *float64 `json:"resolution"`
+	Priority      string   `json:"priority"`
+	Created       int      `json:"created"`
+	FirstResponse *float64 `json:"first_response"`
+	Resolved      int      `json:"resolved"`
+	Resolution    *float64 `json:"resolution"`
 }
 
 type TimesReport struct {
-	Range        RangeInfo       `json:"range"`
-	Current      PeriodStats     `json:"current"`
-	Previous     PeriodStats     `json:"previous"`
-	FirstDist    []Dist          `json:"first_dist"`
-	ResDist      []Dist          `json:"res_dist"`
-	Series       []SeriesPoint   `json:"series"` // first_response, resolution (medians, minutes)
-	ByPriority   []PriorityTimes `json:"by_priority"`
-	OneTouch     int             `json:"one_touch"`     // resolved after exactly one reply
-	NoReply      int             `json:"no_reply"`      // resolved without any reply
-	RepliesAvg   *float64        `json:"replies_avg"`   // replies per resolved ticket that got one
+	Range      RangeInfo       `json:"range"`
+	Current    PeriodStats     `json:"current"`
+	Previous   PeriodStats     `json:"previous"`
+	FirstDist  []Dist          `json:"first_dist"`
+	ResDist    []Dist          `json:"res_dist"`
+	Series     []SeriesPoint   `json:"series"` // first_response, resolution (medians, minutes)
+	ByPriority []PriorityTimes `json:"by_priority"`
+	OneTouch   int             `json:"one_touch"`   // resolved after exactly one reply
+	NoReply    int             `json:"no_reply"`    // resolved without any reply
+	RepliesAvg *float64        `json:"replies_avg"` // replies per resolved ticket that got one
 }
 
 var firstBuckets = []struct {
@@ -785,37 +785,37 @@ func (s *Service) SLAReport(ctx context.Context, f ReportFilter) (*SLAReport, er
 // ---- Agents, teams and groups ----
 
 type AgentRow struct {
-	ID       int64    `json:"id"` // 0 = unassigned / not attributed
-	Name     string   `json:"name"`
-	Active   bool     `json:"active"`
-	Open     int      `json:"open"`    // new + open now
-	Pending  int      `json:"pending"` // waiting on the customer
-	Snoozed  int      `json:"snoozed"`
-	Overdue  int      `json:"overdue"`
-	Hot      int      `json:"hot"` // unresolved urgent/high
-	Assigned int      `json:"assigned"` // created in the period, assigned to them now
-	Resolved int      `json:"resolved"`
-	ResMedian *float64 `json:"res_median"`
-	ResBreached int   `json:"res_breached"` // of their resolved tickets with a policy
-	ResInSLA int      `json:"res_in_sla"`
-	Replies  int      `json:"replies"`
-	Notes    int      `json:"notes"`
-	FirstReplies int  `json:"first_replies"`
-	FRMedian *float64 `json:"fr_median"`
+	ID           int64    `json:"id"` // 0 = unassigned / not attributed
+	Name         string   `json:"name"`
+	Active       bool     `json:"active"`
+	Open         int      `json:"open"`    // new + open now
+	Pending      int      `json:"pending"` // waiting on the customer
+	Snoozed      int      `json:"snoozed"`
+	Overdue      int      `json:"overdue"`
+	Hot          int      `json:"hot"`      // unresolved urgent/high
+	Assigned     int      `json:"assigned"` // created in the period, assigned to them now
+	Resolved     int      `json:"resolved"`
+	ResMedian    *float64 `json:"res_median"`
+	ResBreached  int      `json:"res_breached"` // of their resolved tickets with a policy
+	ResInSLA     int      `json:"res_in_sla"`
+	Replies      int      `json:"replies"`
+	Notes        int      `json:"notes"`
+	FirstReplies int      `json:"first_replies"`
+	FRMedian     *float64 `json:"fr_median"`
 }
 
 type GroupRow struct {
-	ID        int64    `json:"id"` // team or group id; 0 = ungrouped
-	Name      string   `json:"name"`
-	Project   string   `json:"project,omitempty"`
-	Color     string   `json:"color"`
-	Unresolved int     `json:"unresolved"`
-	Created   int      `json:"created"`
-	Resolved  int      `json:"resolved"`
-	FRMedian  *float64 `json:"fr_median"`
-	ResMedian *float64 `json:"res_median"`
-	SLAMet    int      `json:"sla_met"`
-	SLAMissed int      `json:"sla_missed"`
+	ID         int64    `json:"id"` // team or group id; 0 = ungrouped
+	Name       string   `json:"name"`
+	Project    string   `json:"project,omitempty"`
+	Color      string   `json:"color"`
+	Unresolved int      `json:"unresolved"`
+	Created    int      `json:"created"`
+	Resolved   int      `json:"resolved"`
+	FRMedian   *float64 `json:"fr_median"`
+	ResMedian  *float64 `json:"res_median"`
+	SLAMet     int      `json:"sla_met"`
+	SLAMissed  int      `json:"sla_missed"`
 }
 
 type AgentsReport struct {
@@ -995,26 +995,26 @@ type AgeCell struct {
 }
 
 type BacklogTicket struct {
-	ID         int64     `json:"id"`
-	Subject    string    `json:"subject"`
-	Requester  string    `json:"requester"`
-	Status     string    `json:"status"`
-	Priority   string    `json:"priority"`
-	Assignee   string    `json:"assignee"`
-	CreatedAt  time.Time `json:"created_at"`
-	Reopens    int       `json:"reopens,omitempty"`
+	ID         int64      `json:"id"`
+	Subject    string     `json:"subject"`
+	Requester  string     `json:"requester"`
+	Status     string     `json:"status"`
+	Priority   string     `json:"priority"`
+	Assignee   string     `json:"assignee"`
+	CreatedAt  time.Time  `json:"created_at"`
+	Reopens    int        `json:"reopens,omitempty"`
 	LastReopen *time.Time `json:"last_reopen,omitempty"`
 }
 
 type BacklogReport struct {
-	Range     RangeInfo       `json:"range"`
-	Now       NowStats        `json:"now"`
-	Ages      []AgeCell       `json:"ages"`
-	Groups    []Slice         `json:"groups"`
-	Oldest    []BacklogTicket `json:"oldest"`
-	Series    []SeriesPoint   `json:"series"` // unresolved at the end of each bucket
-	Reopened  int             `json:"reopened"`
-	Resolved  int             `json:"resolved"`
+	Range        RangeInfo       `json:"range"`
+	Now          NowStats        `json:"now"`
+	Ages         []AgeCell       `json:"ages"`
+	Groups       []Slice         `json:"groups"`
+	Oldest       []BacklogTicket `json:"oldest"`
+	Series       []SeriesPoint   `json:"series"` // unresolved at the end of each bucket
+	Reopened     int             `json:"reopened"`
+	Resolved     int             `json:"resolved"`
 	MostReopened []BacklogTicket `json:"most_reopened"`
 }
 

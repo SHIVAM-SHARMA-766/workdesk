@@ -41,7 +41,7 @@ export function TicketTasks({ ticketId, leave, onNavigate }: { ticketId: number;
                 </button>
               ))}
               {boards.data && open.length === 0 && <Link to="/boards" className="block px-2 py-1.5 text-xs text-brand-600">Create a board first</Link>}
-              <p className="border-t border-zinc-100 px-2 pt-1.5 pb-1 text-[11px] text-zinc-500">Takes the subject, first message and priority.</p>
+              <p className="border-t border-zinc-100 px-2 pt-1.5 pb-1 text-[11px] text-zinc-500">Takes the subject and first message.</p>
             </div>
           )}
         </Popover>

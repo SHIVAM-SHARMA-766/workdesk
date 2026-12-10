@@ -2,7 +2,6 @@ package boards
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/jackc/pgx/v5"
 
@@ -40,9 +39,8 @@ func (s *Service) assignTx(ctx context.Context, tx pgx.Tx, id, to int64) (*strin
 	if _, err := tx.Exec(ctx, `UPDATE issues SET assignee_id=$2, updated_at=now() WHERE id=$1`, id, next); err != nil {
 		return nil, err
 	}
-	if next != nil {
-		if err := notify.Send(ctx, tx, to, access.User(ctx), "issue_assigned", key+" "+title, "A task was assigned to you.",
-			fmt.Sprintf("/boards/%d?issue=%d", project, id)); err != nil {
+	if next != nil && to != access.User(ctx) {
+		if err := notify.Send(ctx, tx, to, access.User(ctx), "issue_assigned", key+" "+title, "A task was assigned to you.", TaskHref(key)); err != nil {
 			return nil, err
 		}
 	}

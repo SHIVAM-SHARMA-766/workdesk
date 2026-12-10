@@ -72,9 +72,22 @@ Freshdesk-style “Ticket fields” in Settings, used everywhere a ticket is.
 - [x] CSV: tickets of a period from Reports, and the ticket list downloads every ticket its filters match (formulas defused, audit-logged)
 - [x] Tests: Go (definitions, previous period, scope, automated mail, zones, SLA counting, backlog over time, CSV) and browser (e2e/reports.cjs)
 
+## WD-7 Task page, epics, story points (FEATURES-BOARDS: JR-16/19/23/26/35/37/38/55/57) — done 2026-12-10
+
+- [x] Every task has its own page at /tasks/KEY (old drawer links and [[issue:KEY]] links land there); the drawer is gone. Breadcrumb board → epic → parent; copy link; two-step delete
+- [x] Details beside the work on a wide screen and right under the title on a phone: status, assignee (assign to me), reporter, priority, type, story points, estimate, due, sprint, epic, tags; each saves in place
+- [x] Markdown description: Write / Preview, toolbar (Ctrl+B / Ctrl+I), @mentions (newly mentioned people are told), checkboxes tick from the page, pasted or dropped files attach and link
+- [x] Attachments: up to 20 MB each, 100 per task; images previewed; types that could run in the browser always download; add, download, remove (two-step)
+- [x] Comments in Markdown; the author edits (marked “edited”), the author or an admin deletes; edits don’t change the copy on linked tickets
+- [x] History tab: who changed what from what to what (fields, moves, checklist, tags, files, subtasks, comments); every activity row now records who did it (migration 00028)
+- [x] Reporter: the creator by default, can be changed or cleared
+- [x] Epics hold issues: epic picker on tasks, issues list with progress on the epic's page (new inline or add existing; take out), Epics view per board with progress and “show on board”, epic filter on board and list, epic shown on cards; subtasks follow their parent's epic; earlier subtasks of epics became issues in them
+- [x] Story points (0–999, half points): on cards, summed per column, list column and total, epic progress by points
+- [x] New task page of its own (board “New task”, “New epic”), starting in the sprint and epic being viewed; files; “create and add another”; quick add stays on the board
+- [x] Tests: Go (reporter, points, history with actor, no-op, moves, epic rules and progress, board epic filter, comment edit/delete rights, description mentions, attachment typing, scope for attachments and comments) and browser (e2e/tasks.cjs)
+
 ## Next (from docs/FEATURES.md, in order)
 
-Next up: WD-7.
+Next up: WD-8.
 
-- WD-7 Task page of its own (history, markdown, attachments, reporter); epics that hold issues; story points
 - WD-8 Smaller gaps: merge, watchers, forward and BCC, shared views, collision detection, audit page, custom statuses, full export

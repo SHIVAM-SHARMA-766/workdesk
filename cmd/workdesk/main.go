@@ -207,7 +207,7 @@ func run(ctx context.Context, cfg *config.Config, args []string) error {
 		go runner.Run(ctx)
 		// Email copies of notifications, from the primary mailbox.
 		go (&notify.Emailer{DB: pool, Mail: hd, PublicURL: cfg.PublicURL, OrgName: (&settings.Store{DB: pool}).OrgName}).Run(ctx)
-		bd := &boards.Service{DB: pool, Tickets: hd}
+		bd := &boards.Service{DB: pool, Tickets: hd, Files: hd.Files}
 		kbs := &kb.Service{DB: pool, Tickets: hd, IssueIDByKey: bd.IssueIDByKey, PublicURL: cfg.PublicURL, Files: hd.Files}
 		cv := &canvas.Service{DB: pool, Files: hd.Files}
 		cr := &crm.Service{DB: pool, Files: hd.Files, Mail: hd, Due: bd, PublicURL: cfg.PublicURL}

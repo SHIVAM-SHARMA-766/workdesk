@@ -547,7 +547,7 @@ func (s *Service) messages(ctx context.Context, where string, args ...any) ([]Me
 		coalesce((SELECT json_agg(json_build_object('id', a.id, 'filename', a.filename, 'content_type', a.content_type,
 		  'content_id', a.content_id, 'inline', a.inline, 'size', a.size) ORDER BY a.id) FROM attachments a WHERE a.message_id = m.id), '[]'),
 		coalesce((SELECT coalesce(nullif(u.name, ''), u.email) FROM users u WHERE u.id = m.author_id), ''),
-		m.from_issue_id, coalesce((SELECT p.key || '-' || i.number || '|/boards/' || i.project_id || '?issue=' || i.id
+		m.from_issue_id, coalesce((SELECT p.key || '-' || i.number || '|/tasks/' || p.key || '-' || i.number
 		  FROM issues i JOIN projects p ON p.id = i.project_id WHERE i.id = m.from_issue_id), ''),
 		m.kind, m.bounce
 		FROM messages m `+where, args...)

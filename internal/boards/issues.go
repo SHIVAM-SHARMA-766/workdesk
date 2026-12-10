@@ -6,11 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/access"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/activity"
@@ -53,6 +55,18 @@ type Issue struct {
 	Tags           []TagRef   `json:"tags"`
 	AssigneeID     *int64     `json:"assignee_id"`
 	AssigneeName   string     `json:"assignee_name"`
+	StoryPoints    *float64   `json:"story_points"`
+	ReporterID     *int64     `json:"reporter_id"`
+	ReporterName   string     `json:"reporter_name"`
+	// The epic this task belongs to; a subtask shows its parent's epic.
+	EpicID    *int64 `json:"epic_id"`
+	EpicKey   string `json:"epic_key"`
+	EpicTitle string `json:"epic_title"`
+	// Progress, for epics only: the issues in the epic and their points.
+	EpicTotal      int     `json:"epic_total"`
+	EpicDone       int     `json:"epic_done"`
+	EpicPoints     float64 `json:"epic_points"`
+	EpicPointsDone float64 `json:"epic_points_done"`
 }
 
 var (
@@ -69,9 +83,20 @@ const issueSelect = `SELECT i.id, i.project_id, p.key || '-' || i.number, i.numb
 	(SELECT count(*) FROM issue_checklist ck WHERE ck.issue_id = i.id AND ck.done),
 	coalesce((SELECT json_agg(json_build_object('id', tg.id, 'name', tg.name, 'color', tg.color) ORDER BY lower(tg.name))
 	          FROM entity_tags et JOIN tags tg ON tg.id = et.tag_id WHERE et.entity_type = 'issue' AND et.entity_id = i.id), '[]'),
-	i.assignee_id, coalesce(nullif(au.name, ''), au.email, '')
+	i.assignee_id, coalesce(nullif(au.name, ''), au.email, ''),
+	i.story_points::float8, i.reporter_id, coalesce(nullif(ru.name, ''), ru.email, ''),
+	ep.id, coalesce(p.key || '-' || ep.number, ''), coalesce(ep.title, ''),
+	CASE WHEN i.type = 'epic' THEN (SELECT count(*) FROM issues m WHERE m.epic_id = i.id) ELSE 0 END,
+	CASE WHEN i.type = 'epic' THEN (SELECT count(*) FROM issues m WHERE m.epic_id = i.id AND m.completed_at IS NOT NULL) ELSE 0 END,
+	CASE WHEN i.type = 'epic' THEN (SELECT coalesce(sum(m.story_points), 0)::float8 FROM issues m WHERE m.epic_id = i.id) ELSE 0 END,
+	CASE WHEN i.type = 'epic' THEN (SELECT coalesce(sum(m.story_points), 0)::float8 FROM issues m WHERE m.epic_id = i.id AND m.completed_at IS NOT NULL) ELSE 0 END
 	FROM issues i JOIN projects p ON p.id = i.project_id JOIN board_columns c ON c.id = i.column_id
-	LEFT JOIN users au ON au.id = i.assignee_id`
+	LEFT JOIN users au ON au.id = i.assignee_id
+	LEFT JOIN users ru ON ru.id = i.reporter_id
+	LEFT JOIN issues ep ON ep.id = coalesce(i.epic_id, (SELECT pp.epic_id FROM issues pp WHERE pp.id = i.parent_id))`
+
+// epicOf is the effective epic of an issue in SQL (a subtask follows its parent).
+const epicOf = `coalesce(i.epic_id, (SELECT pp.epic_id FROM issues pp WHERE pp.id = i.parent_id))`
 
 func scanIssue(row pgx.Row) (Issue, error) {
 	var is Issue
@@ -79,7 +104,8 @@ func scanIssue(row pgx.Row) (Issue, error) {
 	err := row.Scan(&is.ID, &is.ProjectID, &is.Key, &is.Number, &is.ParentID, &is.Type, &is.Title, &is.Description,
 		&is.ColumnID, &is.ColumnCategory, &is.Position, &is.Priority, &is.DueDate, &is.EstimateHours, &is.SprintID,
 		&is.CompletedAt, &is.CreatedAt, &is.UpdatedAt, &is.SubtaskCount, &is.SubtasksDone, &is.ChecklistTotal, &is.ChecklistDone, &tags,
-		&is.AssigneeID, &is.AssigneeName)
+		&is.AssigneeID, &is.AssigneeName, &is.StoryPoints, &is.ReporterID, &is.ReporterName,
+		&is.EpicID, &is.EpicKey, &is.EpicTitle, &is.EpicTotal, &is.EpicDone, &is.EpicPoints, &is.EpicPointsDone)
 	if err == nil {
 		err = json.Unmarshal(tags, &is.Tags)
 	}
@@ -112,6 +138,29 @@ type Board struct {
 	Issues  []Issue       `json:"issues"`
 	Sprints []Sprint      `json:"sprints"`
 	Sprint  string        `json:"sprint"` // effective filter: "all" | "backlog" | sprint id
+	Epics   []EpicRef     `json:"epics"`
+}
+
+// EpicRef is an epic for pickers and filters.
+type EpicRef struct {
+	ID    int64  `json:"id"`
+	Key   string `json:"key"`
+	Title string `json:"title"`
+	Done  bool   `json:"done"`
+}
+
+func (s *Service) epicRefs(ctx context.Context, projectID int64) ([]EpicRef, error) {
+	rows, err := s.DB.Query(ctx, `SELECT i.id, p.key || '-' || i.number, i.title, i.completed_at IS NOT NULL
+		FROM issues i JOIN projects p ON p.id = i.project_id WHERE i.project_id=$1 AND i.type='epic'
+		ORDER BY i.completed_at IS NOT NULL, i.number`, projectID)
+	if err != nil {
+		return nil, err
+	}
+	out, err := pgx.CollectRows(rows, pgx.RowToStructByPos[EpicRef])
+	if out == nil {
+		out = []EpicRef{}
+	}
+	return out, err
 }
 
 type BoardFilter struct {
@@ -120,10 +169,13 @@ type BoardFilter struct {
 	TagID  int64
 	// Assignee: "me", "none" or a person id; "" = everyone.
 	Assignee string
+	// Epic: "none" or an epic id; "" = any.
+	Epic string
 }
 
 // Board returns top-level issues for the Kanban view; subtasks are shown as
-// counts on their parent.
+// counts on their parent, and epics live in their own view (they group
+// issues rather than move across the board).
 func (s *Service) Board(ctx context.Context, projectID int64, f BoardFilter) (*Board, error) {
 	p, err := s.Project(ctx, projectID)
 	if err != nil {
@@ -146,7 +198,7 @@ func (s *Service) Board(ctx context.Context, projectID int64, f BoardFilter) (*B
 			}
 		}
 	}
-	conds := []string{"i.project_id = $1", "i.parent_id IS NULL"}
+	conds := []string{"i.project_id = $1", "i.parent_id IS NULL", "i.type <> 'epic'"}
 	args := []any{projectID}
 	arg := func(v any) string { args = append(args, v); return "$" + strconv.Itoa(len(args)) }
 	switch sprint {
@@ -177,6 +229,11 @@ func (s *Service) Board(ctx context.Context, projectID int64, f BoardFilter) (*B
 	if f.TagID != 0 {
 		conds = append(conds, "EXISTS (SELECT 1 FROM entity_tags et WHERE et.entity_type='issue' AND et.entity_id=i.id AND et.tag_id="+arg(f.TagID)+")")
 	}
+	if c, err := epicCond(f.Epic, arg); err != nil {
+		return nil, err
+	} else if c != "" {
+		conds = append(conds, c)
+	}
 	rows, err := s.DB.Query(ctx, issueSelect+" WHERE "+strings.Join(conds, " AND ")+" ORDER BY c.position, i.position, i.id", args...)
 	if err != nil {
 		return nil, err
@@ -189,7 +246,11 @@ func (s *Service) Board(ctx context.Context, projectID int64, f BoardFilter) (*B
 	for _, is := range issues {
 		count[is.ColumnID]++
 	}
-	b := &Board{Project: p, Issues: issues, Sprints: sprints, Sprint: sprint}
+	epics, err := s.epicRefs(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	b := &Board{Project: p, Issues: issues, Sprints: sprints, Sprint: sprint, Epics: epics}
 	for _, c := range cols {
 		bc := BoardColumn{Column: c, Count: count[c.ID]}
 		bc.WIPExceeded = c.WIPLimit != nil && bc.Count > *c.WIPLimit
@@ -199,6 +260,21 @@ func (s *Service) Board(ctx context.Context, projectID int64, f BoardFilter) (*B
 		b.Sprints = []Sprint{}
 	}
 	return b, nil
+}
+
+// epicCond filters by epic: "none", an epic id, or "" for any.
+func epicCond(v string, arg func(any) string) (string, error) {
+	switch v {
+	case "":
+		return "", nil
+	case "none":
+		return epicOf + " IS NULL", nil
+	}
+	id, err := strconv.ParseInt(v, 10, 64)
+	if err != nil || id <= 0 {
+		return "", invalid("bad epic filter")
+	}
+	return epicOf + " = " + arg(id), nil
 }
 
 // IssueList powers the list and calendar views and "due today" on My Day.
@@ -211,6 +287,10 @@ type IssueListFilter struct {
 	Limit     int
 	// Assignee: "me" (the caller), "none" or a person id.
 	Assignee string
+	// Type: one issue type ("epic" for the Epics view); "" = all.
+	Type string
+	// Epic: "none" or an epic id; "" = any.
+	Epic string
 }
 
 func (s *Service) ListIssues(ctx context.Context, f IssueListFilter) ([]Issue, error) {
@@ -243,7 +323,19 @@ func (s *Service) ListIssues(ctx context.Context, f IssueListFilter) ([]Issue, e
 		conds = append(conds, "i.assignee_id = "+arg(n))
 	}
 	if q := strings.TrimSpace(f.Query); q != "" {
-		conds = append(conds, "i.search @@ websearch_to_tsquery('simple', "+arg(q)+")")
+		p := arg(q)
+		conds = append(conds, "(i.search @@ websearch_to_tsquery('simple', "+p+") OR (p.key || '-' || i.number) ILIKE "+p+")")
+	}
+	if f.Type != "" {
+		if !validType[f.Type] {
+			return nil, invalid("unknown type %q", f.Type)
+		}
+		conds = append(conds, "i.type = "+arg(f.Type))
+	}
+	if c, err := epicCond(f.Epic, arg); err != nil {
+		return nil, err
+	} else if c != "" {
+		conds = append(conds, c)
 	}
 	if f.Limit <= 0 || f.Limit > 500 {
 		f.Limit = 500
@@ -269,7 +361,12 @@ type IssueInput struct {
 	EstimateHours *float64 `json:"estimate_hours"` // negative clears
 	SprintID      *int64   `json:"sprint_id"`      // 0 clears
 	AssigneeID    *int64   `json:"assignee_id"`    // 0 unassigns
+	StoryPoints   *float64 `json:"story_points"`   // negative clears
+	ReporterID    *int64   `json:"reporter_id"`    // 0 clears; on create, missing = the caller
+	EpicID        *int64   `json:"epic_id"`        // 0 takes it out of its epic
 }
+
+const maxDescription = 100_000
 
 func (in *IssueInput) validate() error {
 	if in.Title != nil {
@@ -285,6 +382,9 @@ func (in *IssueInput) validate() error {
 	if in.Priority != nil && !validPriority[*in.Priority] {
 		return invalid("unknown priority %q", *in.Priority)
 	}
+	if in.Description != nil && len(*in.Description) > maxDescription {
+		return invalid("description is too long (at most 100,000 characters)")
+	}
 	if in.DueDate != nil && *in.DueDate != "" {
 		if _, err := time.Parse("2006-01-02", *in.DueDate); err != nil {
 			return invalid("due date must be YYYY-MM-DD")
@@ -292,6 +392,14 @@ func (in *IssueInput) validate() error {
 	}
 	if in.EstimateHours != nil && *in.EstimateHours > 9999 {
 		return invalid("estimate too large")
+	}
+	if p := in.StoryPoints; p != nil && *p >= 0 {
+		if *p > 999 {
+			return invalid("story points can be at most 999")
+		}
+		if math.Abs(math.Round(*p*10)-*p*10) > 1e-9 {
+			return invalid("story points can have at most one decimal place, e.g. 0.5")
+		}
 	}
 	return nil
 }
@@ -311,6 +419,9 @@ func (s *Service) CreateIssue(ctx context.Context, projectID int64, in IssueInpu
 	})
 	if err != nil {
 		return Issue{}, err
+	}
+	if in.Description != nil {
+		s.notifyMentions(ctx, id, *in.Description, "", "the description")
 	}
 	return s.Issue(ctx, id)
 }
@@ -333,8 +444,31 @@ func (s *Service) createIssueTx(ctx context.Context, tx pgx.Tx, projectID int64,
 		ORDER BY (category = 'todo' AND lower(name) <> 'backlog') DESC, position LIMIT 1`, projectID).Scan(&colID); err != nil {
 		return 0, err
 	}
-	if in.ParentID != nil {
-		if err := checkParent(ctx, tx, projectID, *in.ParentID, 0); err != nil {
+	str := func(p *string, def string) string {
+		if p == nil {
+			return def
+		}
+		return *p
+	}
+	typ := str(in.Type, "task")
+	parent := nonZero(in.ParentID)
+	epic := nonZero(in.EpicID)
+	if parent != nil {
+		if err := checkParent(ctx, tx, projectID, *parent, 0); err != nil {
+			return 0, err
+		}
+		if typ == "epic" {
+			return 0, invalid("an epic cannot be a subtask")
+		}
+		if epic != nil {
+			return 0, invalid("subtasks follow their parent's epic")
+		}
+	}
+	if epic != nil {
+		if typ == "epic" {
+			return 0, invalid("an epic cannot belong to another epic")
+		}
+		if err := checkEpic(ctx, tx, projectID, *epic, 0); err != nil {
 			return 0, err
 		}
 	}
@@ -343,11 +477,17 @@ func (s *Service) createIssueTx(ctx context.Context, tx pgx.Tx, projectID int64,
 			return 0, err
 		}
 	}
-	str := func(p *string, def string) string {
-		if p == nil {
-			return def
+	// Reporter: given, or whoever is creating it.
+	var reporter *int64
+	if in.ReporterID == nil {
+		if me := access.User(ctx); me != 0 {
+			reporter = &me
 		}
-		return *p
+	} else if *in.ReporterID != 0 {
+		if _, err := auth.CanSee(ctx, tx, *in.ReporterID, access.Boards, &projectID); err != nil {
+			return 0, err
+		}
+		reporter = in.ReporterID
 	}
 	var due *string
 	if in.DueDate != nil && *in.DueDate != "" {
@@ -357,18 +497,18 @@ func (s *Service) createIssueTx(ctx context.Context, tx pgx.Tx, projectID int64,
 	if in.EstimateHours != nil && *in.EstimateHours >= 0 {
 		est = in.EstimateHours
 	}
-	var sprint *int64
-	if in.SprintID != nil && *in.SprintID != 0 {
-		sprint = in.SprintID
+	var points *float64
+	if in.StoryPoints != nil && *in.StoryPoints >= 0 {
+		points = in.StoryPoints
 	}
 	var id int64
 	err := tx.QueryRow(ctx, `INSERT INTO issues (project_id, number, parent_id, type, title, description, column_id, position,
-		priority, due_date, estimate_hours, sprint_id, completed_at)
+		priority, due_date, estimate_hours, sprint_id, completed_at, story_points, reporter_id, epic_id)
 		VALUES ($1,$2,$3,$4,$5,$6,$7, coalesce((SELECT max(position) FROM issues WHERE column_id=$7), 0) + 1024,
-		        $8, $9::date, $10, $11, CASE WHEN (SELECT category FROM board_columns WHERE id=$7) = 'done' THEN now() END)
+		        $8, $9::date, $10, $11, CASE WHEN (SELECT category FROM board_columns WHERE id=$7) = 'done' THEN now() END, $12, $13, $14)
 		RETURNING id`,
-		projectID, number, in.ParentID, str(in.Type, "task"), *in.Title, str(in.Description, ""), colID,
-		str(in.Priority, "normal"), due, est, sprint).Scan(&id)
+		projectID, number, parent, typ, *in.Title, str(in.Description, ""), colID,
+		str(in.Priority, "normal"), due, est, nonZero(in.SprintID), points, reporter, epic).Scan(&id)
 	if err != nil {
 		return 0, err
 	}
@@ -377,13 +517,34 @@ func (s *Service) createIssueTx(ctx context.Context, tx pgx.Tx, projectID int64,
 			return 0, err
 		}
 	}
+	if parent != nil {
+		if err := activity.Record(ctx, tx, "issue", *parent, "subtask_added", map[string]any{"key": keyOf(ctx, tx, id)}); err != nil {
+			return 0, err
+		}
+	}
 	return id, activity.Record(ctx, tx, "issue", id, "created", map[string]any{"number": number})
+}
+
+func nonZero(p *int64) *int64 {
+	if p == nil || *p == 0 {
+		return nil
+	}
+	return p
+}
+
+func keyOf(ctx context.Context, q interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}, id int64) string {
+	var k string
+	_ = q.QueryRow(ctx, `SELECT p.key || '-' || i.number FROM issues i JOIN projects p ON p.id = i.project_id WHERE i.id=$1`, id).Scan(&k)
+	return k
 }
 
 func checkParent(ctx context.Context, tx pgx.Tx, projectID, parentID, selfID int64) error {
 	var pProject int64
 	var grand *int64
-	if err := tx.QueryRow(ctx, `SELECT project_id, parent_id FROM issues WHERE id=$1`, parentID).Scan(&pProject, &grand); err != nil {
+	var pType string
+	if err := tx.QueryRow(ctx, `SELECT project_id, parent_id, type FROM issues WHERE id=$1`, parentID).Scan(&pProject, &grand, &pType); err != nil {
 		return invalid("parent issue not found")
 	}
 	if pProject != projectID {
@@ -391,6 +552,9 @@ func checkParent(ctx context.Context, tx pgx.Tx, projectID, parentID, selfID int
 	}
 	if grand != nil {
 		return invalid("subtasks cannot have subtasks")
+	}
+	if pType == "epic" {
+		return invalid("an epic holds issues rather than subtasks: add it to the epic instead")
 	}
 	if parentID == selfID {
 		return invalid("an issue cannot be its own parent")
@@ -407,6 +571,25 @@ func checkParent(ctx context.Context, tx pgx.Tx, projectID, parentID, selfID int
 	return nil
 }
 
+// checkEpic: the target must be an epic in the same project (and not the issue itself).
+func checkEpic(ctx context.Context, tx pgx.Tx, projectID, epicID, selfID int64) error {
+	if epicID == selfID {
+		return invalid("an epic cannot contain itself")
+	}
+	var eProject int64
+	var eType string
+	if err := tx.QueryRow(ctx, `SELECT project_id, type FROM issues WHERE id=$1`, epicID).Scan(&eProject, &eType); err != nil {
+		return invalid("epic not found")
+	}
+	if eProject != projectID {
+		return invalid("the epic must be in the same project")
+	}
+	if eType != "epic" {
+		return invalid("that issue is not an epic")
+	}
+	return nil
+}
+
 func checkSprint(ctx context.Context, tx pgx.Tx, projectID, sprintID int64) error {
 	var ok bool
 	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM sprints WHERE id=$1 AND project_id=$2 AND state <> 'closed')`, sprintID, projectID).Scan(&ok); err != nil {
@@ -418,22 +601,120 @@ func checkSprint(ctx context.Context, tx pgx.Tx, projectID, sprintID int64) erro
 	return nil
 }
 
+// snapshot is an issue's editable fields as people read them, for the
+// history: names instead of ids, dates and numbers as text.
+type snapshot map[string]string
+
+// historyFields are compared after an update, in the order they are shown.
+var historyFields = []string{"title", "type", "priority", "assignee", "reporter", "story_points", "estimate", "due", "sprint", "epic", "parent"}
+
+func takeSnapshot(ctx context.Context, tx pgx.Tx, id int64) (snapshot, string, error) {
+	var title, typ, priority, due, est, points, sprint, epic, parent, assignee, reporter, desc string
+	err := tx.QueryRow(ctx, `SELECT i.title, i.type, i.priority, coalesce(to_char(i.due_date, 'YYYY-MM-DD'), ''),
+		coalesce(trim_scale(i.estimate_hours)::text, ''), coalesce(trim_scale(i.story_points)::text, ''), coalesce(sp.name, ''),
+		coalesce(p.key || '-' || ep.number || ' ' || ep.title, ''), coalesce(p.key || '-' || pa.number || ' ' || pa.title, ''),
+		coalesce(nullif(au.name, ''), au.email, ''), coalesce(nullif(ru.name, ''), ru.email, ''), i.description
+		FROM issues i JOIN projects p ON p.id = i.project_id
+		LEFT JOIN sprints sp ON sp.id = i.sprint_id
+		LEFT JOIN issues ep ON ep.id = i.epic_id
+		LEFT JOIN issues pa ON pa.id = i.parent_id
+		LEFT JOIN users au ON au.id = i.assignee_id
+		LEFT JOIN users ru ON ru.id = i.reporter_id
+		WHERE i.id=$1`, id).Scan(&title, &typ, &priority, &due, &est, &points, &sprint, &epic, &parent, &assignee, &reporter, &desc)
+	return snapshot{"title": title, "type": typ, "priority": priority, "due": due, "estimate": est, "story_points": points,
+		"sprint": sprint, "epic": epic, "parent": parent, "assignee": assignee, "reporter": reporter}, desc, err
+}
+
+// diff returns {field: [from, to]} for what changed.
+func (a snapshot) diff(b snapshot) map[string]any {
+	out := map[string]any{}
+	for _, f := range historyFields {
+		if a[f] != b[f] {
+			out[f] = []string{a[f], b[f]}
+		}
+	}
+	return out
+}
+
 func (s *Service) UpdateIssue(ctx context.Context, id int64, in IssueInput) (Issue, error) {
 	if err := in.validate(); err != nil {
 		return Issue{}, err
 	}
+	var oldDesc, newDesc string
 	err := pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
 		var projectID int64
-		if err := tx.QueryRow(ctx, `SELECT project_id FROM issues WHERE id=$1 FOR UPDATE`, id).Scan(&projectID); err != nil {
+		var curType string
+		var curParent, curEpic *int64
+		if err := tx.QueryRow(ctx, `SELECT project_id, type, parent_id, epic_id FROM issues WHERE id=$1 FOR UPDATE`, id).
+			Scan(&projectID, &curType, &curParent, &curEpic); err != nil {
 			return err
 		}
-		if in.ParentID != nil && *in.ParentID != 0 {
-			if err := checkParent(ctx, tx, projectID, *in.ParentID, id); err != nil {
+		before, desc, err := takeSnapshot(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		oldDesc = desc
+
+		// Where the issue ends up: type, parent and epic decide each other.
+		typ, parent, epic := curType, curParent, curEpic
+		if in.Type != nil {
+			typ = *in.Type
+		}
+		if in.ParentID != nil {
+			parent = nonZero(in.ParentID)
+		}
+		if in.EpicID != nil {
+			epic = nonZero(in.EpicID)
+		}
+		if parent != nil && (curParent == nil || *curParent != *parent) {
+			if err := checkParent(ctx, tx, projectID, *parent, id); err != nil {
 				return err
+			}
+		}
+		if typ == "epic" && parent != nil {
+			return invalid("an epic cannot be a subtask")
+		}
+		if curType == "epic" && typ != "epic" {
+			var n int
+			if err := tx.QueryRow(ctx, `SELECT count(*) FROM issues WHERE epic_id=$1`, id).Scan(&n); err != nil {
+				return err
+			}
+			if n > 0 {
+				return invalid("this epic holds %d issue%s; take them out of the epic before changing its type", n, plural(n))
+			}
+		}
+		if typ == "epic" && curType != "epic" {
+			var kids int
+			if err := tx.QueryRow(ctx, `SELECT count(*) FROM issues WHERE parent_id=$1`, id).Scan(&kids); err != nil {
+				return err
+			}
+			if kids > 0 {
+				return invalid("an issue with subtasks cannot become an epic")
+			}
+		}
+		if epic != nil {
+			asked := in.EpicID != nil && *in.EpicID != 0
+			switch {
+			case typ == "epic" && asked:
+				return invalid("an epic cannot belong to another epic")
+			case parent != nil && asked:
+				return invalid("subtasks follow their parent's epic")
+			case typ == "epic" || parent != nil:
+				// Became an epic or a subtask: it leaves its epic.
+				epic = nil
+			case curEpic == nil || *curEpic != *epic:
+				if err := checkEpic(ctx, tx, projectID, *epic, id); err != nil {
+					return err
+				}
 			}
 		}
 		if in.SprintID != nil && *in.SprintID != 0 {
 			if err := checkSprint(ctx, tx, projectID, *in.SprintID); err != nil {
+				return err
+			}
+		}
+		if in.ReporterID != nil && *in.ReporterID != 0 {
+			if _, err := auth.CanSee(ctx, tx, *in.ReporterID, access.Boards, &projectID); err != nil {
 				return err
 			}
 		}
@@ -442,47 +723,80 @@ func (s *Service) UpdateIssue(ctx context.Context, id int64, in IssueInput) (Iss
 				return err
 			}
 		}
-		_, err := tx.Exec(ctx, `UPDATE issues SET
-			title = coalesce($2, title), type = coalesce($3, type), description = coalesce($4, description),
+		_, err = tx.Exec(ctx, `UPDATE issues SET
+			title = coalesce($2, title), type = $3, description = coalesce($4, description),
 			priority = coalesce($5, priority),
 			due_date = CASE WHEN $6::text IS NULL THEN due_date WHEN $6::text = '' THEN NULL ELSE $6::date END,
 			estimate_hours = CASE WHEN $7::float8 IS NULL THEN estimate_hours WHEN $7::float8 < 0 THEN NULL ELSE $7::float8 END,
 			sprint_id = CASE WHEN $8::bigint IS NULL THEN sprint_id WHEN $8::bigint = 0 THEN NULL ELSE $8::bigint END,
-			parent_id = CASE WHEN $9::bigint IS NULL THEN parent_id WHEN $9::bigint = 0 THEN NULL ELSE $9::bigint END,
+			parent_id = $9, epic_id = $10,
+			story_points = CASE WHEN $11::float8 IS NULL THEN story_points WHEN $11::float8 < 0 THEN NULL ELSE $11::float8 END,
+			reporter_id = CASE WHEN $12::bigint IS NULL THEN reporter_id WHEN $12::bigint = 0 THEN NULL ELSE $12::bigint END,
 			updated_at = now() WHERE id=$1`,
-			id, in.Title, in.Type, in.Description, in.Priority, in.DueDate, in.EstimateHours, in.SprintID, in.ParentID)
+			id, in.Title, typ, in.Description, in.Priority, in.DueDate, in.EstimateHours, in.SprintID, parent, epic, in.StoryPoints, in.ReporterID)
 		if err != nil {
 			return err
 		}
-		var changes map[string]any
 		if in.AssigneeID != nil {
-			name, err := s.assignTx(ctx, tx, id, *in.AssigneeID)
-			if err != nil {
+			if _, err := s.assignTx(ctx, tx, id, *in.AssigneeID); err != nil {
 				return err
 			}
-			if name != nil {
-				changes = map[string]any{"assignee": *name}
-			}
 		}
-		return activity.Record(ctx, tx, "issue", id, "updated", changes)
+		after, desc, err := takeSnapshot(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		newDesc = desc
+		changes := before.diff(after)
+		if oldDesc != newDesc {
+			changes["description"] = true
+		}
+		if len(changes) == 0 {
+			return nil
+		}
+		return activity.Record(ctx, tx, "issue", id, "updated", map[string]any{"changes": changes})
 	})
 	if err != nil {
 		return Issue{}, err
 	}
+	if newDesc != oldDesc {
+		s.notifyMentions(ctx, id, newDesc, oldDesc, "the description")
+	}
 	return s.Issue(ctx, id)
 }
 
+func plural(n int) string {
+	if n == 1 {
+		return ""
+	}
+	return "s"
+}
+
 func (s *Service) DeleteIssue(ctx context.Context, id int64) error {
-	tag, err := s.DB.Exec(ctx, `DELETE FROM issues WHERE id=$1`, id)
-	if err != nil {
-		return err
-	}
-	if tag.RowsAffected() == 0 {
-		return pgx.ErrNoRows
-	}
-	_, _ = s.DB.Exec(ctx, `DELETE FROM entity_tags WHERE entity_type='issue' AND entity_id=$1`, id)
-	_, _ = s.DB.Exec(ctx, `DELETE FROM links WHERE (src_type='issue' AND src_id=$1) OR (dst_type='issue' AND dst_id=$1)`, id)
-	return activity.Record(ctx, s.DB, "issue", id, "deleted", nil)
+	err := pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+		var parent *int64
+		var key, title string
+		if err := tx.QueryRow(ctx, `SELECT i.parent_id, p.key || '-' || i.number, i.title FROM issues i JOIN projects p ON p.id = i.project_id WHERE i.id=$1`, id).
+			Scan(&parent, &key, &title); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM issues WHERE id=$1`, id); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM entity_tags WHERE entity_type='issue' AND entity_id=$1`, id); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM links WHERE (src_type='issue' AND src_id=$1) OR (dst_type='issue' AND dst_id=$1)`, id); err != nil {
+			return err
+		}
+		if parent != nil {
+			if err := activity.Record(ctx, tx, "issue", *parent, "subtask_deleted", map[string]any{"key": key, "title": title}); err != nil {
+				return err
+			}
+		}
+		return activity.Record(ctx, tx, "issue", id, "deleted", map[string]any{"key": key, "title": title})
+	})
+	return err
 }
 
 // --- Move (drag & drop) ---
@@ -582,14 +896,14 @@ func (s *Service) moveTx(ctx context.Context, tx pgx.Tx, id int64, in MoveInput)
 		return false, err
 	}
 	if fromCol != in.ColumnID {
-		var name string
-		_ = tx.QueryRow(ctx, `SELECT name FROM board_columns WHERE id=$1`, in.ColumnID).Scan(&name)
-		if err := activity.Record(ctx, tx, "issue", id, "moved", map[string]any{"to": name}); err != nil {
+		var from, to string
+		_ = tx.QueryRow(ctx, `SELECT (SELECT name FROM board_columns WHERE id=$1), (SELECT name FROM board_columns WHERE id=$2)`, fromCol, in.ColumnID).Scan(&from, &to)
+		if err := activity.Record(ctx, tx, "issue", id, "moved", map[string]any{"from": from, "to": to}); err != nil {
 			return false, err
 		}
 	}
 	var n int
-	if err := tx.QueryRow(ctx, `SELECT count(*) FROM issues WHERE column_id=$1 AND parent_id IS NULL`, in.ColumnID).Scan(&n); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT count(*) FROM issues WHERE column_id=$1 AND parent_id IS NULL AND type <> 'epic'`, in.ColumnID).Scan(&n); err != nil {
 		return false, err
 	}
 	return wipLimit != nil && n > *wipLimit, nil
@@ -609,16 +923,25 @@ type Comment struct {
 	Body       string    `json:"body"`
 	CreatedAt  time.Time `json:"created_at"`
 	AuthorName string    `json:"author_name"`
+	AuthorID   *int64    `json:"author_id"`
+	UpdatedAt  time.Time `json:"updated_at"`
 }
 
+const commentSelect = `SELECT c.id, c.body, c.created_at, coalesce(nullif(u.name, ''), u.email, ''), c.author_id, c.updated_at
+	FROM issue_comments c LEFT JOIN users u ON u.id = c.author_id`
+
 type IssueDetail struct {
-	Issue     Issue           `json:"issue"`
-	Parent    *Issue          `json:"parent"`
-	Subtasks  []Issue         `json:"subtasks"`
-	Checklist []ChecklistItem `json:"checklist"`
-	Comments  []Comment       `json:"comments"`
-	Columns   []Column        `json:"columns"`
-	Sprints   []Sprint        `json:"sprints"`
+	Issue       Issue           `json:"issue"`
+	Project     Project         `json:"project"`
+	Parent      *Issue          `json:"parent"`
+	Subtasks    []Issue         `json:"subtasks"`
+	Checklist   []ChecklistItem `json:"checklist"`
+	Comments    []Comment       `json:"comments"`
+	Columns     []Column        `json:"columns"`
+	Sprints     []Sprint        `json:"sprints"`
+	Epics       []EpicRef       `json:"epics"`
+	EpicIssues  []Issue         `json:"epic_issues"` // the issues in this epic (epics only)
+	Attachments []Attachment    `json:"attachments"`
 }
 
 func (s *Service) Detail(ctx context.Context, id int64) (*IssueDetail, error) {
@@ -647,8 +970,7 @@ func (s *Service) Detail(ctx context.Context, id int64) (*IssueDetail, error) {
 	if d.Checklist, err = pgx.CollectRows(rows, pgx.RowToStructByPos[ChecklistItem]); err != nil {
 		return nil, err
 	}
-	rows, err = s.DB.Query(ctx, `SELECT c.id, c.body, c.created_at, coalesce(nullif(u.name, ''), u.email, '')
-		FROM issue_comments c LEFT JOIN users u ON u.id = c.author_id WHERE c.issue_id=$1 ORDER BY c.created_at, c.id`, id)
+	rows, err = s.DB.Query(ctx, commentSelect+` WHERE c.issue_id=$1 ORDER BY c.created_at, c.id`, id)
 	if err != nil {
 		return nil, err
 	}
@@ -660,6 +982,28 @@ func (s *Service) Detail(ctx context.Context, id int64) (*IssueDetail, error) {
 	}
 	if d.Sprints, err = s.Sprints(ctx, is.ProjectID); err != nil {
 		return nil, err
+	}
+	if d.Project, err = s.Project(ctx, is.ProjectID); err != nil {
+		return nil, err
+	}
+	if d.Epics, err = s.epicRefs(ctx, is.ProjectID); err != nil {
+		return nil, err
+	}
+	d.EpicIssues = []Issue{}
+	if is.Type == "epic" {
+		rows, err := s.DB.Query(ctx, issueSelect+` WHERE i.epic_id=$1 ORDER BY i.completed_at IS NOT NULL, c.position, i.position, i.id`, id)
+		if err != nil {
+			return nil, err
+		}
+		if d.EpicIssues, err = collectIssues(rows); err != nil {
+			return nil, err
+		}
+	}
+	if d.Attachments, err = s.Attachments(ctx, id); err != nil {
+		return nil, err
+	}
+	if d.Sprints == nil {
+		d.Sprints = []Sprint{}
 	}
 	if d.Checklist == nil {
 		d.Checklist = []ChecklistItem{}
@@ -682,6 +1026,9 @@ func (s *Service) AddChecklistItem(ctx context.Context, issueID int64, text stri
 	if err != nil && strings.Contains(err.Error(), "foreign key") {
 		return c, pgx.ErrNoRows
 	}
+	if err == nil {
+		_ = activity.Record(ctx, s.DB, "issue", issueID, "checklist_added", map[string]any{"text": c.Text})
+	}
 	return c, err
 }
 
@@ -694,9 +1041,29 @@ func (s *Service) UpdateChecklistItem(ctx context.Context, id int64, text *strin
 		text = &t
 	}
 	var c ChecklistItem
-	err := s.DB.QueryRow(ctx, `UPDATE issue_checklist SET text=coalesce($2, text), done=coalesce($3, done) WHERE id=$1
-		RETURNING id, text, done, position`, id, text, done).Scan(&c.ID, &c.Text, &c.Done, &c.Position)
+	var issueID int64
+	var wasDone bool
+	err := s.DB.QueryRow(ctx, `UPDATE issue_checklist n SET text=coalesce($2, n.text), done=coalesce($3, n.done)
+		FROM issue_checklist o WHERE n.id=$1 AND o.id=n.id
+		RETURNING n.id, n.text, n.done, n.position, n.issue_id, o.done`, id, text, done).Scan(&c.ID, &c.Text, &c.Done, &c.Position, &issueID, &wasDone)
+	if err == nil && c.Done != wasDone {
+		action := "checklist_done"
+		if !c.Done {
+			action = "checklist_undone"
+		}
+		_ = activity.Record(ctx, s.DB, "issue", issueID, action, map[string]any{"text": c.Text})
+	}
 	return c, err
+}
+
+func (s *Service) DeleteChecklistItem(ctx context.Context, id int64) error {
+	var issueID int64
+	var text string
+	err := s.DB.QueryRow(ctx, `DELETE FROM issue_checklist WHERE id=$1 RETURNING issue_id, text`, id).Scan(&issueID, &text)
+	if err != nil {
+		return err
+	}
+	return activity.Record(ctx, s.DB, "issue", issueID, "checklist_removed", map[string]any{"text": text})
 }
 
 func (s *Service) AddComment(ctx context.Context, issueID int64, body string) (Comment, error) {
@@ -704,20 +1071,92 @@ func (s *Service) AddComment(ctx context.Context, issueID int64, body string) (C
 	if body == "" {
 		return Comment{}, invalid("comment is empty")
 	}
-	var c Comment
-	err := s.DB.QueryRow(ctx, `INSERT INTO issue_comments (issue_id, body, author_id) VALUES ($1,$2, nullif($3::bigint, 0))
-		RETURNING id, body, created_at, coalesce((SELECT coalesce(nullif(name, ''), email) FROM users WHERE id = nullif($3::bigint, 0)), '')`,
-		issueID, body, access.User(ctx)).Scan(&c.ID, &c.Body, &c.CreatedAt, &c.AuthorName)
-	if err != nil && strings.Contains(err.Error(), "foreign key") {
-		return c, pgx.ErrNoRows
+	if len(body) > maxDescription {
+		return Comment{}, invalid("comment is too long (at most 100,000 characters)")
 	}
+	var id int64
+	err := s.DB.QueryRow(ctx, `INSERT INTO issue_comments (issue_id, body, author_id) VALUES ($1,$2, nullif($3::bigint, 0)) RETURNING id`,
+		issueID, body, access.User(ctx)).Scan(&id)
+	if err != nil && strings.Contains(err.Error(), "foreign key") {
+		return Comment{}, pgx.ErrNoRows
+	}
+	if err != nil {
+		return Comment{}, err
+	}
+	c, err := s.comment(ctx, id)
 	if err != nil {
 		return c, err
 	}
 	_ = activity.Record(ctx, s.DB, "issue", issueID, "commented", nil)
-	s.notifyMentions(ctx, issueID, body)
+	s.notifyMentions(ctx, issueID, body, "", "a comment")
 	s.syncComment(ctx, issueID, c)
 	return c, nil
+}
+
+func (s *Service) comment(ctx context.Context, id int64) (Comment, error) {
+	var c Comment
+	err := s.DB.QueryRow(ctx, commentSelect+` WHERE c.id=$1`, id).Scan(&c.ID, &c.Body, &c.CreatedAt, &c.AuthorName, &c.AuthorID, &c.UpdatedAt)
+	return c, err
+}
+
+// commentOwner returns the comment's task and whether the caller wrote it
+// (or, for deleting, is an owner or admin).
+func (s *Service) commentOwner(ctx context.Context, id int64, adminOK bool) (int64, error) {
+	var issueID int64
+	var mine, admin bool
+	err := s.DB.QueryRow(ctx, `SELECT c.issue_id, c.author_id IS NOT DISTINCT FROM nullif($2::bigint, 0),
+		EXISTS (SELECT 1 FROM users WHERE id = $2 AND role IN ('owner', 'admin'))
+		FROM issue_comments c WHERE c.id=$1`, id, access.User(ctx)).Scan(&issueID, &mine, &admin)
+	if err != nil {
+		return 0, err
+	}
+	if !mine && !(adminOK && admin) {
+		if adminOK {
+			return 0, forbidden("only the person who wrote a comment, or an admin, can delete it")
+		}
+		return 0, forbidden("only the person who wrote a comment can edit it")
+	}
+	return issueID, nil
+}
+
+// EditComment changes a comment's text. The copy on linked tickets is a
+// separate note and keeps the original.
+func (s *Service) EditComment(ctx context.Context, id int64, body string) (Comment, error) {
+	body = strings.TrimSpace(body)
+	if body == "" {
+		return Comment{}, invalid("comment is empty")
+	}
+	if len(body) > maxDescription {
+		return Comment{}, invalid("comment is too long (at most 100,000 characters)")
+	}
+	issueID, err := s.commentOwner(ctx, id, false)
+	if err != nil {
+		return Comment{}, err
+	}
+	var old string
+	if err := s.DB.QueryRow(ctx, `SELECT body FROM issue_comments WHERE id=$1`, id).Scan(&old); err != nil {
+		return Comment{}, err
+	}
+	if old == body {
+		return s.comment(ctx, id)
+	}
+	if _, err := s.DB.Exec(ctx, `UPDATE issue_comments SET body=$2, updated_at=now() WHERE id=$1`, id, body); err != nil {
+		return Comment{}, err
+	}
+	_ = activity.Record(ctx, s.DB, "issue", issueID, "comment_edited", nil)
+	s.notifyMentions(ctx, issueID, body, old, "a comment")
+	return s.comment(ctx, id)
+}
+
+func (s *Service) DeleteComment(ctx context.Context, id int64) error {
+	issueID, err := s.commentOwner(ctx, id, true)
+	if err != nil {
+		return err
+	}
+	if _, err := s.DB.Exec(ctx, `DELETE FROM issue_comments WHERE id=$1`, id); err != nil {
+		return err
+	}
+	return activity.Record(ctx, s.DB, "issue", issueID, "comment_deleted", nil)
 }
 
 // --- Ticket -> issue ---
@@ -782,18 +1221,55 @@ func (s *Service) ResolveIssue(ctx context.Context, id int64) (string, string, e
 	if err != nil {
 		return "", "", err
 	}
-	return key + " " + title, fmt.Sprintf("/boards/%d?issue=%d", projectID, id), nil
+	return key + " " + title, TaskHref(key), nil
 }
 
 func (s *Service) SetTag(ctx context.Context, issueID, tagID int64, on bool) error {
+	var tag pgconn.CommandTag
 	var err error
 	if on {
-		_, err = s.DB.Exec(ctx, `INSERT INTO entity_tags (tag_id, entity_type, entity_id)
+		tag, err = s.DB.Exec(ctx, `INSERT INTO entity_tags (tag_id, entity_type, entity_id)
 			SELECT $1, 'issue', $2 WHERE EXISTS (SELECT 1 FROM issues WHERE id=$2) ON CONFLICT DO NOTHING`, tagID, issueID)
 	} else {
-		_, err = s.DB.Exec(ctx, `DELETE FROM entity_tags WHERE tag_id=$1 AND entity_type='issue' AND entity_id=$2`, tagID, issueID)
+		tag, err = s.DB.Exec(ctx, `DELETE FROM entity_tags WHERE tag_id=$1 AND entity_type='issue' AND entity_id=$2`, tagID, issueID)
 	}
-	return err
+	if err != nil || tag.RowsAffected() == 0 {
+		return err
+	}
+	var name string
+	_ = s.DB.QueryRow(ctx, `SELECT name FROM tags WHERE id=$1`, tagID).Scan(&name)
+	action := "tag_added"
+	if !on {
+		action = "tag_removed"
+	}
+	return activity.Record(ctx, s.DB, "issue", issueID, action, map[string]any{"tag": name})
+}
+
+// ProjectMeta is what a form needs to place a task: columns, open sprints, epics.
+type ProjectMeta struct {
+	Project Project   `json:"project"`
+	Columns []Column  `json:"columns"`
+	Sprints []Sprint  `json:"sprints"`
+	Epics   []EpicRef `json:"epics"`
+}
+
+func (s *Service) Meta(ctx context.Context, projectID int64) (*ProjectMeta, error) {
+	p, err := s.Project(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	m := &ProjectMeta{Project: p}
+	if m.Columns, err = s.Columns(ctx, projectID); err != nil {
+		return nil, err
+	}
+	if m.Sprints, err = s.Sprints(ctx, projectID); err != nil {
+		return nil, err
+	}
+	if m.Sprints == nil {
+		m.Sprints = []Sprint{}
+	}
+	m.Epics, err = s.epicRefs(ctx, projectID)
+	return m, err
 }
 
 // IssueIDByKey maps "WD-12" to an issue id (used by KB [[issue:WD-12]] mentions).
@@ -826,7 +1302,7 @@ type DueRef struct {
 
 func (s *Service) DueBetween(ctx context.Context, from, to string) ([]DueRef, error) {
 	rows, err := s.DB.Query(ctx, `SELECT i.id, p.key || '-' || i.number, i.title, to_char(i.due_date, 'YYYY-MM-DD'),
-		'/boards/' || i.project_id || '?issue=' || i.id
+		'/tasks/' || p.key || '-' || i.number
 		FROM issues i JOIN projects p ON p.id = i.project_id
 		WHERE NOT p.archived AND i.completed_at IS NULL AND i.due_date BETWEEN $1::date AND $2::date
 		  AND ($3::bigint[] IS NULL OR i.project_id = ANY($3))
@@ -841,10 +1317,23 @@ func (s *Service) DueBetween(ctx context.Context, from, to string) ([]DueRef, er
 	return out, err
 }
 
-// notifyMentions tells each person @mentioned in a comment who can see the
-// board. The comment is saved already, so a failure is only logged.
-func (s *Service) notifyMentions(ctx context.Context, issueID int64, body string) {
-	ids := mention.IDs(body)
+// TaskHref is the in-app address of a task's page.
+func TaskHref(key string) string { return "/tasks/" + key }
+
+// notifyMentions tells each person newly @mentioned in a comment or the
+// description (in body but not in before) who can see the board. The text
+// is saved already, so a failure is only logged.
+func (s *Service) notifyMentions(ctx context.Context, issueID int64, body, before, where string) {
+	had := map[int64]bool{}
+	for _, id := range mention.IDs(before) {
+		had[id] = true
+	}
+	var ids []int64
+	for _, id := range mention.IDs(body) {
+		if !had[id] {
+			ids = append(ids, id)
+		}
+	}
 	if len(ids) == 0 {
 		return
 	}
@@ -857,11 +1346,14 @@ func (s *Service) notifyMentions(ctx context.Context, issueID int64, body string
 	}
 	actor := access.User(ctx)
 	for _, uid := range ids {
+		if uid == actor {
+			continue
+		}
 		if _, err := auth.CanSee(ctx, s.DB, uid, access.Boards, &project); err != nil {
 			continue
 		}
 		if err := notify.Send(ctx, s.DB, uid, actor, "mention", key+" "+title,
-			"You were mentioned in a comment: “"+mention.Snippet(body, 160)+"”", fmt.Sprintf("/boards/%d?issue=%d", project, issueID)); err != nil {
+			"You were mentioned in "+where+": “"+mention.Snippet(body, 160)+"”", TaskHref(key)); err != nil {
 			slog.Warn("mentions: notify", "issue", issueID, "err", err)
 		}
 	}

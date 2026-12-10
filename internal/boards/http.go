@@ -4,6 +4,8 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
+	"unicode"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -20,6 +22,7 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 	r("POST /api/projects", h.createProject)
 	r("PATCH /api/projects/{id}", h.updateProject)
 	r("GET /api/projects/{id}/board", h.board)
+	r("GET /api/projects/{id}/meta", h.meta)
 	r("POST /api/projects/{id}/columns", h.addColumn)
 	r("PATCH /api/columns/{id}", h.updateColumn)
 	r("DELETE /api/columns/{id}", h.deleteColumn)
@@ -38,6 +41,10 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 	r("PATCH /api/checklist/{id}", h.updateChecklist)
 	r("DELETE /api/checklist/{id}", h.deleteChecklist)
 	r("POST /api/issues/{id}/comments", h.addComment)
+	r("PATCH /api/comments/{id}", h.editComment)
+	r("POST /api/issues/{id}/attachments", h.uploadAttachment)
+	r("GET /api/issue-attachments/{id}", h.attachmentFile)
+	r("DELETE /api/issue-attachments/{id}", h.deleteAttachment)
 	// Not under /api/issues/{id}/…: that would clash with /api/issues/by-key/{key}.
 	r("GET /api/thread/issue/{id}", h.thread)
 	r("DELETE /api/comments/{id}", h.deleteComment)
@@ -52,13 +59,26 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, pgx.ErrNoRows):
 		err = httpx.ErrNotFound
 	case errors.Is(err, ErrInvalid):
-		err = httpx.NewError(http.StatusBadRequest, "invalid", err.Error())
+		err = httpx.NewError(http.StatusBadRequest, "invalid", sentence(err, ErrInvalid))
 	case errors.Is(err, ErrConflict):
-		err = httpx.NewError(http.StatusConflict, "conflict", err.Error())
+		err = httpx.NewError(http.StatusConflict, "conflict", sentence(err, ErrConflict))
+	case errors.Is(err, ErrForbidden):
+		err = httpx.NewError(http.StatusForbidden, "forbidden", sentence(err, ErrForbidden))
 	case errors.As(err, &pg) && pg.Code == "23505":
 		err = httpx.NewError(http.StatusConflict, "duplicate", "That already exists.")
 	}
 	httpx.Fail(w, r, err)
+}
+
+// sentence turns "invalid: title must be…" into "Title must be…".
+func sentence(err, kind error) string {
+	msg := strings.TrimPrefix(err.Error(), kind.Error()+": ")
+	if msg == "" {
+		return msg
+	}
+	r := []rune(msg)
+	r[0] = unicode.ToUpper(r[0])
+	return string(r)
 }
 
 func pathID(r *http.Request, name string) (int64, error) {
@@ -134,12 +154,16 @@ func (h *Handler) board(w http.ResponseWriter, r *http.Request) {
 	}
 	q := r.URL.Query()
 	tag, _ := strconv.ParseInt(q.Get("tag"), 10, 64)
-	b, err := h.Svc.Board(r.Context(), id, BoardFilter{Sprint: q.Get("sprint"), Query: q.Get("q"), TagID: tag, Assignee: q.Get("assignee")})
+	b, err := h.Svc.Board(r.Context(), id, BoardFilter{Sprint: q.Get("sprint"), Query: q.Get("q"), TagID: tag, Assignee: q.Get("assignee"), Epic: q.Get("epic")})
 	if err != nil {
 		fail(w, r, err)
 		return
 	}
 	httpx.JSON(w, http.StatusOK, b)
+}
+
+func (h *Handler) meta(w http.ResponseWriter, r *http.Request) {
+	handle(http.StatusOK, func(r *http.Request, id int64, _ none) (any, error) { return h.Svc.Meta(r.Context(), id) })(w, r)
 }
 
 func (h *Handler) addColumn(w http.ResponseWriter, r *http.Request) {
@@ -185,7 +209,7 @@ func (h *Handler) listIssues(w http.ResponseWriter, r *http.Request) {
 	pid, _ := strconv.ParseInt(q.Get("project"), 10, 64)
 	limit, _ := strconv.Atoi(q.Get("limit"))
 	items, err := h.Svc.ListIssues(r.Context(), IssueListFilter{ProjectID: pid, DueFrom: q.Get("due_from"), DueTo: q.Get("due_to"),
-		Open: q.Get("open") == "1", Query: q.Get("q"), Limit: limit, Assignee: q.Get("assignee")})
+		Open: q.Get("open") == "1", Query: q.Get("q"), Limit: limit, Assignee: q.Get("assignee"), Type: q.Get("type"), Epic: q.Get("epic")})
 	if err != nil {
 		fail(w, r, err)
 		return
@@ -241,11 +265,7 @@ func (h *Handler) updateChecklist(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) deleteChecklist(w http.ResponseWriter, r *http.Request) {
 	handle(http.StatusNoContent, func(r *http.Request, id int64, _ none) (any, error) {
-		tag, err := h.Svc.DB.Exec(r.Context(), `DELETE FROM issue_checklist WHERE id=$1`, id)
-		if err == nil && tag.RowsAffected() == 0 {
-			err = pgx.ErrNoRows
-		}
-		return nil, err
+		return nil, h.Svc.DeleteChecklistItem(r.Context(), id)
 	})(w, r)
 }
 
@@ -255,13 +275,15 @@ func (h *Handler) addComment(w http.ResponseWriter, r *http.Request) {
 	})(w, r)
 }
 
+func (h *Handler) editComment(w http.ResponseWriter, r *http.Request) {
+	handle(http.StatusOK, func(r *http.Request, id int64, in textIn) (any, error) {
+		return h.Svc.EditComment(r.Context(), id, in.Body)
+	})(w, r)
+}
+
 func (h *Handler) deleteComment(w http.ResponseWriter, r *http.Request) {
 	handle(http.StatusNoContent, func(r *http.Request, id int64, _ none) (any, error) {
-		tag, err := h.Svc.DB.Exec(r.Context(), `DELETE FROM issue_comments WHERE id=$1`, id)
-		if err == nil && tag.RowsAffected() == 0 {
-			err = pgx.ErrNoRows
-		}
-		return nil, err
+		return nil, h.Svc.DeleteComment(r.Context(), id)
 	})(w, r)
 }
 

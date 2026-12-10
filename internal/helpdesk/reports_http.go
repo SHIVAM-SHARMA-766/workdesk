@@ -127,12 +127,12 @@ func (s *Service) ExportTickets(ctx context.Context, f ListFilter, loc *time.Loc
 	}
 	for rows.Next() {
 		var (
-			id, msgs                                                       int64
+			id, msgs                                                           int64
 			subject, rname, remail, status, prio, mbox, proj, grp, agent, tags string
-			fj                                                             []byte
-			created, last                                                  time.Time
-			first, resolved, due, resDue                                   *time.Time
-			rb, sb                                                         bool
+			fj                                                                 []byte
+			created, last                                                      time.Time
+			first, resolved, due, resDue                                       *time.Time
+			rb, sb                                                             bool
 		)
 		if err := rows.Scan(&id, &subject, &rname, &remail, &status, &prio, &mbox, &proj, &grp, &agent, &tags, &fj, &created, &last,
 			&first, &resolved, &due, &resDue, &rb, &sb, &msgs); err != nil {

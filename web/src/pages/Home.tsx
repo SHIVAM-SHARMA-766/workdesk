@@ -84,7 +84,7 @@ export function Home() {
                 </div>
                 {myTasks.data?.items.length === 0 && <p className="px-4 py-4 text-sm text-zinc-500">No open tasks on you.</p>}
                 {myTasks.data?.items.slice(0, 6).map((i) => (
-                  <Link key={i.id} to={`/boards/${i.project_id}?issue=${i.id}`} className="flex items-center gap-2 border-b border-zinc-50 px-4 py-2 text-sm last:border-0 hover:bg-zinc-50">
+                  <Link key={i.id} to={`/tasks/${i.key}`} className="flex items-center gap-2 border-b border-zinc-50 px-4 py-2 text-sm last:border-0 hover:bg-zinc-50">
                     <span className="shrink-0 font-mono text-[11px] text-zinc-400">{i.key}</span>
                     <span className="truncate">{i.title}</span>
                     {i.due_date && <span className="ml-auto shrink-0 text-[11px] text-zinc-500">due {i.due_date}</span>}
@@ -113,7 +113,7 @@ export function Home() {
         {activity.data?.items.length === 0 && <p className="p-4 text-sm text-zinc-500">Nothing yet.</p>}
         {activity.data?.items.map((e) => (
           <div key={e.id} className="flex items-center justify-between px-4 py-2.5 text-sm">
-            <span><span className="text-zinc-500">{e.entity_type}</span> · {e.action.replaceAll('_', ' ')}</span>
+            <span><span className="text-zinc-500">{e.entity_type}</span> · {e.action.replaceAll('_', ' ')}{e.actor_name && <span className="text-zinc-500"> · {e.actor_name}</span>}</span>
             <time className="text-xs text-zinc-500" dateTime={e.at}>{new Date(e.at).toLocaleString()}</time>
           </div>
         ))}

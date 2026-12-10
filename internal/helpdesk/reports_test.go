@@ -87,12 +87,12 @@ func TestReports(t *testing.T) {
 	t1 := ticket("=SUM(A1)", "2026-12-02 10:00", false, asha)
 	msg(t1, "in", "", "2026-12-02 10:00", nil)
 	msg(t1, "out", "", "2026-12-02 11:00", asha) // 60 min
-	status(t1, "resolved", "2026-12-03 10:00")    // 1440 min, by Asha
+	status(t1, "resolved", "2026-12-03 10:00")   // 1440 min, by Asha
 
 	t2 := ticket("reopened", "2026-12-04 09:00", false, nil)
 	msg(t2, "in", "", "2026-12-04 09:00", nil)
 	msg(t2, "out", "notice", "2026-12-04 09:01", nil) // auto-ack: not a reply
-	msg(t2, "out", "", "2026-12-04 13:00", asha)       // 240 min
+	msg(t2, "out", "", "2026-12-04 13:00", asha)      // 240 min
 	status(t2, "resolved", "2026-12-05 09:00")
 	status(t2, "open", "2026-12-06 09:00")
 

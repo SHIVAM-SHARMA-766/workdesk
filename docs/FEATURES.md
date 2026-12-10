@@ -1,10 +1,10 @@
 # Feature status against a Freshdesk-style checklist
 
-Updated 2026-12-09. **Done** = shipped and tested. **Partial** = works but short of the item. **Next** = planned soon. **Later** = deliberately dropped for now (not needed for one company on one server, or needs customer-facing pages / paid services).
+Updated 2026-12-10. **Done** = shipped and tested. **Partial** = works but short of the item. **Next** = planned soon. **Later** = deliberately dropped for now (not needed for one company on one server, or needs customer-facing pages / paid services).
 
 ## Summary
 
-**334 items: 181 done (54%), 41 partial, 12 next, 100 later.**
+**334 items: 182 done (54%), 41 partial, 11 next, 100 later.**
 
 | Area | Items | Done | Partial | Next | Later |
 |---|---|---|---|---|---|
@@ -20,14 +20,14 @@ Updated 2026-12-09. **Done** = shipped and tested. **Partial** = works but short
 | 10. Notifications | 17 | 15 | 0 | 0 | 2 |
 | 11. Reports and analytics | 22 | 18 | 0 | 0 | 4 |
 | 12. CSAT | 9 | 0 | 0 | 0 | 9 |
-| 13. Agent productivity | 15 | 12 | 0 | 1 | 2 |
+| 13. Agent productivity | 15 | 13 | 0 | 0 | 2 |
 | 14. Channels | 12 | 1 | 2 | 0 | 9 |
 | 15. Administration, roles, permissions | 25 | 13 | 5 | 1 | 6 |
 | 16. API and integrations | 15 | 0 | 7 | 0 | 8 |
 | 17. AI | 15 | 0 | 0 | 0 | 15 |
 | 18. Security and compliance | 20 | 11 | 4 | 1 | 4 |
 | 19. Advanced / ITSM | 15 | 0 | 0 | 0 | 15 |
-| **Total** | **334** | **181** | **41** | **12** | **100** |
+| **Total** | **334** | **182** | **41** | **11** | **100** |
 
 ## Suggested order for “Next”
 
@@ -340,7 +340,7 @@ Later: needs customer-facing pages.
 |---|---|---|---|
 | PT-01 | Canned responses | Done | Templates |
 | PT-02 | Response templates | Done |  |
-| PT-03 | Scenario automation | Next |  |
+| PT-03 | Scenario automation | Done | Scenarios (WD-5) |
 | PT-04 | Ticket tasks | Done | Board tasks from a ticket |
 | PT-05 | Task assignment | Done |  |
 | PT-06 | Task deadlines | Done |  |
