@@ -233,6 +233,9 @@ func filterSQL(f ListFilter, arg func(any) string) []string {
 	if f.View == "mine" {
 		where, ok = `t.status IN ('new','open','pending') AND t.assignee_id = `+arg(f.Me), true
 	}
+	if f.View == "watching" {
+		where, ok = `t.status NOT IN ('resolved','closed','spam')`, true
+	}
 	if !ok {
 		where = views["inbox"]
 	}
@@ -241,6 +244,9 @@ func filterSQL(f ListFilter, arg func(any) string) []string {
 		where = "true"
 	}
 	conds := []string{where}
+	if f.View == "watching" { // who watches is not a status rule: it stays
+		conds = append(conds, "EXISTS (SELECT 1 FROM ticket_watchers w WHERE w.ticket_id = t.id AND w.user_id = "+arg(f.Me)+")")
+	}
 	if f.Scoped {
 		conds = append(conds, "t.project_id = ANY("+arg(f.Scope)+")")
 	}
@@ -480,6 +486,12 @@ func (s *Service) Counts(ctx context.Context) (map[string]int, error) {
 		return nil, err
 	}
 	out["mine"] = mine
+	var watching int
+	if err := s.DB.QueryRow(ctx, `SELECT count(*) FROM tickets t JOIN ticket_watchers w ON w.ticket_id = t.id AND w.user_id = $2
+		WHERE t.status NOT IN ('resolved','closed','spam') AND ($1::bigint[] IS NULL OR t.project_id = ANY($1))`, scope, access.User(ctx)).Scan(&watching); err != nil {
+		return nil, err
+	}
+	out["watching"] = watching
 	return out, nil
 }
 
@@ -494,6 +506,8 @@ type TicketDetail struct {
 	Bounced []BouncedAddress `json:"bounced"`
 	// Teams covering the ticket (by its project and group).
 	Teams []TeamRef `json:"teams"`
+	// Watchers: people told about this ticket's activity.
+	Watchers []Watcher `json:"watchers"`
 }
 
 func (s *Service) GetTicket(ctx context.Context, id int64, markRead bool) (*TicketDetail, error) {
@@ -526,6 +540,10 @@ func (s *Service) GetTicket(ctx context.Context, id int64, markRead bool) (*Tick
 	if err != nil {
 		return nil, err
 	}
+	ws, err := watchers(ctx, s.DB, id)
+	if err != nil {
+		return nil, err
+	}
 	if s.loadImages(ctx) {
 		for i := range msgs {
 			if msgs[i].HasRemoteImages && msgs[i].HTML != "" {
@@ -540,7 +558,7 @@ func (s *Service) GetTicket(ctx context.Context, id int64, markRead bool) (*Tick
 		}
 		t.Unread = false
 	}
-	return &TicketDetail{Ticket: t, Messages: msgs, Unsubscribe: unsub, Bounced: bounced, Teams: teams}, nil
+	return &TicketDetail{Ticket: t, Messages: msgs, Unsubscribe: unsub, Bounced: bounced, Teams: teams, Watchers: ws}, nil
 }
 
 func (s *Service) message(ctx context.Context, id int64) (*Message, error) {

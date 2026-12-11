@@ -136,6 +136,17 @@ func TestScopes(t *testing.T) {
 	notFound("GET", "/api/tickets/"+itoa(tB), nil)
 	notFound("PATCH", "/api/tickets/"+itoa(tB), map[string]any{"priority": "high"})
 	notFound("POST", "/api/tickets/"+itoa(tB)+"/notes", map[string]any{"body": "x"})
+	notFound("PUT", "/api/tickets/"+itoa(tB)+"/watch", nil)
+	notFound("PUT", "/api/tickets/"+itoa(tB)+"/watchers/1", nil)
+	notFound("PUT", "/api/tickets/"+itoa(tB)+"/cc", map[string]any{"emails": []string{}})
+	notFound("POST", "/api/tickets/"+itoa(tB)+"/merge", map[string]any{"ids": []int64{tA}})
+	// Merging the other client's ticket into one of yours: it does not exist for you.
+	if st, body := agent.do("POST", "/api/tickets/"+itoa(tA)+"/merge", map[string]any{"ids": []int64{tB}}); st != 400 || !has(body, "not found") {
+		t.Fatalf("merge across scope: %d %s", st, body)
+	}
+	if st, body := agent.do("PUT", "/api/tickets/"+itoa(tA)+"/watch", nil); st != 200 || !has(body, `"name":"A"`) {
+		t.Fatalf("watch own ticket: %d %s", st, body)
+	}
 	st, _ = agent.do("GET", "/api/tickets/"+itoa(tA), nil)
 	if st != 200 {
 		t.Fatalf("own ticket: %d", st)
@@ -242,7 +253,9 @@ func TestScopes(t *testing.T) {
 	st, body = owner.do("GET", "/api/notifications/unread", nil)
 	expect(t, st, 200, body, `"count":0`)
 	// Taking a ticket yourself makes no notification.
-	agent.do("PATCH", "/api/tickets/"+itoa(tA), map[string]any{"assignee_id": 0})
+	if st, body := agent.do("PATCH", "/api/tickets/"+itoa(tA), map[string]any{"assignee_id": 0}); st != 200 {
+		t.Fatalf("unassign: %d %s", st, body)
+	}
 	agent.do("PATCH", "/api/tickets/"+itoa(tA), map[string]any{"assignee_id": aid})
 	mustSee("/api/notifications/unread", `"count":1`, "")
 	_, body = agent.do("GET", "/api/activity?entity_type=ticket&entity_id="+itoa(tA), nil)

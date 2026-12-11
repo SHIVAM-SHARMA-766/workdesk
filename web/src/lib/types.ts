@@ -208,7 +208,9 @@ export interface Message {
 
 export interface BouncedAddress { email: string; reason: string; status: string; bounces: number; last_at: string; ticket_id: number | null }
 
-export interface TicketDetail { ticket: Ticket; messages: Message[]; unsubscribe: '' | 'one-click' | 'email' | 'link'; bounced: BouncedAddress[]; teams: TeamRef[] }
+export interface TicketDetail { ticket: Ticket; messages: Message[]; unsubscribe: '' | 'one-click' | 'email' | 'link'; bounced: BouncedAddress[]; teams: TeamRef[]; watchers: Watcher[] }
+// Someone told about a ticket's replies, notes, status and owner changes.
+export interface Watcher { id: number; name: string; email: string; added_by: string; created_at: string }
 
 export type NoticeEvent = 'ack' | 'resolved' | 'closed'
 export interface MailboxNotice { mailbox_id: number; email: string; name: string; mode: 'default' | 'custom' | 'off'; subject: string; body: string }

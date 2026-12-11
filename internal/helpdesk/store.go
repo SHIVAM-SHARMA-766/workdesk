@@ -520,6 +520,19 @@ func (s *Service) Ingest(ctx context.Context, mb *Mailbox, uid int64, raw []byte
 			if err := runUpdateRules(ctx, tx, ticketID, "customer", append(before.events(after), Event{Type: "customer_replied"})); err != nil {
 				return err
 			}
+			if !bounce {
+				final, err := snapshot(ctx, tx, ticketID)
+				if err != nil {
+					return err
+				}
+				who := p.From.Name
+				if who == "" {
+					who = p.From.Email
+				}
+				if err := notifyWatchers(ctx, tx, ticketID, append(before.events(final), Event{Type: "customer_replied"}), who); err != nil {
+					return err
+				}
+			}
 		}
 		// Acknowledge new customer mail; skip old mail brought in by a backfill.
 		if direction == "in" && res.Created && !bounce && s.now().Sub(p.Date) < ackMaxAge {

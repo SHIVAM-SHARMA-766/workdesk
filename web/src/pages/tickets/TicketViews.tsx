@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
-  AlarmClock, Archive, ArrowDown, ArrowUp, Bell, Bookmark, ChevronDown, Clock, Inbox as InboxIcon, Layers, Mail, MoreHorizontal, PanelLeftClose, Pencil,
+  AlarmClock, Archive, ArrowDown, ArrowUp, Bell, Bookmark, ChevronDown, Clock, Eye, Inbox as InboxIcon, Layers, Mail, MoreHorizontal, PanelLeftClose, Pencil,
   Plus, Search, ShieldOff, Trash2, UserRound, UserX, type LucideIcon,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
@@ -11,6 +11,7 @@ import { Popover } from './shared'
 
 export const VIEWS: { key: string; label: string; icon: LucideIcon; hint: string; bottom?: boolean }[] = [
   { key: 'mine', label: 'Assigned to me', icon: UserRound, hint: 'New, open and waiting tickets you own' },
+  { key: 'watching', label: 'Watching', icon: Eye, hint: 'Unresolved tickets you watch' },
   { key: 'unassigned', label: 'Unassigned', icon: UserX, hint: 'New, open and waiting tickets nobody owns yet' },
   { key: 'inbox', label: 'Open tickets', icon: InboxIcon, hint: 'New and open, from people (plus raised alerts)' },
   { key: 'overdue', label: 'Overdue', icon: AlarmClock, hint: 'Past their response target' },

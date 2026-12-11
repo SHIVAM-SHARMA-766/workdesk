@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  Activity, ArrowLeft, Bell, BookOpen, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CornerUpLeft, KanbanSquare, Mail, MailMinus,
+  Activity, ArrowLeft, Bell, BookOpen, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CornerUpLeft, Eye, KanbanSquare, Mail, MailMinus,
   Merge, MailOpen, MoreVertical, PanelLeftOpen, PanelRightClose, PanelRightOpen, RotateCcw, ShieldOff, StickyNote, Wand2, X, Zap,
 } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
@@ -10,7 +10,7 @@ import { ConfirmButton } from '../../components/ConfirmButton'
 import { ApiError, del, get, patch, post, put } from '../../lib/api'
 import { ago, fullTime } from '../../lib/format'
 import { SlaBlock } from '../../components/Sla'
-import type { KBSpace, Priority, Project, Scenario, Tag, Ticket, TicketDetail, TicketField, TicketStatus } from '../../lib/types'
+import type { KBSpace, Priority, Project, Scenario, Tag, Teammate, Ticket, TicketDetail, TicketField, TicketStatus, Watcher } from '../../lib/types'
 import { Composer, loadDraft, type ComposeMode } from './Composer'
 import { MessageCard, snoozeOptions } from './Conversation'
 import { Popover, PRIORITIES, PRIORITY_DOT, PRIORITY_LABEL, ProjectChip, STATUS_LABEL, StatusPill, useGroups, useProjectCounts, VIEW_LABEL } from './shared'
@@ -225,6 +225,16 @@ export function TicketPage() {
   // compose.mode null = the user closed the editor on this ticket.
   const [compose, setCompose] = useState<{ id: number; mode: ComposeMode | null } | null>(null)
   const composeMode: ComposeMode | null = compose?.id === id ? compose.mode : (loadDraft(id)?.mode ?? null)
+  // Watching: the toolbar button is for yourself; the panel adds others.
+  const watchers = detail.data?.watchers ?? []
+  const watching = !!me && watchers.some((w) => w.id === me.id)
+  const setWatch = useMutation({
+    mutationFn: (v: { on: boolean; uid?: number }) => {
+      const url = v.uid && v.uid !== me?.id ? `/api/tickets/${id}/watchers/${v.uid}` : `/api/tickets/${id}/watch`
+      return v.on ? put(url) : del(url)
+    },
+    onSuccess: () => ['ticket', 'ticket-activity', 'ticket-counts'].forEach((k) => qc.invalidateQueries({ queryKey: [k] })),
+  })
   const startCompose = (mode: ComposeMode) => { setCompose({ id, mode }); setTab('conversation') }
   const stopCompose = () => setCompose({ id, mode: null })
 
@@ -245,6 +255,7 @@ export function TicketPage() {
       if (e.key === 'r' && !isMerged) { e.preventDefault(); startCompose('reply') }
       if (e.key === 'n' && !isMerged) { e.preventDefault(); startCompose('note') }
       if (e.key === 'e' && !isMerged) closeOut.mutate({ status: 'resolved', tid: currentId() })
+      if (e.key === 'w' && !isMerged && !setWatch.isPending) setWatch.mutate({ on: !watching })
       if (e.key === 'j') { const n = neighbour(1); if (n) leave(() => go(n)) }
       if (e.key === 'k') { const n = neighbour(-1); if (n) leave(() => go(n)) }
       if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('[data-popover]')) leave(() => nav(back))
@@ -419,6 +430,8 @@ export function TicketPage() {
             </div>
           )}
           <CcField t={t} locked={readOnly || mergedInto != null} onSaved={refresh} />
+          <WatchersField watchers={watchers} meId={me?.id} locked={readOnly || mergedInto != null} busy={setWatch.isPending}
+            onSet={(uid, on) => setWatch.mutate({ uid, on })} error={setWatch.error} />
           <div className="border-t border-zinc-100 pt-4"><TicketTasks ticketId={t.id} leave={leave} onNavigate={(to) => nav(to)} /></div>
         </div>
       </fieldset>
@@ -493,6 +506,12 @@ export function TicketPage() {
             <Popover width="w-64" button={(open, toggle) => <button className={`${barBtn} ${open ? 'bg-zinc-100' : ''}`} onClick={toggle} aria-haspopup="menu" aria-expanded={open}><Bell size={14} />Snooze<ChevronDown size={12} className="text-zinc-400" /></button>}>
               {(close) => <SnoozeMenu onPick={(at) => { close(); update.mutate({ status: 'snoozed', snoozed_until: at.toISOString() }) }} />}
             </Popover>
+            <button className={`${barBtn} ${watching ? 'border-brand-300 bg-brand-50 text-brand-700' : ''}`} aria-pressed={watching} disabled={setWatch.isPending}
+              onClick={() => setWatch.mutate({ on: !watching })}
+              title={watching ? 'Stop getting notified about this ticket (w)' : 'Get notified of replies, notes, status and owner changes (w)'}>
+              <Eye size={14} />{watching ? 'Watching' : 'Watch'}
+              {watchers.length > 0 && <span className="rounded-full bg-zinc-100 px-1.5 text-[11px] tabular-nums text-zinc-600" aria-label={`${watchers.length} watching`}>{watchers.length}</span>}
+            </button>
             {!readOnly && (
               <Popover width="w-72" button={(open, toggle) => <button className={`${barBtn} ${open ? 'bg-zinc-100' : ''}`} onClick={toggle} aria-haspopup="menu" aria-expanded={open} disabled={runScenario.isPending}><Wand2 size={14} />{runScenario.isPending ? 'Running…' : 'Scenarios'}<ChevronDown size={12} className="text-zinc-400" /></button>}>
                 {(close) => <ScenarioMenu blocked={dirty ? 'Update or discard your property changes first.' : undefined} onPick={(s) => { close(); setRan(null); runScenario.mutate(s) }} />}
@@ -724,6 +743,8 @@ function describeEvent(ev: ActivityEvent): string | null {
         (Array.isArray(d.cc_added) && d.cc_added.length ? `; Cc ${(d.cc_added as string[]).join(', ')}` : '')
     }
     case 'merged_into': return `Merged into #${String(d.into ?? '')}`
+    case 'watcher_added': return d.self ? `${String(d.user)} started watching` : `${String(d.user)} added as a watcher`
+    case 'watcher_removed': return d.self ? `${String(d.user)} stopped watching` : `${String(d.user)} removed from the watchers`
     case 'tag_added': return `Tagged “${String(d.tag ?? '')}”`
     case 'tag_removed': return `Tag “${String(d.tag ?? '')}” removed`
     case 'unsubscribed': return d.method === 'link' ? 'Opened the sender’s unsubscribe page' : d.method === 'email' ? 'Unsubscribe email sent' : 'Unsubscribed from this sender'
@@ -774,6 +795,41 @@ function CcField({ t, locked, onSaved }: { t: Ticket; locked: boolean; onSaved: 
       {cc.length === 0 && locked && <p className="text-xs text-zinc-500">Nobody</p>}
       {cc.length === 0 && !locked && <p className="mt-1 text-xs text-zinc-500">Prefilled as Cc on every reply.</p>}
       {save.error && <FormError error={save.error} />}
+    </div>
+  )
+}
+
+// People told about this ticket. Anyone working the ticket can add a
+// teammate (viewers included: they can read it) or take one off.
+function WatchersField({ watchers, meId, locked, busy, onSet, error }: {
+  watchers: Watcher[]; meId?: number; locked: boolean; busy: boolean; onSet: (uid: number, on: boolean) => void; error: unknown
+}) {
+  const team = useQuery({ queryKey: ['agents'], queryFn: () => get<{ items: Teammate[] }>('/api/agents'), staleTime: 60_000 })
+  const addable = (team.data?.items ?? []).filter((p) => (p.status ?? 'active') === 'active' && !watchers.some((w) => w.id === p.id))
+  return (
+    <div aria-label="Watchers">
+      <label htmlFor="prop-watcher" className="label">Watchers</label>
+      {watchers.length > 0 ? (
+        <ul className="mb-1.5 space-y-1">
+          {watchers.map((w) => (
+            <li key={w.id} className="flex items-center gap-2 text-sm">
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-zinc-200 text-[10px] font-semibold text-zinc-700">{(w.name || w.email).slice(0, 2).toUpperCase()}</span>
+              <span className="min-w-0 flex-1 truncate" title={w.added_by ? `${w.email} · added by ${w.added_by}` : w.email}>
+                {w.name}{w.id === meId && <span className="text-zinc-500"> (you)</span>}
+              </span>
+              {!locked && <button type="button" className="rounded p-0.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700" disabled={busy}
+                aria-label={w.id === meId ? 'Stop watching' : `Remove ${w.name} from the watchers`} onClick={() => onSet(w.id, false)}><X size={12} /></button>}
+            </li>
+          ))}
+        </ul>
+      ) : <p className="mb-1.5 text-xs text-zinc-500">Nobody is watching. Watchers hear about replies, notes, status and owner changes.</p>}
+      {!locked && addable.length > 0 && (
+        <select id="prop-watcher" className="input py-1 text-xs" value="" disabled={busy} onChange={(e) => e.target.value && onSet(Number(e.target.value), true)}>
+          <option value="">Add a watcher…</option>
+          {addable.map((p) => <option key={p.id} value={p.id}>{p.id === meId ? `${p.name || p.email} (you)` : p.name || p.email}{p.role === 'viewer' ? ' · viewer' : ''}</option>)}
+        </select>
+      )}
+      {error ? <FormError error={error} /> : null}
     </div>
   )
 }

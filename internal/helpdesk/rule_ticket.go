@@ -353,7 +353,15 @@ func withEvents(ctx context.Context, tx pgx.Tx, id int64, performer string, extr
 	if err != nil {
 		return err
 	}
-	return runUpdateRules(ctx, tx, id, performer, append(before.events(after), extra...))
+	if err := runUpdateRules(ctx, tx, id, performer, append(before.events(after), extra...)); err != nil {
+		return err
+	}
+	// Watchers hear the net result, rules' changes included.
+	final, err := snapshot(ctx, tx, id)
+	if err != nil {
+		return err
+	}
+	return notifyWatchers(ctx, tx, id, append(before.events(final), extra...), "")
 }
 
 func runUpdateRules(ctx context.Context, tx pgx.Tx, id int64, performer string, evs []Event) error {

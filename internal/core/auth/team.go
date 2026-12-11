@@ -40,6 +40,9 @@ var Roles = []string{RoleOwner, RoleAdmin, RoleAgent, RoleViewer}
 // Modules a person can be given. Owners and admins always have all of them.
 // "journal" is the personal daily log in Knowledge; it also needs the
 // workspace-wide switch in Settings.
+// selfWatch is the caller watching or unwatching a ticket.
+var selfWatch = regexp.MustCompile(`^/api/tickets/\d+/watch$`)
+
 var AllModules = []string{"tickets", "boards", "kb", "canvas", "contacts", "journal"}
 
 const (
@@ -157,6 +160,8 @@ func (h *Handler) Gate(next http.Handler) http.Handler {
 			switch {
 			case seg == "auth":
 				// Everyone manages their own sign-in.
+			case u.Role == RoleViewer && selfWatch.MatchString(r.URL.Path):
+				// Viewers may follow tickets they can read (themselves only).
 			case u.Role == RoleViewer:
 				httpx.Fail(w, r, errReadOnly)
 				return

@@ -4,11 +4,11 @@ Updated 2026-12-10. **Done** = shipped and tested. **Partial** = works but short
 
 ## Summary
 
-**334 items: 183 done (55%), 41 partial, 10 next, 100 later.**
+**334 items: 184 done (55%), 41 partial, 9 next, 100 later.**
 
 | Area | Items | Done | Partial | Next | Later |
 |---|---|---|---|---|---|
-| 1. Ticket management | 25 | 15 | 6 | 1 | 3 |
+| 1. Ticket management | 25 | 16 | 6 | 0 | 3 |
 | 2. Conversation and communication | 18 | 12 | 4 | 2 | 0 |
 | 3. Email integration | 18 | 15 | 2 | 0 | 1 |
 | 4. Assignment and agents | 16 | 8 | 0 | 2 | 6 |
@@ -27,7 +27,7 @@ Updated 2026-12-10. **Done** = shipped and tested. **Partial** = works but short
 | 17. AI | 15 | 0 | 0 | 0 | 15 |
 | 18. Security and compliance | 20 | 11 | 4 | 1 | 4 |
 | 19. Advanced / ITSM | 15 | 0 | 0 | 0 | 15 |
-| **Total** | **334** | **183** | **41** | **10** | **100** |
+| **Total** | **334** | **184** | **41** | **9** | **100** |
 
 ## Suggested order for “Next”
 
@@ -37,7 +37,7 @@ Updated 2026-12-10. **Done** = shipped and tested. **Partial** = works but short
 4. ~~**Teams and availability** (AS-13, AS-08), new-ticket and customer-reply notifications (NT-01/04), mentions (TC-14, NT-05).~~ Done (WD-4).
 5. ~~**Automation on update and on time** (AU-02/03/09/10), scenarios (AU-20).~~ Done (WD-5).
 6. ~~**Reports**: overview, response/resolution times, SLA, agent workload, backlog, CSV export (RP-*, VW-22).~~ Done (WD-6).
-7. **Smaller gaps**: ~~merge (TM-15)~~ done, watchers (TM-21), forward and BCC (TC-13/09), shared views (VW-09), collision (AS-14), audit page (AD-20), custom statuses (AD-10), full data export (SC-12).
+7. **Smaller gaps**: ~~merge (TM-15), watchers (TM-21)~~ done, forward and BCC (TC-13/09), shared views (VW-09), collision (AS-14), audit page (AD-20), custom statuses (AD-10), full data export (SC-12).
 
 ## Dropped for now (and why)
 
@@ -75,7 +75,7 @@ Agreed with the owner on 2026-12-09: these stay out until the core is complete.
 | TM-18 | Delete | Partial | Spam only; no permanent delete |
 | TM-19 | Archive | Partial | Resolved/Closed act as the archive |
 | TM-20 | Restore | Partial | Reopen from Resolved/Spam |
-| TM-21 | Watchers | Next |  |
+| TM-21 | Watchers | Done | Watch button (w) or add teammates (viewers too) in properties; told of replies, notes, status and owner changes; Watching view; own notification setting |
 | TM-22 | History | Done | Activity lines between messages |
 | TM-23 | Source | Partial | Email only, mailbox shown |
 | TM-24 | Related tickets | Partial | Generic links exist; no ‘link ticket’ picker on the ticket page |

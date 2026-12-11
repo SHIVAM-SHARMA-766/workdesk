@@ -126,7 +126,8 @@ func TestCRM(t *testing.T) {
 	}
 
 	// A scheduled round moves the application to interviewing.
-	when := clock.Add(26 * time.Hour)
+	// "Next round" is judged by the database's now(), so schedule from real time.
+	when := time.Now().UTC().Truncate(time.Hour).Add(26 * time.Hour)
 	r1, err := svc.AddRound(ctx, app.ID, RoundInput{Kind: sp("system_design"), ScheduledAt: &when, Interviewers: sp("Amit, Sara"), Location: sp("https://meet.example/abc")})
 	if err != nil || r1.Name != "Round 1" {
 		t.Fatalf("round: %+v %v", r1, err)
@@ -206,7 +207,7 @@ func TestCRM(t *testing.T) {
 	}
 	unfolded := strings.ReplaceAll(ics, "\r\n ", "")
 	if !strings.Contains(unfolded, `SUMMARY:Interview: Acme\, DevOps Engineer (Round 1) with Amit\, Sara`) ||
-		!strings.Contains(unfolded, "DTSTART:20261210T120000Z") || !strings.Contains(unfolded, "DTSTART;VALUE=DATE:20261215") ||
+		!strings.Contains(unfolded, "DTSTART:"+when.Format("20060102T150405Z")) || !strings.Contains(unfolded, "DTSTART;VALUE=DATE:20261215") ||
 		!strings.Contains(unfolded, "TRIGGER:-PT30M") || !strings.HasPrefix(ics, "BEGIN:VCALENDAR\r\n") {
 		t.Fatalf("ics:\n%s", unfolded)
 	}

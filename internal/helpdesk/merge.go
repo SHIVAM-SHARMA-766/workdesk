@@ -141,6 +141,14 @@ func (s *Service) Merge(ctx context.Context, primary int64, in MergeInput) (*Mer
 			ON CONFLICT DO NOTHING`, primary, ids); err != nil {
 			return err
 		}
+		if _, err := tx.Exec(ctx, `INSERT INTO ticket_watchers (ticket_id, user_id, added_by, created_at)
+			SELECT DISTINCT ON (user_id) $1::bigint, user_id, added_by, created_at FROM ticket_watchers WHERE ticket_id = ANY($2)
+			ORDER BY user_id, created_at ON CONFLICT DO NOTHING`, primary, ids); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM ticket_watchers WHERE ticket_id = ANY($1)`, ids); err != nil {
+			return err
+		}
 		// Links (tasks, pages, contacts) follow, skipping ones the primary
 		// already has and links between the merged tickets themselves.
 		for _, side := range [][2]string{{"src", "dst"}, {"dst", "src"}} {
