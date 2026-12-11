@@ -108,6 +108,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		httpx.Fail(w, r, mapErr(err))
 		return
 	}
+	_ = activity.Record(r.Context(), h.DB, "tag", t.ID, "updated", map[string]any{"name": t.Name})
 	httpx.JSON(w, http.StatusOK, t)
 }
 
@@ -117,16 +118,12 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 		httpx.Fail(w, r, httpx.ErrNotFound)
 		return
 	}
-	tag, err := h.DB.Exec(r.Context(), `DELETE FROM tags WHERE id=$1`, id)
-	if err != nil {
-		httpx.Fail(w, r, err)
+	var name string
+	if err := h.DB.QueryRow(r.Context(), `DELETE FROM tags WHERE id=$1 RETURNING name`, id).Scan(&name); err != nil {
+		httpx.Fail(w, r, mapErr(err))
 		return
 	}
-	if tag.RowsAffected() == 0 {
-		httpx.Fail(w, r, httpx.ErrNotFound)
-		return
-	}
-	_ = activity.Record(r.Context(), h.DB, "tag", id, "deleted", nil)
+	_ = activity.Record(r.Context(), h.DB, "tag", id, "deleted", map[string]any{"name": name})
 	w.WriteHeader(http.StatusNoContent)
 }
 

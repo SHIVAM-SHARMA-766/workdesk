@@ -129,7 +129,11 @@ func (s *Service) UpdateSpace(ctx context.Context, id int64, in SpaceInput) (Spa
 	if tag.RowsAffected() == 0 {
 		return Space{}, pgx.ErrNoRows
 	}
-	return s.Space(ctx, id)
+	sp, err := s.Space(ctx, id)
+	if err == nil {
+		_ = activity.Record(ctx, s.DB, "space", id, "updated", map[string]any{"name": sp.Name})
+	}
+	return sp, err
 }
 
 // DeleteSpace removes an empty normal space. Journal/Inbox are permanent.
@@ -144,6 +148,9 @@ func (s *Service) DeleteSpace(ctx context.Context, id int64) error {
 	if sp.Pages > 0 {
 		return fmt.Errorf("%w: move or delete its %d page(s) first", ErrConflict, sp.Pages)
 	}
-	_, err = s.DB.Exec(ctx, `DELETE FROM spaces WHERE id=$1`, id)
-	return err
+	if _, err = s.DB.Exec(ctx, `DELETE FROM spaces WHERE id=$1`, id); err != nil {
+		return err
+	}
+	_ = activity.Record(ctx, s.DB, "space", id, "deleted", map[string]any{"name": sp.Name})
+	return nil
 }

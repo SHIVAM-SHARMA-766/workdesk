@@ -192,7 +192,15 @@ func (s *Service) UpdateProject(ctx context.Context, id int64, in ProjectInput) 
 	if tag.RowsAffected() == 0 {
 		return Project{}, pgx.ErrNoRows
 	}
-	return s.Project(ctx, id)
+	p, err := s.Project(ctx, id)
+	if err == nil {
+		data := map[string]any{"name": p.Name}
+		if in.Archived != nil {
+			data["archived"] = *in.Archived
+		}
+		_ = activity.Record(ctx, s.DB, "project", id, "updated", data)
+	}
+	return p, err
 }
 
 func (s *Service) Columns(ctx context.Context, projectID int64) ([]Column, error) {

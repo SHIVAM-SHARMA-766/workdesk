@@ -123,6 +123,7 @@ func (s *Service) CreateGroup(ctx context.Context, in GroupInput) (Group, error)
 	if err != nil {
 		return Group{}, groupErr(err)
 	}
+	_ = activity.Record(ctx, s.DB, "ticket_group", id, "created", map[string]any{"name": *in.Name, "project_id": in.ProjectID})
 	return scanGroup(s.DB.QueryRow(ctx, `SELECT `+groupCols+` FROM ticket_groups g WHERE g.id=$1`, id))
 }
 
@@ -140,17 +141,37 @@ func (s *Service) UpdateGroup(ctx context.Context, id int64, in GroupInput) (Gro
 	if tag.RowsAffected() == 0 {
 		return Group{}, pgx.ErrNoRows
 	}
-	return scanGroup(s.DB.QueryRow(ctx, `SELECT `+groupCols+` FROM ticket_groups g WHERE g.id=$1`, id))
+	g, err := scanGroup(s.DB.QueryRow(ctx, `SELECT `+groupCols+` FROM ticket_groups g WHERE g.id=$1`, id))
+	if err == nil {
+		// Reordering alone is not worth a line in the audit log.
+		if ch := changedKeys(map[string]bool{"name": in.Name != nil, "color": in.Color != nil, "description": in.Description != nil, "auto_resolve_days": in.AutoResolve != nil}); len(ch) > 0 {
+			_ = activity.Record(ctx, s.DB, "ticket_group", id, "updated", map[string]any{"name": g.Name, "changed": ch})
+		}
+	}
+	return g, err
 }
 
 // DeleteGroup removes a group; its tickets stay in the project, ungrouped.
 // Rules that pointed at it are left alone (their action becomes a no-op).
 func (s *Service) DeleteGroup(ctx context.Context, id int64) error {
-	tag, err := s.DB.Exec(ctx, `DELETE FROM ticket_groups WHERE id=$1`, id)
-	if err == nil && tag.RowsAffected() == 0 {
-		err = pgx.ErrNoRows
+	var name string
+	if err := s.DB.QueryRow(ctx, `DELETE FROM ticket_groups WHERE id=$1 RETURNING name`, id).Scan(&name); err != nil {
+		return err
 	}
-	return err
+	_ = activity.Record(ctx, s.DB, "ticket_group", id, "deleted", map[string]any{"name": name})
+	return nil
+}
+
+// changedKeys lists the set keys of a patch, sorted, for the audit log.
+func changedKeys(set map[string]bool) []string {
+	var out []string
+	for k, ok := range set {
+		if ok {
+			out = append(out, k)
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 // ProjectCount is one row of the ticket sidebar: open tickets per project,
@@ -401,6 +422,9 @@ func (s *Service) CreateProject(ctx context.Context, in ProjectInput) (int64, er
 		return tx.QueryRow(ctx, `INSERT INTO ticket_projects (key, name, description, color) VALUES ($1,$2,$3,$4) RETURNING id`,
 			*in.Key, *in.Name, desc, color).Scan(&id)
 	})
+	if err == nil {
+		_ = activity.Record(ctx, s.DB, "ticket_project", id, "created", map[string]any{"name": *in.Name})
+	}
 	return id, projectErr(err)
 }
 
@@ -408,14 +432,17 @@ func (s *Service) UpdateProject(ctx context.Context, id int64, in ProjectInput) 
 	if err := in.check(); err != nil {
 		return err
 	}
-	tag, err := s.DB.Exec(ctx, `UPDATE ticket_projects SET key=coalesce($2,key), name=coalesce($3,name), description=coalesce($4,description),
-		color=coalesce($5,color), archived=coalesce($6,archived) WHERE id=$1`, id, in.Key, in.Name, in.Description, in.Color, in.Archived)
+	var name string
+	err := s.DB.QueryRow(ctx, `UPDATE ticket_projects SET key=coalesce($2,key), name=coalesce($3,name), description=coalesce($4,description),
+		color=coalesce($5,color), archived=coalesce($6,archived) WHERE id=$1 RETURNING name`, id, in.Key, in.Name, in.Description, in.Color, in.Archived).Scan(&name)
 	if err != nil {
 		return projectErr(err)
 	}
-	if tag.RowsAffected() == 0 {
-		return pgx.ErrNoRows
+	data := map[string]any{"name": name, "changed": changedKeys(map[string]bool{"key": in.Key != nil, "name": in.Name != nil, "description": in.Description != nil, "color": in.Color != nil, "archived": in.Archived != nil})}
+	if in.Archived != nil {
+		data["archived"] = *in.Archived
 	}
+	_ = activity.Record(ctx, s.DB, "ticket_project", id, "updated", data)
 	return nil
 }
 
@@ -432,11 +459,12 @@ func (s *Service) DeleteProject(ctx context.Context, id int64) error {
 	if tickets > 0 {
 		return badRequest(fmt.Sprintf("This project has %d tickets. Move them, or archive the project instead.", tickets))
 	}
-	tag, err := s.DB.Exec(ctx, `DELETE FROM ticket_projects WHERE id=$1`, id)
-	if err == nil && tag.RowsAffected() == 0 {
-		err = pgx.ErrNoRows
+	var name string
+	if err := s.DB.QueryRow(ctx, `DELETE FROM ticket_projects WHERE id=$1 RETURNING name`, id).Scan(&name); err != nil {
+		return err
 	}
-	return err
+	_ = activity.Record(ctx, s.DB, "ticket_project", id, "deleted", map[string]any{"name": name})
+	return nil
 }
 
 func (h *Handler) createProject(w http.ResponseWriter, r *http.Request) {

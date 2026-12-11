@@ -96,6 +96,9 @@ func New(d Deps) http.Handler {
 		return s.UserID, s.User.IsAdmin()
 	}}
 	mux.HandleFunc("GET /api/activity", auth.Require(actH.List))
+	mux.HandleFunc("GET /api/audit", auth.Require(actH.Audit))
+	mux.HandleFunc("GET /api/audit/facets", auth.Require(actH.AuditFacets))
+	mux.HandleFunc("GET /api/audit/export", auth.Require(actH.AuditExport))
 
 	settingsStore.Routes(mux, auth.Require)
 

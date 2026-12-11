@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import {
-  Building2, CalendarClock, CircleUser, ClipboardList, Clock, Gauge, FolderKanban, Info, Keyboard, KanbanSquare, Mail, MailCheck, MessageSquareText, Rss, Scissors, ShieldCheck, Tags, UsersRound, Wand2, Workflow,
+  Building2, CalendarClock, CircleUser, ClipboardList, Clock, Gauge, FolderKanban, Info, Keyboard, KanbanSquare, Mail, MailCheck, MessageSquareText, Rss, Scissors, ScrollText, ShieldCheck, Tags, UsersRound, Wand2, Workflow,
   type LucideIcon,
 } from 'lucide-react'
 import type { ReactNode } from 'react'
@@ -8,6 +8,7 @@ import { useMe } from '../../auth/useMe'
 import { get } from '../../lib/api'
 import { FeedPanel } from '../crm/Calendar'
 import { AboutSection, ShortcutsSection, useVersion } from './ExtraSections'
+import { AuditLog } from './AuditLog'
 import { ClipperSection } from './ClipperSection'
 import { MailboxesSection } from './MailboxesSection'
 import { ProjectsSection } from './ProjectsSection'
@@ -62,6 +63,12 @@ export const GROUPS: SettingGroup[] = [
         about: 'A team covers ticket projects or groups. Members are told about new tickets there, replies on unowned tickets go to them, and rules can share tickets among those who are available.',
         help: { title: 'Setting up teams', points: [<>One team per kind of work: L1 support, SOC, DevOps.</>, <>Cover a whole project (a client) or only some groups inside it.</>, <>Use the rule action <b>Share among a team</b> to hand out tickets in turn; away members are skipped.</>, <>People can be on several teams.</>] },
         element: () => <TeamsList />,
+      },
+      {
+        key: 'audit-log', title: 'Audit log', icon: ScrollText, keywords: 'audit trail history who changed deleted security compliance sign-ins login ip export csv',
+        desc: 'Who did what and when, across the whole workspace',
+        about: 'Every recorded change: sign-ins, people and access, tickets, settings, rules, boards and pages, with who did it, when and from which IP address. Filter it, open the item, or export it as CSV. Private journal pages stay private.',
+        element: () => <AuditLog />,
       },
       {
         key: 'organisation', title: 'Organisation', icon: Building2, keywords: 'company name primary mailbox system email invitations journal features',

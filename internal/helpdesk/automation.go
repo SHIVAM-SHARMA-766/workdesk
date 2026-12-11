@@ -503,6 +503,8 @@ func (h *Handler) saveRule(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, err)
 		return
 	}
+	_ = activity.Record(r.Context(), h.Svc.DB, "automation_rule", rule.ID, map[bool]string{true: "created", false: "updated"}[status == http.StatusCreated],
+		map[string]any{"name": rule.Name, "trigger": rule.Trigger, "enabled": rule.Enabled})
 	httpx.JSON(w, status, rule)
 }
 
@@ -512,15 +514,12 @@ func (h *Handler) deleteRule(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, err)
 		return
 	}
-	tag, err := h.Svc.DB.Exec(r.Context(), `DELETE FROM automation_rules WHERE id=$1`, id)
-	if err != nil {
+	var name string
+	if err := h.Svc.DB.QueryRow(r.Context(), `DELETE FROM automation_rules WHERE id=$1 RETURNING name`, id).Scan(&name); err != nil {
 		fail(w, r, err)
 		return
 	}
-	if tag.RowsAffected() == 0 {
-		fail(w, r, httpx.ErrNotFound)
-		return
-	}
+	_ = activity.Record(r.Context(), h.Svc.DB, "automation_rule", id, "deleted", map[string]any{"name": name})
 	w.WriteHeader(http.StatusNoContent)
 }
 

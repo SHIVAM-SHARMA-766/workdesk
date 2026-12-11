@@ -179,7 +179,11 @@ func (s *Service) SaveScenario(ctx context.Context, id int64, in ScenarioInput) 
 		row = s.DB.QueryRow(ctx, `UPDATE scenarios SET name=$2, description=$3, actions=$4, owner_id=$5, updated_at=now() WHERE id=$1
 			RETURNING `+scenarioCols, id, in.Name, in.Description, acts, owner)
 	}
-	return scanScenario(row, me, admin)
+	sc, err := scanScenario(row, me, admin)
+	if err == nil {
+		_ = activity.Record(ctx, s.DB, "scenario", sc.ID, map[bool]string{true: "created", false: "updated"}[id == 0], map[string]any{"name": sc.Name, "shared": in.Shared})
+	}
+	return sc, err
 }
 
 func (s *Service) DeleteScenario(ctx context.Context, id int64) error {
@@ -190,8 +194,11 @@ func (s *Service) DeleteScenario(ctx context.Context, id int64) error {
 	if !cur.CanEdit {
 		return errSharedAdmin
 	}
-	_, err = s.DB.Exec(ctx, `DELETE FROM scenarios WHERE id=$1`, id)
-	return err
+	if _, err = s.DB.Exec(ctx, `DELETE FROM scenarios WHERE id=$1`, id); err != nil {
+		return err
+	}
+	_ = activity.Record(ctx, s.DB, "scenario", id, "deleted", map[string]any{"name": cur.Name, "shared": cur.Shared})
+	return nil
 }
 
 // RunScenario applies a scenario to one ticket in one transaction, as the

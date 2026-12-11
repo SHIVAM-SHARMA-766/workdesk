@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/activity"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/platform/httpx"
 )
 
@@ -91,6 +92,7 @@ func (h *Handler) saveTemplate(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, err)
 		return
 	}
+	_ = activity.Record(r.Context(), h.Svc.DB, "reply_template", t.ID, map[bool]string{true: "created", false: "updated"}[status == http.StatusCreated], map[string]any{"name": t.Name})
 	httpx.JSON(w, status, t)
 }
 
@@ -100,14 +102,11 @@ func (h *Handler) deleteTemplate(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, err)
 		return
 	}
-	tag, err := h.Svc.DB.Exec(r.Context(), `DELETE FROM reply_templates WHERE id=$1`, id)
-	if err != nil {
+	var name string
+	if err := h.Svc.DB.QueryRow(r.Context(), `DELETE FROM reply_templates WHERE id=$1 RETURNING name`, id).Scan(&name); err != nil {
 		fail(w, r, err)
 		return
 	}
-	if tag.RowsAffected() == 0 {
-		fail(w, r, httpx.ErrNotFound)
-		return
-	}
+	_ = activity.Record(r.Context(), h.Svc.DB, "reply_template", id, "deleted", map[string]any{"name": name})
 	w.WriteHeader(http.StatusNoContent)
 }

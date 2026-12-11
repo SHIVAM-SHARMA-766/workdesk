@@ -4,7 +4,7 @@ Updated 2026-12-11. **Done** = shipped and tested. **Partial** = works but short
 
 ## Summary
 
-**334 items: 188 done (56%), 41 partial, 5 next, 100 later.**
+**334 items: 189 done (57%), 40 partial, 5 next, 100 later.**
 
 | Area | Items | Done | Partial | Next | Later |
 |---|---|---|---|---|---|
@@ -22,12 +22,12 @@ Updated 2026-12-11. **Done** = shipped and tested. **Partial** = works but short
 | 12. CSAT | 9 | 0 | 0 | 0 | 9 |
 | 13. Agent productivity | 15 | 13 | 0 | 0 | 2 |
 | 14. Channels | 12 | 1 | 2 | 0 | 9 |
-| 15. Administration, roles, permissions | 25 | 13 | 5 | 1 | 6 |
+| 15. Administration, roles, permissions | 25 | 14 | 4 | 1 | 6 |
 | 16. API and integrations | 15 | 0 | 7 | 0 | 8 |
 | 17. AI | 15 | 0 | 0 | 0 | 15 |
 | 18. Security and compliance | 20 | 11 | 4 | 1 | 4 |
 | 19. Advanced / ITSM | 15 | 0 | 0 | 0 | 15 |
-| **Total** | **334** | **188** | **41** | **5** | **100** |
+| **Total** | **334** | **189** | **40** | **5** | **100** |
 
 ## Suggested order for “Next”
 
@@ -37,7 +37,7 @@ Updated 2026-12-11. **Done** = shipped and tested. **Partial** = works but short
 4. ~~**Teams and availability** (AS-13, AS-08), new-ticket and customer-reply notifications (NT-01/04), mentions (TC-14, NT-05).~~ Done (WD-4).
 5. ~~**Automation on update and on time** (AU-02/03/09/10), scenarios (AU-20).~~ Done (WD-5).
 6. ~~**Reports**: overview, response/resolution times, SLA, agent workload, backlog, CSV export (RP-*, VW-22).~~ Done (WD-6).
-7. **Smaller gaps**: ~~merge (TM-15), watchers (TM-21), forward and BCC (TC-13/09), shared views (VW-09), collision (AS-14)~~ done, audit page (AD-20), custom statuses (AD-10), full data export (SC-12).
+7. **Smaller gaps**: ~~merge (TM-15), watchers (TM-21), forward and BCC (TC-13/09), shared views (VW-09), collision (AS-14), audit page (AD-20)~~ done, custom statuses (AD-10), full data export (SC-12).
 
 ## Dropped for now (and why)
 
@@ -396,7 +396,7 @@ Email is the product; other channels later.
 | AD-17 | Notification config | Partial | Per person |
 | AD-18 | Automation config | Done |  |
 | AD-19 | SLA config | Done |  |
-| AD-20 | Audit log | Partial | Recorded; no audit page yet |
+| AD-20 | Audit log | Done | Settings → Audit log: filter by person, area, action, dates, text or IP; item links; CSV export |
 | AD-21 | Login history | Done | Per agent, with IP |
 | AD-22 | Session management | Partial | Sign out everywhere; no device list |
 | AD-23 | SSO | Later |  |
