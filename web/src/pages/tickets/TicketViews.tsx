@@ -1,9 +1,11 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   AlarmClock, Archive, ArrowDown, ArrowUp, Bell, Bookmark, ChevronDown, Clock, Eye, Inbox as InboxIcon, Layers, Mail, MoreHorizontal, PanelLeftClose, Pencil,
-  Plus, Search, ShieldOff, Trash2, UserRound, UserX, type LucideIcon,
+  Plus, Search, Share2, ShieldOff, Trash2, UserRound, Users, UserX, type LucideIcon,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { useAccess } from '../../lib/access'
 import { FormError } from '../../auth/AuthLayout'
 import { del, patch, post } from '../../lib/api'
 import type { SavedView } from '../../lib/types'
@@ -44,8 +46,14 @@ export function ViewsColumn({ view, savedId, saved, counts, currentParams, onPic
   createRequest: number // bumped by the header's "Save as view"
 }) {
   const qc = useQueryClient()
+  const nav = useNavigate()
+  const { readOnly } = useAccess()
   const [q, setQ] = useState('')
   const [mineOpen, toggleMine] = useFold('mine')
+  const [sharedOpen, toggleShared] = useFold('shared')
+  const [shareNext, setShareNext] = useState(false)
+  const own = saved.filter((v) => v.mine)
+  const others = saved.filter((v) => !v.mine)
   const [defOpen, toggleDef] = useFold('default')
   const [creating, setCreating] = useState(false)
   const [name, setName] = useState('')
@@ -54,7 +62,10 @@ export function ViewsColumn({ view, savedId, saved, counts, currentParams, onPic
   const refresh = () => qc.invalidateQueries({ queryKey: ['saved-views'] })
   const create = useMutation({
     mutationFn: () => post<SavedView>('/api/saved-views', { name: name.trim(), params: currentParams }),
-    onSuccess: (v) => { refresh(); setCreating(false); setName(''); onPickSaved(v) },
+    onSuccess: (v) => {
+      refresh(); setCreating(false); setName('')
+      if (shareNext) { setShareNext(false); nav(`/tickets/views/${v.id}`) } else onPickSaved(v)
+    },
   })
   const rename = useMutation({
     mutationFn: (r: { id: number; name: string }) => patch(`/api/saved-views/${r.id}`, { name: r.name.trim() }),
@@ -64,7 +75,7 @@ export function ViewsColumn({ view, savedId, saved, counts, currentParams, onPic
   // Swap positions with the neighbour; positions are renumbered so ties never stick.
   const move = useMutation({
     mutationFn: async ({ from, to }: { from: number; to: number }) => {
-      const list = [...saved]
+      const list = [...own]
       const [v] = list.splice(from, 1)
       list.splice(to, 0, v)
       for (const [i, x] of list.entries()) if (x.position !== i) await patch(`/api/saved-views/${x.id}`, { position: i })
@@ -73,7 +84,9 @@ export function ViewsColumn({ view, savedId, saved, counts, currentParams, onPic
   })
 
   const needle = q.trim().toLowerCase()
-  const mine = saved.filter((v) => !needle || v.name.toLowerCase().includes(needle))
+  const mine = own.filter((v) => !needle || v.name.toLowerCase().includes(needle))
+  const shared = others.filter((v) => !needle || v.name.toLowerCase().includes(needle) || v.owner_name.toLowerCase().includes(needle))
+  const shareLabel = (v: SavedView) => v.visibility === 'everyone' ? 'Shared with everyone' : v.visibility === 'teams' ? `Shared with ${v.team_ids.length} team${v.team_ids.length === 1 ? '' : 's'}` : ''
   const defaults = VIEWS.filter((v) => !needle || v.label.toLowerCase().includes(needle))
   const item = 'flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-sm'
   const on = 'bg-brand-50 font-medium text-brand-700'
@@ -108,7 +121,7 @@ export function ViewsColumn({ view, savedId, saved, counts, currentParams, onPic
           <button className="flex flex-1 items-center gap-1 px-1.5 py-1.5 text-sm font-semibold" onClick={toggleMine} aria-expanded={mineOpen}>
             My views<ChevronDown size={14} className={`ml-auto text-zinc-400 transition-transform ${mineOpen ? 'rotate-180' : ''}`} />
           </button>
-          <button className="btn-ghost p-1" onClick={() => { setCreating(true); if (!mineOpen) toggleMine() }} aria-label="New view" title="Save the current filters as a view"><Plus size={15} /></button>
+          {!readOnly && <button className="btn-ghost p-1" onClick={() => { setCreating(true); if (!mineOpen) toggleMine() }} aria-label="New view" title="Save the current filters as a view"><Plus size={15} /></button>}
         </div>
         {mineOpen && (
           <ul className="mt-1 space-y-0.5" aria-label="My views">
@@ -118,6 +131,9 @@ export function ViewsColumn({ view, savedId, saved, counts, currentParams, onPic
                   <label htmlFor="new-view-name" className="label">Name for the current filters</label>
                   <input id="new-view-name" autoFocus className="input py-1 text-sm" maxLength={60} value={name} onChange={(e) => setName(e.target.value)}
                     onKeyDown={(e) => { if (e.key === 'Escape') { setCreating(false); setName('') } }} placeholder="e.g. Urgent GitHub" />
+                  <label className="mt-1.5 flex items-center gap-1.5 text-xs text-zinc-700">
+                    <input type="checkbox" checked={shareNext} onChange={(e) => setShareNext(e.target.checked)} />Share it with my team next
+                  </label>
                   <p className="mt-1 text-[11px] text-zinc-500">{Object.keys(currentParams).length ? `Saves ${Object.keys(currentParams).length} filter setting${Object.keys(currentParams).length === 1 ? '' : 's'} from the list.` : 'No filters set: the view will show Open tickets.'}</p>
                   <div className="mt-2 flex gap-1.5">
                     <button className="btn-primary px-2.5 py-1 text-xs" disabled={!name.trim() || create.isPending}>{create.isPending ? 'Saving…' : 'Save view'}</button>
@@ -127,9 +143,9 @@ export function ViewsColumn({ view, savedId, saved, counts, currentParams, onPic
                 </form>
               </li>
             )}
-            {saved.length === 0 && !creating && <li className="px-2.5 py-1.5 text-xs text-zinc-500">Filter the list, then press + to keep it as a view.</li>}
+            {own.length === 0 && !creating && <li className="px-2.5 py-1.5 text-xs text-zinc-500">{readOnly ? 'Views shared with you are below.' : 'Filter the list, then press + to keep it as a view.'}</li>}
             {mine.map((v) => {
-              const i = saved.indexOf(v)
+              const i = own.indexOf(v)
               if (renaming?.id === v.id) return (
                 <li key={v.id}>
                   <form className="flex gap-1 p-1" onSubmit={(e) => { e.preventDefault(); if (renaming.name.trim()) rename.mutate(renaming) }}>
@@ -145,13 +161,15 @@ export function ViewsColumn({ view, savedId, saved, counts, currentParams, onPic
                 <li key={v.id} className={`group flex items-center rounded-md ${active ? on : off}`}>
                   <button className="flex min-w-0 flex-1 items-center gap-2.5 px-2.5 py-1.5 text-left text-sm" onClick={() => onPickSaved(v)} aria-current={active ? 'page' : undefined}>
                     <Bookmark size={15} className="shrink-0 opacity-70" /><span className="truncate">{v.name}</span>
+                    {v.visibility !== 'me' && <Share2 size={12} className="shrink-0 text-zinc-400" aria-label={shareLabel(v)}><title>{shareLabel(v)}</title></Share2>}
                     <span className="ml-auto text-xs tabular-nums text-zinc-500">{v.count || ''}</span>
                   </button>
                   <Popover align="right" width="w-44" button={(open, toggle) => (
                     <button className={`mr-1 rounded p-1 text-zinc-400 hover:bg-zinc-200 hover:text-zinc-700 ${open ? 'visible' : 'invisible group-hover:visible group-focus-within:visible'}`}
                       onClick={toggle} aria-label={`Actions for ${v.name}`} aria-haspopup="menu" aria-expanded={open}><MoreHorizontal size={14} /></button>
                   )}>
-                    {(close) => <ViewMenu disabledUp={i === 0} disabledDown={i === saved.length - 1}
+                    {(close) => <ViewMenu disabledUp={i === 0} disabledDown={i === own.length - 1}
+                      onEdit={() => { close(); nav(`/tickets/views/${v.id}`) }}
                       onRename={() => { close(); setRenaming({ id: v.id, name: v.name }) }}
                       onUp={() => { close(); move.mutate({ from: i, to: i - 1 }) }} onDown={() => { close(); move.mutate({ from: i, to: i + 1 }) }}
                       onDelete={() => { close(); remove.mutate(v.id) }} />}
@@ -159,8 +177,44 @@ export function ViewsColumn({ view, savedId, saved, counts, currentParams, onPic
                 </li>
               )
             })}
-            {needle && mine.length === 0 && saved.length > 0 && <li className="px-2.5 py-1.5 text-xs text-zinc-500">No saved view matches.</li>}
+            {needle && mine.length === 0 && own.length > 0 && <li className="px-2.5 py-1.5 text-xs text-zinc-500">No saved view matches.</li>}
           </ul>
+        )}
+
+        {/* Shared with me */}
+        {others.length > 0 && (
+          <>
+            <div className="mt-4 border-b border-zinc-100 pb-1">
+              <button className="flex w-full items-center gap-1 px-1.5 py-1.5 text-sm font-semibold" onClick={toggleShared} aria-expanded={sharedOpen}>
+                Shared views<ChevronDown size={14} className={`ml-auto text-zinc-400 transition-transform ${sharedOpen ? 'rotate-180' : ''}`} />
+              </button>
+            </div>
+            {sharedOpen && (
+              <ul className="mt-1 space-y-0.5" aria-label="Shared views">
+                {shared.map((v) => {
+                  const active = savedId === v.id
+                  return (
+                    <li key={v.id} className={`group flex items-center rounded-md ${active ? on : off}`}>
+                      <button className="flex min-w-0 flex-1 items-center gap-2.5 px-2.5 py-1.5 text-left text-sm" onClick={() => onPickSaved(v)} aria-current={active ? 'page' : undefined}
+                        title={`${shareLabel(v)} by ${v.owner_name}`}>
+                        <Users size={15} className="shrink-0 opacity-70" /><span className="truncate">{v.name}</span>
+                        <span className="ml-auto text-xs tabular-nums text-zinc-500">{v.count || ''}</span>
+                      </button>
+                      {v.can_edit && !readOnly && (
+                        <Popover align="right" width="w-44" button={(open, toggle) => (
+                          <button className={`mr-1 rounded p-1 text-zinc-400 hover:bg-zinc-200 hover:text-zinc-700 ${open ? 'visible' : 'invisible group-hover:visible group-focus-within:visible'}`}
+                            onClick={toggle} aria-label={`Actions for ${v.name}`} aria-haspopup="menu" aria-expanded={open}><MoreHorizontal size={14} /></button>
+                        )}>
+                          {(close) => <ViewMenu onEdit={() => { close(); nav(`/tickets/views/${v.id}`) }} onDelete={() => { close(); remove.mutate(v.id) }} />}
+                        </Popover>
+                      )}
+                    </li>
+                  )
+                })}
+                {needle && shared.length === 0 && <li className="px-2.5 py-1.5 text-xs text-zinc-500">No shared view matches.</li>}
+              </ul>
+            )}
+          </>
         )}
         <FormError error={remove.error || move.error} />
 
@@ -174,23 +228,25 @@ export function ViewsColumn({ view, savedId, saved, counts, currentParams, onPic
         {defaults.some((v) => v.bottom) && (
           <ul className="mt-3 space-y-0.5 border-t border-zinc-100 pt-3" aria-label="Closed tickets">{defaults.filter((v) => v.bottom).map(defaultRow)}</ul>
         )}
-        {needle && mine.length === 0 && defaults.length === 0 && <p className="px-2.5 py-3 text-xs text-zinc-500">No view called “{q}”.</p>}
+        {needle && mine.length === 0 && shared.length === 0 && defaults.length === 0 && <p className="px-2.5 py-3 text-xs text-zinc-500">No view called “{q}”.</p>}
       </div>
     </nav>
   )
 }
 
 // Row menu for a saved view; delete asks for a second click in place.
-function ViewMenu({ onRename, onUp, onDown, onDelete, disabledUp, disabledDown }: {
-  onRename: () => void; onUp: () => void; onDown: () => void; onDelete: () => void; disabledUp: boolean; disabledDown: boolean
+// Shared views of someone else have no rename/move (edit page only).
+function ViewMenu({ onEdit, onRename, onUp, onDown, onDelete, disabledUp, disabledDown }: {
+  onEdit: () => void; onRename?: () => void; onUp?: () => void; onDown?: () => void; onDelete: () => void; disabledUp?: boolean; disabledDown?: boolean
 }) {
   const [armed, setArmed] = useState(false)
   const row = 'flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-zinc-100 disabled:opacity-40'
   return (
     <div role="menu">
-      <button role="menuitem" className={row} onClick={onRename}><Pencil size={13} />Rename</button>
-      <button role="menuitem" className={row} disabled={disabledUp} onClick={onUp}><ArrowUp size={13} />Move up</button>
-      <button role="menuitem" className={row} disabled={disabledDown} onClick={onDown}><ArrowDown size={13} />Move down</button>
+      <button role="menuitem" className={row} onClick={onEdit}><Share2 size={13} />Edit and share…</button>
+      {onRename && <button role="menuitem" className={row} onClick={onRename}><Pencil size={13} />Rename</button>}
+      {onUp && <button role="menuitem" className={row} disabled={disabledUp} onClick={onUp}><ArrowUp size={13} />Move up</button>}
+      {onDown && <button role="menuitem" className={row} disabled={disabledDown} onClick={onDown}><ArrowDown size={13} />Move down</button>}
       <button role="menuitem" className={`${row} ${armed ? 'bg-red-600 text-white hover:bg-red-700' : 'text-red-600'}`} onClick={() => (armed ? onDelete() : setArmed(true))}>
         <Trash2 size={13} />{armed ? 'Click again to delete' : 'Delete'}
       </button>

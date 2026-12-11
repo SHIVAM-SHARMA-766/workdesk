@@ -105,6 +105,7 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 	r("POST /api/saved-views", h.createView)
 	r("PATCH /api/saved-views/{id}", h.updateView)
 	r("DELETE /api/saved-views/{id}", h.deleteView)
+	r("GET /api/saved-views/{id}", h.getSavedView)
 
 	r("GET /api/reply-templates", h.listTemplates)
 	r("POST /api/reply-templates", h.saveTemplate)

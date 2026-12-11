@@ -1,10 +1,10 @@
 # Feature status against a Freshdesk-style checklist
 
-Updated 2026-12-10. **Done** = shipped and tested. **Partial** = works but short of the item. **Next** = planned soon. **Later** = deliberately dropped for now (not needed for one company on one server, or needs customer-facing pages / paid services).
+Updated 2026-12-11. **Done** = shipped and tested. **Partial** = works but short of the item. **Next** = planned soon. **Later** = deliberately dropped for now (not needed for one company on one server, or needs customer-facing pages / paid services).
 
 ## Summary
 
-**334 items: 186 done (56%), 41 partial, 7 next, 100 later.**
+**334 items: 187 done (56%), 41 partial, 6 next, 100 later.**
 
 | Area | Items | Done | Partial | Next | Later |
 |---|---|---|---|---|---|
@@ -14,7 +14,7 @@ Updated 2026-12-10. **Done** = shipped and tested. **Partial** = works but short
 | 4. Assignment and agents | 16 | 8 | 0 | 2 | 6 |
 | 5. SLA | 15 | 14 | 0 | 1 | 0 |
 | 6. Automation | 20 | 18 | 1 | 0 | 1 |
-| 7. Views, search, filtering | 22 | 19 | 2 | 1 | 0 |
+| 7. Views, search, filtering | 22 | 20 | 2 | 0 | 0 |
 | 8. Customers and contacts | 15 | 3 | 6 | 1 | 5 |
 | 9. Knowledge base and portal | 20 | 8 | 2 | 0 | 10 |
 | 10. Notifications | 17 | 15 | 0 | 0 | 2 |
@@ -27,7 +27,7 @@ Updated 2026-12-10. **Done** = shipped and tested. **Partial** = works but short
 | 17. AI | 15 | 0 | 0 | 0 | 15 |
 | 18. Security and compliance | 20 | 11 | 4 | 1 | 4 |
 | 19. Advanced / ITSM | 15 | 0 | 0 | 0 | 15 |
-| **Total** | **334** | **186** | **41** | **7** | **100** |
+| **Total** | **334** | **187** | **41** | **6** | **100** |
 
 ## Suggested order for “Next”
 
@@ -37,7 +37,7 @@ Updated 2026-12-10. **Done** = shipped and tested. **Partial** = works but short
 4. ~~**Teams and availability** (AS-13, AS-08), new-ticket and customer-reply notifications (NT-01/04), mentions (TC-14, NT-05).~~ Done (WD-4).
 5. ~~**Automation on update and on time** (AU-02/03/09/10), scenarios (AU-20).~~ Done (WD-5).
 6. ~~**Reports**: overview, response/resolution times, SLA, agent workload, backlog, CSV export (RP-*, VW-22).~~ Done (WD-6).
-7. **Smaller gaps**: ~~merge (TM-15), watchers (TM-21), forward and BCC (TC-13/09)~~ done, shared views (VW-09), collision (AS-14), audit page (AD-20), custom statuses (AD-10), full data export (SC-12).
+7. **Smaller gaps**: ~~merge (TM-15), watchers (TM-21), forward and BCC (TC-13/09), shared views (VW-09)~~ done, collision (AS-14), audit page (AD-20), custom statuses (AD-10), full data export (SC-12).
 
 ## Dropped for now (and why)
 
@@ -205,7 +205,7 @@ Agreed with the owner on 2026-12-09: these stay out until the core is complete.
 | VW-06 | Resolved | Done |  |
 | VW-07 | Overdue | Done |  |
 | VW-08 | Custom views | Done | Personal ‘My views’ |
-| VW-09 | Shared views | Next | Admin shares a view with the team |
+| VW-09 | Shared views | Done | Views shared with your teams or (admins) everyone; own page to edit and share |
 | VW-10 | Advanced search | Done | Filters panel |
 | VW-11 | Global search | Done | Tickets, tasks, pages, contacts |
 | VW-12 | By ticket ID | Done |  |

@@ -19,6 +19,7 @@ import { PageView } from './pages/kb/PageView'
 import { SearchPage } from './app/SearchPage'
 import { MergeTickets } from './pages/tickets/MergeTickets'
 import { NewTicket } from './pages/tickets/NewTicket'
+import { ViewEditor } from './pages/tickets/ViewEditor'
 import { TicketPage } from './pages/tickets/TicketPage'
 import { Tickets } from './pages/tickets/Tickets'
 import { NotFound } from './pages/NotFound'
@@ -60,6 +61,7 @@ export function App() {
         <Route path="tickets" element={<Need m="tickets"><Tickets /></Need>} />
         <Route path="tickets/new" element={<Need m="tickets"><NewTicket /></Need>} />
         <Route path="tickets/merge" element={<Need m="tickets"><MergeTickets /></Need>} />
+        <Route path="tickets/views/:viewId" element={<Need m="tickets"><ViewEditor /></Need>} />
         <Route path="tickets/:id" element={<Need m="tickets"><TicketPage /></Need>} />
         <Route path="reports" element={<Need m="tickets"><Suspense fallback={<p className="p-6 text-sm text-zinc-500">Loading reports…</p>}><Reports /></Suspense></Need>} />
         <Route path="search" element={<SearchPage />} />

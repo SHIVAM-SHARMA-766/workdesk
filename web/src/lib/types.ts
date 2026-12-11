@@ -254,7 +254,12 @@ export interface Scenario {
   id: number; name: string; description: string; actions: RuleAction[]
   shared: boolean; mine: boolean; can_edit: boolean; uses: number; last_used_at: string | null; updated_at: string
 }
-export interface SavedView { id: number; name: string; params: Record<string, string>; position: number; count: number }
+export interface SavedView {
+  id: number; name: string; params: Record<string, string>; position: number; count: number
+  // Sharing: only the owner, everyone, or chosen teams. Counts are the viewer's own.
+  owner_id: number; owner_name: string; visibility: 'me' | 'everyone' | 'teams'; team_ids: number[]
+  mine: boolean; can_edit: boolean
+}
 export interface Upload { id: number; filename: string; content_type: string; size: number }
 
 export interface Project {

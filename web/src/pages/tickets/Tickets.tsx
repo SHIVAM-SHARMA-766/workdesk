@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  AlertCircle, Bookmark, BookmarkPlus, Check, CheckCircle2, ChevronDown, Download, Filter, Mail, MailOpen, Merge, PanelLeftOpen, RefreshCw, ShieldOff, X, Wand2,
+  AlertCircle, Bookmark, BookmarkPlus, Check, CheckCircle2, ChevronDown, Download, Filter, Mail, MailOpen, Merge, PanelLeftOpen, Users, RefreshCw, ShieldOff, X, Wand2,
 } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
@@ -141,6 +141,7 @@ export function Tickets() {
   const svParam = Number(params.get('sv')) || null
   const activeView = svParam ? views.data?.items.find((v) => v.id === svParam) : views.data?.items.find((v) => sameAs(v.params))
   const unsaved = !!activeView && !sameAs(activeView.params)
+  const canSaveView = !!activeView?.can_edit && !readOnly
   const applyParams = (p: Record<string, string>, sv: number | null) => {
     const next = new URLSearchParams()
     for (const k of FILTER_KEYS) if (p[k]) next.set(k, p[k])
@@ -211,13 +212,22 @@ export function Tickets() {
                 )}>
                   {(close) => (
                     <div role="menu" className="max-h-[70vh] overflow-y-auto">
-                      {(views.data?.items.length ?? 0) > 0 && <p className="px-2 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-wide text-zinc-400">My views</p>}
-                      {views.data?.items.map((sv) => (
-                        <button key={sv.id} role="menuitem" onClick={() => { close(); pickSaved(sv) }}
-                          className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-zinc-100 ${activeView?.id === sv.id ? 'font-medium text-brand-700' : ''}`}>
-                          <Bookmark size={14} className="shrink-0 text-zinc-400" /><span className="flex-1 truncate">{sv.name}</span><span className="text-xs text-zinc-500">{sv.count || ''}</span>
-                        </button>
-                      ))}
+                      {([['My views', true], ['Shared views', false]] as const).map(([label, mine]) => {
+                        const list = (views.data?.items ?? []).filter((sv) => sv.mine === mine)
+                        if (list.length === 0) return null
+                        return (
+                          <div key={label}>
+                            <p className="px-2 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-wide text-zinc-400">{label}</p>
+                            {list.map((sv) => (
+                              <button key={sv.id} role="menuitem" onClick={() => { close(); pickSaved(sv) }}
+                                className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-zinc-100 ${activeView?.id === sv.id ? 'font-medium text-brand-700' : ''}`}>
+                                {mine ? <Bookmark size={14} className="shrink-0 text-zinc-400" /> : <Users size={14} className="shrink-0 text-zinc-400" />}
+                                <span className="flex-1 truncate">{sv.name}</span><span className="text-xs text-zinc-500">{sv.count || ''}</span>
+                              </button>
+                            ))}
+                          </div>
+                        )
+                      })}
                       <p className="mt-1 px-2 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-wide text-zinc-400">Default views</p>
                       {VIEWS.map((v) => (
                         <button key={v.key} role="menuitem" title={v.hint} onClick={() => { close(); pickDefault(v.key) }}
@@ -237,7 +247,8 @@ export function Tickets() {
               {unsaved && (
                 <>
                   <span className="shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-800">Unsaved</span>
-                  <button className="btn-ghost shrink-0 p-1.5" onClick={() => updateView.mutate()} disabled={updateView.isPending} aria-label="Save changes to this view" title="Save changes to this view"><Check size={15} /></button>
+                  {canSaveView && <button className="btn-ghost shrink-0 p-1.5" onClick={() => updateView.mutate()} disabled={updateView.isPending} aria-label="Save changes to this view"
+                    title={activeView?.visibility !== 'me' ? 'Save changes to this view (everyone it is shared with sees them)' : 'Save changes to this view'}><Check size={15} /></button>}
                   <button className="btn-ghost shrink-0 p-1.5" onClick={() => activeView && pickSaved(activeView)} aria-label="Revert to the saved view" title="Revert to the saved view"><X size={15} /></button>
                 </>
               )}
