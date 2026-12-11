@@ -27,6 +27,7 @@ import (
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/canvas"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/auth"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/entity"
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/export"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/files"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/links"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/notify"
@@ -213,7 +214,9 @@ func run(ctx context.Context, cfg *config.Config, args []string) error {
 		cr := &crm.Service{DB: pool, Files: hd.Files, Mail: hd, Due: bd, PublicURL: cfg.PublicURL}
 		ents := entity.Registry{"ticket": hd.ResolveTicket, "issue": bd.ResolveIssue, "page": kbs.ResolvePage, "drawing": cv.ResolveDrawing,
 			"contact": cr.ResolveContact, "company": cr.ResolveCompany, "application": cr.ResolveApplication}
-		return serve(ctx, cfg, server.Deps{Cfg: cfg, DB: pool, Auth: authSvc, Helpdesk: hd, Runner: runner,
+		exp := &export.Service{DB: pool, Files: hd.Files, Dir: filepath.Join(cfg.DataDir, "exports"), Version: server.Version}
+		go exp.Run(ctx)
+		return serve(ctx, cfg, server.Deps{Cfg: cfg, DB: pool, Auth: authSvc, Helpdesk: hd, Runner: runner, Export: exp,
 			Boards: bd, Time: &timetrack.Service{DB: pool, Entities: ents}, Links: &links.Service{DB: pool, Entities: ents},
 			KB: kbs, Canvas: cv, CRM: cr,
 			Search: map[string]search.Searcher{"ticket": hd.Search, "issue": bd.Search, "page": kbs.Search, "drawing": cv.Search, "crm": cr.Search},

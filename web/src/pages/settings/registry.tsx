@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import {
-  Building2, CalendarClock, CircleUser, ClipboardList, Clock, Gauge, FolderKanban, Info, Keyboard, KanbanSquare, Mail, MailCheck, MessageSquareText, Rss, Scissors, ScrollText, ShieldCheck, Tags, UsersRound, Wand2, Workflow,
+  Archive, Building2, CalendarClock, CircleUser, ClipboardList, Clock, Gauge, FolderKanban, Info, Keyboard, KanbanSquare, Mail, MailCheck, MessageSquareText, Rss, Scissors, ScrollText, ShieldCheck, Tags, UsersRound, Wand2, Workflow,
   type LucideIcon,
 } from 'lucide-react'
 import type { ReactNode } from 'react'
@@ -9,6 +9,7 @@ import { get } from '../../lib/api'
 import { FeedPanel } from '../crm/Calendar'
 import { AboutSection, ShortcutsSection, useVersion } from './ExtraSections'
 import { AuditLog } from './AuditLog'
+import { DataExport } from './DataExport'
 import { StatusesList } from './statuses/StatusesList'
 import { ClipperSection } from './ClipperSection'
 import { MailboxesSection } from './MailboxesSection'
@@ -70,6 +71,12 @@ export const GROUPS: SettingGroup[] = [
         desc: 'Who did what and when, across the whole workspace',
         about: 'Every recorded change: sign-ins, people and access, tickets, settings, rules, boards and pages, with who did it, when and from which IP address. Filter it, open the item, or export it as CSV. Private journal pages stay private.',
         element: () => <AuditLog />,
+      },
+      {
+        key: 'data-export', title: 'Data export', icon: Archive, keywords: 'export download backup zip json csv markdown all data leave migrate gdpr portability copy',
+        desc: 'Download a copy of everything in the workspace',
+        about: 'One zip with every ticket and email, contact, board, page, drawing, setting and the activity log, as JSON, CSV and Markdown, with files if you want them. Made in the background, kept for a week; only the owner can start and download one.',
+        element: () => <DataExport />,
       },
       {
         key: 'organisation', title: 'Organisation', icon: Building2, keywords: 'company name primary mailbox system email invitations journal features',

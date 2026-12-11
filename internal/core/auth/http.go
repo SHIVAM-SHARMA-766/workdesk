@@ -15,6 +15,10 @@ type ctxKey struct{}
 // FromContext returns the session attached by Middleware (nil if anonymous).
 func FromContext(ctx context.Context) *Session { s, _ := ctx.Value(ctxKey{}).(*Session); return s }
 
+// WithSession puts a session in the context, as the session middleware does
+// (for handlers called directly in tests).
+func WithSession(ctx context.Context, s *Session) context.Context { return context.WithValue(ctx, ctxKey{}, s) }
+
 type Handler struct {
 	Svc           *Service
 	SecureCookies bool

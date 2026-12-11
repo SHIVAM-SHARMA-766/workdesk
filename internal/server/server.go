@@ -14,6 +14,7 @@ import (
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/canvas"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/activity"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/auth"
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/export"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/links"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/notify"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/search"
@@ -44,6 +45,8 @@ type Deps struct {
 	Canvas   *canvas.Service
 	CRM      *crm.Service
 	Search   map[string]search.Searcher
+	// Export makes full data exports (optional in tests).
+	Export *export.Service
 	// Mailer sends invitations and resets; defaults to the helpdesk's system mailbox.
 	Mailer auth.Mailer
 	Web    fs.FS // built SPA; nil in API-only mode
@@ -99,6 +102,9 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("GET /api/audit", auth.Require(actH.Audit))
 	mux.HandleFunc("GET /api/audit/facets", auth.Require(actH.AuditFacets))
 	mux.HandleFunc("GET /api/audit/export", auth.Require(actH.AuditExport))
+	if d.Export != nil {
+		d.Export.Routes(mux, auth.Require)
+	}
 
 	settingsStore.Routes(mux, auth.Require)
 

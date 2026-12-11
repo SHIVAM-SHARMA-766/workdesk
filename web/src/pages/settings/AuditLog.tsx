@@ -23,6 +23,7 @@ const AREAS: { key: string; label: string; types: string[] }[] = [
   { key: 'kb', label: 'Knowledge', types: ['page', 'space'] },
   { key: 'canvas', label: 'Canvas', types: ['drawing'] },
   { key: 'contacts', label: 'Contacts', types: ['contact', 'company', 'application'] },
+  { key: 'export', label: 'Data export', types: ['data_export'] },
 ]
 const areaOf = (type: string) => AREAS.find((a) => a.types.includes(type))
 
@@ -30,7 +31,7 @@ const NOUN: Record<string, string> = {
   ticket: 'ticket', user: 'person', issue: 'task', project: 'board', sprint: 'sprint', page: 'page', space: 'space', drawing: 'drawing',
   contact: 'contact', company: 'company', application: 'application', tag: 'tag', team: 'team', mailbox: 'mailbox', saved_view: 'view',
   sla_policy: 'SLA policy', business_calendar: 'business hours', ticket_field: 'ticket field', ticket_project: 'ticket project',
-  ticket_group: 'group', ticket_status: 'status', automation_rule: 'rule', scenario: 'scenario', reply_template: 'reply template', settings: 'settings', bounce: 'bounced address',
+  ticket_group: 'group', ticket_status: 'status', automation_rule: 'rule', scenario: 'scenario', reply_template: 'reply template', settings: 'settings', bounce: 'bounced address', data_export: 'data export',
 }
 
 // What happened, as a verb phrase. Unknown actions read as their name.
@@ -50,12 +51,13 @@ const VERB: Record<string, string> = {
   watcher_added: 'added a watcher to', watcher_removed: 'removed a watcher from', notice_sent: 'emailed the customer of', delivery_failed: 'saw mail bounce on',
   follow_up_due: 'reopened for follow-up', snooze_ended: 'woke up', auto_resolved: 'auto-resolved', unsubscribed: 'unsubscribed from the sender of',
   round_added: 'added a round to', status: 'changed the status of', checklist_added: 'added a checklist item to', checklist_removed: 'removed a checklist item from',
+  started: 'started', downloaded: 'downloaded', expired: 'expired', failed: 'failed to make',
   subtask_added: 'added a subtask to', subtask_deleted: 'deleted a subtask of', forward_replied: 'got a forward answer on',
 }
 // Actions about the person themselves read without an item.
 const SELF = new Set(['login_ok', 'login_password_ok', 'login_failed', 'mfa_failed', 'locked', 'logout_all', 'joined', 'totp_enabled', 'totp_setup_failed',
   'recovery_codes_regenerated', 'password_reset', 'password_reset_requested', 'availability', 'notify_email', 'tickets_exported', 'audit_exported'])
-const RISKY = new Set(['deleted', 'deactivated', 'locked', 'login_failed', 'mfa_failed', 'totp_setup_failed', 'logout_all', 'password_reset_cli', 'tickets_exported', 'audit_exported'])
+const RISKY = new Set(['deleted', 'deactivated', 'locked', 'login_failed', 'mfa_failed', 'totp_setup_failed', 'logout_all', 'password_reset_cli', 'tickets_exported', 'audit_exported', 'downloaded'])
 
 const actionLabel = (a: string) => (VERB[a] ?? a.replaceAll('_', ' ')).replace(/^./, (c) => c.toUpperCase())
 
@@ -77,6 +79,7 @@ function hrefOf(e: AuditEvent): string | null {
     case 'ticket_status': return `/settings/ticket-statuses/${id}`
     case 'team': return `/settings/teams/${id}`
     case 'saved_view': return `/tickets/views/${id}`
+    case 'data_export': return '/settings/data-export'
     default: return null
   }
 }

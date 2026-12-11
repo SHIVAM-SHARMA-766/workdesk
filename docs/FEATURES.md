@@ -4,7 +4,7 @@ Updated 2026-12-11. **Done** = shipped and tested. **Partial** = works but short
 
 ## Summary
 
-**334 items: 190 done (57%), 40 partial, 4 next, 100 later.**
+**334 items: 191 done (57%), 40 partial, 3 next, 100 later.**
 
 | Area | Items | Done | Partial | Next | Later |
 |---|---|---|---|---|---|
@@ -25,9 +25,9 @@ Updated 2026-12-11. **Done** = shipped and tested. **Partial** = works but short
 | 15. Administration, roles, permissions | 25 | 15 | 4 | 0 | 6 |
 | 16. API and integrations | 15 | 0 | 7 | 0 | 8 |
 | 17. AI | 15 | 0 | 0 | 0 | 15 |
-| 18. Security and compliance | 20 | 11 | 4 | 1 | 4 |
+| 18. Security and compliance | 20 | 12 | 4 | 0 | 4 |
 | 19. Advanced / ITSM | 15 | 0 | 0 | 0 | 15 |
-| **Total** | **334** | **190** | **40** | **4** | **100** |
+| **Total** | **334** | **191** | **40** | **3** | **100** |
 
 ## Suggested order for “Next”
 
@@ -37,7 +37,7 @@ Updated 2026-12-11. **Done** = shipped and tested. **Partial** = works but short
 4. ~~**Teams and availability** (AS-13, AS-08), new-ticket and customer-reply notifications (NT-01/04), mentions (TC-14, NT-05).~~ Done (WD-4).
 5. ~~**Automation on update and on time** (AU-02/03/09/10), scenarios (AU-20).~~ Done (WD-5).
 6. ~~**Reports**: overview, response/resolution times, SLA, agent workload, backlog, CSV export (RP-*, VW-22).~~ Done (WD-6).
-7. **Smaller gaps**: ~~merge (TM-15), watchers (TM-21), forward and BCC (TC-13/09), shared views (VW-09), collision (AS-14), audit page (AD-20), custom statuses (AD-10)~~ done, full data export (SC-12).
+7. **Smaller gaps**: ~~merge (TM-15), watchers (TM-21), forward and BCC (TC-13/09), shared views (VW-09), collision (AS-14), audit page (AD-20), custom statuses (AD-10), full data export (SC-12)~~ done (WD-8).
 
 ## Dropped for now (and why)
 
@@ -460,7 +460,7 @@ Later; Gemini is the planned engine.
 | SC-09 | Session expiry | Done | Idle + absolute |
 | SC-10 | IP allowlist | Partial | Server setting |
 | SC-11 | Retention | Later |  |
-| SC-12 | Data export | Next | Full export |
+| SC-12 | Data export | Done | Owner-only zip: every table as JSON lines, tickets.csv, pages as Markdown, files optional; secrets and others' private pages left out; kept 7 days |
 | SC-13 | Data deletion | Later |  |
 | SC-14 | Attachment access control | Done | Through the gate |
 | SC-15 | Login audit | Done |  |
