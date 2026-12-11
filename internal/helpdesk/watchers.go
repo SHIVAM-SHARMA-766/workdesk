@@ -139,6 +139,22 @@ func ticketTitle(ctx context.Context, tx pgx.Tx, ticketID int64) (string, error)
 
 var statusWords = map[string]string{"new": "New", "open": "Open", "pending": "Waiting on them", "snoozed": "Snoozed", "resolved": "Resolved", "closed": "Closed", "spam": "Spam"}
 
+// statusWord names a status value, custom ones by their name.
+func statusWord(ctx context.Context, q interface {
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}, key string) string {
+	if w, ok := statusWords[key]; ok {
+		return w
+	}
+	if id, ok := customStatusID(key); ok {
+		var name string
+		if q.QueryRow(ctx, `SELECT name FROM ticket_statuses WHERE id=$1`, id).Scan(&name) == nil {
+			return name
+		}
+	}
+	return "a deleted status"
+}
+
 // notifyWatchers tells the ticket's watchers what just happened: one
 // notification per person per action, leaving out what they already heard
 // another way (the owner hears of customer replies, a mentioned person of
@@ -209,7 +225,7 @@ func notifyWatchers(ctx context.Context, tx pgx.Tx, ticketID int64, evs []Event,
 				parts = append(parts, part{text: did("marked it as spam.")})
 				continue
 			}
-			parts = append(parts, part{text: fmt.Sprintf("Status: %s → %s.", statusWords[ev.From], statusWords[ev.To])})
+			parts = append(parts, part{text: fmt.Sprintf("Status: %s → %s.", statusWord(ctx, tx, ev.From), statusWord(ctx, tx, ev.To))})
 		case "assignee":
 			if ev.To == "" || ev.To == "0" { // idStr writes "nobody" as 0
 				parts = append(parts, part{text: "Nobody owns it now."})

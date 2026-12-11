@@ -123,7 +123,14 @@ export interface Ticket {
   merged_at: string | null
   cc_emails: string[] // copied on every reply
   present?: Present[] // teammates on it right now (list rows)
+  // A custom status: it behaves like `status` (open or pending).
+  status_id: number | null
+  status_name: string
+  status_color: string
 }
+
+// An admin's own status (Settings → Statuses).
+export interface CustomStatus { id: number; name: string; base: 'open' | 'pending'; color: string; sla: 'base' | 'pause' | 'run'; position: number; tickets: number }
 
 // Someone else on a ticket right now (collision detection).
 export interface Present { user_id: number; name: string; state: 'viewing' | 'replying' | 'noting' | 'forwarding'; since: string }

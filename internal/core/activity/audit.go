@@ -68,6 +68,7 @@ const entityLabel = `coalesce(CASE a.entity_type
 	WHEN 'automation_rule' THEN (SELECT name FROM automation_rules WHERE id = a.entity_id)
 	WHEN 'scenario' THEN (SELECT name FROM scenarios WHERE id = a.entity_id)
 	WHEN 'reply_template' THEN (SELECT name FROM reply_templates WHERE id = a.entity_id)
+	WHEN 'ticket_status' THEN (SELECT name FROM ticket_statuses WHERE id = a.entity_id)
 	END, a.data->>'name', a.data->>'title', a.data->>'label', a.data->>'email', a.data->>'key', a.data->>'event', '')`
 
 // Audit lists events newest first, one page at a time.

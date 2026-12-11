@@ -137,7 +137,9 @@ export function TicketContext({ t, bounced = [], leave, onNavigate }: { t: Ticke
                 <p className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] text-zinc-500">
                   <span className="font-mono">#{x.id}</span><span>·</span><span>{fullTime(x.created_at)}</span>
                 </p>
-                <span className={`mt-1 inline-block rounded px-1.5 py-px text-[10px] font-medium ${STATUS_STYLE[x.status]}`}>{STATUS_LABEL[x.status]}</span>
+                {x.status_name
+                  ? <span className="mt-1 inline-flex items-center gap-1 rounded bg-zinc-100 px-1.5 py-px text-[10px] font-medium text-zinc-700"><span className="h-1.5 w-1.5 rounded-full" style={{ background: x.status_color }} />{x.status_name}</span>
+                  : <span className={`mt-1 inline-block rounded px-1.5 py-px text-[10px] font-medium ${STATUS_STYLE[x.status]}`}>{STATUS_LABEL[x.status]}</span>}
               </div>
             </li>
           ))}

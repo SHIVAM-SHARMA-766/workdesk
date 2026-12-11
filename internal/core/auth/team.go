@@ -95,7 +95,7 @@ var routeModule = map[string]string{
 // anyone with the module, so agents can see mailboxes, groups and rules).
 var adminWrites = map[string]bool{
 	"mailboxes": true, "automation-rules": true, "ticket-projects": true, "ticket-groups": true,
-	"reply-templates": true, "settings": true, "agents": true, "ticket-fields": true, "sla-policies": true, "business-hours": true, "customer-notifications": true, "teams": true,
+	"reply-templates": true, "settings": true, "agents": true, "ticket-fields": true, "sla-policies": true, "business-hours": true, "customer-notifications": true, "teams": true, "ticket-statuses": true,
 }
 
 // adminPaths are admin-only writes inside otherwise open resources: making

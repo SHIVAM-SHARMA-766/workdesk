@@ -8,7 +8,7 @@ import { FormError } from '../../auth/AuthLayout'
 import { get, patch, post } from '../../lib/api'
 import { ago, initials } from '../../lib/format'
 import { dueState, useNow } from '../../components/Sla'
-import type { Mailbox, SavedView, Scenario, Tag, Teammate, Ticket, TicketField, TicketGroup, TicketStatus } from '../../lib/types'
+import type { Mailbox, SavedView, Scenario, Tag, Teammate, Ticket, TicketField, TicketGroup } from '../../lib/types'
 import { useScenarios } from '../settings/scenarios/ScenariosList'
 import { optionLabel, personName, useTeam, useTeams } from '../../lib/team'
 import { useAccess } from '../../lib/access'
@@ -16,7 +16,7 @@ import { BASE_PANEL_KEYS, DUE_LABEL, FILTER_KEYS as BASE_FILTER_KEYS, FilterPane
 import { fieldText, useFields } from '../../lib/fields'
 import { ViewsColumn, VIEWS } from './TicketViews'
 import {
-  MovePicker, Popover, PRIORITIES, PRIORITY_DOT, PRIORITY_LABEL, STATUS_LABEL, STATUSES, useGroups, useProjectCounts,
+  MovePicker, Popover, PRIORITIES, PRIORITY_DOT, PRIORITY_LABEL, STATUS_LABEL, STATUSES, statusChoices, statusKeyOf, statusLabelOf, useCustomStatuses, useGroups, useProjectCounts,
 } from './shared'
 import { PresenceDots } from './Presence'
 
@@ -53,6 +53,7 @@ export function Tickets() {
   // Ticket-field filters (f<id>) join the fixed keys: those in the URL and
   // every filterable field, so clearing and saving views covers them too.
   const fieldDefs = useFields().data ?? []
+  const customStatuses = useCustomStatuses()
   const fieldKeys = [...new Set([...filterable(fieldDefs).map((x) => `f${x.id}`), ...[...params.keys()].filter(isFieldKey)])]
   const FILTER_KEYS = [...BASE_FILTER_KEYS, ...fieldKeys]
   const PANEL_KEYS = [...BASE_PANEL_KEYS, ...fieldKeys]
@@ -299,7 +300,7 @@ export function Tickets() {
           <div className="flex flex-wrap items-center gap-1.5 border-b border-brand-200 bg-brand-50 px-3 py-2 text-sm md:px-5" role="toolbar" aria-label="Bulk actions">
             <span className="mr-2 font-medium">{selected.size} selected</span>
             <select className="input w-auto py-1 text-sm" value="" onChange={(e) => e.target.value && bulk.mutate({ patch: { status: e.target.value } })} aria-label="Set status">
-              <option value="">Status…</option>{STATUSES.filter((s) => s !== 'snoozed').map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
+              <option value="">Status…</option>{statusChoices(customStatuses.data?.items, STATUSES.filter((s) => s !== 'snoozed')).map(([v, l]) => <option key={v} value={v}>{/^s\d+$/.test(v) ? `\u2003${l}` : l}</option>)}
             </select>
             <select className="input w-auto py-1 text-sm" value="" onChange={(e) => e.target.value && bulk.mutate({ patch: { priority: e.target.value } })} aria-label="Set priority">
               <option value="">Priority…</option>{PRIORITIES.map((p) => <option key={p} value={p}>{PRIORITY_LABEL[p]}</option>)}
@@ -384,6 +385,7 @@ function TicketRow({ t, index, active, selected, onToggle, onOpen, groupsByProje
   people: Teammate[]; meId?: number; typeField?: TicketField
   onQuick: (body: Record<string, unknown>) => void
 }) {
+  const customStatuses = useCustomStatuses()
   const who = t.requester_name || t.requester_email
   const now = useNow()
   const resp = t.sla_due_at && ['new', 'open'].includes(t.status) ? dueState(t.sla_due_at, now) : null
@@ -424,7 +426,7 @@ function TicketRow({ t, index, active, selected, onToggle, onOpen, groupsByProje
           {t.last_message_at !== t.created_at && <span>· Updated {ago(t.last_message_at)}</span>}
           {resp && <span className={dueTone(resp.level)}>· {t.first_response ? 'First response' : 'Response'} {resp.text}</span>}
           {res && <span className={dueTone(res.level)}>· Resolution {res.text}</span>}
-          <span className="md:hidden">· {STATUS_LABEL[t.status]}</span>
+          <span className="md:hidden">· {t.status_name || STATUS_LABEL[t.status]}</span>
         </p>
       </div>
       {/* Properties, editable in place */}
@@ -445,10 +447,12 @@ function TicketRow({ t, index, active, selected, onToggle, onOpen, groupsByProje
             </optgroup>
           ))}
         </RowSelect>
-        <RowSelect label={`Status of ticket ${t.id}`} value={t.status === 'snoozed' ? '' : t.status} onChange={(v) => onQuick({ status: v })}
-          display={<span className="truncate">{STATUS_LABEL[t.status]}</span>}>
+        <RowSelect label={`Status of ticket ${t.id}`} value={t.status === 'snoozed' ? '' : statusKeyOf(t)} onChange={(v) => onQuick({ status: v })}
+          display={t.status_name
+            ? <><span className="h-2 w-2 shrink-0 rounded-full" style={{ background: t.status_color }} /><span className="truncate">{t.status_name}</span></>
+            : <span className="truncate">{STATUS_LABEL[t.status]}</span>}>
           {t.status === 'snoozed' && <option value="">Snoozed</option>}
-          {STATUSES.filter((s) => s !== 'snoozed').map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
+          {statusChoices(customStatuses.data?.items, STATUSES.filter((s) => s !== 'snoozed')).map(([v, l]) => <option key={v} value={v}>{/^s\d+$/.test(v) ? `\u2003${l}` : l}</option>)}
         </RowSelect>
         <RowSelect label={`Agent of ticket ${t.id}`} value={String(t.assignee_id ?? 0)} onChange={(v) => onQuick({ assignee_id: Number(v) })}
           display={t.assignee_id
@@ -494,13 +498,14 @@ function ActiveChips({ f, set, tags, mailboxes, projectName, groupName }: {
   const { people } = useTeam()
   const teams = useTeams()
   const fieldDefs = useFields().data ?? []
+  const customStatuses = useCustomStatuses()
   const chips: [string, string, Filters][] = []
   const many = (v: string, name: (x: string) => string) => v.split(',').map(name).join(', ')
   if (f.team) chips.push(['team', 'Team: ' + many(f.team, (v) => v === 'mine' ? 'My teams' : teams.data?.find((x) => String(x.id) === v)?.name ?? '#' + v), { team: '' }])
   if (f.assignee) chips.push(['assignee', 'Agent: ' + many(f.assignee, (a) => a === 'me' ? 'Me' : a === 'none' ? 'Unassigned' : personName(people.find((p) => String(p.id) === a) ?? { name: '#' + a, email: '' })), { assignee: '' }])
   if (f.projects) chips.push(['projects', 'Project: ' + many(f.projects, projectName), { projects: '' }])
   if (f.groups) chips.push(['groups', 'Group: ' + many(f.groups, groupName), { groups: '' }])
-  if (f.status) chips.push(['status', 'Status: ' + many(f.status, (s) => STATUS_LABEL[s as TicketStatus] ?? s), { status: '' }])
+  if (f.status) chips.push(['status', 'Status: ' + many(f.status, (s) => statusLabelOf(s, customStatuses.data?.items)), { status: '' }])
   if (f.priority) chips.push(['priority', 'Priority: ' + many(f.priority, (p) => PRIORITY_LABEL[p as keyof typeof PRIORITY_LABEL] ?? p), { priority: '' }])
   if (f.category) chips.push(['category', 'Gmail tab: ' + many(f.category, (c) => CATEGORY_LABEL[c === 'primary' ? '' : c] ?? c), { category: '' }])
   if (f.due) chips.push(['due', DUE_LABEL[f.due] ?? f.due, { due: '' }])

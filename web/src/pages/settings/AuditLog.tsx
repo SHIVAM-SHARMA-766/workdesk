@@ -17,7 +17,7 @@ interface Facets {
 const AREAS: { key: string; label: string; types: string[] }[] = [
   { key: 'people', label: 'People and sign-ins', types: ['user', 'team'] },
   { key: 'tickets', label: 'Tickets', types: ['ticket', 'bounce'] },
-  { key: 'setup', label: 'Ticket setup', types: ['ticket_project', 'ticket_group', 'ticket_field', 'mailbox', 'tag', 'saved_view', 'reply_template', 'settings'] },
+  { key: 'setup', label: 'Ticket setup', types: ['ticket_project', 'ticket_group', 'ticket_status', 'ticket_field', 'mailbox', 'tag', 'saved_view', 'reply_template', 'settings'] },
   { key: 'automation', label: 'Automation and SLA', types: ['automation_rule', 'scenario', 'sla_policy', 'business_calendar'] },
   { key: 'boards', label: 'Boards', types: ['project', 'sprint', 'issue'] },
   { key: 'kb', label: 'Knowledge', types: ['page', 'space'] },
@@ -30,7 +30,7 @@ const NOUN: Record<string, string> = {
   ticket: 'ticket', user: 'person', issue: 'task', project: 'board', sprint: 'sprint', page: 'page', space: 'space', drawing: 'drawing',
   contact: 'contact', company: 'company', application: 'application', tag: 'tag', team: 'team', mailbox: 'mailbox', saved_view: 'view',
   sla_policy: 'SLA policy', business_calendar: 'business hours', ticket_field: 'ticket field', ticket_project: 'ticket project',
-  ticket_group: 'group', automation_rule: 'rule', scenario: 'scenario', reply_template: 'reply template', settings: 'settings', bounce: 'bounced address',
+  ticket_group: 'group', ticket_status: 'status', automation_rule: 'rule', scenario: 'scenario', reply_template: 'reply template', settings: 'settings', bounce: 'bounced address',
 }
 
 // What happened, as a verb phrase. Unknown actions read as their name.
@@ -74,6 +74,7 @@ function hrefOf(e: AuditEvent): string | null {
     case 'sla_policy': return `/settings/sla-policies/${id}`
     case 'business_calendar': return `/settings/business-hours/${id}`
     case 'ticket_field': return `/settings/ticket-fields/${id}`
+    case 'ticket_status': return `/settings/ticket-statuses/${id}`
     case 'team': return `/settings/teams/${id}`
     case 'saved_view': return `/tickets/views/${id}`
     default: return null

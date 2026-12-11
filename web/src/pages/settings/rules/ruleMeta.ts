@@ -1,6 +1,5 @@
 import type {
-  TicketField, ProjectCount, Rule, RuleAction, RuleActionType, RuleCondition, RuleEvent, RuleEventType, RuleTrigger, Tag, TicketCondField, TicketGroup, TimeCondField,
-} from '../../../lib/types'
+  TicketField, ProjectCount, Rule, RuleAction, RuleActionType, RuleCondition, RuleEvent, RuleEventType, RuleTrigger, Tag, TicketCondField, TicketGroup, TimeCondField, CustomStatus } from '../../../lib/types'
 
 // --- Triggers ---
 
@@ -157,15 +156,21 @@ export const TEMPLATES: { name: string; about: string; rule: Partial<Rule> }[] =
 
 // --- Plain-words descriptions ---
 
-export interface Names { tags: Tag[]; groups: TicketGroup[]; projects: ProjectCount[]; people?: { id: number; name: string; email: string }[]; fields?: TicketField[]; teams?: { id: number; name: string }[] }
+export interface Names { statuses?: CustomStatus[]; tags: Tag[]; groups: TicketGroup[]; projects: ProjectCount[]; people?: { id: number; name: string; email: string }[]; fields?: TicketField[]; teams?: { id: number; name: string }[] }
 const who = (n: Names, id: string) => { const p = n.people?.find((x) => String(x.id) === id.trim()); return p ? (p.name || p.email) : '(someone removed)' }
-const label = <T extends readonly (readonly [string, string])[]>(list: T, v: string) => list.find((x) => x[0] === v)?.[1] ?? v
+const label = <T extends readonly (readonly [string, string])[]>(list: T, v: string) => list.find((x) => x[0] === v)?.[1] ?? (/^s\d+$/.test(v) ? '(deleted status)' : v)
+
+// Status lists with each custom status ("s<id>") after the one it behaves like.
+const withCustom = (list: readonly (readonly [string, string])[], n?: Names): (readonly [string, string])[] =>
+  list.flatMap((x) => [x, ...((x[0] === 'open' || x[0] === 'pending') ? (n?.statuses ?? []).filter((c) => c.base === x[0]).map((c) => [`s${c.id}`, c.name] as const) : [])])
+export const allStatusFor = (n?: Names) => withCustom(ALL_STATUS, n)
+export const statusValuesFor = (n?: Names) => withCustom(STATUS_VALUES, n)
 const orList = (xs: string[]) => xs.length <= 1 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} or ${xs[xs.length - 1]}`
 
 // valueName names one id/value of a set field.
 export function valueName(field: string, v: string, n: Names): string {
   switch (field) {
-    case 'status': return label(ALL_STATUS, v)
+    case 'status': return label(allStatusFor(n), v)
     case 'priority': return label(PRIORITY_VALUES, v)
     case 'assignee': case 'person': return v === '0' ? 'nobody' : who(n, v)
     case 'team': return n.teams?.find((t) => String(t.id) === v)?.name ?? '(team removed)'
@@ -230,7 +235,7 @@ export function describeAction(a: RuleAction, n: Names): string {
     case 'set_group_by_name': return `move to group “${a.value}” in its project`
     case 'set_project': return `move to ${n.projects.find((x) => String(x.project_id) === a.value)?.name ?? 'a project (missing)'}`
     case 'set_priority': return `priority ${label(PRIORITY_VALUES, a.value)}`
-    case 'set_status': return `status ${label(STATUS_VALUES, a.value)}`
+    case 'set_status': return `status ${label(statusValuesFor(n), a.value)}`
     case 'add_tag': return `tag ${n.tags.find((t) => String(t.id) === a.value)?.name ?? '(missing)'}`
     case 'remove_tag': return `remove tag ${n.tags.find((t) => String(t.id) === a.value)?.name ?? '(missing)'}`
     case 'mark_read': return 'mark as read'

@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Check, ChevronDown, FolderInput, Search } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { get } from '../../lib/api'
-import type { Priority, ProjectCount, TicketGroup, TicketStatus } from '../../lib/types'
+import type { CustomStatus, Priority, ProjectCount, TicketGroup, TicketStatus } from '../../lib/types'
 
 export const STATUS_LABEL: Record<TicketStatus, string> = {
   new: 'New', open: 'Open', pending: 'Waiting on them', snoozed: 'Snoozed', resolved: 'Resolved', closed: 'Closed', spam: 'Spam',
@@ -25,8 +25,35 @@ export const PRIORITY_DOT: Record<Priority, string> = { low: 'bg-zinc-400', norm
 export const STATUSES: TicketStatus[] = ['new', 'open', 'pending', 'snoozed', 'resolved', 'closed', 'spam']
 export const PRIORITIES: Priority[] = ['urgent', 'high', 'normal', 'low']
 
-export function StatusPill({ s }: { s: TicketStatus }) {
+// A custom status shows its own name and colour (it behaves like s).
+export function StatusPill({ s, name, color }: { s: TicketStatus; name?: string; color?: string }) {
+  if (name) return (
+    <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-zinc-100 px-2 py-0.5 text-[11px] font-medium text-zinc-800" title={`Behaves like ${STATUS_LABEL[s]}`}>
+      <span className="h-1.5 w-1.5 rounded-full" style={{ background: color || '#64748b' }} />{name}
+    </span>
+  )
   return <span className={`inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium ${STATUS_STYLE[s]}`}>{STATUS_LABEL[s]}</span>
+}
+
+// --- Custom statuses ---
+// A status value is a built-in status or "s<id>" for a custom one.
+export function useCustomStatuses() {
+  return useQuery({ queryKey: ['ticket-statuses'], queryFn: () => get<{ items: CustomStatus[] }>('/api/ticket-statuses'), staleTime: 60_000 })
+}
+export const statusKeyOf = (t: { status: TicketStatus; status_id?: number | null }) => (t.status_id ? `s${t.status_id}` : t.status)
+// statusChoices lists the given built-in statuses in order, each custom
+// status right after the one it behaves like.
+export function statusChoices(custom: CustomStatus[] | undefined, builtins: readonly TicketStatus[] = STATUSES): [string, string][] {
+  const out: [string, string][] = []
+  for (const s of builtins) {
+    out.push([s, STATUS_LABEL[s]])
+    if (s === 'open' || s === 'pending') for (const c of (custom ?? []).filter((x) => x.base === s)) out.push([`s${c.id}`, c.name])
+  }
+  return out
+}
+export function statusLabelOf(key: string, custom: CustomStatus[] | undefined): string {
+  if (key in STATUS_LABEL) return STATUS_LABEL[key as TicketStatus]
+  return custom?.find((c) => `s${c.id}` === key)?.name ?? 'Deleted status'
 }
 
 export function PriorityBadge({ p }: { p: Priority }) {

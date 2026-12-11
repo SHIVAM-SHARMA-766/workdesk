@@ -9,6 +9,7 @@ import { get } from '../../lib/api'
 import { FeedPanel } from '../crm/Calendar'
 import { AboutSection, ShortcutsSection, useVersion } from './ExtraSections'
 import { AuditLog } from './AuditLog'
+import { StatusesList } from './statuses/StatusesList'
 import { ClipperSection } from './ClipperSection'
 import { MailboxesSection } from './MailboxesSection'
 import { ProjectsSection } from './ProjectsSection'
@@ -98,6 +99,13 @@ export const GROUPS: SettingGroup[] = [
         desc: 'Where tickets live: projects, and groups inside each one',
         about: 'Every mailbox feeds a default project. Inside a project, groups sort tickets: GitHub, Security, a client. Rules or a manual move put tickets in a group; anything else stays ungrouped.',
         element: () => <ProjectsSection />,
+      },
+      {
+        key: 'ticket-statuses', title: 'Statuses', icon: Tags, keywords: 'custom status workflow in progress on hold waiting vendor third party sla pause stage',
+        desc: 'Your own steps of the ticket workflow',
+        about: 'Add statuses for the steps your team really has, like In progress, On hold or Waiting on vendor. Each behaves like Open or Waiting on them, and can pause the SLA or keep it running.',
+        help: { title: 'Good statuses', points: [<>Add one only when it changes what someone does next; tags cover the rest.</>, <>“Behaves like” decides which views show it and what a customer reply does.</>, <>Use <b>SLA paused</b> for waiting you are not accountable for, <b>keeps running</b> for waiting you are.</>, <>Deleting one puts its tickets back on the built-in status.</>] },
+        element: () => <StatusesList />,
       },
       {
         key: 'ticket-fields', title: 'Ticket fields', icon: ClipboardList, keywords: 'custom fields type dropdown form properties environment required category',

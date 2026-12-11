@@ -10,11 +10,11 @@ import { ConfirmButton } from '../../components/ConfirmButton'
 import { ApiError, del, get, patch, post, put } from '../../lib/api'
 import { ago, fullTime } from '../../lib/format'
 import { SlaBlock } from '../../components/Sla'
-import type { KBSpace, Priority, Project, Scenario, Tag, Teammate, Ticket, TicketDetail, TicketField, TicketStatus, Watcher } from '../../lib/types'
+import type { KBSpace, Priority, Project, Scenario, Tag, Teammate, Ticket, TicketDetail, TicketField, Watcher } from '../../lib/types'
 import { Composer, loadDraft, type ComposeMode } from './Composer'
 import { PresenceBar, usePresence, type PresenceState } from './Presence'
 import { MessageCard, snoozeOptions } from './Conversation'
-import { Popover, PRIORITIES, PRIORITY_DOT, PRIORITY_LABEL, ProjectChip, STATUS_LABEL, StatusPill, useGroups, useProjectCounts, VIEW_LABEL } from './shared'
+import { Popover, PRIORITIES, PRIORITY_DOT, PRIORITY_LABEL, ProjectChip, STATUS_LABEL, StatusPill, statusChoices, statusKeyOf, useCustomStatuses, useGroups, useProjectCounts, VIEW_LABEL } from './shared'
 import { TicketContext } from './TicketContext'
 import { TicketTasks } from './TicketTasks'
 import { TagPicker } from './TagPicker'
@@ -30,9 +30,10 @@ const TAB_LABEL: Record<string, string> = { updates: 'Updates', promotions: 'Pro
 // The editable properties. Changes are staged in the panel and saved
 // together with Update (Freshdesk-style), so a half-made change never
 // reaches the ticket, its activity log or its SLA.
-interface Props { status: TicketStatus; priority: Priority; project_id: number | null; group_id: number | null; tags: number[]; assignee_id: number | null; fields: Record<string, unknown> }
+interface Props { status: string; // a built-in status or s<id> for a custom one
+  priority: Priority; project_id: number | null; group_id: number | null; tags: number[]; assignee_id: number | null; fields: Record<string, unknown> }
 const propsOf = (t: Ticket): Props => ({
-  status: t.status, priority: t.priority, project_id: t.project_id, group_id: t.group_id, tags: t.tags.map((g) => g.id).sort((a, b) => a - b),
+  status: statusKeyOf(t), priority: t.priority, project_id: t.project_id, group_id: t.group_id, tags: t.tags.map((g) => g.id).sort((a, b) => a - b),
   assignee_id: t.assignee_id, fields: t.fields ?? {},
 })
 const sameTags = (a: number[], b: number[]) => a.length === b.length && a.every((x, i) => x === b[i])
@@ -47,6 +48,7 @@ export function TicketPage() {
   const { user: me, readOnly } = useAccess()
   const allTeams = useTeams()
   const fieldsQ = useFields()
+  const customStatuses = useCustomStatuses()
   // Set when resolving was refused for empty required fields: they turn red.
   const [needFields, setNeedFields] = useState(false)
   const id = Number(useParams().id)
@@ -313,7 +315,7 @@ export function TicketPage() {
       <fieldset disabled={mergedInto != null} className="min-w-0 flex-1 xl:overflow-y-auto">
         <div className="border-b border-zinc-200 px-4 py-3">
           <div className="flex items-center justify-between gap-2">
-            <p className="text-lg font-semibold">{STATUS_LABEL[t.status]}</p>
+            <p className="text-lg font-semibold">{t.status_name || STATUS_LABEL[t.status]}</p>
             <span className="ml-auto" />
             {dirty
               ? <span className="text-xs font-medium text-amber-700">{changed.size} unsaved change{changed.size === 1 ? '' : 's'}</span>
@@ -382,14 +384,9 @@ export function TicketPage() {
           {typeField && appliesTo(typeField, eff.project_id) && fieldRow(typeField)}
 
           <PropField label="Status" htmlFor="prop-status" changed={mark('status')} required>
-            <select id="prop-status" className={`input py-1.5 ${mark('status') ? 'border-amber-400' : ''}`} value={eff.status} onChange={(e) => edit({ status: e.target.value as TicketStatus })}>
-              {base.status === 'new' && <option value="new">New</option>}
-              <option value="open">Open</option>
-              <option value="pending">Waiting on them</option>
-              {base.status === 'snoozed' && <option value="snoozed">Snoozed</option>}
-              <option value="resolved">Resolved</option>
-              <option value="closed">Closed</option>
-              <option value="spam">Spam</option>
+            <select id="prop-status" className={`input py-1.5 ${mark('status') ? 'border-amber-400' : ''}`} value={eff.status} onChange={(e) => edit({ status: e.target.value })}>
+              {statusChoices(customStatuses.data?.items, [...(base.status === 'new' ? ['new' as const] : []), 'open', 'pending', ...(base.status === 'snoozed' ? ['snoozed' as const] : []), 'resolved', 'closed', 'spam'])
+                .map(([v, l]) => <option key={v} value={v}>{/^s\d+$/.test(v) ? `\u2003${l}` : l}</option>)}
             </select>
           </PropField>
 
@@ -627,7 +624,7 @@ export function TicketPage() {
                 <div className="min-w-0 flex-1">
                   <h1 className="text-lg font-semibold leading-snug sm:text-xl" title={t.subject}>{t.subject || '(no subject)'}</h1>
                   <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                    <StatusPill s={t.status} />
+                    <StatusPill s={t.status} name={t.status_name} color={t.status_color} />
                     {typeField && fieldText(typeField, t.fields?.[String(typeField.id)]) && (
                       <span className="rounded bg-sky-50 px-1.5 py-0.5 text-[11px] font-medium text-sky-800" title="Type">{fieldText(typeField, t.fields[String(typeField.id)])}</span>
                     )}

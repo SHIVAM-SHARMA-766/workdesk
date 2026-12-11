@@ -161,7 +161,7 @@ func (a *Action) check() error {
 			return badRequest("Unknown priority " + a.Value + ".")
 		}
 	case "set_status":
-		if !ruleStatus[a.Value] {
+		if _, custom := customStatusID(a.Value); !ruleStatus[a.Value] && !custom {
 			return badRequest("Unknown status " + a.Value + ".")
 		}
 	case "set_group", "set_project":
@@ -389,9 +389,13 @@ func applyAction(ctx context.Context, tx pgx.Tx, r Rule, ticketID int64, a Actio
 		}
 	case "set_status":
 		var before string
+		base, statusID, rerr := resolveStatus(ctx, tx, a.Value)
+		if rerr != nil {
+			return nil // a custom status deleted since the rule was saved: nothing to set
+		}
 		if err = tx.QueryRow(ctx, `SELECT status FROM tickets WHERE id=$1`, ticketID).Scan(&before); err == nil {
-			if _, err = tx.Exec(ctx, `UPDATE tickets SET status=$2, snoozed_until=NULL WHERE id=$1`, ticketID, a.Value); err == nil {
-				err = slaTransition(ctx, tx, ticketID, before, a.Value, time.Now())
+			if _, err = tx.Exec(ctx, `UPDATE tickets SET status=$2, status_id=$3, snoozed_until=NULL WHERE id=$1`, ticketID, base, statusID); err == nil {
+				err = slaTransition(ctx, tx, ticketID, before, base, time.Now())
 			}
 		}
 	case "mark_read":

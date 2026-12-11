@@ -58,7 +58,7 @@ func checkTicketCond(c Condition, allowTime bool) error {
 			x = strings.TrimSpace(x)
 			switch c.Field {
 			case "status":
-				if !validStatus[x] {
+				if !validStatusKey(x) {
 					return bad
 				}
 			case "priority":
@@ -121,7 +121,7 @@ type ticketFacts struct {
 	lastIn, lastOut, slaDue, resolutionDue *time.Time
 }
 
-var factsSelect = `SELECT t.id, t.mailbox_id, t.status, t.priority, lower(t.subject), lower(t.requester_name || ' <' || t.requester_email || '>'),
+var factsSelect = `SELECT t.id, t.mailbox_id, coalesce('s' || t.status_id, t.status), t.priority, lower(t.subject), lower(t.requester_name || ' <' || t.requester_email || '>'),
 	t.project_id, t.group_id, t.assignee_id, t.fields, t.created_at, t.status_changed_at, t.last_inbound_at, t.last_outbound_at, t.sla_due_at, t.resolution_due,
 	coalesce((SELECT array_agg(e.tag_id) FROM entity_tags e WHERE e.entity_type='ticket' AND e.entity_id=t.id), '{}'),
 	coalesce((SELECT array_agg(tm.id) FROM teams tm WHERE ` + covers("tm.id") + `), '{}')
@@ -296,7 +296,7 @@ type ticketState struct {
 
 func snapshot(ctx context.Context, tx pgx.Tx, id int64) (ticketState, error) {
 	var s ticketState
-	err := tx.QueryRow(ctx, `SELECT status, priority, project_id, group_id, assignee_id,
+	err := tx.QueryRow(ctx, `SELECT coalesce('s' || status_id, status), priority, project_id, group_id, assignee_id,
 		coalesce((SELECT array_agg(tag_id) FROM entity_tags WHERE entity_type='ticket' AND entity_id=$1), '{}') FROM tickets WHERE id=$1`, id).
 		Scan(&s.status, &s.priority, &s.project, &s.group, &s.assignee, &s.tags)
 	return s, err

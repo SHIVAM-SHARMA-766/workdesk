@@ -6,9 +6,9 @@ import { get } from '../../../lib/api'
 import { useFields } from '../../../lib/fields'
 import { personName, useTeam, useTeams } from '../../../lib/team'
 import type { RuleAction, RuleCondition, RuleEvent, RuleTrigger, Tag } from '../../../lib/types'
-import { useGroups, useProjectCounts } from '../../tickets/shared'
+import { useCustomStatuses, useGroups, useProjectCounts } from '../../tickets/shared'
 import {
-  actionsFor, ALL_STATUS, EVENTS, isTicketText, isTimeField, noValue, PRIORITY_VALUES, RULE_VARS, SET_OPS, STATUS_VALUES, TEXT_OPS, TICKET_FIELDS, TIME_FIELDS, TIME_OPS,
+  actionsFor, allStatusFor, EVENTS, isTicketText, isTimeField, noValue, PRIORITY_VALUES, RULE_VARS, SET_OPS, statusValuesFor, TEXT_OPS, TICKET_FIELDS, TIME_FIELDS, TIME_OPS,
   type Names,
 } from './ruleMeta'
 
@@ -23,14 +23,15 @@ export function useRuleNames() {
   const allPeople = useQuery({ queryKey: ['agents'], queryFn: () => get<{ items: { id: number; name: string; email: string; status?: string; role?: string }[] }>('/api/agents') })
   const teamsQ = useTeams()
   const { people } = useTeam()
-  const names: Names = { tags: tags.data?.items ?? [], groups: groups.data?.items ?? [], projects: projects.data?.items ?? [], people: allPeople.data?.items ?? [], fields: fieldsQ.data ?? [], teams: teamsQ.data ?? [] }
-  return { names, people, loaded: !!(tags.data && projects.data && groups.data && allPeople.data && teamsQ.data) }
+  const statuses = useCustomStatuses()
+  const names: Names = { statuses: statuses.data?.items ?? [], tags: tags.data?.items ?? [], groups: groups.data?.items ?? [], projects: projects.data?.items ?? [], people: allPeople.data?.items ?? [], fields: fieldsQ.data ?? [], teams: teamsQ.data ?? [] }
+  return { names, people, loaded: !!(statuses.data && tags.data && projects.data && groups.data && allPeople.data && teamsQ.data) }
 }
 
 // Options for a set-valued field (conditions and events).
 export function setOptions(field: string, n: Names, people: { id: number; name: string; email: string }[]): readonly Opt[] {
   switch (field) {
-    case 'status': return ALL_STATUS
+    case 'status': return allStatusFor(n)
     case 'priority': return PRIORITY_VALUES
     case 'assignee': case 'person': return [['0', 'Nobody'], ...people.map((p) => [String(p.id), personName(p)] as const)]
     case 'team': return (n.teams ?? []).map((t) => [String(t.id), t.name] as const)
@@ -138,7 +139,7 @@ export function EventRow({ e, i, onChange, onRemove, canRemove, names, people }:
   names: Names; people: { id: number; name: string; email: string }[]
 }) {
   const meta = EVENTS.find((x) => x.key === e.type)
-  const opts = (k?: string): readonly Opt[] => k === 'status' ? ALL_STATUS : k === 'priority' ? PRIORITY_VALUES : k ? setOptions(k, names, people) : []
+  const opts = (k?: string): readonly Opt[] => k === 'status' ? allStatusFor(names) : k === 'priority' ? PRIORITY_VALUES : k ? setOptions(k, names, people) : []
   return (
     <div className="grid items-start gap-2 sm:grid-cols-[13rem_minmax(0,1fr)_auto]">
       <select className="input py-1.5" aria-label={`Event ${i + 1}`} value={e.type} onChange={(x) => onChange({ type: x.target.value as RuleEvent['type'] })}>
@@ -239,7 +240,7 @@ export function ActionRow({ a, i, where, onChange, onRemove, canRemove, names, p
           )}
           {a.type === 'set_project' && sel('project', names.projects.map((p) => [String(p.project_id), p.name] as const), 'Choose a project…')}
           {a.type === 'set_priority' && sel('priority', PRIORITY_VALUES)}
-          {a.type === 'set_status' && sel('status', STATUS_VALUES)}
+          {a.type === 'set_status' && sel('status', statusValuesFor(names))}
           {(a.type === 'add_tag' || a.type === 'remove_tag') && (
             names.tags.length === 0
               ? <p className="py-2 text-sm text-zinc-500">No tags yet. <Link to="/settings/tags" className="text-brand-600 hover:underline">Create tags</Link> first.</p>

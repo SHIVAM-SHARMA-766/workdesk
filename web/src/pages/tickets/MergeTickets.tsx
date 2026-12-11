@@ -100,7 +100,7 @@ export function MergeTickets() {
                       {isPrimary && <span className="rounded bg-brand-600 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white">Primary</span>}
                     </span>
                     <span className="mt-1 flex flex-wrap items-center gap-2 text-xs text-zinc-500">
-                      <StatusPill s={t.status} />
+                      <StatusPill s={t.status} name={t.status_name} color={t.status_color} />
                       <ProjectChip name={t.project_name} color={t.project_color} keyText={t.project_key} />
                       <span className="truncate">{t.requester_name ? `${t.requester_name} · ` : ''}{t.requester_email}</span>
                       <span>· {t.message_count} message{t.message_count === 1 ? '' : 's'}</span>
@@ -131,7 +131,7 @@ export function MergeTickets() {
                         <span className="font-mono text-xs text-zinc-500">#{t.id}</span>
                         <span className="min-w-0 flex-1 truncate">{t.subject || '(no subject)'}</span>
                         <span className="hidden truncate text-xs text-zinc-500 sm:inline">{t.requester_email}</span>
-                        {t.merged_into_id != null ? <span className="text-xs text-zinc-500">merged</span> : <StatusPill s={t.status} />}
+                        {t.merged_into_id != null ? <span className="text-xs text-zinc-500">merged</span> : <StatusPill s={t.status} name={t.status_name} color={t.status_color} />}
                       </button>
                     </li>
                   ))}

@@ -26,7 +26,17 @@ import (
 
 var allDay = &Calendar{Name: "24x7", TimeZone: "UTC", AllDay: true}
 
-func pausedStatus(status string, p *Policy) bool {
+// pausedFor: a custom status may pause the clocks or keep them running
+// whatever its built-in status says; resolved and closed always pause.
+func pausedFor(status, sla string, p *Policy) bool {
+	if status != "resolved" && status != "closed" {
+		switch sla {
+		case "pause":
+			return true
+		case "run":
+			return false
+		}
+	}
 	switch status {
 	case "resolved", "closed":
 		return true
@@ -38,6 +48,7 @@ func pausedStatus(status string, p *Policy) bool {
 
 type slaFacts struct {
 	status, priority, typ       string
+	statusSLA                   string // the custom status's SLA rule, "base" without one
 	project, group              *int64
 	automated                   bool
 	createdAt, mailboxSince     time.Time
@@ -53,10 +64,11 @@ func loadFacts(ctx context.Context, tx pgx.Tx, id int64) (slaFacts, error) {
 	var alerts []byte
 	err := tx.QueryRow(ctx, `SELECT t.status, t.priority, coalesce(t.fields->>(SELECT id::text FROM ticket_fields WHERE system_key='type'), ''),
 		t.project_id, t.group_id, t.automated, t.created_at, mb.created_at, t.resp_started_at, t.first_responded_at, t.res_started_at,
-		t.sla_paused_at, t.resp_paused_min, t.res_paused_min, t.sla_due_at, t.resolution_due, t.sla_alerts
+		t.sla_paused_at, t.resp_paused_min, t.res_paused_min, t.sla_due_at, t.resolution_due, t.sla_alerts,
+		coalesce((SELECT cs.sla FROM ticket_statuses cs WHERE cs.id = t.status_id), 'base')
 		FROM tickets t JOIN mailboxes mb ON mb.id = t.mailbox_id WHERE t.id=$1 FOR UPDATE OF t`, id).
 		Scan(&f.status, &f.priority, &f.typ, &f.project, &f.group, &f.automated, &f.createdAt, &f.mailboxSince, &f.respStarted, &f.firstResponded,
-			&f.resStarted, &f.pausedAt, &f.respPaused, &f.resPaused, &f.respDue, &f.resDue, &alerts)
+			&f.resStarted, &f.pausedAt, &f.respPaused, &f.resPaused, &f.respDue, &f.resDue, &alerts, &f.statusSLA)
 	if err == nil {
 		_ = json.Unmarshal(alerts, &f.alerts)
 		if f.alerts == nil {
@@ -119,7 +131,7 @@ func recomputeSLA(ctx context.Context, tx pgx.Tx, id int64) error {
 		if !t.Business {
 			c = allDay
 		}
-		live := !f.automated && f.status != "spam" && !pausedStatus(f.status, p)
+		live := !f.automated && f.status != "spam" && !pausedFor(f.status, f.statusSLA, p)
 		backlog := func(at *time.Time) bool { return at != nil && at.Before(f.mailboxSince.Add(-24*time.Hour)) }
 		if live && f.respStarted != nil && !backlog(f.respStarted) {
 			mins := t.First
@@ -154,11 +166,11 @@ func recomputeSLA(ctx context.Context, tx pgx.Tx, id int64) error {
 }
 
 // slaTransition handles a status change: pausing, resuming (adding the
-// paused working time back) and noting a late resolution.
+// paused working time back) and noting a late resolution. Whether the
+// clocks were paused is the stored fact (sla_paused_at) and whether they
+// should be comes from the ticket as it is now, so a move between custom
+// statuses of the same built-in status pauses or resumes correctly too.
 func slaTransition(ctx context.Context, tx pgx.Tx, id int64, from, to string, now time.Time) error {
-	if from == to {
-		return recomputeSLA(ctx, tx, id)
-	}
 	f, err := loadFacts(ctx, tx, id)
 	if err != nil {
 		return err
@@ -167,8 +179,8 @@ func slaTransition(ctx context.Context, tx pgx.Tx, id int64, from, to string, no
 	if err != nil {
 		return err
 	}
-	wasPaused, nowPaused := pausedStatus(from, p), pausedStatus(to, p)
-	if (to == "resolved" || to == "closed") && f.resDue != nil && now.After(*f.resDue) {
+	wasPaused, nowPaused := f.pausedAt != nil, pausedFor(f.status, f.statusSLA, p)
+	if from != to && (to == "resolved" || to == "closed") && f.resDue != nil && now.After(*f.resDue) {
 		if _, err := tx.Exec(ctx, `UPDATE tickets SET resolution_breached=true WHERE id=$1`, id); err != nil {
 			return err
 		}
