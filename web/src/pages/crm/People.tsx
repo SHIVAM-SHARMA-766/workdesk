@@ -1,11 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Building2, Mail, Plus, Search, Trash2, UserRound } from 'lucide-react'
+import { AtSign, Building2, Mail, Plus, Search, Ticket, Trash2, UserRound, X } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { FormError } from '../../auth/AuthLayout'
 import { LinkedItems } from '../../components/LinkedItems'
 import { del, get, patch, post } from '../../lib/api'
 import { ago } from '../../lib/format'
+import { useAccess } from '../../lib/access'
 import type { Company, CompanyDetail, Contact, ContactDetail } from '../../lib/types'
 import { Drawer, Field, Section, StatusBadge, Timeline } from './shared'
 
@@ -157,11 +158,11 @@ function CompanyDrawer({ id, onClose }: { id: number; onClose: () => void }) {
       <FormError error={update.error || remove.error} />
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Name" value={c.name} onSave={(v) => v.trim() && update.mutate({ name: v })} />
-        <Field label="Email domain" value={c.domain} onSave={(v) => update.mutate({ domain: v })} placeholder="acme.io" />
         <Field label="Website" value={c.website} onSave={(v) => update.mutate({ website: v })} />
         <Field label="Location" value={c.location} onSave={(v) => update.mutate({ location: v })} />
       </div>
       <div className="mt-3"><Field label="Notes (culture, tech stack, people…)" multiline value={c.notes} onSave={(v) => update.mutate({ notes: v })} /></div>
+      <Domains company={c} onSaved={refresh} />
       <Section title={`Applications (${applications.length})`}>
         {applications.map((a) => <Link key={a.id} to={`/contacts/pipeline?app=${a.id}`} className="flex items-center gap-2 py-1 text-sm hover:underline">{a.role} <StatusBadge s={a.status} /></Link>)}
       </Section>
@@ -174,5 +175,54 @@ function CompanyDrawer({ id, onClose }: { id: number; onClose: () => void }) {
         <button className="inline-flex items-center gap-1 text-xs text-red-600 hover:underline" onClick={() => confirm(`Delete ${c.name}?`) && remove.mutate()}><Trash2 size={12} />Delete company</button>
       </div>
     </Drawer>
+  )
+}
+
+// Email domains: people writing from them (or a subdomain) belong to this
+// company, so their tickets show it and the ticket list can filter by it.
+function Domains({ company: c, onSaved }: { company: Company; onSaved: () => void }) {
+  const { can } = useAccess()
+  const [draft, setDraft] = useState('')
+  const [note, setNote] = useState('')
+  const save = useMutation({
+    mutationFn: (domains: string[]) => patch<Company>(`/api/companies/${c.id}`, { domains }),
+    onSuccess: (r) => {
+      setDraft('')
+      setNote(r.linked ? `${r.linked} contact${r.linked === 1 ? '' : 's'} from the new domain now belong${r.linked === 1 ? 's' : ''} to ${c.name}.` : '')
+      onSaved()
+    },
+  })
+  const add = (e: FormEvent) => {
+    e.preventDefault()
+    const more = draft.split(/[\s,;]+/).filter(Boolean)
+    if (more.length) save.mutate([...c.domains, ...more])
+  }
+  return (
+    <section className="mt-5" aria-labelledby={`dom-${c.id}`}>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h3 id={`dom-${c.id}`} className="text-xs font-semibold uppercase tracking-wide text-zinc-500">Email domains</h3>
+        {can('tickets') && <Link to={`/tickets?view=all&company=${c.id}`} className="inline-flex items-center gap-1 text-xs font-medium text-brand-700 hover:underline"><Ticket size={12} />Their tickets</Link>}
+      </div>
+      <p className="mt-1 text-xs text-zinc-500">People writing from these domains, or their subdomains, belong to {c.name}: their tickets show it, and new contacts join it. Free email providers like gmail.com cannot be added.</p>
+      {c.domains.length > 0 && (
+        <ul className="mt-2 flex flex-wrap gap-1.5" aria-label={`Domains of ${c.name}`}>
+          {c.domains.map((d) => (
+            <li key={d} className="inline-flex items-center gap-1 rounded-full bg-zinc-100 py-0.5 pl-2 pr-1 text-xs font-medium text-zinc-800">
+              <AtSign size={11} className="text-zinc-400" />{d}
+              <button type="button" className="rounded-full p-0.5 text-zinc-400 hover:bg-zinc-200 hover:text-zinc-700 disabled:opacity-40" disabled={save.isPending}
+                onClick={() => save.mutate(c.domains.filter((x) => x !== d))} aria-label={`Remove ${d}`}><X size={11} /></button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <form className="mt-2 flex gap-2" onSubmit={add}>
+        <label className="sr-only" htmlFor={`dom-in-${c.id}`}>Add a domain</label>
+        <input id={`dom-in-${c.id}`} className="input py-1.5 text-sm" placeholder={c.domains.length ? 'Add another, like acme.co.uk' : 'acme.com'} value={draft}
+          onChange={(e) => { setDraft(e.target.value); save.reset(); setNote('') }} />
+        <button className="btn-ghost shrink-0 border border-zinc-200" disabled={!draft.trim() || save.isPending}><Plus size={14} />Add</button>
+      </form>
+      <FormError error={save.error} />
+      {note && <p className="mt-1.5 text-xs text-emerald-700" role="status">{note}</p>}
+    </section>
   )
 }

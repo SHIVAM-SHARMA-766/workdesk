@@ -156,6 +156,7 @@ lands a box, migrate by restoring the latest backup there.
 - Per application: JD snapshot (text + source URL), **resume version sent** (file), recruiter contact, rounds with date/type/interviewer/outcome, follow-up reminder.
 - **Question bank** per company/round: question, my answer, better answer, topic tags.
 - **Offer comparison** table: CTC split, notice, location/remote, joining date, notes.
+- **Company domains** (`crm/domains.go`, migration 00036): `company_domains(domain PK, company_id)`; `companies.domain` is a readable list kept by the `company_domains_sync` trigger (search and cards use it). `cleanDomains` normalises and refuses bad and free-mail domains (≤20 per company); `setDomains` replaces the set, refuses one another company owns (409) and links contacts with no company whose address is in a new domain. SQL `company_for_email(addr)` gives the saved contact's company, else the longest matching domain (subdomains included); `ticketSelect` joins `companies` on it (ticket `company_id`, `company_name`) and the list filter `company=<id>|none` uses it.
 - **Calendar**: interviews + due dates; private ICS feed (secret URL) to subscribe from Google Calendar.
 
 ### 4.7 Growth
@@ -224,7 +225,7 @@ spaces, pages, page_versions
 boards, board_pages(board_id, idx, scene jsonb), board_versions
 contacts, companies, interactions
 applications, interview_rounds, questions, offers
-tickets(+merged_into_id, merged_at, cc_emails, status_id), ticket_statuses, data_exports, messages(+merged_from_id, bcc_addrs), ticket_watchers, saved_views(+visibility), saved_view_teams
+tickets(+merged_into_id, merged_at, cc_emails, status_id), ticket_statuses, data_exports, company_domains, messages(+merged_from_id, bcc_addrs), ticket_watchers, saved_views(+visibility), saved_view_teams
 tags, entity_tags, links, activity(+actor_id), reminders, automation_rules, automation_runs, scenarios, ticket_status_log
 files, time_entries, templates, goals, milestones
 embeddings(entity_type, entity_id, chunk, vector)

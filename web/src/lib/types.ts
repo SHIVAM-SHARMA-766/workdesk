@@ -127,6 +127,8 @@ export interface Ticket {
   status_id: number | null
   status_name: string
   status_color: string
+  company_id: number | null
+  company_name: string
 }
 
 // An admin's own status (Settings → Statuses).
@@ -439,7 +441,7 @@ export interface DrawingPage extends DrawingPageMeta { drawing_id: number; scene
 export interface DrawingVersion { id: number; version: number; created_at: string; updated_at: string; elements: number; scene?: DrawingPage['scene'] }
 
 export type AppStatus = 'wishlist' | 'applied' | 'screening' | 'interviewing' | 'offer' | 'accepted' | 'rejected' | 'withdrawn'
-export interface Company { id: number; name: string; domain: string; website: string; location: string; notes: string; contacts: number; applications: number; created_at: string; updated_at: string }
+export interface Company { id: number; name: string; domain: string; domains: string[]; linked?: number; website: string; location: string; notes: string; contacts: number; applications: number; created_at: string; updated_at: string }
 export interface Contact {
   id: number; company_id: number | null; company_name: string; name: string; emails: string[]; title: string; phone: string
   linkedin: string; source: string; notes: string; created_at: string; updated_at: string; last_contact: string | null

@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Check, ChevronDown, FolderInput, Search } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { get } from '../../lib/api'
-import type { CustomStatus, Priority, ProjectCount, TicketGroup, TicketStatus } from '../../lib/types'
+import type { Company, CustomStatus, Priority, ProjectCount, TicketGroup, TicketStatus } from '../../lib/types'
 
 export const STATUS_LABEL: Record<TicketStatus, string> = {
   new: 'New', open: 'Open', pending: 'Waiting on them', snoozed: 'Snoozed', resolved: 'Resolved', closed: 'Closed', spam: 'Spam',
@@ -37,6 +37,11 @@ export function StatusPill({ s, name, color }: { s: TicketStatus; name?: string;
 
 // --- Custom statuses ---
 // A status value is a built-in status or "s<id>" for a custom one.
+// Companies for the ticket filter (needs the Contacts module).
+export function useCompanies(enabled: boolean) {
+  return useQuery({ queryKey: ['companies', ''], queryFn: () => get<{ items: Company[] }>('/api/companies?q='), enabled, staleTime: 60_000 })
+}
+
 export function useCustomStatuses() {
   return useQuery({ queryKey: ['ticket-statuses'], queryFn: () => get<{ items: CustomStatus[] }>('/api/ticket-statuses'), staleTime: 60_000 })
 }

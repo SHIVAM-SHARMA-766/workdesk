@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/boards"
@@ -72,7 +71,8 @@ func clean(s string, max int, field string) (string, error) {
 type Company struct {
 	ID           int64     `json:"id"`
 	Name         string    `json:"name"`
-	Domain       string    `json:"domain"`
+	Domain       string    `json:"domain"`  // the domains, comma-separated (for display and search)
+	Domains      []string  `json:"domains"` // email domains whose people belong here
 	Website      string    `json:"website"`
 	Location     string    `json:"location"`
 	Notes        string    `json:"notes"`
@@ -80,15 +80,18 @@ type Company struct {
 	UpdatedAt    time.Time `json:"updated_at"`
 	Contacts     int       `json:"contacts"`
 	Applications int       `json:"applications"`
+	// Linked is how many contacts a save attached through a new domain.
+	Linked int `json:"linked,omitempty"`
 }
 
 const companySelect = `SELECT c.id, c.name, c.domain, c.website, c.location, c.notes, c.created_at, c.updated_at,
-	(SELECT count(*) FROM contacts x WHERE x.company_id = c.id), (SELECT count(*) FROM applications a WHERE a.company_id = c.id)
+	(SELECT count(*) FROM contacts x WHERE x.company_id = c.id), (SELECT count(*) FROM applications a WHERE a.company_id = c.id),
+	coalesce((SELECT array_agg(d.domain ORDER BY d.domain) FROM company_domains d WHERE d.company_id = c.id), '{}')
 	FROM companies c`
 
 func scanCompany(row pgx.Row) (Company, error) {
 	var c Company
-	err := row.Scan(&c.ID, &c.Name, &c.Domain, &c.Website, &c.Location, &c.Notes, &c.CreatedAt, &c.UpdatedAt, &c.Contacts, &c.Applications)
+	err := row.Scan(&c.ID, &c.Name, &c.Domain, &c.Website, &c.Location, &c.Notes, &c.CreatedAt, &c.UpdatedAt, &c.Contacts, &c.Applications, &c.Domains)
 	return c, err
 }
 
@@ -110,11 +113,12 @@ func (s *Service) Company(ctx context.Context, id int64) (Company, error) {
 }
 
 type CompanyInput struct {
-	Name     *string `json:"name"`
-	Domain   *string `json:"domain"`
-	Website  *string `json:"website"`
-	Location *string `json:"location"`
-	Notes    *string `json:"notes"`
+	Name     *string   `json:"name"`
+	Domain   *string   `json:"domain"` // one domain, or several comma-separated (older form of Domains)
+	Domains  *[]string `json:"domains"`
+	Website  *string   `json:"website"`
+	Location *string   `json:"location"`
+	Notes    *string   `json:"notes"`
 }
 
 func normDomain(d string) string {
@@ -128,16 +132,24 @@ func normDomain(d string) string {
 }
 
 func (s *Service) SaveCompany(ctx context.Context, id int64, in CompanyInput) (Company, error) {
-	f := map[string]*string{"name": in.Name, "domain": in.Domain, "website": in.Website, "location": in.Location, "notes": in.Notes}
-	limits := map[string]int{"name": 120, "domain": 120, "website": 300, "location": 120, "notes": 20000}
+	if in.Domains == nil && in.Domain != nil {
+		ds := strings.Split(*in.Domain, ",")
+		in.Domains = &ds
+	}
+	var domains []string
+	if in.Domains != nil {
+		var err error
+		if domains, err = cleanDomains(*in.Domains); err != nil {
+			return Company{}, err
+		}
+	}
+	f := map[string]*string{"name": in.Name, "website": in.Website, "location": in.Location, "notes": in.Notes}
+	limits := map[string]int{"name": 120, "website": 300, "location": 120, "notes": 20000}
 	for k, p := range f {
 		if p != nil {
 			v, err := clean(*p, limits[k], k)
 			if err != nil {
 				return Company{}, err
-			}
-			if k == "domain" {
-				v = normDomain(v)
 			}
 			*p = v
 		}
@@ -148,27 +160,41 @@ func (s *Service) SaveCompany(ctx context.Context, id int64, in CompanyInput) (C
 	if id != 0 && in.Name != nil && *in.Name == "" {
 		return Company{}, invalid("company name cannot be empty")
 	}
-	var err error
-	if id == 0 {
-		err = s.DB.QueryRow(ctx, `INSERT INTO companies (name, domain, website, location, notes)
-			VALUES ($1, coalesce($2,''), coalesce($3,''), coalesce($4,''), coalesce($5,'')) RETURNING id`,
-			in.Name, in.Domain, in.Website, in.Location, in.Notes).Scan(&id)
-	} else {
-		var tag pgconn.CommandTag
-		tag, err = s.DB.Exec(ctx, `UPDATE companies SET name=coalesce($2,name), domain=coalesce($3,domain), website=coalesce($4,website),
-			location=coalesce($5,location), notes=coalesce($6,notes), updated_at=now() WHERE id=$1`,
-			id, in.Name, in.Domain, in.Website, in.Location, in.Notes)
-		if err == nil && tag.RowsAffected() == 0 {
-			err = pgx.ErrNoRows
+	linked := 0
+	err := pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+		if id == 0 {
+			if err := tx.QueryRow(ctx, `INSERT INTO companies (name, website, location, notes)
+				VALUES ($1, coalesce($2,''), coalesce($3,''), coalesce($4,'')) RETURNING id`,
+				in.Name, in.Website, in.Location, in.Notes).Scan(&id); err != nil {
+				return err
+			}
+		} else {
+			tag, err := tx.Exec(ctx, `UPDATE companies SET name=coalesce($2,name), website=coalesce($3,website),
+				location=coalesce($4,location), notes=coalesce($5,notes), updated_at=now() WHERE id=$1`,
+				id, in.Name, in.Website, in.Location, in.Notes)
+			if err != nil {
+				return err
+			}
+			if tag.RowsAffected() == 0 {
+				return pgx.ErrNoRows
+			}
 		}
-	}
+		if domains != nil {
+			n, err := setDomains(ctx, tx, id, domains)
+			linked = n
+			return err
+		}
+		return nil
+	})
 	if err != nil {
 		if strings.Contains(err.Error(), "companies_name_key") {
 			return Company{}, fmt.Errorf("%w: a company with that name exists", ErrConflict)
 		}
 		return Company{}, err
 	}
-	return s.Company(ctx, id)
+	c, err := s.Company(ctx, id)
+	c.Linked = linked
+	return c, err
 }
 
 // companyFor resolves a company id, or finds/creates one by name.
@@ -331,6 +357,19 @@ func (s *Service) SaveContact(ctx context.Context, id int64, in ContactInput) (C
 				return err
 			}
 		}
+		// A new contact with no company joins the one that owns their domain.
+		if id == 0 && company == nil && in.CompanyID == nil && cname == "" {
+			for _, e := range emails {
+				c, err := companyByDomain(ctx, tx, e)
+				if err != nil {
+					return err
+				}
+				if c != nil {
+					company = c
+					break
+				}
+			}
+		}
 		if id == 0 {
 			if err := tx.QueryRow(ctx, `INSERT INTO contacts (company_id, name, title, phone, linkedin, source, notes)
 				VALUES ($1,$2,coalesce($3,''),coalesce($4,''),coalesce($5,''),coalesce($6,''),coalesce($7,'')) RETURNING id`,
@@ -391,7 +430,9 @@ func (s *Service) DeleteContact(ctx context.Context, id int64) error {
 
 var freeMail = map[string]bool{"gmail.com": true, "googlemail.com": true, "yahoo.com": true, "yahoo.in": true, "outlook.com": true,
 	"hotmail.com": true, "live.com": true, "icloud.com": true, "me.com": true, "proton.me": true, "protonmail.com": true,
-	"rediffmail.com": true, "aol.com": true, "zoho.com": true, "yandex.com": true, "gmx.com": true}
+	"rediffmail.com": true, "aol.com": true, "zoho.com": true, "yandex.com": true, "gmx.com": true,
+	"yahoo.co.in": true, "yahoo.co.uk": true, "outlook.in": true, "hotmail.co.uk": true, "msn.com": true, "mac.com": true, "pm.me": true,
+	"zohomail.in": true, "gmx.net": true, "mail.com": true, "tutanota.com": true}
 
 // FromTicket returns the contact for a ticket's requester, creating it (and a
 // company from a non-free-mail domain) when needed, and links the two.
@@ -419,15 +460,14 @@ func (s *Service) FromTicket(ctx context.Context, ticketID int64) (Contact, bool
 	}
 	in := ContactInput{Name: &name, Emails: &[]string{email}}
 	if domain := email[strings.Index(email, "@")+1:]; !freeMail[domain] {
-		var cid int64
-		err := s.DB.QueryRow(ctx, `SELECT id FROM companies WHERE lower(domain)=$1 LIMIT 1`, domain).Scan(&cid)
+		cid, err := companyByDomain(ctx, s.DB, email)
 		switch {
+		case err == nil && cid != nil:
+			in.CompanyID = cid
 		case err == nil:
-			in.CompanyID = &cid
-		case errors.Is(err, pgx.ErrNoRows):
 			label := domain[:strings.Index(domain+".", ".")]
 			cname := strings.ToUpper(label[:1]) + label[1:]
-			c, err := s.SaveCompany(ctx, 0, CompanyInput{Name: &cname, Domain: &domain})
+			c, err := s.SaveCompany(ctx, 0, CompanyInput{Name: &cname, Domains: &[]string{domain}})
 			if err != nil && !errors.Is(err, ErrConflict) {
 				return Contact{}, false, err
 			}

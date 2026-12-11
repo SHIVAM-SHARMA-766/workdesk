@@ -4,18 +4,18 @@ Updated 2026-12-11. **Done** = shipped and tested. **Partial** = works but short
 
 ## Summary
 
-**334 items: 191 done (57%), 40 partial, 3 next, 100 later.**
+**334 items: 194 done (58%), 40 partial, 0 next, 100 later.**
 
 | Area | Items | Done | Partial | Next | Later |
 |---|---|---|---|---|---|
 | 1. Ticket management | 25 | 16 | 6 | 0 | 3 |
 | 2. Conversation and communication | 18 | 14 | 4 | 0 | 0 |
 | 3. Email integration | 18 | 15 | 2 | 0 | 1 |
-| 4. Assignment and agents | 16 | 9 | 0 | 1 | 6 |
-| 5. SLA | 15 | 14 | 0 | 1 | 0 |
+| 4. Assignment and agents | 16 | 10 | 0 | 0 | 6 |
+| 5. SLA | 15 | 15 | 0 | 0 | 0 |
 | 6. Automation | 20 | 18 | 1 | 0 | 1 |
 | 7. Views, search, filtering | 22 | 20 | 2 | 0 | 0 |
-| 8. Customers and contacts | 15 | 3 | 6 | 1 | 5 |
+| 8. Customers and contacts | 15 | 4 | 6 | 0 | 5 |
 | 9. Knowledge base and portal | 20 | 8 | 2 | 0 | 10 |
 | 10. Notifications | 17 | 15 | 0 | 0 | 2 |
 | 11. Reports and analytics | 22 | 18 | 0 | 0 | 4 |
@@ -27,7 +27,7 @@ Updated 2026-12-11. **Done** = shipped and tested. **Partial** = works but short
 | 17. AI | 15 | 0 | 0 | 0 | 15 |
 | 18. Security and compliance | 20 | 12 | 4 | 0 | 4 |
 | 19. Advanced / ITSM | 15 | 0 | 0 | 0 | 15 |
-| **Total** | **334** | **191** | **40** | **3** | **100** |
+| **Total** | **334** | **194** | **40** | **0** | **100** |
 
 ## Suggested order for “Next”
 
@@ -141,7 +141,7 @@ Agreed with the owner on 2026-12-09: these stay out until the core is complete.
 | AS-08 | Availability | Done | Away for a time or until switched back, with a note; set from the sidebar, the profile, or by an admin; skipped by round-robin and team alerts; shown in pickers |
 | AS-09 | Max tickets per agent | Later |  |
 | AS-10 | Unassigned queue | Done | View with count |
-| AS-11 | Workload dashboard | Next | Open / waiting / overdue per agent |
+| AS-11 | Workload dashboard | Done | Reports → Agents & groups: workload now per agent (RP-16, WD-6) |
 | AS-12 | Transfer | Done |  |
 | AS-13 | Agent groups (teams) | Done | Settings → Teams: members, lead, colour; covers ticket projects or groups; team filter, team chips on tickets, rule action “Share among a team” |
 | AS-14 | Collision detection | Done | ‘Asha is viewing / replying’ on the ticket and the list; a reply that missed a newer message needs “Send anyway” |
@@ -166,7 +166,7 @@ Agreed with the owner on 2026-12-09: these stay out until the core is complete.
 | SLA-12 | Escalation | Done | Up to four escalation levels, response and resolution |
 | SLA-13 | Pause | Done | Pause while waiting; paused working time added back |
 | SLA-14 | Multiple policies | Done |  |
-| SLA-15 | SLA reports | Next | With reports |
+| SLA-15 | SLA reports | Done | Reports → SLA (RP-06/07, WD-6) |
 
 ## 6. Automation
 
@@ -239,7 +239,7 @@ Contacts exist from the interview CRM; they need reshaping into customers.
 | CM-11 | Search | Done |  |
 | CM-12 | Communication history | Partial |  |
 | CM-13 | Portal access | Later |  |
-| CM-14 | Domain → company | Next |  |
+| CM-14 | Domain → company | Done | Several domains per company (subdomains match, free mail refused, one owner each); company on the ticket and list rows, Company filter, new and existing contacts join by domain |
 | CM-15 | VIP customers | Later |  |
 
 ## 9. Knowledge base and portal

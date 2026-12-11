@@ -6,16 +6,16 @@ import type { Mailbox, Tag, TicketField } from '../../lib/types'
 import { useFields } from '../../lib/fields'
 import { personName, useTeam, useTeams } from '../../lib/team'
 import { useAccess } from '../../lib/access'
-import { Popover, PRIORITIES, PRIORITY_DOT, PRIORITY_LABEL, STATUS_LABEL, STATUSES, statusChoices, useCustomStatuses, useGroups, useProjectCounts } from './shared'
+import { Popover, PRIORITIES, PRIORITY_DOT, PRIORITY_LABEL, STATUS_LABEL, STATUSES, statusChoices, useCompanies, useCustomStatuses, useGroups, useProjectCounts } from './shared'
 
 // URL params that make up a filter (and a saved view).
-export const FILTER_KEYS = ['view', 'projects', 'groups', 'status', 'priority', 'category', 'mailbox', 'tag', 'q', 'from', 'to', 'due', 'unread', 'auto', 'sort', 'assignee', 'team'] as const
+export const FILTER_KEYS = ['view', 'projects', 'groups', 'status', 'priority', 'category', 'mailbox', 'tag', 'q', 'from', 'to', 'due', 'unread', 'auto', 'sort', 'assignee', 'team', 'company'] as const
 // Filter values by URL key; ticket-field filters use keys like "f12".
 export type Filters = Partial<Record<string, string>>
 export const isFieldKey = (k: string) => /^f\d+$/.test(k)
 // Ticket fields that can be filtered on (dropdowns, multi-selects, checkboxes).
 export const filterable = (fs: TicketField[]) => fs.filter((f) => f.in_filters && (f.kind === 'dropdown' || f.kind === 'multi' || f.kind === 'checkbox'))
-export const BASE_PANEL_KEYS = ['q', 'assignee', 'team', 'projects', 'groups', 'status', 'priority', 'category', 'mailbox', 'tag', 'from', 'to', 'due', 'unread', 'auto'] as const
+export const BASE_PANEL_KEYS = ['q', 'assignee', 'team', 'company', 'projects', 'groups', 'status', 'priority', 'category', 'mailbox', 'tag', 'from', 'to', 'due', 'unread', 'auto'] as const
 
 export const CATEGORIES = [['primary', 'Primary'], ['updates', 'Updates'], ['promotions', 'Promotions'], ['social', 'Social'], ['forums', 'Forums']] as const
 export const AUTO_OPTS: Option[] = [{ value: '', label: 'Show' }, { value: 'hide', label: 'Hide' }, { value: 'only', label: 'Only automated' }]
@@ -44,7 +44,8 @@ export function FilterPanel({ f, set, onClose, mailboxes, tags, fieldKeys = [] }
   const groups = useGroups()
   const { people } = useTeam()
   const teams = useTeams()
-  const { user: me } = useAccess()
+  const { user: me, can } = useAccess()
+  const companies = useCompanies(can('contacts'))
   const fromUrl = () => Object.fromEntries(PANEL_KEYS.map((k) => [k, f[k] ?? ''])) as Filters
   const [d, setD] = useState<Filters>(fromUrl)
   const urlKey = PANEL_KEYS.map((k) => f[k] ?? '').join('|')
@@ -90,6 +91,8 @@ export function FilterPanel({ f, set, onClose, mailboxes, tags, fieldKeys = [] }
     { value: 'mine', label: 'My teams' },
     ...(teams.data ?? []).map((t) => ({ value: String(t.id), label: t.name, color: t.color, count: t.open_tickets })),
   ]
+  const companyOpts: Option[] = [{ value: 'none', label: 'No company', italic: true },
+    ...(companies.data?.items ?? []).map((c) => ({ value: String(c.id), label: c.domains.length ? `${c.name} (${c.domains[0]}${c.domains.length > 1 ? ' +' + (c.domains.length - 1) : ''})` : c.name }))]
   const customStatuses = useCustomStatuses()
   const statusOpts: Option[] = statusChoices(customStatuses.data?.items, STATUSES).map(([value, label]) => {
     const c = customStatuses.data?.items.find((x) => `s${x.id}` === value)
@@ -122,6 +125,8 @@ export function FilterPanel({ f, set, onClose, mailboxes, tags, fieldKeys = [] }
         </FieldBlock>
         <Field label="Agent" options={agentOpts} value={d.assignee ?? ''} onChange={put('assignee')} placeholder="Anyone" />
         {(teams.data?.length ?? 0) > 0 && <Field label="Team" options={teamOpts} value={d.team ?? ''} onChange={put('team')} placeholder="Any team" hint="Tickets in the projects and groups a team covers" />}
+        {can('contacts') && <Field label="Company" options={companyOpts} value={d.company ?? ''} onChange={put('company')} placeholder="Any company"
+          hint="The requester's company: their contact's, or the one that owns their email domain" />}
         <Field label="Projects" options={projectOpts} value={d.projects ?? ''} onChange={put('projects')} placeholder="Any project" />
         <Field label="Groups" options={groupOpts} value={d.groups ?? ''} onChange={put('groups')} placeholder="Any group"
           hint={selProjects.size ? 'Showing groups in the picked projects' : undefined} />

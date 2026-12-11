@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  AlertCircle, Bookmark, BookmarkPlus, Check, CheckCircle2, ChevronDown, Download, Filter, Mail, MailOpen, Merge, PanelLeftOpen, Users, RefreshCw, ShieldOff, X, Wand2,
+  AlertCircle, Bookmark, Building2, BookmarkPlus, Check, CheckCircle2, ChevronDown, Download, Filter, Mail, MailOpen, Merge, PanelLeftOpen, Users, RefreshCw, ShieldOff, X, Wand2,
 } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
@@ -16,7 +16,7 @@ import { BASE_PANEL_KEYS, DUE_LABEL, FILTER_KEYS as BASE_FILTER_KEYS, FilterPane
 import { fieldText, useFields } from '../../lib/fields'
 import { ViewsColumn, VIEWS } from './TicketViews'
 import {
-  MovePicker, Popover, PRIORITIES, PRIORITY_DOT, PRIORITY_LABEL, STATUS_LABEL, STATUSES, statusChoices, statusKeyOf, statusLabelOf, useCustomStatuses, useGroups, useProjectCounts,
+  MovePicker, Popover, PRIORITIES, PRIORITY_DOT, PRIORITY_LABEL, STATUS_LABEL, STATUSES, statusChoices, statusKeyOf, statusLabelOf, useCompanies, useCustomStatuses, useGroups, useProjectCounts,
 } from './shared'
 import { PresenceDots } from './Presence'
 
@@ -422,6 +422,7 @@ function TicketRow({ t, index, active, selected, onToggle, onOpen, groupsByProje
         <p className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 text-xs text-zinc-500">
           <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: t.mailbox_color }} title={`via ${t.mailbox_email}`} />
           <span className="truncate font-medium text-zinc-600">{who}</span>
+          {t.company_name && <span className="inline-flex min-w-0 items-center gap-1 truncate text-zinc-500" title="Company"><Building2 size={11} className="shrink-0 text-zinc-400" />{t.company_name}</span>}
           <span>· Created {ago(t.created_at)}</span>
           {t.last_message_at !== t.created_at && <span>· Updated {ago(t.last_message_at)}</span>}
           {resp && <span className={dueTone(resp.level)}>· {t.first_response ? 'First response' : 'Response'} {resp.text}</span>}
@@ -499,9 +500,12 @@ function ActiveChips({ f, set, tags, mailboxes, projectName, groupName }: {
   const teams = useTeams()
   const fieldDefs = useFields().data ?? []
   const customStatuses = useCustomStatuses()
+  const { can } = useAccess()
+  const companies = useCompanies(can('contacts'))
   const chips: [string, string, Filters][] = []
   const many = (v: string, name: (x: string) => string) => v.split(',').map(name).join(', ')
   if (f.team) chips.push(['team', 'Team: ' + many(f.team, (v) => v === 'mine' ? 'My teams' : teams.data?.find((x) => String(x.id) === v)?.name ?? '#' + v), { team: '' }])
+  if (f.company) chips.push(['company', 'Company: ' + many(f.company, (c) => c === 'none' ? 'No company' : companies.data?.items.find((x) => String(x.id) === c)?.name ?? '#' + c), { company: '' }])
   if (f.assignee) chips.push(['assignee', 'Agent: ' + many(f.assignee, (a) => a === 'me' ? 'Me' : a === 'none' ? 'Unassigned' : personName(people.find((p) => String(p.id) === a) ?? { name: '#' + a, email: '' })), { assignee: '' }])
   if (f.projects) chips.push(['projects', 'Project: ' + many(f.projects, projectName), { projects: '' }])
   if (f.groups) chips.push(['groups', 'Group: ' + many(f.groups, groupName), { groups: '' }])

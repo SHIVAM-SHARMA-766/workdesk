@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, ChevronDown, Clock, Copy, History, Info, Link2, Mail, MailX, MoreHorizontal, UserPlus, UserRound } from 'lucide-react'
+import { Building2, Check, ChevronDown, Clock, Copy, History, Info, Link2, Mail, MailX, MoreHorizontal, UserPlus, UserRound } from 'lucide-react'
+import { useAccess } from '../../lib/access'
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { FormError } from '../../auth/AuthLayout'
@@ -44,6 +45,7 @@ function Fold({ id, icon, title, summary, open, onToggle, children }: { id: Sect
 // time, links and where the mail came from. One section is open at a time:
 // tap a rail icon to show it, tap it again to fold the column to the rail.
 export function TicketContext({ t, bounced = [], leave, onNavigate }: { t: Ticket; bounced?: BouncedAddress[]; leave: (run: () => void) => void; onNavigate: (to: string) => void }) {
+  const { can } = useAccess()
   const qc = useQueryClient()
   const clearBounce = useClearBounce()
   const flag = bounced.find((b) => b.email === t.requester_email.toLowerCase())
@@ -110,6 +112,21 @@ export function TicketContext({ t, bounced = [], leave, onNavigate }: { t: Ticke
                 <button className="mt-1 flex items-center gap-1 font-medium text-brand-700 hover:underline disabled:opacity-50" disabled={clearBounce.isPending} onClick={() => clearBounce.mutate(flag.email)}>
                   <Check size={12} />Mark as fixed
                 </button>
+              </dd>
+            )}
+          </div>
+          <div data-testid="ticket-company">
+            <dt className="text-zinc-500">Company</dt>
+            {t.company_id ? (
+              <dd className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                {can('contacts')
+                  ? <button className="flex min-w-0 items-center gap-1 font-medium text-zinc-800 hover:text-brand-600" onClick={() => leave(() => onNavigate(`/contacts/companies?company=${t.company_id}`))}><Building2 size={12} className="shrink-0 text-zinc-400" /><span className="truncate">{t.company_name}</span></button>
+                  : <span className="flex min-w-0 items-center gap-1 font-medium text-zinc-800"><Building2 size={12} className="shrink-0 text-zinc-400" /><span className="truncate">{t.company_name}</span></span>}
+                <button className="text-brand-700 hover:underline" onClick={() => leave(() => onNavigate(`/tickets?view=all&company=${t.company_id}`))}>All their tickets</button>
+              </dd>
+            ) : (
+              <dd className="mt-0.5 text-zinc-500">
+                None{can('contacts') && <> · <button className="text-brand-700 hover:underline" onClick={() => leave(() => onNavigate('/contacts/companies'))}>add @{t.requester_email.split('@')[1]} to a company</button></>}
               </dd>
             )}
           </div>

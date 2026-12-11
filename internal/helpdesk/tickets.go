@@ -73,6 +73,10 @@ type Ticket struct {
 	StatusID    *int64 `json:"status_id"`
 	StatusName  string `json:"status_name"`
 	StatusColor string `json:"status_color"`
+	// The requester's company: their saved contact's, else the company that
+	// owns their email domain.
+	CompanyID   *int64 `json:"company_id"`
+	CompanyName string `json:"company_name"`
 	// Present: teammates on this ticket right now (list rows only).
 	Present []Present `json:"present,omitempty"`
 }
@@ -147,6 +151,7 @@ type ListFilter struct {
 	Due        string   // overdue | today | none
 	Statuses   []string
 	Priorities []string
+	Companies  []int64 // the requester's company is one of these
 	CreatedGTE *time.Time
 	CreatedLT  *time.Time
 	Unread     bool
@@ -214,8 +219,9 @@ const ticketSelect = `SELECT t.id, t.mailbox_id, mb.email, mb.color, t.subject, 
 	t.assignee_id, coalesce(nullif(au.name, ''), au.email, ''), t.fields,
 	t.resolution_due, t.sla_policy_id, coalesce((SELECT sp.name FROM sla_policies sp WHERE sp.id = t.sla_policy_id), ''),
 	t.first_responded_at IS NULL, t.first_responded_at, t.sla_paused_at IS NOT NULL, t.response_breached, t.resolution_breached,
-	t.merged_into_id, t.merged_at, t.cc_emails, t.status_id, coalesce(cs.name, ''), coalesce(cs.color, '')
+	t.merged_into_id, t.merged_at, t.cc_emails, t.status_id, coalesce(cs.name, ''), coalesce(cs.color, ''), co.id, coalesce(co.name, '')
 	FROM tickets t JOIN mailboxes mb ON mb.id = t.mailbox_id LEFT JOIN ticket_statuses cs ON cs.id = t.status_id
+	LEFT JOIN companies co ON co.id = company_for_email(t.requester_email)
 	LEFT JOIN ticket_projects pr ON pr.id = t.project_id LEFT JOIN ticket_groups g ON g.id = t.group_id
 	LEFT JOIN users au ON au.id = t.assignee_id`
 
@@ -227,7 +233,7 @@ func scanTicket(row pgx.Row) (Ticket, error) {
 		&t.Snippet, &tags, &t.ProjectID, &t.ProjectKey, &t.ProjectName, &t.ProjectColor, &t.GroupID, &t.GroupName, &t.GroupColor, &t.Category,
 		&t.AssigneeID, &t.AssigneeName, &t.Fields,
 		&t.ResolutionDue, &t.SLAPolicyID, &t.SLAPolicyName, &t.FirstResponse, &t.FirstRespondedAt, &t.SLAPaused, &t.ResponseBreached, &t.ResolutionBreached,
-		&t.MergedIntoID, &t.MergedAt, &t.CcEmails, &t.StatusID, &t.StatusName, &t.StatusColor)
+		&t.MergedIntoID, &t.MergedAt, &t.CcEmails, &t.StatusID, &t.StatusName, &t.StatusColor, &t.CompanyID, &t.CompanyName)
 	if err == nil {
 		err = json.Unmarshal(tags, &t.Tags)
 	}
@@ -337,6 +343,9 @@ func filterSQL(f ListFilter, arg func(any) string) []string {
 		conds = append(conds, "t.sla_due_at IS NULL AND t.resolution_due IS NULL")
 	}
 	// A built-in status means the tickets in it without a custom status;
+	if len(f.Companies) > 0 {
+		conds = append(conds, "coalesce(company_for_email(t.requester_email), 0) = ANY("+arg(f.Companies)+")") // 0 = no company
+	}
 	// "s<id>" is a custom one.
 	if len(f.Statuses) > 0 {
 		var base []string
