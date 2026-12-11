@@ -12,6 +12,7 @@ import { ago, fullTime } from '../../lib/format'
 import { SlaBlock } from '../../components/Sla'
 import type { KBSpace, Priority, Project, Scenario, Tag, Teammate, Ticket, TicketDetail, TicketField, TicketStatus, Watcher } from '../../lib/types'
 import { Composer, loadDraft, type ComposeMode } from './Composer'
+import { PresenceBar, usePresence, type PresenceState } from './Presence'
 import { MessageCard, snoozeOptions } from './Conversation'
 import { Popover, PRIORITIES, PRIORITY_DOT, PRIORITY_LABEL, ProjectChip, STATUS_LABEL, StatusPill, useGroups, useProjectCounts, VIEW_LABEL } from './shared'
 import { TicketContext } from './TicketContext'
@@ -235,6 +236,10 @@ export function TicketPage() {
     },
     onSuccess: () => ['ticket', 'ticket-activity', 'ticket-counts'].forEach((k) => qc.invalidateQueries({ queryKey: [k] })),
   })
+  // Collision detection: tell the others what we do here, hear what they do.
+  const presenceState: PresenceState = readOnly || !composeMode ? 'viewing' : composeMode === 'note' ? 'noting' : composeMode === 'forward' ? 'forwarding' : 'replying'
+  const loadedMessages = detail.data?.messages
+  const others = usePresence(id, presenceState, loadedMessages ? loadedMessages.reduce((n, m) => Math.max(n, m.id), 0) : null)
   const startCompose = (mode: ComposeMode, fwd?: number) => { setCompose({ id, mode, fwd }); setTab('conversation') }
   const stopCompose = () => setCompose({ id, mode: null })
 
@@ -465,7 +470,7 @@ export function TicketPage() {
         </button>) })
       return
     }
-    thread.push({ at: m.sent_at, node: <MessageCard key={m.id} m={m} first={m.id === firstInbound} onForward={mergedInto == null ? (mid) => startCompose('forward', mid) : undefined} /> })
+    thread.push({ at: m.sent_at, node: <div key={m.id} data-message={m.id} className="scroll-mt-24"><MessageCard m={m} first={m.id === firstInbound} onForward={mergedInto == null ? (mid) => startCompose('forward', mid) : undefined} /></div> })
   })
   if (showActivity) {
     for (const ev of activity.data?.items ?? []) {
@@ -584,6 +589,7 @@ export function TicketPage() {
           </div>
         </header>
 
+        <PresenceBar others={others} />
         {mergedInto != null && (
           <div className="flex flex-wrap items-center gap-2 border-b border-sky-200 bg-sky-50 px-4 py-2.5 text-sm text-sky-900 md:px-6" role="status">
             <Merge size={15} className="shrink-0" />
@@ -638,7 +644,7 @@ export function TicketPage() {
                 {mergedInto != null
                   ? <p className="rounded-xl border border-dashed border-zinc-300 px-4 py-3 text-sm text-zinc-500">Replies and notes go on <Link to={`/tickets/${mergedInto}`} className="font-medium text-brand-600 hover:underline">#{mergedInto}</Link>.</p>
                   : composeMode
-                  ? <Composer key={id} ticket={t} messages={messages} forwardOf={compose?.id === id ? compose.fwd : undefined} bounced={detail.data.bounced ?? []} mode={composeMode}
+                  ? <Composer key={id} ticket={t} messages={messages} others={others} forwardOf={compose?.id === id ? compose.fwd : undefined} bounced={detail.data.bounced ?? []} mode={composeMode}
                     onMode={(m, fwd) => setCompose({ id, mode: m, fwd: fwd ?? (compose?.id === id ? compose.fwd : undefined) })} onClose={stopCompose} onSent={refresh}
                     onResolved={() => { const next = nextAfter(id); if (next) go(next); else nav(back) }} />
                   : (

@@ -6,6 +6,7 @@ import { initials } from '../../lib/format'
 import type { Ticket } from '../../lib/types'
 import { PRIORITY_DOT, VIEW_LABEL } from './shared'
 import { nearestDue } from '../../components/Sla'
+import { PresenceDots } from './Presence'
 
 const SORT_LABEL: Record<string, string> = { '': 'Last activity', created: 'Date created', due: 'Due soonest', priority: 'Priority' }
 
@@ -31,7 +32,7 @@ export function TicketListPane({ search, currentId, onOpen, onCollapse, onIds }:
   if (!sp.get('view')) sp.set('view', 'inbox')
   sp.set('limit', '100')
   const q = sp.toString()
-  const list = useQuery({ queryKey: ['tickets', 'pane', q], queryFn: () => get<{ items: Ticket[]; next_cursor?: string }>(`/api/tickets?${q}`), refetchInterval: 60_000 })
+  const list = useQuery({ queryKey: ['tickets', 'pane', q], queryFn: () => get<{ items: Ticket[]; next_cursor?: string }>(`/api/tickets?${q}`), refetchInterval: 30_000 })
   const items = list.data?.items ?? []
   const idsKey = items.map((t) => t.id).join(',')
   useEffect(() => { if (list.data) onIds(items.map((t) => t.id)) }, [idsKey]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -76,6 +77,7 @@ export function TicketListPane({ search, currentId, onOpen, onCollapse, onIds }:
                   <span className={`mt-0.5 flex items-center gap-1.5 text-sm ${t.unread ? 'font-semibold' : ''}`}>
                     {(t.priority === 'high' || t.priority === 'urgent') && <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${PRIORITY_DOT[t.priority]}`} />}
                     <span className="truncate">{t.subject || '(no subject)'}</span>
+                    {t.id !== currentId && <span className="ml-auto"><PresenceDots others={t.present} /></span>}
                   </span>
                   <span className="mt-0.5 block truncate text-xs italic text-zinc-400">{t.snippet}</span>
                 </span>

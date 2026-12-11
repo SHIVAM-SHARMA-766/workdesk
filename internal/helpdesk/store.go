@@ -36,6 +36,8 @@ type Service struct {
 	SMTP SMTPSender
 	// Categories reads Gmail tabs during sync; nil picks the real one for Gmail.
 	Categories CategoryFunc
+	// presence: who is on which ticket right now (collision detection).
+	presence presenceHub
 }
 
 func (s *Service) now() time.Time {

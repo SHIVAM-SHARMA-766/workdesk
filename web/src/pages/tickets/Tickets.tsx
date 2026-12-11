@@ -18,6 +18,7 @@ import { ViewsColumn, VIEWS } from './TicketViews'
 import {
   MovePicker, Popover, PRIORITIES, PRIORITY_DOT, PRIORITY_LABEL, STATUS_LABEL, STATUSES, useGroups, useProjectCounts,
 } from './shared'
+import { PresenceDots } from './Presence'
 
 
 const CATEGORY_LABEL: Record<string, string> = { '': 'Primary', updates: 'Updates', promotions: 'Promotions', social: 'Social', forums: 'Forums' }
@@ -414,6 +415,7 @@ function TicketRow({ t, index, active, selected, onToggle, onOpen, groupsByProje
           <span className="shrink-0 font-mono text-xs text-zinc-400">#{t.id}</span>
           {t.message_count > 1 && <span className="shrink-0 rounded bg-zinc-100 px-1 text-[10px] text-zinc-500">{t.message_count}</span>}
           {t.merged_into_id != null && <span className="shrink-0 rounded bg-sky-50 px-1.5 text-[10px] font-medium text-sky-700">Merged into #{t.merged_into_id}</span>}
+          <PresenceDots others={t.present} />
         </p>
         <p className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 text-xs text-zinc-500">
           <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: t.mailbox_color }} title={`via ${t.mailbox_email}`} />

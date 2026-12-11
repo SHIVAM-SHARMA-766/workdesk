@@ -4,14 +4,14 @@ Updated 2026-12-11. **Done** = shipped and tested. **Partial** = works but short
 
 ## Summary
 
-**334 items: 187 done (56%), 41 partial, 6 next, 100 later.**
+**334 items: 188 done (56%), 41 partial, 5 next, 100 later.**
 
 | Area | Items | Done | Partial | Next | Later |
 |---|---|---|---|---|---|
 | 1. Ticket management | 25 | 16 | 6 | 0 | 3 |
 | 2. Conversation and communication | 18 | 14 | 4 | 0 | 0 |
 | 3. Email integration | 18 | 15 | 2 | 0 | 1 |
-| 4. Assignment and agents | 16 | 8 | 0 | 2 | 6 |
+| 4. Assignment and agents | 16 | 9 | 0 | 1 | 6 |
 | 5. SLA | 15 | 14 | 0 | 1 | 0 |
 | 6. Automation | 20 | 18 | 1 | 0 | 1 |
 | 7. Views, search, filtering | 22 | 20 | 2 | 0 | 0 |
@@ -27,7 +27,7 @@ Updated 2026-12-11. **Done** = shipped and tested. **Partial** = works but short
 | 17. AI | 15 | 0 | 0 | 0 | 15 |
 | 18. Security and compliance | 20 | 11 | 4 | 1 | 4 |
 | 19. Advanced / ITSM | 15 | 0 | 0 | 0 | 15 |
-| **Total** | **334** | **187** | **41** | **6** | **100** |
+| **Total** | **334** | **188** | **41** | **5** | **100** |
 
 ## Suggested order for “Next”
 
@@ -37,7 +37,7 @@ Updated 2026-12-11. **Done** = shipped and tested. **Partial** = works but short
 4. ~~**Teams and availability** (AS-13, AS-08), new-ticket and customer-reply notifications (NT-01/04), mentions (TC-14, NT-05).~~ Done (WD-4).
 5. ~~**Automation on update and on time** (AU-02/03/09/10), scenarios (AU-20).~~ Done (WD-5).
 6. ~~**Reports**: overview, response/resolution times, SLA, agent workload, backlog, CSV export (RP-*, VW-22).~~ Done (WD-6).
-7. **Smaller gaps**: ~~merge (TM-15), watchers (TM-21), forward and BCC (TC-13/09), shared views (VW-09)~~ done, collision (AS-14), audit page (AD-20), custom statuses (AD-10), full data export (SC-12).
+7. **Smaller gaps**: ~~merge (TM-15), watchers (TM-21), forward and BCC (TC-13/09), shared views (VW-09), collision (AS-14)~~ done, audit page (AD-20), custom statuses (AD-10), full data export (SC-12).
 
 ## Dropped for now (and why)
 
@@ -144,7 +144,7 @@ Agreed with the owner on 2026-12-09: these stay out until the core is complete.
 | AS-11 | Workload dashboard | Next | Open / waiting / overdue per agent |
 | AS-12 | Transfer | Done |  |
 | AS-13 | Agent groups (teams) | Done | Settings → Teams: members, lead, colour; covers ticket projects or groups; team filter, team chips on tickets, rule action “Share among a team” |
-| AS-14 | Collision detection | Next | ‘Asha is viewing / replying’ |
+| AS-14 | Collision detection | Done | ‘Asha is viewing / replying’ on the ticket and the list; a reply that missed a newer message needs “Send anyway” |
 | AS-15 | Out of office | Later |  |
 | AS-16 | External collaborators | Later | Viewer role covers read-only |
 

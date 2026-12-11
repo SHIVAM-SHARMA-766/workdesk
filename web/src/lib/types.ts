@@ -122,7 +122,11 @@ export interface Ticket {
   merged_into_id: number | null // merged tickets are closed and point here
   merged_at: string | null
   cc_emails: string[] // copied on every reply
+  present?: Present[] // teammates on it right now (list rows)
 }
+
+// Someone else on a ticket right now (collision detection).
+export interface Present { user_id: number; name: string; state: 'viewing' | 'replying' | 'noting' | 'forwarding'; since: string }
 
 // Someone work can be assigned to (GET /api/agents, as any signed-in person sees it).
 export interface Teammate { id: number; name: string; email: string; role: Role; status?: string; away?: boolean; away_until?: string | null; away_note?: string }
@@ -198,6 +202,7 @@ export interface Message {
   sent_at: string
   attachments: Attachment[]
   author_name: string
+  author_id: number | null // the teammate who wrote it (none for customer mail)
   from_issue_id: number | null
   from_issue_key: string
   from_issue_url: string

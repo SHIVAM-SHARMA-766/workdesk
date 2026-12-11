@@ -82,6 +82,8 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 	r("POST /api/tickets/{id}/merge", h.merge)
 	r("POST /api/tickets/{id}/forward", h.forward)
 	r("PUT /api/tickets/{id}/cc", h.setCc)
+	r("PUT /api/tickets/{id}/presence", h.presence(true))
+	r("DELETE /api/tickets/{id}/presence", h.presence(false))
 	r("PUT /api/tickets/{id}/watch", h.watch(true, true))
 	r("DELETE /api/tickets/{id}/watch", h.watch(false, true))
 	r("PUT /api/tickets/{id}/watchers/{uid}", h.watch(true, false))
@@ -133,6 +135,8 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 		err = httpx.NewError(http.StatusBadRequest, "invalid", err.Error())
 	case errors.As(err, new(*ErrBouncedRecipient)):
 		err = httpx.NewError(http.StatusConflict, "bounced_recipient", err.Error())
+	case errors.As(err, new(*ErrTicketChanged)):
+		err = httpx.NewError(http.StatusConflict, "ticket_changed", err.Error())
 	case errors.As(err, new(*ErrMerged)):
 		err = httpx.NewError(http.StatusConflict, "merged", err.Error())
 	case errors.As(err, new(*ErrRequiredFields)):
@@ -362,7 +366,7 @@ func (h *Handler) reply(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	m, err := h.Svc.Reply(ctx, id, in)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, ErrEmptyBody) || errors.Is(err, ErrInvalidPatch) || errors.As(err, new(*ErrBouncedRecipient)) {
+		if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, ErrEmptyBody) || errors.Is(err, ErrInvalidPatch) || errors.As(err, new(*ErrBouncedRecipient)) || errors.As(err, new(*ErrTicketChanged)) || errors.As(err, new(*ErrMerged)) {
 			fail(w, r, err)
 		} else {
 			fail(w, r, httpx.NewError(http.StatusBadGateway, "send_failed", err.Error()))

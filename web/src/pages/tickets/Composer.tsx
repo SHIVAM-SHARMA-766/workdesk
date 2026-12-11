@@ -1,12 +1,13 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { CornerUpLeft, Forward, Paperclip, StickyNote, X } from 'lucide-react'
+import { CornerUpLeft, Forward, Paperclip, PenLine, StickyNote, X } from 'lucide-react'
 import { useDeferredValue, useEffect, useRef, useState } from 'react'
 import { FormError } from '../../auth/AuthLayout'
 import { ConfirmButton } from '../../components/ConfirmButton'
 import { ApiError, get, patch, post, upload } from '../../lib/api'
-import { bytes, fullTime } from '../../lib/format'
+import { useAccess } from '../../lib/access'
+import { ago, bytes, fullTime } from '../../lib/format'
 import { renderTemplate } from '../../lib/templateVars'
-import type { BouncedAddress, Message, ReplyTemplate, Ticket, Upload } from '../../lib/types'
+import type { BouncedAddress, Message, Present, ReplyTemplate, Ticket, Upload } from '../../lib/types'
 import { BouncedWarning } from './Bounced'
 import { decodeMentions, MentionTextarea } from '../../components/Mentions'
 
@@ -19,6 +20,8 @@ interface Draft {
   bcc?: string
   // Forward: recipients, subject, the email forwarded and whether its files go along.
   to?: string; subject?: string; fwd?: number; attach?: boolean
+  // The newest message there when the draft was started (collision check).
+  seen?: number
 }
 const draftKey = (id: number) => `wd.draft.ticket.${id}`
 export function loadDraft(id: number): Draft | null {
@@ -39,9 +42,10 @@ const isEmail = (x: string) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x)
 // The reply / note / forward editor, shown inline under the conversation
 // once the user picks one (Freshdesk-style). The parent owns whether it is
 // open and in which mode; this component owns the text.
-export function Composer({ ticket, messages = [], forwardOf, bounced = [], mode, onMode, onClose, onSent, onResolved }: {
+export function Composer({ ticket, messages = [], others = [], forwardOf, bounced = [], mode, onMode, onClose, onSent, onResolved }: {
   ticket: Ticket
   messages?: Message[]
+  others?: Present[] // teammates on this ticket right now
   forwardOf?: number | null // the email to forward; default the newest
   bounced?: BouncedAddress[] // flagged addresses known on this conversation
   mode: ComposeMode
@@ -51,7 +55,15 @@ export function Composer({ ticket, messages = [], forwardOf, bounced = [], mode,
   onResolved: () => void
 }) {
   const id = ticket.id
+  const { user: me } = useAccess()
   const initial = useRef(loadDraft(id))
+  // Collision check: what was there when this reply was started. Messages
+  // after it from someone else (customer mail, a teammate's reply or note)
+  // are shown, and sending needs a second press until they are seen.
+  const newestId = messages.reduce((n, m) => Math.max(n, m.id), 0)
+  const [seen, setSeen] = useState(initial.current?.seen ?? newestId)
+  const newer = messages.filter((m) => m.id > seen && m.kind !== 'bounce' && m.kind !== 'notice' && (m.author_id == null || m.author_id !== me?.id))
+  const [ackNew, setAckNew] = useState(0) // the newest id the sender agreed to send past
   const [body, setBody] = useState(initial.current?.body ?? '')
   // The ticket's saved Cc list prefills replies (a draft keeps its own).
   const [cc, setCc] = useState(initial.current?.cc ?? (ticket.cc_emails ?? []).join(', '))
@@ -85,11 +97,11 @@ export function Composer({ ticket, messages = [], forwardOf, bounced = [], mode,
   // Save the draft shortly after typing stops.
   useEffect(() => {
     const t = setTimeout(() => {
-      saveDraft(id, { mode, body, cc, files, bcc, ...(forward ? { to, subject, fwd: source?.id, attach } : {}) })
+      saveDraft(id, { mode, body, cc, files, bcc, seen, ...(forward ? { to, subject, fwd: source?.id, attach } : {}) })
       if (body.trim() || (forward && to.trim())) setSavedNote('Draft saved')
     }, 400)
     return () => clearTimeout(t)
-  }, [id, mode, body, cc, files, bcc, to, subject, forward, source?.id, attach])
+  }, [id, mode, body, cc, files, bcc, to, subject, forward, source?.id, attach, seen])
 
   const addFiles = useMutation({
     mutationFn: async (list: FileList) => {
@@ -114,12 +126,16 @@ export function Composer({ ticket, messages = [], forwardOf, bounced = [], mode,
   const flaggedKey = flagged.map((b) => b.email).join(',')
   const [armed, setArmed] = useState('') // the flagged set the sender agreed to send to
   const confirmed = flagged.length > 0 && armed === flaggedKey
+  const reply = mode === 'reply'
+  const collided = reply && newer.length > 0
+  const confirmedNew = collided && ackNew === newestId
   const templates = useQuery({ queryKey: ['reply-templates'], queryFn: () => get<{ items: ReplyTemplate[] }>('/api/reply-templates') })
   const send = useMutation({
     mutationFn: async (andResolve: boolean) => {
       const ccs = showCc ? split(cc) : []
       const bccs = showBcc ? split(bcc) : []
-      if (mode === 'reply') await post(`/api/tickets/${id}/reply`, { body: decodeMentions(body).text, cc: ccs, bcc: bccs, follow_up_days: followUp, attachment_ids: files.map((f) => f.id), send_to_bounced: confirmed })
+      if (reply) await post(`/api/tickets/${id}/reply`, { body: decodeMentions(body).text, cc: ccs, bcc: bccs, follow_up_days: followUp, attachment_ids: files.map((f) => f.id), send_to_bounced: confirmed,
+        seen_message_id: confirmedNew ? newestId : seen })
       else if (forward) await post(`/api/tickets/${id}/forward`, { message_id: source?.id ?? 0, to: split(to), cc: ccs, bcc: bccs, subject, body: decodeMentions(body).text,
         include_attachments: attach && fwdFiles.length > 0, attachment_ids: files.map((f) => f.id), send_to_bounced: confirmed })
       else await post(`/api/tickets/${id}/notes`, { body })
@@ -129,6 +145,8 @@ export function Composer({ ticket, messages = [], forwardOf, bounced = [], mode,
     onError: (e) => {
       // Flagged since this page loaded: show the warning and ask again.
       if (e instanceof ApiError && e.code === 'bounced_recipient') { setArmed(''); onSent() }
+      // Someone wrote since this page last loaded: reload to show it.
+      if (e instanceof ApiError && e.code === 'ticket_changed') { setAckNew(0); onSent() }
     },
     onSuccess: (resolved) => {
       clearDraft(id)
@@ -137,7 +155,7 @@ export function Composer({ ticket, messages = [], forwardOf, bounced = [], mode,
       if (resolved) onResolved(); else onClose()
     },
   })
-  const discard = () => { clearDraft(id); setBody(''); setCc(''); setBcc(''); setTo(''); setFiles([]); setSubject(defaultSubject); onClose() }
+  const discard = () => { clearDraft(id); setSeen(newestId); setAckNew(0); setBody(''); setCc(''); setBcc(''); setTo(''); setFiles([]); setSubject(defaultSubject); onClose() }
   const insertTemplate = (tid: string) => {
     const tpl = templates.data?.items.find((x) => String(x.id) === tid)
     if (!tpl) return
@@ -150,9 +168,12 @@ export function Composer({ ticket, messages = [], forwardOf, bounced = [], mode,
   // The first press with a flagged recipient only arms "Send anyway".
   const trySend = (andResolve: boolean) => {
     if (flagged.length > 0 && !confirmed) { send.reset(); setArmed(flaggedKey); return }
+    if (collided && !confirmedNew) { send.reset(); setAckNew(newestId); return }
     send.mutate(andResolve)
   }
-  const bouncedError = send.error instanceof ApiError && send.error.code === 'bounced_recipient'
+  const bouncedError = send.error instanceof ApiError && (send.error.code === 'bounced_recipient' || send.error.code === 'ticket_changed')
+  const anyway = confirmed || confirmedNew
+  const writers = others.filter((p) => p.state !== 'viewing')
   const hasTemplates = (templates.data?.items.length ?? 0) > 0
 
   return (
@@ -208,6 +229,24 @@ export function Composer({ ticket, messages = [], forwardOf, bounced = [], mode,
 
       {!note && <BouncedWarning list={flagged} armed={confirmed} />}
 
+      {writers.length > 0 && (
+        <p className="flex items-center gap-2 border-b border-amber-200 bg-amber-50 px-4 py-1.5 text-xs text-amber-900" role="status">
+          <PenLine size={13} className="shrink-0" />
+          {writers.map((p) => `${p.name} ${p.state === 'replying' ? 'is replying' : p.state === 'noting' ? 'is adding a note' : 'is forwarding'}`).join(' · ')} too, since {ago(writers[0].since)}.
+        </p>
+      )}
+      {collided && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-red-200 bg-red-50 px-4 py-2 text-sm text-red-900" role="alert" aria-label="New since you started">
+          <span className="flex-1">
+            <b>{newer[newer.length - 1].author_name || newer[newer.length - 1].from_name || newer[newer.length - 1].from_email}</b>{' '}
+            {newer[newer.length - 1].direction === 'in' ? 'wrote in' : newer[newer.length - 1].direction === 'note' ? 'added a note' : 'replied'} {ago(newer[newer.length - 1].sent_at)}
+            {newer.length > 1 && <> ({newer.length} new messages)</>} while you were writing. Read it above before you send.
+          </span>
+          {!confirmedNew && <button className="text-xs font-medium underline" onClick={() => document.querySelector(`[data-message="${newer[0].id}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>Show it</button>}
+          <button className="text-xs font-medium underline" onClick={() => { setSeen(newestId); setAckNew(0) }}>I have read it</button>
+        </div>
+      )}
+
       <MentionTextarea ref={ref} aria-label={note ? 'Note' : forward ? 'Message above the forward' : 'Reply'} mentions={note}
         className={`block min-h-36 w-full resize-y border-0 bg-transparent px-4 py-3 text-sm outline-none placeholder:text-zinc-400`}
         placeholder={note ? 'Only your team can see notes. Type @ to mention someone. Ctrl+Enter to add.' : forward ? 'Add a message above the forwarded email (optional). Ctrl+Enter to forward.' : 'Write your reply. Ctrl+Enter to send, Ctrl+Shift+Enter to send and resolve.'}
@@ -249,12 +288,12 @@ export function Composer({ ticket, messages = [], forwardOf, bounced = [], mode,
       )}
 
       <div className={`flex flex-wrap items-center gap-2 border-t px-3 py-2 ${note ? 'border-amber-200' : 'border-zinc-100'}`}>
-        <button className={confirmed ? 'btn bg-red-600 text-white hover:bg-red-700' : 'btn-primary'} disabled={!canSend} onClick={() => trySend(false)} title="Ctrl+Enter">
-          {send.isPending ? 'Sending…' : note ? 'Add note' : confirmed ? (forward ? 'Forward anyway' : 'Send anyway') : forward ? 'Forward' : 'Send'}
+        <button className={anyway ? 'btn-danger' : 'btn-primary'} disabled={!canSend} onClick={() => trySend(false)} title="Ctrl+Enter">
+          {send.isPending ? 'Sending…' : note ? 'Add note' : anyway ? (forward ? 'Forward anyway' : 'Send anyway') : forward ? 'Forward' : 'Send'}
         </button>
         {!forward && (
           <button className="btn-ghost border border-zinc-200" disabled={!canSend} onClick={() => trySend(true)} title="Ctrl+Shift+Enter">
-            {note ? 'Add and resolve' : confirmed ? 'Send anyway and resolve' : 'Send and resolve'}
+            {note ? 'Add and resolve' : anyway ? 'Send anyway and resolve' : 'Send and resolve'}
           </button>
         )}
         {!note && (

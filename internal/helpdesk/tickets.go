@@ -69,6 +69,8 @@ type Ticket struct {
 	MergedIntoID *int64     `json:"merged_into_id"`
 	MergedAt     *time.Time `json:"merged_at"`
 	CcEmails     []string   `json:"cc_emails"` // copied on every reply
+	// Present: teammates on this ticket right now (list rows only).
+	Present []Present `json:"present,omitempty"`
 }
 
 type Attachment struct {
@@ -102,6 +104,7 @@ type Message struct {
 	Bounce *Bounce `json:"bounce,omitempty"`
 	// AuthorName: the teammate who wrote a note or sent a reply.
 	AuthorName string `json:"author_name"`
+	AuthorID   *int64 `json:"author_id"`
 	// FromIssueID/FromIssueKey: the task a note was copied from.
 	FromIssueID  *int64 `json:"from_issue_id"`
 	FromIssueKey string `json:"from_issue_key"`
@@ -456,6 +459,7 @@ func (s *Service) ListTickets(ctx context.Context, f ListFilter) (*ListResult, e
 			res.NextCursor = "o" + strconv.Itoa(offset+f.Limit)
 		}
 	}
+	s.PresentOn(ctx, res.Items)
 	if res.Items == nil {
 		res.Items = []Ticket{}
 	}
@@ -581,7 +585,7 @@ func (s *Service) messages(ctx context.Context, where string, args ...any) ([]Me
 		coalesce((SELECT coalesce(nullif(u.name, ''), u.email) FROM users u WHERE u.id = m.author_id), ''),
 		m.from_issue_id, coalesce((SELECT p.key || '-' || i.number || '|/tasks/' || p.key || '-' || i.number
 		  FROM issues i JOIN projects p ON p.id = i.project_id WHERE i.id = m.from_issue_id), ''),
-		m.kind, m.bounce, m.merged_from_id
+		m.kind, m.bounce, m.merged_from_id, m.author_id
 		FROM messages m `+where, args...)
 	if err != nil {
 		return nil, err
@@ -593,7 +597,7 @@ func (s *Service) messages(ctx context.Context, where string, args ...any) ([]Me
 		var bounce []byte
 		if err := r.Scan(&m.ID, &m.TicketID, &m.Direction, &m.FromEmail, &m.FromName, &to, &cc, &bcc, &m.Subject, &m.Text,
 			&m.HTML, &m.HasRemoteImages, &m.AutoSubmitted, &m.SentAt, &atts, &m.AuthorName, &m.FromIssueID, &issueRef,
-			&m.Kind, &bounce, &m.MergedFromID); err != nil {
+			&m.Kind, &bounce, &m.MergedFromID, &m.AuthorID); err != nil {
 			return m, err
 		}
 		if len(bounce) > 0 {

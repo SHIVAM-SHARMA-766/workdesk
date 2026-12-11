@@ -63,6 +63,9 @@ type ReplyInput struct {
 	AttachmentIDs []int64 `json:"attachment_ids"`
 	// SendToBounced confirms sending to an address that bounced before.
 	SendToBounced bool `json:"send_to_bounced"`
+	// SeenMessageID: the newest message the sender had seen; newer ones from
+	// someone else refuse the send (ErrTicketChanged). 0 skips the check.
+	SeenMessageID int64 `json:"seen_message_id"`
 }
 
 // ErrBouncedRecipient: a recipient bounced before and the sender has not
@@ -376,6 +379,10 @@ func (s *Service) Reply(ctx context.Context, ticketID int64, in ReplyInput) (*Me
 	}
 	if mergedInto != nil {
 		return nil, &ErrMerged{Into: *mergedInto}
+	}
+	// Someone else wrote since this reply was started: show it first.
+	if err := s.checkSeen(ctx, ticketID, in.SeenMessageID); err != nil {
+		return nil, err
 	}
 	if reqEmail == "" {
 		return nil, errors.New("ticket has no requester address")
