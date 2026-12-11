@@ -19,7 +19,17 @@ SSH=(ssh -i "$KEY" -o BatchMode=yes -o ConnectTimeout=10 "$HOST")
 case "$VERSION" in *dirty*) echo "!! deploying a dirty tree ($VERSION)";; esac
 
 echo "==> upload $VERSION"
-scp -q -i "$KEY" "$BIN" "$HOST:/tmp/workdesk-$VERSION"
+# The link to the VM drops long transfers now and then: rsync resumes a
+# partial upload (compressed), retried a few times before giving up.
+for try in 1 2 3 4 5; do
+  if rsync -z --partial --timeout=60 -e "ssh -i $KEY -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=15" \
+      "$BIN" "$HOST:/tmp/workdesk-$VERSION"; then
+    break
+  fi
+  [ "$try" = 5 ] && { echo "!! upload failed 5 times"; exit 1; }
+  echo "   upload interrupted; retrying ($try/5)"
+  sleep 3
+done
 
 "${SSH[@]}" sudo bash -s -- "$VERSION" <<'REMOTE'
 set -euo pipefail
