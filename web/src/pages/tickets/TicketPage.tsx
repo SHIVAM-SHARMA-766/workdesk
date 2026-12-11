@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  Activity, ArrowLeft, Bell, BookOpen, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CornerUpLeft, Eye, KanbanSquare, Mail, MailMinus,
+  Activity, ArrowLeft, Bell, BookOpen, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CornerUpLeft, Eye, Forward, KanbanSquare, Mail, MailMinus,
   Merge, MailOpen, MoreVertical, PanelLeftOpen, PanelRightClose, PanelRightOpen, RotateCcw, ShieldOff, StickyNote, Wand2, X, Zap,
 } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
@@ -223,7 +223,7 @@ export function TicketPage() {
   // ---- reply editor ----
   // Opens by itself when this ticket has a saved draft.
   // compose.mode null = the user closed the editor on this ticket.
-  const [compose, setCompose] = useState<{ id: number; mode: ComposeMode | null } | null>(null)
+  const [compose, setCompose] = useState<{ id: number; mode: ComposeMode | null; fwd?: number } | null>(null)
   const composeMode: ComposeMode | null = compose?.id === id ? compose.mode : (loadDraft(id)?.mode ?? null)
   // Watching: the toolbar button is for yourself; the panel adds others.
   const watchers = detail.data?.watchers ?? []
@@ -235,7 +235,7 @@ export function TicketPage() {
     },
     onSuccess: () => ['ticket', 'ticket-activity', 'ticket-counts'].forEach((k) => qc.invalidateQueries({ queryKey: [k] })),
   })
-  const startCompose = (mode: ComposeMode) => { setCompose({ id, mode }); setTab('conversation') }
+  const startCompose = (mode: ComposeMode, fwd?: number) => { setCompose({ id, mode, fwd }); setTab('conversation') }
   const stopCompose = () => setCompose({ id, mode: null })
 
   const [showActivity, setShowActivity] = useState(() => localStorage.getItem('wd.ticket.activity') !== '0')
@@ -254,6 +254,7 @@ export function TicketPage() {
       const isMerged = detail.data?.ticket.merged_into_id != null
       if (e.key === 'r' && !isMerged) { e.preventDefault(); startCompose('reply') }
       if (e.key === 'n' && !isMerged) { e.preventDefault(); startCompose('note') }
+      if (e.key === 'f' && !isMerged) { e.preventDefault(); startCompose('forward') }
       if (e.key === 'e' && !isMerged) closeOut.mutate({ status: 'resolved', tid: currentId() })
       if (e.key === 'w' && !isMerged && !setWatch.isPending) setWatch.mutate({ on: !watching })
       if (e.key === 'j') { const n = neighbour(1); if (n) leave(() => go(n)) }
@@ -464,7 +465,7 @@ export function TicketPage() {
         </button>) })
       return
     }
-    thread.push({ at: m.sent_at, node: <MessageCard key={m.id} m={m} first={m.id === firstInbound} /> })
+    thread.push({ at: m.sent_at, node: <MessageCard key={m.id} m={m} first={m.id === firstInbound} onForward={mergedInto == null ? (mid) => startCompose('forward', mid) : undefined} /> })
   })
   if (showActivity) {
     for (const ev of activity.data?.items ?? []) {
@@ -499,6 +500,7 @@ export function TicketPage() {
             {mergedInto == null && <>
             <button className={barBtn} onClick={() => startCompose('reply')} title="Reply (r)"><CornerUpLeft size={14} />Reply</button>
             <button className={barBtn} onClick={() => startCompose('note')} title="Add an internal note (n)"><StickyNote size={14} />Note</button>
+            <button className={barBtn} onClick={() => startCompose('forward')} title="Forward an email of this ticket to someone else (f)"><Forward size={14} />Forward</button>
             {done
               ? <button className={barBtn} onClick={() => update.mutate({ status: 'open' })} disabled={update.isPending}><RotateCcw size={14} />Reopen</button>
               : <button className={`${barBtn} text-emerald-700`} onClick={() => closeOut.mutate({ status: 'resolved', tid: id })} disabled={closeOut.isPending}
@@ -636,7 +638,8 @@ export function TicketPage() {
                 {mergedInto != null
                   ? <p className="rounded-xl border border-dashed border-zinc-300 px-4 py-3 text-sm text-zinc-500">Replies and notes go on <Link to={`/tickets/${mergedInto}`} className="font-medium text-brand-600 hover:underline">#{mergedInto}</Link>.</p>
                   : composeMode
-                  ? <Composer key={id} ticket={t} bounced={detail.data.bounced ?? []} mode={composeMode} onMode={(m) => setCompose({ id, mode: m })} onClose={stopCompose} onSent={refresh}
+                  ? <Composer key={id} ticket={t} messages={messages} forwardOf={compose?.id === id ? compose.fwd : undefined} bounced={detail.data.bounced ?? []} mode={composeMode}
+                    onMode={(m, fwd) => setCompose({ id, mode: m, fwd: fwd ?? (compose?.id === id ? compose.fwd : undefined) })} onClose={stopCompose} onSent={refresh}
                     onResolved={() => { const next = nextAfter(id); if (next) go(next); else nav(back) }} />
                   : (
                     <div className="rounded-xl border border-zinc-200 bg-white shadow-sm" aria-label="Start a reply">
@@ -745,6 +748,8 @@ function describeEvent(ev: ActivityEvent): string | null {
     case 'merged_into': return `Merged into #${String(d.into ?? '')}`
     case 'watcher_added': return d.self ? `${String(d.user)} started watching` : `${String(d.user)} added as a watcher`
     case 'watcher_removed': return d.self ? `${String(d.user)} stopped watching` : `${String(d.user)} removed from the watchers`
+    case 'forwarded': return null // shown as its own card
+    case 'forward_replied': return null
     case 'tag_added': return `Tagged “${String(d.tag ?? '')}”`
     case 'tag_removed': return `Tag “${String(d.tag ?? '')}” removed`
     case 'unsubscribed': return d.method === 'link' ? 'Opened the sender’s unsubscribe page' : d.method === 'email' ? 'Unsubscribe email sent' : 'Unsubscribed from this sender'

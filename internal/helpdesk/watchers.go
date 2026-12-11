@@ -143,8 +143,9 @@ var statusWords = map[string]string{"new": "New", "open": "Open", "pending": "Wa
 // notification per person per action, leaving out what they already heard
 // another way (the owner hears of customer replies, a mentioned person of
 // the note, the new owner of the assignment) and the person who did it.
-// customer names the sender for a customer reply.
-func notifyWatchers(ctx context.Context, tx pgx.Tx, ticketID int64, evs []Event, customer string) error {
+// who names the sender of a customer reply or a forward's answer, or the
+// addresses a forward went to.
+func notifyWatchers(ctx context.Context, tx pgx.Tx, ticketID int64, evs []Event, who string) error {
 	if len(evs) == 0 {
 		return nil
 	}
@@ -178,10 +179,19 @@ func notifyWatchers(ctx context.Context, tx pgx.Tx, ticketID int64, evs []Event,
 	for _, ev := range evs {
 		switch ev.Type {
 		case "customer_replied":
+			customer := who
 			if customer == "" {
 				customer = "The customer"
 			}
 			p := part{text: customer + " replied."}
+			if assignee != nil {
+				p.skip = []int64{*assignee}
+			}
+			parts = append(parts, p)
+		case "forwarded":
+			parts = append(parts, part{text: did("forwarded it to " + who + ".")})
+		case "forward_replied":
+			p := part{text: who + " answered the forward."}
 			if assignee != nil {
 				p.skip = []int64{*assignee}
 			}

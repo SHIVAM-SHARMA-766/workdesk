@@ -81,6 +81,8 @@ run('sla', async ({ browser, errs, step }) => {
 
     // Filters list the SLA options.
     await page.goto(`${BASE}/tickets?view=all`)
+    // The panel's open state is restored on render: check once the list is there.
+    await page.waitForSelector('li[data-ticket]')
     if (!(await page.locator('aside[aria-label=Filters]').count())) await page.click('button:has-text("Filters")')
     await page.click('aside[aria-label=Filters] button[aria-label="SLA"]')
     for (const o of ['Response overdue', 'Resolution overdue', 'Missed a target']) await page.waitForSelector(`[role=listbox] >> text=${o}`)

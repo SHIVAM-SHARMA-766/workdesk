@@ -56,6 +56,7 @@ func DefaultSMTPSender(_ context.Context, m *Mailbox, password, from string, rcp
 type ReplyInput struct {
 	Body string   `json:"body"`
 	Cc   []string `json:"cc"`
+	Bcc  []string `json:"bcc"` // delivered, never shown to the other recipients
 	// FollowUpDays > 0 reopens the ticket after that many days if they have not replied.
 	FollowUpDays int `json:"follow_up_days"`
 	// AttachmentIDs reference rows created by POST /api/uploads.
@@ -211,17 +212,18 @@ func buildMIME(from Address, to []Address, cc []Address, subject, msgID, inReply
 // outgoing is one email about to leave a mailbox.
 type outgoing struct {
 	mb            *Mailbox
-	to, cc        []Address
+	to, cc, bcc   []Address
 	subject, body string
 	inReplyTo     string
 	refs          []string
 	attachmentIDs []int64
+	files         []Upload // stored files sent again (a forward's attachments)
 }
 
 // sentMail is what was actually delivered, ready to be recorded.
 type sentMail struct {
 	msgID, subject, text string
-	to, cc               []Address
+	to, cc, bcc          []Address
 	inReplyTo            string
 	refs                 []string
 	uploads              []Upload
@@ -254,7 +256,7 @@ func (s *Service) send(ctx context.Context, o outgoing) (*sentMail, error) {
 	if len(o.to) == 0 {
 		return nil, fmt.Errorf("%w: at least one recipient is required", ErrInvalidPatch)
 	}
-	if len(o.to)+len(o.cc) > 50 {
+	if len(o.to)+len(o.cc)+len(o.bcc) > 50 {
 		return nil, fmt.Errorf("%w: too many recipients", ErrInvalidPatch)
 	}
 	pw, err := s.password(o.mb)
@@ -269,6 +271,19 @@ func (s *Service) send(ctx context.Context, o outgoing) (*sentMail, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrInvalidPatch, err)
 	}
+	if len(o.files) > 0 {
+		total := int64(0)
+		for _, u := range uploads {
+			total += u.Size
+		}
+		for _, f := range o.files {
+			total += f.Size
+		}
+		if total > maxReplyAttachSum {
+			return nil, fmt.Errorf("%w: attachments exceed 20 MB in total; leave the original attachments out or send fewer files", ErrInvalidPatch)
+		}
+		uploads = append(uploads, o.files...)
+	}
 	var atts []outAttachment
 	for _, u := range uploads {
 		f, err := s.Files.Open(u.sha)
@@ -282,16 +297,19 @@ func (s *Service) send(ctx context.Context, o outgoing) (*sentMail, error) {
 		}
 		atts = append(atts, outAttachment{Name: u.Filename, ContentType: u.ContentType, Data: data})
 	}
-	sm := &sentMail{msgID: newMessageID(o.mb.Email), subject: o.subject, text: text, to: o.to, cc: o.cc,
+	sm := &sentMail{msgID: newMessageID(o.mb.Email), subject: o.subject, text: text, to: o.to, cc: o.cc, bcc: o.bcc,
 		inReplyTo: o.inReplyTo, refs: o.refs, uploads: uploads, at: s.now()}
 	from := Address{Name: o.mb.DisplayName, Email: o.mb.Email}
 	raw, err := buildMIME(from, o.to, o.cc, sm.subject, sm.msgID, o.inReplyTo, o.refs, text, sm.at, atts)
 	if err != nil {
 		return nil, err
 	}
+	// Bcc goes to the envelope only: the headers above leave it out.
 	var rcpts []string
-	for _, a := range append(append([]Address{}, o.to...), o.cc...) {
-		rcpts = append(rcpts, a.Email)
+	for _, a := range append(append(append([]Address{}, o.to...), o.cc...), o.bcc...) {
+		if !slices.Contains(rcpts, a.Email) {
+			rcpts = append(rcpts, a.Email)
+		}
 	}
 	sender := s.SMTP
 	if sender == nil {
@@ -309,12 +327,13 @@ func (s *Service) send(ctx context.Context, o outgoing) (*sentMail, error) {
 func recordOutbound(ctx context.Context, tx pgx.Tx, ticketID int64, mb *Mailbox, sm *sentMail) (int64, error) {
 	toJ, _ := json.Marshal(nonNil(sm.to))
 	ccJ, _ := json.Marshal(nonNil(sm.cc))
+	bccJ, _ := json.Marshal(nonNil(sm.bcc))
 	var id int64
 	if err := tx.QueryRow(ctx, `INSERT INTO messages (ticket_id, mailbox_id, direction, message_id, in_reply_to, refs,
-		from_email, from_name, to_addrs, cc_addrs, subject, text_body, html_body, sent_at, author_id)
-		VALUES ($1,$2,'out',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13, nullif($14::bigint, 0)) RETURNING id`,
+		from_email, from_name, to_addrs, cc_addrs, bcc_addrs, subject, text_body, html_body, sent_at, author_id)
+		VALUES ($1,$2,'out',$3,$4,$5,$6,$7,$8,$9,$15,$10,$11,$12,$13, nullif($14::bigint, 0)) RETURNING id`,
 		ticketID, mb.ID, sm.msgID, sm.inReplyTo, nonNilS(sm.refs), mb.Email, mb.DisplayName, toJ, ccJ, sm.subject,
-		sm.text, textToHTML(sm.text), sm.at, access.User(ctx)).Scan(&id); err != nil {
+		sm.text, textToHTML(sm.text), sm.at, access.User(ctx), bccJ).Scan(&id); err != nil {
 		return 0, err
 	}
 	for _, u := range sm.uploads {
@@ -369,7 +388,7 @@ func (s *Service) Reply(ctx context.Context, ticketID int64, in ReplyInput) (*Me
 	// Thread onto the newest real email in the conversation.
 	var lastID string
 	var lastRefs []string
-	err = s.DB.QueryRow(ctx, `SELECT message_id, refs FROM messages WHERE ticket_id=$1 AND direction <> 'note' AND kind <> 'bounce'
+	err = s.DB.QueryRow(ctx, `SELECT message_id, refs FROM messages WHERE ticket_id=$1 AND direction <> 'note' AND kind NOT IN ('bounce','forward','forward_reply')
 		AND message_id IS NOT NULL ORDER BY sent_at DESC, id DESC LIMIT 1`, ticketID).Scan(&lastID, &lastRefs)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return nil, err
@@ -385,12 +404,16 @@ func (s *Service) Reply(ctx context.Context, ticketID int64, in ReplyInput) (*Me
 	if err != nil {
 		return nil, err
 	}
-	to := []Address{{Name: reqName, Email: reqEmail}}
-	flagged, err := s.checkBounced(ctx, in.SendToBounced, to, cc)
+	bcc, err := parseAddrs(in.Bcc)
 	if err != nil {
 		return nil, err
 	}
-	sm, err := s.send(ctx, outgoing{mb: mb, to: to, cc: cc,
+	to := []Address{{Name: reqName, Email: reqEmail}}
+	flagged, err := s.checkBounced(ctx, in.SendToBounced, to, cc, bcc)
+	if err != nil {
+		return nil, err
+	}
+	sm, err := s.send(ctx, outgoing{mb: mb, to: to, cc: cc, bcc: bcc,
 		subject: replySubject(subject), body: in.Body, inReplyTo: lastID, refs: refs, attachmentIDs: in.AttachmentIDs})
 	if err != nil {
 		return nil, err
@@ -436,6 +459,7 @@ type ComposeInput struct {
 	MailboxID     int64    `json:"mailbox_id"`
 	To            []string `json:"to"`
 	Cc            []string `json:"cc"`
+	Bcc           []string `json:"bcc"`
 	Subject       string   `json:"subject"`
 	Body          string   `json:"body"`
 	AttachmentIDs []int64  `json:"attachment_ids"`
@@ -468,11 +492,15 @@ func (s *Service) Compose(ctx context.Context, in ComposeInput) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	flagged, err := s.checkBounced(ctx, in.SendToBounced, to, cc)
+	bcc, err := parseAddrs(in.Bcc)
 	if err != nil {
 		return 0, err
 	}
-	sm, err := s.send(ctx, outgoing{mb: mb, to: to, cc: cc, subject: subject, body: in.Body, attachmentIDs: in.AttachmentIDs})
+	flagged, err := s.checkBounced(ctx, in.SendToBounced, to, cc, bcc)
+	if err != nil {
+		return 0, err
+	}
+	sm, err := s.send(ctx, outgoing{mb: mb, to: to, cc: cc, bcc: bcc, subject: subject, body: in.Body, attachmentIDs: in.AttachmentIDs})
 	if err != nil {
 		return 0, err
 	}

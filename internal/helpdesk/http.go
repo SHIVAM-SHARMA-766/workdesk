@@ -80,6 +80,7 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 	r("POST /api/tickets/{id}/reply", h.reply)
 	r("POST /api/tickets/{id}/notes", h.note)
 	r("POST /api/tickets/{id}/merge", h.merge)
+	r("POST /api/tickets/{id}/forward", h.forward)
 	r("PUT /api/tickets/{id}/cc", h.setCc)
 	r("PUT /api/tickets/{id}/watch", h.watch(true, true))
 	r("DELETE /api/tickets/{id}/watch", h.watch(false, true))

@@ -88,6 +88,7 @@ type Message struct {
 	FromName        string    `json:"from_name"`
 	To              []Address `json:"to"`
 	Cc              []Address `json:"cc"`
+	Bcc             []Address `json:"bcc"` // sent from workdesk only; never in the headers
 	Subject         string    `json:"subject"`
 	Text            string    `json:"text"`
 	HTML            string    `json:"html"`
@@ -573,7 +574,7 @@ func (s *Service) message(ctx context.Context, id int64) (*Message, error) {
 }
 
 func (s *Service) messages(ctx context.Context, where string, args ...any) ([]Message, error) {
-	rows, err := s.DB.Query(ctx, `SELECT m.id, m.ticket_id, m.direction, m.from_email, m.from_name, m.to_addrs, m.cc_addrs,
+	rows, err := s.DB.Query(ctx, `SELECT m.id, m.ticket_id, m.direction, m.from_email, m.from_name, m.to_addrs, m.cc_addrs, m.bcc_addrs,
 		m.subject, m.text_body, m.html_body, m.has_remote_images, m.auto_submitted, m.sent_at,
 		coalesce((SELECT json_agg(json_build_object('id', a.id, 'filename', a.filename, 'content_type', a.content_type,
 		  'content_id', a.content_id, 'inline', a.inline, 'size', a.size) ORDER BY a.id) FROM attachments a WHERE a.message_id = m.id), '[]'),
@@ -587,10 +588,10 @@ func (s *Service) messages(ctx context.Context, where string, args ...any) ([]Me
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Message, error) {
 		var m Message
-		var to, cc, atts []byte
+		var to, cc, bcc, atts []byte
 		var issueRef string
 		var bounce []byte
-		if err := r.Scan(&m.ID, &m.TicketID, &m.Direction, &m.FromEmail, &m.FromName, &to, &cc, &m.Subject, &m.Text,
+		if err := r.Scan(&m.ID, &m.TicketID, &m.Direction, &m.FromEmail, &m.FromName, &to, &cc, &bcc, &m.Subject, &m.Text,
 			&m.HTML, &m.HasRemoteImages, &m.AutoSubmitted, &m.SentAt, &atts, &m.AuthorName, &m.FromIssueID, &issueRef,
 			&m.Kind, &bounce, &m.MergedFromID); err != nil {
 			return m, err
@@ -602,6 +603,7 @@ func (s *Service) messages(ctx context.Context, where string, args ...any) ([]Me
 		m.FromIssueKey, m.FromIssueURL, _ = strings.Cut(issueRef, "|")
 		_ = json.Unmarshal(to, &m.To)
 		_ = json.Unmarshal(cc, &m.Cc)
+		_ = json.Unmarshal(bcc, &m.Bcc)
 		_ = json.Unmarshal(atts, &m.Attachments)
 		// Point inline cid: images at our attachment endpoint.
 		if m.HTML != "" && len(m.Attachments) > 0 {

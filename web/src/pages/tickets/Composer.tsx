@@ -1,41 +1,51 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { CornerUpLeft, Paperclip, StickyNote, X } from 'lucide-react'
+import { CornerUpLeft, Forward, Paperclip, StickyNote, X } from 'lucide-react'
 import { useDeferredValue, useEffect, useRef, useState } from 'react'
 import { FormError } from '../../auth/AuthLayout'
 import { ConfirmButton } from '../../components/ConfirmButton'
 import { ApiError, get, patch, post, upload } from '../../lib/api'
-import { bytes } from '../../lib/format'
+import { bytes, fullTime } from '../../lib/format'
 import { renderTemplate } from '../../lib/templateVars'
-import type { BouncedAddress, ReplyTemplate, Ticket, Upload } from '../../lib/types'
+import type { BouncedAddress, Message, ReplyTemplate, Ticket, Upload } from '../../lib/types'
 import { BouncedWarning } from './Bounced'
 import { decodeMentions, MentionTextarea } from '../../components/Mentions'
 
-export type ComposeMode = 'reply' | 'note'
+export type ComposeMode = 'reply' | 'note' | 'forward'
 
 // Drafts live in localStorage per ticket, so moving to another ticket,
 // reloading or closing the tab never loses a half-written reply.
-interface Draft { mode: ComposeMode; body: string; cc: string; files: Upload[] }
+interface Draft {
+  mode: ComposeMode; body: string; cc: string; files: Upload[]
+  bcc?: string
+  // Forward: recipients, subject, the email forwarded and whether its files go along.
+  to?: string; subject?: string; fwd?: number; attach?: boolean
+}
 const draftKey = (id: number) => `wd.draft.ticket.${id}`
 export function loadDraft(id: number): Draft | null {
   try {
     const d = JSON.parse(localStorage.getItem(draftKey(id)) ?? 'null') as Draft | null
-    return d && (d.body.trim() || d.files.length) ? d : null
+    return d && (d.body.trim() || d.files.length || d.to?.trim()) ? d : null
   } catch { return null }
 }
 const saveDraft = (id: number, d: Draft) => {
-  if (d.body.trim() || d.files.length || d.cc.trim()) localStorage.setItem(draftKey(id), JSON.stringify(d))
+  if (d.body.trim() || d.files.length || d.cc.trim() || d.to?.trim()) localStorage.setItem(draftKey(id), JSON.stringify(d))
   else localStorage.removeItem(draftKey(id))
 }
 const clearDraft = (id: number) => localStorage.removeItem(draftKey(id))
 
-// The reply / note editor, shown inline under the conversation once the
-// user picks Reply or Add note (Freshdesk-style). The parent owns whether
-// it is open and in which mode; this component owns the text.
-export function Composer({ ticket, bounced = [], mode, onMode, onClose, onSent, onResolved }: {
+const split = (s: string) => s.split(/[,;\s]+/).map((x) => x.trim()).filter(Boolean)
+const isEmail = (x: string) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x)
+
+// The reply / note / forward editor, shown inline under the conversation
+// once the user picks one (Freshdesk-style). The parent owns whether it is
+// open and in which mode; this component owns the text.
+export function Composer({ ticket, messages = [], forwardOf, bounced = [], mode, onMode, onClose, onSent, onResolved }: {
   ticket: Ticket
+  messages?: Message[]
+  forwardOf?: number | null // the email to forward; default the newest
   bounced?: BouncedAddress[] // flagged addresses known on this conversation
   mode: ComposeMode
-  onMode: (m: ComposeMode) => void
+  onMode: (m: ComposeMode, fwd?: number) => void
   onClose: () => void
   onSent: () => void
   onResolved: () => void
@@ -46,25 +56,40 @@ export function Composer({ ticket, bounced = [], mode, onMode, onClose, onSent, 
   // The ticket's saved Cc list prefills replies (a draft keeps its own).
   const [cc, setCc] = useState(initial.current?.cc ?? (ticket.cc_emails ?? []).join(', '))
   const [showCc, setShowCc] = useState(!!initial.current?.cc || (ticket.cc_emails ?? []).length > 0)
+  const [bcc, setBcc] = useState(initial.current?.bcc ?? '')
+  const [showBcc, setShowBcc] = useState(!!initial.current?.bcc)
+  const [to, setTo] = useState(initial.current?.to ?? '')
+  const [attach, setAttach] = useState(initial.current?.attach ?? true)
+  // The email being forwarded: the one picked, else the draft's, else the newest.
+  const emails = messages.filter((m) => m.direction !== 'note' && m.kind !== 'bounce')
+  const fwdId = forwardOf ?? initial.current?.fwd
+  const source = emails.find((m) => m.id === fwdId) ?? emails[emails.length - 1]
+  const fwdFiles = (source?.attachments ?? []).filter((a) => !a.inline)
+  const defaultSubject = /^(fwd?):/i.test(ticket.subject.trim()) ? ticket.subject : `Fwd: ${ticket.subject || '(no subject)'}`
+  const [subject, setSubject] = useState(initial.current?.subject ?? defaultSubject)
   const [files, setFiles] = useState<Upload[]>(initial.current?.files ?? [])
   const [followUp, setFollowUp] = useState(0)
   const [savedNote, setSavedNote] = useState(initial.current ? 'Draft restored' : '')
   const ref = useRef<HTMLTextAreaElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const note = mode === 'note'
+  const forward = mode === 'forward'
 
+  const toRef = useRef<HTMLInputElement>(null)
   useEffect(() => {
-    ref.current?.focus()
-    ref.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
-  }, [mode])
+    // A forward starts with who it goes to.
+    const el = forward && !toRef.current?.value ? toRef.current : ref.current
+    el?.focus()
+    el?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }, [mode]) // eslint-disable-line react-hooks/exhaustive-deps
   // Save the draft shortly after typing stops.
   useEffect(() => {
     const t = setTimeout(() => {
-      saveDraft(id, { mode, body, cc, files })
-      if (body.trim()) setSavedNote('Draft saved')
+      saveDraft(id, { mode, body, cc, files, bcc, ...(forward ? { to, subject, fwd: source?.id, attach } : {}) })
+      if (body.trim() || (forward && to.trim())) setSavedNote('Draft saved')
     }, 400)
     return () => clearTimeout(t)
-  }, [id, mode, body, cc, files])
+  }, [id, mode, body, cc, files, bcc, to, subject, forward, source?.id, attach])
 
   const addFiles = useMutation({
     mutationFn: async (list: FileList) => {
@@ -74,15 +99,16 @@ export function Composer({ ticket, bounced = [], mode, onMode, onClose, onSent, 
     },
     onSuccess: (u) => setFiles((cur) => [...cur, ...u]),
   })
-  // Recipients that bounced before: the requester and any Cc, checked as typed.
-  const ccList = useDeferredValue(cc.split(/[,\s]+/).map((x) => x.trim().toLowerCase()).filter((x) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x)))
+  // Recipients that bounced before: the requester (on replies) and every
+  // address typed, checked as typed.
+  const ccList = useDeferredValue([...(forward ? split(to) : []), ...(showCc ? split(cc) : []), ...(showBcc ? split(bcc) : [])].map((x) => x.toLowerCase()).filter(isEmail))
   const ccBounced = useQuery({
     queryKey: ['bounces', ccList.join(',')],
     queryFn: () => get<{ items: BouncedAddress[] }>(`/api/bounces?emails=${encodeURIComponent(ccList.join(','))}`).then((r) => r.items),
-    enabled: mode === 'reply' && ccList.length > 0, staleTime: 30_000,
+    enabled: !note && ccList.length > 0, staleTime: 30_000,
   })
-  const flagged = mode === 'reply' ? [
-    ...bounced.filter((b) => b.email === ticket.requester_email.toLowerCase() || ccList.includes(b.email)),
+  const flagged = !note ? [
+    ...bounced.filter((b) => (!forward && b.email === ticket.requester_email.toLowerCase()) || ccList.includes(b.email)),
     ...(ccBounced.data ?? []).filter((b) => !bounced.some((x) => x.email === b.email)),
   ] : []
   const flaggedKey = flagged.map((b) => b.email).join(',')
@@ -91,7 +117,11 @@ export function Composer({ ticket, bounced = [], mode, onMode, onClose, onSent, 
   const templates = useQuery({ queryKey: ['reply-templates'], queryFn: () => get<{ items: ReplyTemplate[] }>('/api/reply-templates') })
   const send = useMutation({
     mutationFn: async (andResolve: boolean) => {
-      if (mode === 'reply') await post(`/api/tickets/${id}/reply`, { body: decodeMentions(body).text, cc: cc.split(/[,\s]+/).filter(Boolean), follow_up_days: followUp, attachment_ids: files.map((f) => f.id), send_to_bounced: confirmed })
+      const ccs = showCc ? split(cc) : []
+      const bccs = showBcc ? split(bcc) : []
+      if (mode === 'reply') await post(`/api/tickets/${id}/reply`, { body: decodeMentions(body).text, cc: ccs, bcc: bccs, follow_up_days: followUp, attachment_ids: files.map((f) => f.id), send_to_bounced: confirmed })
+      else if (forward) await post(`/api/tickets/${id}/forward`, { message_id: source?.id ?? 0, to: split(to), cc: ccs, bcc: bccs, subject, body: decodeMentions(body).text,
+        include_attachments: attach && fwdFiles.length > 0, attachment_ids: files.map((f) => f.id), send_to_bounced: confirmed })
       else await post(`/api/tickets/${id}/notes`, { body })
       if (andResolve) await patch(`/api/tickets/${id}`, { status: 'resolved' })
       return andResolve
@@ -102,12 +132,12 @@ export function Composer({ ticket, bounced = [], mode, onMode, onClose, onSent, 
     },
     onSuccess: (resolved) => {
       clearDraft(id)
-      setBody(''); setCc(''); setFiles([]); setFollowUp(0)
+      setBody(''); setCc(''); setBcc(''); setTo(''); setFiles([]); setFollowUp(0); setSubject(defaultSubject)
       onSent()
       if (resolved) onResolved(); else onClose()
     },
   })
-  const discard = () => { clearDraft(id); setBody(''); setCc(''); setFiles([]); onClose() }
+  const discard = () => { clearDraft(id); setBody(''); setCc(''); setBcc(''); setTo(''); setFiles([]); setSubject(defaultSubject); onClose() }
   const insertTemplate = (tid: string) => {
     const tpl = templates.data?.items.find((x) => String(x.id) === tid)
     if (!tpl) return
@@ -115,7 +145,8 @@ export function Composer({ ticket, bounced = [], mode, onMode, onClose, onSent, 
     setBody((b) => (b.trim() ? `${b.trimEnd()}\n\n${text}` : text))
     ref.current?.focus()
   }
-  const canSend = !!body.trim() && !send.isPending && !addFiles.isPending
+  const badTo = forward && split(to).some((x) => !isEmail(x))
+  const canSend = (forward ? split(to).length > 0 && !badTo && !!source : !!body.trim()) && !send.isPending && !addFiles.isPending
   // The first press with a flagged recipient only arms "Send anyway".
   const trySend = (andResolve: boolean) => {
     if (flagged.length > 0 && !confirmed) { send.reset(); setArmed(flaggedKey); return }
@@ -125,12 +156,14 @@ export function Composer({ ticket, bounced = [], mode, onMode, onClose, onSent, 
   const hasTemplates = (templates.data?.items.length ?? 0) > 0
 
   return (
-    <section aria-label={note ? 'Add a note' : 'Reply'}
+    <section aria-label={note ? 'Add a note' : forward ? 'Forward' : 'Reply'}
       className={`overflow-hidden rounded-xl border shadow-sm ${note ? 'border-amber-300 bg-amber-50/70' : 'border-brand-300 bg-white'}`}>
       <div className={`flex items-center gap-1 border-b px-2 py-1.5 text-sm ${note ? 'border-amber-200' : 'border-zinc-100'}`}>
-        <div role="tablist" aria-label="Reply or note" className="flex gap-0.5">
-          <button role="tab" aria-selected={!note} className={`btn py-1 ${!note ? 'bg-zinc-100 font-medium' : 'text-zinc-500'}`} onClick={() => onMode('reply')}><CornerUpLeft size={14} />Reply</button>
+        <div role="tablist" aria-label="Reply, note or forward" className="flex gap-0.5">
+          <button role="tab" aria-selected={mode === 'reply'} className={`btn py-1 ${mode === 'reply' ? 'bg-zinc-100 font-medium' : 'text-zinc-500'}`} onClick={() => onMode('reply')}><CornerUpLeft size={14} />Reply</button>
           <button role="tab" aria-selected={note} className={`btn py-1 ${note ? 'bg-amber-200/70 font-medium' : 'text-zinc-500'}`} onClick={() => onMode('note')}><StickyNote size={14} />Note</button>
+          <button role="tab" aria-selected={forward} className={`btn py-1 ${forward ? 'bg-violet-100 font-medium text-violet-900' : 'text-zinc-500'}`} onClick={() => onMode('forward')} disabled={emails.length === 0}
+            title={emails.length === 0 ? 'No email on this ticket to forward' : 'Send an email of this ticket to someone else (f)'}><Forward size={14} />Forward</button>
         </div>
         <span className="ml-auto text-xs text-zinc-400" aria-live="polite">{savedNote}</span>
         {body.trim()
@@ -141,14 +174,30 @@ export function Composer({ ticket, bounced = [], mode, onMode, onClose, onSent, 
       {!note && (
         <div className="space-y-1.5 border-b border-zinc-100 px-4 py-2 text-sm">
           <div className="flex items-center gap-2">
-            <span className="w-8 text-xs text-zinc-500">To</span>
-            <span className="min-w-0 flex-1 truncate">{ticket.requester_name ? `${ticket.requester_name} <${ticket.requester_email}>` : ticket.requester_email}</span>
+            {forward ? <label htmlFor="fwd-to" className="w-8 text-xs text-zinc-500">To</label> : <span className="w-8 text-xs text-zinc-500">To</span>}
+            {forward
+              ? <input ref={toRef} id="fwd-to" className={`input py-1 ${badTo ? 'border-red-400' : ''}`} placeholder="Who should get it: name@company.com, …" value={to} onChange={(e) => setTo(e.target.value)} aria-invalid={badTo} />
+              : <span className="min-w-0 flex-1 truncate">{ticket.requester_name ? `${ticket.requester_name} <${ticket.requester_email}>` : ticket.requester_email}</span>}
             {!showCc && <button className="text-xs text-brand-600 hover:underline" onClick={() => setShowCc(true)}>Cc</button>}
+            {!showBcc && <button className="text-xs text-brand-600 hover:underline" onClick={() => setShowBcc(true)} title="Copied without the others seeing">Bcc</button>}
           </div>
+          {badTo && <p className="pl-10 text-xs text-red-600">Check the addresses: {split(to).filter((x) => !isEmail(x)).join(', ')}</p>}
           {showCc && (
             <div className="flex items-center gap-2">
               <label htmlFor="reply-cc" className="w-8 text-xs text-zinc-500">Cc</label>
               <input id="reply-cc" className="input py-1" placeholder="Comma separated addresses" value={cc} onChange={(e) => setCc(e.target.value)} />
+            </div>
+          )}
+          {showBcc && (
+            <div className="flex items-center gap-2">
+              <label htmlFor="reply-bcc" className="w-8 text-xs text-zinc-500">Bcc</label>
+              <input id="reply-bcc" className="input py-1" placeholder="Copied without the others seeing" value={bcc} onChange={(e) => setBcc(e.target.value)} />
+            </div>
+          )}
+          {forward && (
+            <div className="flex items-center gap-2">
+              <label htmlFor="fwd-subject" className="w-8 text-xs text-zinc-500">Subj.</label>
+              <input id="fwd-subject" className="input py-1" value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={300} />
             </div>
           )}
           <div className="flex items-center gap-2 text-xs text-zinc-500">
@@ -159,11 +208,34 @@ export function Composer({ ticket, bounced = [], mode, onMode, onClose, onSent, 
 
       {!note && <BouncedWarning list={flagged} armed={confirmed} />}
 
-      <MentionTextarea ref={ref} aria-label={note ? 'Note' : 'Reply'} mentions={note}
+      <MentionTextarea ref={ref} aria-label={note ? 'Note' : forward ? 'Message above the forward' : 'Reply'} mentions={note}
         className={`block min-h-36 w-full resize-y border-0 bg-transparent px-4 py-3 text-sm outline-none placeholder:text-zinc-400`}
-        placeholder={note ? 'Only your team can see notes. Type @ to mention someone. Ctrl+Enter to add.' : 'Write your reply. Ctrl+Enter to send, Ctrl+Shift+Enter to send and resolve.'}
+        placeholder={note ? 'Only your team can see notes. Type @ to mention someone. Ctrl+Enter to add.' : forward ? 'Add a message above the forwarded email (optional). Ctrl+Enter to forward.' : 'Write your reply. Ctrl+Enter to send, Ctrl+Shift+Enter to send and resolve.'}
         value={body} onChange={setBody}
-        onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && canSend) { e.preventDefault(); trySend(e.shiftKey) } }} />
+        onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && canSend) { e.preventDefault(); trySend(e.shiftKey && !forward) } }} />
+
+      {forward && source && (
+        <div className="mx-4 mb-3 rounded-lg border border-violet-200 bg-violet-50/50 px-3 py-2 text-xs" aria-label="Forwarded email">
+          <p className="flex flex-wrap items-center gap-x-1.5 text-zinc-600">
+            <Forward size={12} className="text-violet-600" /><span className="font-medium text-zinc-800">Forwarding</span>
+            <span>{source.direction === 'out' ? 'our reply' : 'the email from'} {source.direction === 'out' ? '' : (source.from_name || source.from_email)}</span>
+            <span className="text-zinc-400">· {fullTime(source.sent_at)}</span>
+            {emails.length > 1 && (
+              <select className="input ml-auto w-auto py-0.5 text-xs" value={source.id} onChange={(e) => onMode('forward', Number(e.target.value))} aria-label="Email to forward">
+                {[...emails].reverse().map((m) => <option key={m.id} value={m.id}>{(m.direction === 'out' ? 'Reply' : m.from_name || m.from_email) + ' · ' + fullTime(m.sent_at)}</option>)}
+              </select>
+            )}
+          </p>
+          <p className="mt-1 line-clamp-3 whitespace-pre-wrap text-zinc-500">{source.text.trim() || '(no text)'}</p>
+          {fwdFiles.length > 0 && (
+            <label className="mt-1.5 flex items-center gap-1.5 text-zinc-700">
+              <input type="checkbox" checked={attach} onChange={(e) => setAttach(e.target.checked)} />
+              Include its {fwdFiles.length === 1 ? 'attachment' : `${fwdFiles.length} attachments`} ({fwdFiles.map((a) => a.filename).join(', ')}, {bytes(fwdFiles.reduce((n, a) => n + a.size, 0))})
+            </label>
+          )}
+          <p className="mt-1 text-zinc-500">The customer does not get this. Their answer comes back into this ticket.</p>
+        </div>
+      )}
 
       {!note && files.length > 0 && (
         <div className="flex flex-wrap gap-2 px-4 pb-2">
@@ -178,11 +250,13 @@ export function Composer({ ticket, bounced = [], mode, onMode, onClose, onSent, 
 
       <div className={`flex flex-wrap items-center gap-2 border-t px-3 py-2 ${note ? 'border-amber-200' : 'border-zinc-100'}`}>
         <button className={confirmed ? 'btn bg-red-600 text-white hover:bg-red-700' : 'btn-primary'} disabled={!canSend} onClick={() => trySend(false)} title="Ctrl+Enter">
-          {send.isPending ? 'Sending…' : note ? 'Add note' : confirmed ? 'Send anyway' : 'Send'}
+          {send.isPending ? 'Sending…' : note ? 'Add note' : confirmed ? (forward ? 'Forward anyway' : 'Send anyway') : forward ? 'Forward' : 'Send'}
         </button>
-        <button className="btn-ghost border border-zinc-200" disabled={!canSend} onClick={() => trySend(true)} title="Ctrl+Shift+Enter">
-          {note ? 'Add and resolve' : confirmed ? 'Send anyway and resolve' : 'Send and resolve'}
-        </button>
+        {!forward && (
+          <button className="btn-ghost border border-zinc-200" disabled={!canSend} onClick={() => trySend(true)} title="Ctrl+Shift+Enter">
+            {note ? 'Add and resolve' : confirmed ? 'Send anyway and resolve' : 'Send and resolve'}
+          </button>
+        )}
         {!note && (
           <>
             <input ref={fileRef} type="file" multiple className="hidden" onChange={(e) => { if (e.target.files?.length) addFiles.mutate(e.target.files); e.target.value = '' }} />
@@ -195,14 +269,14 @@ export function Composer({ ticket, bounced = [], mode, onMode, onClose, onSent, 
                 {templates.data?.items.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
               </select>
             )}
-            <select className="input w-auto py-1.5 text-xs" value={followUp} onChange={(e) => setFollowUp(Number(e.target.value))} aria-label="Follow up"
+            {!forward && <select className="input w-auto py-1.5 text-xs" value={followUp} onChange={(e) => setFollowUp(Number(e.target.value))} aria-label="Follow up"
               title="Reopens the ticket if they have not answered by then">
               <option value={0}>No follow-up</option>
               <option value={1}>Follow up in 1 day</option>
               <option value={3}>Follow up in 3 days</option>
               <option value={7}>Follow up in 1 week</option>
               <option value={14}>Follow up in 2 weeks</option>
-            </select>
+            </select>}
           </>
         )}
       </div>

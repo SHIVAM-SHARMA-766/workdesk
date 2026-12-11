@@ -377,12 +377,23 @@ func (s *Service) Ingest(ctx context.Context, mb *Mailbox, uid int64, raw []byte
 			candidates = append(candidates, p.Bounce.Original...)
 		}
 		var ticketID int64
+		var parentKind string
 		if len(candidates) > 0 {
-			err := tx.QueryRow(ctx, `SELECT ticket_id FROM messages WHERE mailbox_id=$1 AND message_id = ANY($2)
-				ORDER BY sent_at DESC LIMIT 1`, mb.ID, candidates).Scan(&ticketID)
+			err := tx.QueryRow(ctx, `SELECT ticket_id, kind FROM messages WHERE mailbox_id=$1 AND message_id = ANY($2)
+				ORDER BY sent_at DESC LIMIT 1`, mb.ID, candidates).Scan(&ticketID, &parentKind)
 			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 				return err
 			}
+		}
+		// An answer to something we forwarded (from someone other than the
+		// requester) is news for the team, not a customer reply.
+		fwdReply := false
+		if ticketID != 0 && direction == "in" && !bounce && (parentKind == "forward" || parentKind == "forward_reply") {
+			var req string
+			if err := tx.QueryRow(ctx, `SELECT lower(requester_email) FROM tickets WHERE id=$1`, ticketID).Scan(&req); err != nil {
+				return err
+			}
+			fwdReply = !strings.EqualFold(p.From.Email, req)
 		}
 
 		if ticketID == 0 && opts.OnlyExisting {
@@ -423,6 +434,9 @@ func (s *Service) Ingest(ctx context.Context, mb *Mailbox, uid int64, raw []byte
 			kind = "bounce"
 			bounceJ, _ = json.Marshal(p.Bounce)
 		}
+		if fwdReply {
+			kind = "forward_reply"
+		}
 		var msgID int64
 		if err := tx.QueryRow(ctx, `INSERT INTO messages (ticket_id, mailbox_id, direction, message_id, in_reply_to, refs,
 			from_email, from_name, to_addrs, cc_addrs, subject, text_body, html_body, has_remote_images, auto_submitted, imap_uid, sent_at,
@@ -458,6 +472,25 @@ func (s *Service) Ingest(ctx context.Context, mb *Mailbox, uid int64, raw []byte
 			if err := recordBounce(ctx, tx, p.Bounce, 0, p.Date); err != nil {
 				return err
 			}
+		}
+		if fwdReply {
+			// Unread and in the conversation; status, SLA, rules and the
+			// customer's acknowledgement are left alone.
+			if _, err := tx.Exec(ctx, `UPDATE tickets SET message_count = message_count + 1, unread = true,
+				last_message_at = GREATEST(last_message_at, $2), updated_at = now() WHERE id=$1`, ticketID, p.Date); err != nil {
+				return err
+			}
+			who := p.From.Name
+			if who == "" {
+				who = p.From.Email
+			}
+			if s.now().Sub(p.Date) < ackMaxAge {
+				if err := s.notifyForwardReply(ctx, tx, ticketID, who); err != nil {
+					return err
+				}
+			}
+			res.TicketID, res.MessageID = ticketID, msgID
+			return activity.Record(ctx, tx, "ticket", ticketID, "forward_replied", map[string]any{"from": p.From.Email})
 		}
 		// A customer reply on a live conversation raises update-rule events
 		// (not mail brought in by a backfill).

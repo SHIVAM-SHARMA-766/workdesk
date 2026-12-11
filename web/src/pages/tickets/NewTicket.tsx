@@ -25,6 +25,7 @@ export function NewTicket() {
   const [mailbox, setMailbox] = useState<number | ''>(defaultMailbox ?? '')
   const [to, setTo] = useState('')
   const [cc, setCc] = useState('')
+  const [bcc, setBcc] = useState('')
   const [subject, setSubject] = useState('')
   const [body, setBody] = useState('')
   const [followUp, setFollowUp] = useState(0)
@@ -48,7 +49,7 @@ export function NewTicket() {
   const send = useMutation({
     mutationFn: async () => {
       const r = await post<{ ticket_id: number }>('/api/tickets', {
-        mailbox_id: mailbox, to: split(to), cc: split(cc), subject, body,
+        mailbox_id: mailbox, to: split(to), cc: split(cc), bcc: split(bcc), subject, body,
         attachment_ids: files.map((f) => f.id), follow_up_days: followUp,
       })
       const props: Record<string, unknown> = {}
@@ -84,6 +85,7 @@ export function NewTicket() {
             </Row>
             <Row label="To"><input ref={toRef} className="input py-1.5" required placeholder="name@company.com, Name <x@y.com>" value={to} onChange={(e) => setTo(e.target.value)} /></Row>
             <Row label="Cc"><input className="input py-1.5" value={cc} onChange={(e) => setCc(e.target.value)} /></Row>
+            <Row label="Bcc"><input className="input py-1.5" value={bcc} onChange={(e) => setBcc(e.target.value)} placeholder="Copied without the others seeing" aria-label="Bcc" /></Row>
             <Row label="Subject"><input className="input py-1.5" required maxLength={300} value={subject} onChange={(e) => setSubject(e.target.value)} /></Row>
             <textarea className="input min-h-72 resize-y" required placeholder="Write your email…  (Ctrl+Enter to send)" value={body}
               onChange={(e) => setBody(e.target.value)}

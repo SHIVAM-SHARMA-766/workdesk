@@ -375,7 +375,7 @@ func (s *Service) sendNotice(ctx context.Context, noticeID, ticketID int64, even
 	// Thread under the latest message so the customer's reply lands here.
 	var inReplyTo string
 	var refs []string
-	_ = s.DB.QueryRow(ctx, `SELECT coalesce(message_id, ''), coalesce(refs, '{}') FROM messages WHERE ticket_id=$1 AND direction <> 'note' AND kind <> 'bounce' AND message_id <> ''
+	_ = s.DB.QueryRow(ctx, `SELECT coalesce(message_id, ''), coalesce(refs, '{}') FROM messages WHERE ticket_id=$1 AND direction <> 'note' AND kind NOT IN ('bounce','forward','forward_reply') AND message_id <> ''
 		ORDER BY sent_at DESC, id DESC LIMIT 1`, ticketID).Scan(&inReplyTo, &refs)
 	if inReplyTo != "" {
 		refs = append(refs, inReplyTo)

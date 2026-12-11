@@ -4,12 +4,12 @@ Updated 2026-12-10. **Done** = shipped and tested. **Partial** = works but short
 
 ## Summary
 
-**334 items: 184 done (55%), 41 partial, 9 next, 100 later.**
+**334 items: 186 done (56%), 41 partial, 7 next, 100 later.**
 
 | Area | Items | Done | Partial | Next | Later |
 |---|---|---|---|---|---|
 | 1. Ticket management | 25 | 16 | 6 | 0 | 3 |
-| 2. Conversation and communication | 18 | 12 | 4 | 2 | 0 |
+| 2. Conversation and communication | 18 | 14 | 4 | 0 | 0 |
 | 3. Email integration | 18 | 15 | 2 | 0 | 1 |
 | 4. Assignment and agents | 16 | 8 | 0 | 2 | 6 |
 | 5. SLA | 15 | 14 | 0 | 1 | 0 |
@@ -27,7 +27,7 @@ Updated 2026-12-10. **Done** = shipped and tested. **Partial** = works but short
 | 17. AI | 15 | 0 | 0 | 0 | 15 |
 | 18. Security and compliance | 20 | 11 | 4 | 1 | 4 |
 | 19. Advanced / ITSM | 15 | 0 | 0 | 0 | 15 |
-| **Total** | **334** | **184** | **41** | **9** | **100** |
+| **Total** | **334** | **186** | **41** | **7** | **100** |
 
 ## Suggested order for “Next”
 
@@ -37,7 +37,7 @@ Updated 2026-12-10. **Done** = shipped and tested. **Partial** = works but short
 4. ~~**Teams and availability** (AS-13, AS-08), new-ticket and customer-reply notifications (NT-01/04), mentions (TC-14, NT-05).~~ Done (WD-4).
 5. ~~**Automation on update and on time** (AU-02/03/09/10), scenarios (AU-20).~~ Done (WD-5).
 6. ~~**Reports**: overview, response/resolution times, SLA, agent workload, backlog, CSV export (RP-*, VW-22).~~ Done (WD-6).
-7. **Smaller gaps**: ~~merge (TM-15), watchers (TM-21)~~ done, forward and BCC (TC-13/09), shared views (VW-09), collision (AS-14), audit page (AD-20), custom statuses (AD-10), full data export (SC-12).
+7. **Smaller gaps**: ~~merge (TM-15), watchers (TM-21), forward and BCC (TC-13/09)~~ done, shared views (VW-09), collision (AS-14), audit page (AD-20), custom statuses (AD-10), full data export (SC-12).
 
 ## Dropped for now (and why)
 
@@ -93,11 +93,11 @@ Agreed with the owner on 2026-12-09: these stay out until the core is complete.
 | TC-06 | Attachments | Done |  |
 | TC-07 | Inline images | Done | Shown in received mail; not insertable in replies |
 | TC-08 | CC | Done |  |
-| TC-09 | BCC | Next |  |
+| TC-09 | BCC | Done | On replies, forwards and new emails; envelope only, kept on the message for the team |
 | TC-10 | Reply templates | Done | With variables |
 | TC-11 | Canned responses | Partial | Same as templates; no folders |
 | TC-12 | Signature | Partial | Per mailbox, not per agent |
-| TC-13 | Forward | Next |  |
+| TC-13 | Forward | Done | Any email of the ticket (card button, toolbar or f), with its attachments; not a reply (status/SLA untouched); the answer threads back as “Forward answer” |
 | TC-14 | @mention agents | Done | Type @ in a note or task comment; picker of teammates; shown as a chip; the person is notified if they can see the ticket or board |
 | TC-15 | Timeline | Done |  |
 | TC-16 | Email notifications | Partial | Agents on assignment; nothing to customers yet |

@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { ChevronDown, MailCheck, MailWarning, MailX, Paperclip, StickyNote, Zap } from 'lucide-react'
+import { ChevronDown, Forward, MailCheck, MailWarning, MailX, Paperclip, StickyNote, Zap } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { ago, bytes, initials } from '../../lib/format'
 import type { Message } from '../../lib/types'
@@ -21,10 +21,10 @@ export function snoozeOptions() {
   ]
 }
 
-export function MessageCard({ m, first }: { m: Message; first?: boolean }) {
+export function MessageCard({ m, first, onForward }: { m: Message; first?: boolean; onForward?: (id: number) => void }) {
   if (m.kind === 'notice') return <NoticeCard m={m} />
   if (m.kind === 'bounce') return <BounceCard m={m} />
-  return m.direction === 'note' ? <NoteCard m={m} /> : <MailCard m={m} first={first} />
+  return m.direction === 'note' ? <NoteCard m={m} /> : <MailCard m={m} first={first} onForward={onForward} />
 }
 
 // An automatic email to the customer (acknowledgement, resolved…): one quiet
@@ -136,24 +136,29 @@ function Recipients({ label, list }: { label: string; list: { name: string; emai
   )
 }
 
-function MailCard({ m, first }: { m: Message; first?: boolean }) {
+function MailCard({ m, first, onForward }: { m: Message; first?: boolean; onForward?: (id: number) => void }) {
   const out = m.direction === 'out'
+  const fwd = m.kind === 'forward'
+  const fwdReply = m.kind === 'forward_reply'
   const files = m.attachments.filter((a) => !a.inline)
   return (
     <div className="flex gap-3">
       <Avatar name={m.from_name} email={m.from_email} tone={out ? 'out' : 'in'} />
-      <div className={`min-w-0 flex-1 overflow-hidden rounded-xl border ${out ? 'border-zinc-200 bg-zinc-50' : 'border-zinc-200 bg-white'}`}>
+      <div className={`min-w-0 flex-1 overflow-hidden rounded-xl border ${fwd || fwdReply ? 'border-violet-200' : 'border-zinc-200'} ${out ? 'bg-zinc-50' : 'bg-white'}`}>
         <div className="space-y-0.5 px-4 pb-2 pt-3">
           <p className="flex flex-wrap items-center gap-x-1.5 text-sm">
             <span className="font-semibold text-brand-700" title={m.from_email}>{m.from_name || m.from_email}</span>
-            <span className="text-zinc-500">{out ? 'replied' : first ? 'reported via email' : m.merged_from_id != null ? 'wrote' : 'replied'}</span>
+            <span className="text-zinc-500">{fwd ? 'forwarded' : fwdReply ? 'answered the forward' : out ? 'replied' : first ? 'reported via email' : m.merged_from_id != null ? 'wrote' : 'replied'}</span>
+            {(fwd || fwdReply) && <span className="inline-flex items-center gap-1 rounded bg-violet-50 px-1.5 text-[10px] font-medium text-violet-700" title={fwd ? 'Sent on to someone outside the conversation; the customer did not get it' : 'An answer to a forward; the customer did not get it'}><Forward size={10} />{fwd ? 'Forward' : 'Forward answer'}</span>}
             {out && m.author_name && <span className="text-zinc-500">(sent by {m.author_name})</span>}
             {m.auto_submitted && <span className="rounded bg-zinc-100 px-1.5 text-[10px] text-zinc-500">automated</span>}
             {m.merged_from_id != null && <span className="rounded bg-sky-50 px-1.5 text-[10px] font-medium text-sky-700" title="Moved here when that ticket was merged into this one">from #{m.merged_from_id}</span>}
             <span className="text-zinc-400">·</span><When iso={m.sent_at} />
+            {onForward && <button className="ml-auto rounded p-1 text-zinc-400 hover:bg-zinc-100 hover:text-brand-700" onClick={() => onForward(m.id)} aria-label="Forward this email" title="Forward this email"><Forward size={14} /></button>}
           </p>
           <Recipients label="To" list={m.to} />
           <Recipients label="Cc" list={m.cc} />
+          <Recipients label="Bcc" list={m.bcc ?? []} />
         </div>
         <div className="border-t border-zinc-100">
           {m.html ? <MailFrame html={m.html} /> : <p className="whitespace-pre-wrap bg-white px-4 py-3 text-sm">{m.text}</p>}

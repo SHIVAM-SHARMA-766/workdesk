@@ -188,6 +188,7 @@ export interface Message {
   from_name: string
   to: Address[]
   cc: Address[]
+  bcc: Address[] // sent from workdesk; the other recipients never saw these
   subject: string
   text: string
   html: string
@@ -201,7 +202,8 @@ export interface Message {
   from_issue_key: string
   from_issue_url: string
   // '' mail or note · 'notice' an automatic customer email · 'bounce' a delivery failure
-  kind: '' | 'notice' | 'bounce'
+  // · 'forward' sent on to someone else · 'forward_reply' their answer
+  kind: '' | 'notice' | 'bounce' | 'forward' | 'forward_reply'
   bounce?: { recipients: string[]; status: string; reason: string; permanent: boolean }
   merged_from_id: number | null // the ticket it was in before a merge
 }
