@@ -238,7 +238,7 @@ export function ActionRow({ a, i, where, onChange, onRemove, canRemove, names, p
               <datalist id={`gn-${i}`}>{groupNames.map((n) => <option key={n} value={n} />)}</datalist>
             </>
           )}
-          {a.type === 'set_project' && sel('project', names.projects.map((p) => [String(p.project_id), p.name] as const), 'Choose a project…')}
+          {a.type === 'set_project' && sel('project', names.projects.map((p) => [String(p.project_id), p.name] as const), 'Choose a client…')}
           {a.type === 'set_priority' && sel('priority', PRIORITY_VALUES)}
           {a.type === 'set_status' && sel('status', statusValuesFor(names))}
           {(a.type === 'add_tag' || a.type === 'remove_tag') && (

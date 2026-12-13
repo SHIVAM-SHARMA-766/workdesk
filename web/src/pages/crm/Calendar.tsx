@@ -9,10 +9,7 @@ import { ago, ymd } from '../../lib/format'
 import type { CalEvent } from '../../lib/types'
 
 const KIND = {
-  interview: 'bg-violet-100 text-violet-800',
-  follow_up: 'bg-amber-100 text-amber-800',
   due: 'bg-sky-100 text-sky-800',
-  offer_deadline: 'bg-emerald-100 text-emerald-800',
 }
 
 export function Calendar() {
@@ -37,7 +34,7 @@ export function Calendar() {
           <button className="btn-ghost p-1.5" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))} aria-label="Previous month"><ChevronLeft size={16} /></button>
           <h2 className="w-40 text-center font-semibold">{month.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</h2>
           <button className="btn-ghost p-1.5" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))} aria-label="Next month"><ChevronRight size={16} /></button>
-          <div className="ml-auto hidden gap-2 text-[11px] sm:flex">{Object.entries({ interview: 'Interview', follow_up: 'Follow-up', due: 'Issue due', offer_deadline: 'Offer deadline' }).map(([k, l]) => <span key={k} className={`rounded px-1.5 ${KIND[k as keyof typeof KIND]}`}>{l}</span>)}</div>
+          <div className="ml-auto hidden gap-2 text-[11px] sm:flex">{Object.entries({ due: 'Issue due' }).map(([k, l]) => <span key={k} className={`rounded px-1.5 ${KIND[k as keyof typeof KIND]}`}>{l}</span>)}</div>
         </div>
         {/* Phones: agenda */}
         <div className="space-y-1 md:hidden">
@@ -86,7 +83,7 @@ export function FeedPanel() {
   return (
     <aside className="card h-fit p-4 text-sm">
       <h3 className="flex items-center gap-2 font-semibold"><Rss size={15} />Calendar feed</h3>
-      <p className="mt-1 text-xs text-zinc-500">Subscribe in Google Calendar (Other calendars → From URL). Interviews get a 30-minute reminder. Google refreshes every few hours.</p>
+      <p className="mt-1 text-xs text-zinc-500">Subscribe in Google Calendar (Other calendars → From URL). Google refreshes every few hours.</p>
       {s?.active && !url && <p className="mt-3 text-xs">Active since {new Date(s.created_at!).toLocaleDateString()}{s.last_used_at ? `, last fetched ${ago(s.last_used_at)}` : ', not fetched yet'}.</p>}
       {url && (
         <div className="mt-3 rounded-lg bg-emerald-50 p-2">

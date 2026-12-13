@@ -42,6 +42,10 @@ run('companies', async ({ browser, errs, step }) => {
 
     // The ticket shows the company.
     await page.goto(`${BASE}/tickets/${tid}`)
+    // The contact column starts folded below 1536 px; open it from the rail.
+    const rail = page.locator('nav[aria-label="Ticket sidebar"] button[aria-label="Contact info"]')
+    await rail.waitFor()
+    if ((await rail.getAttribute('aria-pressed')) !== 'true') await rail.click()
     const box = page.locator('[data-testid=ticket-company]')
     await box.locator(`text=${name}`).waitFor()
     await page.screenshot({ path: path.join(STATE, 'companies-ticket.png') })

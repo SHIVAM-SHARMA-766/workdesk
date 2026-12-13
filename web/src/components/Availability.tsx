@@ -65,17 +65,17 @@ export function AvailabilityPanel({ away, until, note, agentId, who = 'you', nar
         </div>
       </div>
       <div className={`grid gap-3 ${narrow ? '' : 'sm:grid-cols-2'}`}>
-        <div>
+        <div className="min-w-0">
           <label className="label" htmlFor={`aw-until-${agentId ?? 'me'}`}>Or until</label>
           <div className="flex gap-2">
-            <input id={`aw-until-${agentId ?? 'me'}`} type="datetime-local" className="input py-1.5" value={custom} onChange={(e) => setCustom(e.target.value)} />
+            <input id={`aw-until-${agentId ?? 'me'}`} type="datetime-local" className="input min-w-0 py-1.5" value={custom} onChange={(e) => setCustom(e.target.value)} />
             <button type="button" className="btn-ghost border border-zinc-200" disabled={!custom || set.isPending} onClick={() => set.mutate({ away: true, until: new Date(custom), note: text })}>Set</button>
           </div>
         </div>
-        <div>
+        <div className="min-w-0">
           <label className="label" htmlFor={`aw-note-${agentId ?? 'me'}`}>Note <span className="font-normal text-zinc-400">(shown next to {self ? 'your' : 'their'} name while away)</span></label>
           <div className="flex gap-2">
-            <input id={`aw-note-${agentId ?? 'me'}`} className="input py-1.5" maxLength={120} placeholder="e.g. On leave, back Monday" value={text} onChange={(e) => setText(e.target.value)} />
+            <input id={`aw-note-${agentId ?? 'me'}`} className="input min-w-0 py-1.5" maxLength={120} placeholder="e.g. On leave, back Monday" value={text} onChange={(e) => setText(e.target.value)} />
             {away && text !== note && <button type="button" className="btn-ghost border border-zinc-200" disabled={set.isPending} onClick={() => set.mutate({ away: true, until: until ? new Date(until) : null, note: text })}>Save</button>}
           </div>
         </div>

@@ -45,7 +45,7 @@ export function MailboxesSection() {
                     </span>
                     <span className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-zinc-500">
                       {m.display_name && <span className="truncate">From “{m.display_name}”</span>}
-                      <span>{project ? `Into ${project.name}` : 'No default project'}</span>
+                      <span>{project ? `Into ${project.name}` : 'No default client'}</span>
                       <span>{m.last_sync_at ? <span title={fullTime(m.last_sync_at)}>Synced {ago(m.last_sync_at)}</span> : 'Not synced yet'}</span>
                       {m.ai_enabled && <span>AI on</span>}
                     </span>

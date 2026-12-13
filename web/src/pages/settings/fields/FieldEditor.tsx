@@ -48,7 +48,7 @@ export function FieldEditor() {
   if (!d.label.trim()) problems.push('Give the field a name.')
   if (hasChoices(d.kind) && cleanChoices.length === 0) problems.push('Add at least one choice.')
   if (dupes.length) problems.push(`“${dupes[0].label}” appears twice.`)
-  if (!d.allProjects && d.projects.length === 0) problems.push('Pick at least one project, or use all projects.')
+  if (!d.allProjects && d.projects.length === 0) problems.push('Pick at least one client, or use all clients.')
 
   const body = () => ({
     label: d.label.trim(), help: d.help.trim(), required_on_resolve: d.required, in_filters: d.filters,
@@ -175,10 +175,10 @@ export function FieldEditor() {
           )}
 
           <div>
-            <p className="label">Projects</p>
-            <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm" role="radiogroup" aria-label="Projects">
-              <label className="flex cursor-pointer items-center gap-1.5"><input type="radio" name="fd-projects" checked={d.allProjects} onChange={() => set({ allProjects: true })} />All projects</label>
-              <label className="flex cursor-pointer items-center gap-1.5"><input type="radio" name="fd-projects" checked={!d.allProjects} onChange={() => set({ allProjects: false })} />Only these projects</label>
+            <p className="label">Clients</p>
+            <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm" role="radiogroup" aria-label="Clients">
+              <label className="flex cursor-pointer items-center gap-1.5"><input type="radio" name="fd-projects" checked={d.allProjects} onChange={() => set({ allProjects: true })} />All clients</label>
+              <label className="flex cursor-pointer items-center gap-1.5"><input type="radio" name="fd-projects" checked={!d.allProjects} onChange={() => set({ allProjects: false })} />Only these clients</label>
             </div>
             {!d.allProjects && (
               <div className="mt-2 grid gap-1 rounded-lg border border-zinc-200 p-2 sm:grid-cols-2">
@@ -191,7 +191,7 @@ export function FieldEditor() {
                 ))}
               </div>
             )}
-            <p className="mt-1 text-xs text-zinc-500">The field shows only on tickets in these projects (clients).</p>
+            <p className="mt-1 text-xs text-zinc-500">The field shows only on tickets for these clients.</p>
           </div>
 
           <div className="space-y-2">

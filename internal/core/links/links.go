@@ -71,8 +71,8 @@ func (s *Service) For(ctx context.Context, typ string, id int64) ([]Link, error)
 			continue // outside the person's modules or scope
 		}
 		label, href, err := s.Entities.Resolve(ctx, l.Type, l.EntityID)
-		if errors.Is(err, entity.ErrNotFound) {
-			continue // dangling (record deleted)
+		if errors.Is(err, entity.ErrNotFound) || errors.Is(err, entity.ErrUnknownType) {
+			continue // dangling (record deleted, or its feature removed)
 		}
 		if err != nil {
 			return nil, err

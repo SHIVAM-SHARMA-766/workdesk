@@ -5,7 +5,7 @@
 // is a database-only user at @example.invalid with email off.
 const { execFileSync } = require('child_process')
 const path = require('path')
-const { BASE, STATE, signIn, api, run } = require('./lib.cjs')
+const { BASE, STATE, signIn, api, run, until } = require('./lib.cjs')
 
 const DB = process.env.WORKDESK_DATABASE_URL || 'postgres://workdesk:workdesk@127.0.0.1:55432/workdesk?sslmode=disable'
 const sql = (q) => execFileSync('psql', [DB, '-Atqc', q], { encoding: 'utf8' }).trim()
@@ -57,12 +57,12 @@ run('teams', async ({ browser, errs, step }) => {
     await page.goto(`${BASE}/tickets`)
     await page.click('button[aria-label="Change availability"]')
     await page.click('[role=group][aria-label=Availability] button:has-text("For 1 hour")')
-    await page.waitForFunction(() => fetch('/api/auth/me').then((r) => r.json()).then((j) => j.user.away))
+    await until(page, () => fetch('/api/auth/me').then((r) => r.json()).then((j) => j.user.away))
     await page.click('button[aria-label="Change availability"]')
     await page.waitForSelector('[role=group][aria-label=Availability] >> text=Away until')
     await page.screenshot({ path: path.join(STATE, 'teams-away.png') })
     await page.click('[role=group][aria-label=Availability] button:has-text("Available")')
-    await page.waitForFunction(() => fetch('/api/auth/me').then((r) => r.json()).then((j) => !j.user.away))
+    await until(page, () => fetch('/api/auth/me').then((r) => r.json()).then((j) => !j.user.away))
     step('sidebar sets away for an hour and back')
 
     // An admin marks the teammate away: pickers say so.
@@ -79,7 +79,7 @@ run('teams', async ({ browser, errs, step }) => {
     await box.waitFor()
     const was = await box.isChecked()
     await box.click()
-    await page.waitForFunction((want) => fetch('/api/notifications/events').then((r) => r.json()).then((j) => j.prefs?.ticket_new?.app === want), !was)
+    await until(page, (want) => fetch('/api/notifications/events').then((r) => r.json()).then((j) => j.prefs?.ticket_new?.app === want), !was)
     step('notification preferences save per event')
 
     // Mention the teammate in a private note.

@@ -43,6 +43,8 @@ type Service struct {
 	SessionTTL time.Duration
 	IdleTTL    time.Duration
 	Now        func() time.Time
+	// OffModules lists workspace-wide switched-off modules; nil means none.
+	OffModules func(context.Context) []string
 }
 
 type User struct {
@@ -51,6 +53,9 @@ type User struct {
 	Name        string   `json:"name"`
 	Role        string   `json:"role"`
 	Modules     []string `json:"modules"`
+	// Off: modules switched off for the whole workspace (not sent; the
+	// effective list already leaves them out).
+	Off         []string `json:"-"`
 	TOTPEnabled bool     `json:"totp_enabled"`
 	NotifyEmail bool     `json:"notify_email"`
 	// Away: not taking new work (round-robin skips them) until AwayUntil, or
@@ -251,6 +256,9 @@ func (s *Service) Lookup(ctx context.Context, token string) (*Session, error) {
 	}
 	if err != nil {
 		return nil, err
+	}
+	if s.OffModules != nil {
+		sess.User.Off = s.OffModules(ctx)
 	}
 	now := s.now()
 	if sess.User.Away && sess.User.AwayUntil != nil && !sess.User.AwayUntil.After(now) {

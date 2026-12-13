@@ -143,25 +143,22 @@ lands a box, migrate by restoring the latest backup there.
 ### 4.4 Knowledge Hub (Confluence/Notion-like)
 - Page tree (spaces → pages), CodeMirror Markdown editor with preview and autosave, optimistic concurrency (stale tabs get a conflict, never overwrite), `[[wiki-links]]` + backlinks, version history with restore.
 - Embeds: canvas boards, Mermaid blocks (rendered; one-click "open as canvas"), ticket/issue cards.
-- Templates: Runbook, Postmortem, ADR, Interview notes, Meeting notes.
+- Templates: Runbook, Postmortem, ADR, Meeting notes (Interview notes removed 2026-12-14).
 - **Daily log / journal**: one page per day, quick capture.
 - **Web clipper**: bookmarklet saves URL + readable text into an "Inbox" space.
 - **Read-only share links**: random token (only its hash stored), 1–90 day expiry, revocable, view count; rendered server-side (goldmark + bluemonday) under a strict CSP; links to private pages become plain text.
 
 ### 4.5 Canvas — see §6.
 
-### 4.6 CRM — Contacts & Interviews
+### 4.6 CRM — Contacts & Companies
 - Contacts, companies, interactions timeline (emails auto-attached by address, notes, calls, meetings).
-- **Applications pipeline**: Wishlist → Applied → Screening → Round N → Offer → Accepted/Rejected/Withdrawn (Kanban).
-- Per application: JD snapshot (text + source URL), **resume version sent** (file), recruiter contact, rounds with date/type/interviewer/outcome, follow-up reminder.
-- **Question bank** per company/round: question, my answer, better answer, topic tags.
-- **Offer comparison** table: CTC split, notice, location/remote, joining date, notes.
+- **Recruiting pipeline** (applications, interview rounds, résumé upload, question bank, offers): removed 2026-12-14 (product is a helpdesk). The tables (`applications`, `interview_rounds`, `questions`, `offers`) stay with their data and are still in data exports; nothing in the app reads them, except that a company still holding old applications cannot be deleted (they would cascade).
 - **Company domains** (`crm/domains.go`, migration 00036): `company_domains(domain PK, company_id)`; `companies.domain` is a readable list kept by the `company_domains_sync` trigger (search and cards use it). `cleanDomains` normalises and refuses bad and free-mail domains (≤20 per company); `setDomains` replaces the set, refuses one another company owns (409) and links contacts with no company whose address is in a new domain. SQL `company_for_email(addr)` gives the saved contact's company, else the longest matching domain (subdomains included); `ticketSelect` joins `companies` on it (ticket `company_id`, `company_name`) and the list filter `company=<id>|none` uses it.
-- **Calendar**: interviews + due dates; private ICS feed (secret URL) to subscribe from Google Calendar.
+- **Calendar**: task due dates; private ICS feed (secret URL) to subscribe from Google Calendar.
 
 ### 4.7 Growth
 - **Goals / skills tracker**: goal → milestones → linked KB pages/issues, progress.
-- **Weekly review**: auto-generated from the activity log (tickets closed, issues done, pages written, interviews, time logged) + AI narrative.
+- **Weekly review**: auto-generated from the activity log (tickets closed, issues done, pages written, time logged) + AI narrative.
 
 ## 5. AI (Gemini)
 
@@ -171,7 +168,6 @@ lands a box, migrate by restoring the latest backup there.
 | Draft reply (uses templates + KB context) | Helpdesk |
 | Ticket → KB article draft | Helpdesk → KB |
 | Semantic search & "related items" (embeddings in pgvector) | Core |
-| Interview prep from JD + question bank | CRM |
 | Weekly review narrative | Growth |
 | Text → diagram (prompt → Mermaid → canvas) | Canvas |
 
@@ -224,7 +220,7 @@ projects, issues(+reporter_id, epic_id, story_points), issue_checklists, issue_a
 spaces, pages, page_versions
 boards, board_pages(board_id, idx, scene jsonb), board_versions
 contacts, companies, interactions
-applications, interview_rounds, questions, offers
+applications, interview_rounds, questions, offers   -- recruiting, removed from the app 2026-12-14; data kept
 tickets(+merged_into_id, merged_at, cc_emails, status_id), ticket_statuses, data_exports, company_domains, messages(+merged_from_id, bcc_addrs), ticket_watchers, saved_views(+visibility), saved_view_teams
 tags, entity_tags, links, activity(+actor_id), reminders, automation_rules, automation_runs, scenarios, ticket_status_log
 files, time_entries, templates, goals, milestones

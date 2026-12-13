@@ -6,7 +6,7 @@
 const { execFileSync } = require('child_process')
 const crypto = require('crypto')
 const path = require('path')
-const { BASE, STATE, signIn, api, run, totp, freshWindow } = require('./lib.cjs')
+const { BASE, STATE, signIn, api, run, totp, freshWindow, until } = require('./lib.cjs')
 
 const DB = process.env.WORKDESK_DATABASE_URL || 'postgres://workdesk:workdesk@127.0.0.1:55432/workdesk?sslmode=disable'
 const sql = (q) => execFileSync('psql', [DB, '-Atqc', q], { encoding: 'utf8' }).trim()
@@ -56,6 +56,9 @@ run('watchers', async ({ browser, errs, step }) => {
     await owner.waitForSelector('div[aria-label=Watchers] >> text=Vera Viewer')
     await owner.selectOption('#prop-watcher', String(aid))
     await owner.waitForSelector('div[aria-label=Watchers] >> text=Arun Agent')
+    // Runs of changes fold into one line in the conversation: open them.
+    await owner.waitForSelector('button:has-text("changes ·"), p:has-text("Arun Agent added as a watcher")')
+    for (const b of await owner.locator('button:has-text("changes ·")').all()) await b.click()
     await owner.waitForSelector('text=Arun Agent added as a watcher')
     const arunNote = sql(`SELECT body FROM notifications WHERE user_id=${aid} AND kind='ticket_watch' ORDER BY id DESC LIMIT 1`)
     if (arunNote !== 'Added you as a watcher.') throw new Error('arun not told: ' + arunNote)
@@ -69,8 +72,7 @@ run('watchers', async ({ browser, errs, step }) => {
     await owner.click('button:has-text("Add note")')
     await owner.waitForSelector('text=Escalated to the network team')
     await owner.selectOption('#prop-status', 'pending')
-    await owner.click('section[aria-label=Properties] button:has-text("Update")')
-    await owner.waitForFunction(async (id) => (await (await fetch(`/api/tickets/${id}?peek=1`)).json()).ticket.status === 'pending', tid)
+    await until(owner, async (id) => (await (await fetch(`/api/tickets/${id}?peek=1`)).json()).ticket.status === 'pending', tid)
     await owner.screenshot({ path: path.join(STATE, 'watchers-owner.png') })
     await viewer.goto(`${BASE}/notifications`)
     await viewer.waitForSelector('text=Added a note: “Escalated to the network team”')

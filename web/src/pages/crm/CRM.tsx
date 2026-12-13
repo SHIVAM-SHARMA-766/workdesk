@@ -1,17 +1,13 @@
 import { NavLink, useParams } from 'react-router-dom'
 import { Calendar } from './Calendar'
-import { Offers } from './Offers'
 import { Companies, People } from './People'
-import { Pipeline } from './Pipeline'
-import { Questions } from './Questions'
 
 const TABS = [
-  { key: 'pipeline', label: 'Pipeline' }, { key: 'people', label: 'People' }, { key: 'companies', label: 'Companies' },
-  { key: 'questions', label: 'Question bank' }, { key: 'offers', label: 'Offers' }, { key: 'calendar', label: 'Calendar' },
+  { key: 'people', label: 'People' }, { key: 'companies', label: 'Companies' }, { key: 'calendar', label: 'Calendar' },
 ]
 
 export function CRM() {
-  const { tab = 'pipeline' } = useParams()
+  const { tab = 'people' } = useParams()
   return (
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-1 overflow-x-auto border-b border-zinc-200 px-3 pt-2 md:px-6 md:pt-3">
@@ -24,11 +20,8 @@ export function CRM() {
         ))}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {tab === 'pipeline' && <Pipeline />}
         {tab === 'people' && <People />}
         {tab === 'companies' && <Companies />}
-        {tab === 'questions' && <Questions />}
-        {tab === 'offers' && <Offers />}
         {tab === 'calendar' && <Calendar />}
       </div>
     </div>

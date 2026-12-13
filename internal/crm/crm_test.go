@@ -3,7 +3,6 @@ package crm
 import (
 	"context"
 	"errors"
-	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -52,8 +51,8 @@ func TestCRM(t *testing.T) {
 	svc := &Service{DB: pool, Files: &files.Store{Dir: t.TempDir()}, Mail: fakeMail{}, Due: fakeDue{}, PublicURL: "https://desk.example", Now: func() time.Time { return clock }}
 
 	// Empty state must serialise as [] (the UI calls .find on it).
-	if up, err := svc.Upcoming(ctx); err != nil || up == nil {
-		t.Fatalf("empty upcoming must be non-nil: %v %v", up, err)
+	if ev, err := (&Service{DB: pool}).Events(ctx, clock, clock.AddDate(0, 0, 30)); err != nil || ev == nil {
+		t.Fatalf("empty events must be non-nil: %v %v", ev, err)
 	}
 
 	// Companies and contacts.
@@ -105,89 +104,14 @@ func TestCRM(t *testing.T) {
 		t.Fatalf("timeline: %+v %v", cd, err)
 	}
 
-	// Applications and the pipeline.
-	app, err := svc.CreateApp(ctx, AppInput{CompanyName: sp("acme"), Role: sp("DevOps Engineer"), Status: sp("applied"), RecruiterContactID: &priya.ID})
-	if err != nil || app.CompanyName != "Acme" || app.AppliedAt == nil || *app.AppliedAt != "2026-12-09" || app.RecruiterName != "Priya Nair" {
-		t.Fatalf("create app: %+v %v", app, err)
+	// Company detail: contacts and the merged timeline.
+	acme := *priya.CompanyID
+	if _, err := svc.AddInteraction(ctx, InteractionInput{CompanyID: &acme, Kind: "note", Body: "Met at a meetup"}); err != nil {
+		t.Fatal(err)
 	}
-	wish, _ := svc.CreateApp(ctx, AppInput{CompanyID: &acmeless.ID, Role: sp("SRE")})
-	if wish.Status != "wishlist" || wish.AppliedAt != nil {
-		t.Fatalf("wishlist app: %+v", wish)
-	}
-	if _, err := svc.CreateApp(ctx, AppInput{Role: sp("x")}); !errors.Is(err, ErrInvalid) {
-		t.Fatalf("app without company: %v", err)
-	}
-	if _, err := svc.CreateApp(ctx, AppInput{CompanyName: sp("Acme"), Role: sp("x"), URL: sp("javascript:alert(1)")}); !errors.Is(err, ErrInvalid) {
-		t.Fatalf("bad url: %v", err)
-	}
-	moved, err := svc.Move(ctx, wish.ID, MoveInput{Status: "applied", BeforeID: app.ID})
-	if err != nil || moved.Status != "applied" || moved.AppliedAt == nil || moved.Position >= app.Position {
-		t.Fatalf("move: %+v %v", moved, err)
-	}
-
-	// A scheduled round moves the application to interviewing.
-	// "Next round" is judged by the database's now(), so schedule from real time.
-	when := time.Now().UTC().Truncate(time.Hour).Add(26 * time.Hour)
-	r1, err := svc.AddRound(ctx, app.ID, RoundInput{Kind: sp("system_design"), ScheduledAt: &when, Interviewers: sp("Amit, Sara"), Location: sp("https://meet.example/abc")})
-	if err != nil || r1.Name != "Round 1" {
-		t.Fatalf("round: %+v %v", r1, err)
-	}
-	if c, _ := svc.card(ctx, app.ID); c.Status != "interviewing" || c.NextRoundAt == nil || c.Rounds != 1 {
-		t.Fatalf("after round: %+v", c)
-	}
-	if _, err := svc.AddRound(ctx, app.ID, RoundInput{Kind: sp("karaoke")}); !errors.Is(err, ErrInvalid) {
-		t.Fatalf("bad round kind: %v", err)
-	}
-
-	// Offer moves to "offer"; comparison computes first-year totals.
-	off, err := svc.SaveOffer(ctx, app.ID, OfferInput{Base: 2400000, Variable: 240000, JoiningBonus: 100000, WorkMode: "hybrid", Deadline: "2026-12-15"})
-	if err != nil || off.FirstYear != 2740000 || off.Status != "offer" || off.Currency != "INR" {
-		t.Fatalf("offer: %+v %v", off, err)
-	}
-	if _, err := svc.SaveOffer(ctx, app.ID, OfferInput{Base: -1}); !errors.Is(err, ErrInvalid) {
-		t.Fatalf("negative offer: %v", err)
-	}
-	// Closing stamps closed_at.
-	if c, _ := svc.UpdateApp(ctx, wish.ID, AppInput{Status: sp("rejected")}); c.Status != "rejected" {
-		t.Fatalf("reject: %+v", c)
-	}
-	var closed bool
-	pool.QueryRow(ctx, `SELECT closed_at IS NOT NULL FROM applications WHERE id=$1`, wish.ID).Scan(&closed)
-	if !closed {
-		t.Fatal("closed_at not set")
-	}
-
-	// Question bank.
-	q1, err := svc.SaveQuestion(ctx, 0, QuestionInput{ApplicationID: &app.ID, RoundID: &r1.ID, Topic: sp("Kubernetes"), Question: sp("How does a Deployment roll back?"), Confidence: new(int)})
-	if err != nil || q1.CompanyName != "Acme" {
-		t.Fatalf("question: %+v %v", q1, err)
-	}
-	svc.SaveQuestion(ctx, 0, QuestionInput{Topic: sp("Terraform"), Question: sp("Explain state locking"), MyAnswer: sp("DynamoDB lock table")})
-	if qs, _ := svc.Questions(ctx, QuestionFilter{Query: "rollb"}); len(qs) != 0 {
-		t.Fatalf("prefix should not match mid-word: %d", len(qs))
-	}
-	if qs, _ := svc.Questions(ctx, QuestionFilter{Query: "deploy"}); len(qs) != 1 {
-		t.Fatalf("question search: %d", len(qs))
-	}
-	if ts, _ := svc.Topics(ctx); len(ts) != 2 {
-		t.Fatalf("topics: %v", ts)
-	}
-	if bad := 9; true {
-		if _, err := svc.SaveQuestion(ctx, q1.ID, QuestionInput{Confidence: &bad}); !errors.Is(err, ErrInvalid) {
-			t.Fatalf("confidence bound: %v", err)
-		}
-	}
-	d, err := svc.AppDetail(ctx, app.ID)
-	if err != nil || len(d.Rounds) != 1 || d.Offer == nil || len(d.Questions) != 1 || len(d.Timeline) != 2 {
-		t.Fatalf("app detail: rounds=%d offer=%v q=%d timeline=%d err=%v", len(d.Rounds), d.Offer != nil, len(d.Questions), len(d.Timeline), err)
-	}
-
-	// Follow-up overdue shows up in Upcoming.
-	past := clock.Add(-48 * time.Hour)
-	svc.UpdateApp(ctx, app.ID, AppInput{FollowUpAt: &past})
-	up, _ := svc.Upcoming(ctx)
-	if len(up) < 2 || !strings.Contains(up[0].Title, "overdue") {
-		t.Fatalf("upcoming: %+v", up)
+	co, err := svc.CompanyDetail(ctx, acme)
+	if err != nil || len(co.Contacts) != 1 || co.Company.Contacts != 1 || len(co.Timeline) != 2 {
+		t.Fatalf("company detail: %+v %v", co, err)
 	}
 
 	// Calendar + ICS.
@@ -196,19 +120,19 @@ func TestCRM(t *testing.T) {
 	for _, e := range ev {
 		kinds[e.Kind]++
 	}
-	if err != nil || kinds["interview"] != 1 || kinds["offer_deadline"] != 1 || kinds["due"] != 1 {
+	if err != nil || len(ev) != 1 || kinds["due"] != 1 {
 		t.Fatalf("events: %v %v", kinds, err)
 	}
-	ics := svc.ICS(ev, clock)
+	long := Event{UID: "x", Title: strings.Repeat("Ünïcode, title; ", 12), Start: clock, End: clock.Add(time.Hour), Where: "Room 1", Href: "/x"}
+	ics := svc.ICS(append(ev, long), clock)
 	for _, line := range strings.Split(strings.TrimSuffix(ics, "\r\n"), "\r\n") {
 		if len(line) > 75 {
 			t.Fatalf("unfolded line (%d): %q", len(line), line)
 		}
 	}
 	unfolded := strings.ReplaceAll(ics, "\r\n ", "")
-	if !strings.Contains(unfolded, `SUMMARY:Interview: Acme\, DevOps Engineer (Round 1) with Amit\, Sara`) ||
-		!strings.Contains(unfolded, "DTSTART:"+when.Format("20060102T150405Z")) || !strings.Contains(unfolded, "DTSTART;VALUE=DATE:20261215") ||
-		!strings.Contains(unfolded, "TRIGGER:-PT30M") || !strings.HasPrefix(ics, "BEGIN:VCALENDAR\r\n") {
+	if !strings.Contains(unfolded, "SUMMARY:Due: JH-2 Update CV") || !strings.Contains(unfolded, "DTSTART;VALUE=DATE:20261210") ||
+		!strings.Contains(unfolded, "URL:https://desk.example/boards/1?issue=9") || !strings.HasPrefix(ics, "BEGIN:VCALENDAR\r\n") {
 		t.Fatalf("ics:\n%s", unfolded)
 	}
 	get := func(path string) *httptest.ResponseRecorder {
@@ -241,36 +165,29 @@ func TestCRM(t *testing.T) {
 		t.Fatal("revoked feed still works")
 	}
 
-	// Resume upload and raw-upload guard.
-	if err := svc.PutResume(ctx, app.ID, "text/html", "x.html", strings.NewReader("<script>")); !errors.Is(err, ErrInvalid) {
-		t.Fatalf("html resume: %v", err)
-	}
-	if err := svc.PutResume(ctx, app.ID, "application/pdf", "../../etc/Shivam CV.pdf", strings.NewReader("%PDF-1.7")); err != nil {
-		t.Fatal(err)
-	}
-	if _, name, _ := svc.Resume(ctx, app.ID); name != "resume.pdf" {
-		t.Fatalf("path-like name should be replaced: %q", name)
-	}
-	for path, want := range map[string]bool{"/api/applications/5/resume": true, "/api/applications/5/resume/x": false, "/api/drawings/5/files/a": false} {
-		r := httptest.NewRequest(http.MethodPut, path, nil)
-		r.Header.Set("Content-Type", "application/pdf")
-		if IsRawUpload(r) != want {
-			t.Errorf("IsRawUpload(%s) != %v", path, want)
-		}
-	}
-
 	// Search and resolvers.
 	res, err := svc.Search(ctx, "priya", 10)
 	if err != nil || len(res) == 0 || res[0].Type != "contact" {
 		t.Fatalf("search: %+v %v", res, err)
 	}
-	if res, _ := svc.Search(ctx, "locking", 10); len(res) != 1 || res[0].Type != "question" {
-		t.Fatalf("question search: %+v", res)
+	if res, _ := svc.Search(ctx, "acme", 10); len(res) == 0 {
+		t.Fatal("company search found nothing")
 	}
-	if l, href, err := svc.ResolveApplication(ctx, app.ID); err != nil || l != "Acme: DevOps Engineer" || !strings.Contains(href, "app=") {
+	if l, href, err := svc.ResolveCompany(ctx, acme); err != nil || l != "Acme" || !strings.Contains(href, "company=") {
 		t.Fatalf("resolve: %s %s %v", l, href, err)
 	}
+	if _, _, err := svc.ResolveContact(ctx, 999999); !errors.Is(err, entity.ErrNotFound) {
+		t.Fatalf("resolve missing contact: %v", err)
+	}
+
+	// Companies delete, unless old job-application records still hang off them.
+	if _, err := pool.Exec(ctx, `INSERT INTO applications (company_id, role) VALUES ($1, 'SRE')`, acmeless.ID); err != nil {
+		t.Fatal(err)
+	}
 	if err := svc.DeleteCompany(ctx, acmeless.ID); !errors.Is(err, ErrConflict) {
-		t.Fatalf("company with applications deleted: %v", err)
+		t.Fatalf("company with archived applications deleted: %v", err)
+	}
+	if err := svc.DeleteCompany(ctx, acme); err != nil {
+		t.Fatalf("delete company: %v", err)
 	}
 }

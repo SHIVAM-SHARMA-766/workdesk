@@ -46,7 +46,6 @@ run('statuses', async ({ browser, errs, step }) => {
     // Put the ticket in it from its properties.
     await page.goto(`${BASE}/tickets/${tid}`)
     await page.selectOption('#prop-status', `s${sid}`)
-    await page.click('button:text-is("Update")')
     await page.waitForSelector(`h1 + div >> text=${name}`)
     const d = (await api(page, 'GET', `/api/tickets/${tid}?peek=1`)).body.ticket
     if (d.status !== 'open' || d.status_id !== sid || d.status_name !== name || !d.sla_paused) throw new Error('ticket ' + JSON.stringify({ s: d.status, id: d.status_id, n: d.status_name, p: d.sla_paused }))
@@ -55,7 +54,7 @@ run('statuses', async ({ browser, errs, step }) => {
 
     // The list shows it and filters by it.
     await page.goto(`${BASE}/tickets?view=all&status=s${sid}`)
-    await page.waitForSelector(`li[data-ticket="${tid}"] span:text-is("${name}")`)
+    await page.waitForSelector(`li[data-ticket="${tid}"] label span:text-is("${name}")`)
     await page.waitForSelector(`text=Status: ${name}`)
     const plain = (await api(page, 'GET', `/api/tickets?view=all&status=open&q=E2E%20status%20${tag}`)).body.items
     if (plain.some((t) => t.id === tid)) throw new Error('plain Open filter found a ticket in a custom status')

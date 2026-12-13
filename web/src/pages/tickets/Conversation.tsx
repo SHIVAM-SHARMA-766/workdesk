@@ -40,8 +40,8 @@ function NoticeCard({ m }: { m: Message }) {
           <MailCheck size={14} className="text-emerald-600" />
           <span className="font-medium text-zinc-800">Automatic email sent</span>
           <span className="text-zinc-500">to {to}</span>
-          <span className="text-zinc-400">·</span><When iso={m.sent_at} />
-          <span className="ml-auto flex items-center gap-1 text-xs text-zinc-500">{open ? 'Hide' : 'Show email'}<ChevronDown size={13} className={open ? 'rotate-180' : ''} /></span>
+          <span className="order-last ml-auto pl-2"><When iso={m.sent_at} /></span>
+          <span className="order-last flex items-center gap-1 pl-3 text-xs text-zinc-500">{open ? 'Hide' : 'Show email'}<ChevronDown size={13} className={open ? 'rotate-180' : ''} /></span>
         </button>
         {open && (
           <div className="border-t border-zinc-100 px-4 py-3 text-sm">
@@ -72,7 +72,7 @@ function BounceCard({ m }: { m: Message }) {
             <span className={`font-semibold ${hard ? 'text-red-700' : 'text-amber-800'}`}>{hard ? 'Delivery failed' : 'Delivery delayed'}</span>
             <span className="text-zinc-700">to <b className="font-medium">{who}</b></span>
             {b?.status && <span className="rounded bg-white px-1.5 font-mono text-[10px] text-zinc-500 ring-1 ring-zinc-200">{b.status}</span>}
-            <span className="text-zinc-400">·</span><When iso={m.sent_at} />
+            <span className="order-last ml-auto pl-2"><When iso={m.sent_at} /></span>
           </p>
           {b?.reason && <p className="mt-1 text-sm text-zinc-700">{b.reason}</p>}
           <p className="mt-1.5 text-xs text-zinc-500">
@@ -92,8 +92,14 @@ function BounceCard({ m }: { m: Message }) {
 
 // "17 hours ago (Tue, 8 Dec 2026, 5:17 PM)"
 function When({ iso }: { iso: string }) {
-  const full = new Date(iso).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })
-  return <time dateTime={iso} className="text-xs italic text-zinc-500">{ago(iso)} ({full})</time>
+  const d = new Date(iso)
+  const full = d.toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })
+  const short = d.toLocaleString(undefined, { day: 'numeric', month: 'short', ...(d.getFullYear() !== new Date().getFullYear() && { year: 'numeric' }), hour: 'numeric', minute: '2-digit' })
+  return (
+    <time dateTime={iso} title={full} className="whitespace-nowrap text-xs text-zinc-500">
+      {ago(iso)}<span className="hidden text-zinc-400 sm:inline"> · {short}</span>
+    </time>
+  )
 }
 
 function Avatar({ name, email, tone }: { name: string; email: string; tone: 'in' | 'out' | 'note' }) {
@@ -109,7 +115,7 @@ function NoteCard({ m }: { m: Message }) {
         <p className="mb-1.5 flex flex-wrap items-center gap-x-1.5 text-sm">
           <StickyNote size={13} className="text-amber-600" /><span className="font-medium text-amber-800">Private note</span>
           {m.author_name ? <span className="text-zinc-600">by {m.author_name}</span> : m.from_name && <span className="inline-flex items-center gap-1 text-zinc-600"><Zap size={11} className="text-amber-500" />{m.from_name}</span>}
-          <span className="text-zinc-400">·</span><When iso={m.sent_at} />
+          <span className="order-last ml-auto pl-2"><When iso={m.sent_at} /></span>
           {m.merged_from_id != null && <span className="rounded bg-sky-50 px-1.5 text-[10px] font-medium text-sky-700" title="Moved here when that ticket was merged into this one">from #{m.merged_from_id}</span>}
           {m.from_issue_key && (
             <Link to={m.from_issue_url} className="ml-auto inline-flex items-center gap-1 rounded bg-white px-1.5 py-0.5 text-[11px] font-medium text-brand-700 ring-1 ring-amber-200 hover:underline"
@@ -153,8 +159,8 @@ function MailCard({ m, first, onForward }: { m: Message; first?: boolean; onForw
             {out && m.author_name && <span className="text-zinc-500">(sent by {m.author_name})</span>}
             {m.auto_submitted && <span className="rounded bg-zinc-100 px-1.5 text-[10px] text-zinc-500">automated</span>}
             {m.merged_from_id != null && <span className="rounded bg-sky-50 px-1.5 text-[10px] font-medium text-sky-700" title="Moved here when that ticket was merged into this one">from #{m.merged_from_id}</span>}
-            <span className="text-zinc-400">·</span><When iso={m.sent_at} />
-            {onForward && <button className="ml-auto rounded p-1 text-zinc-400 hover:bg-zinc-100 hover:text-brand-700" onClick={() => onForward(m.id)} aria-label="Forward this email" title="Forward this email"><Forward size={14} /></button>}
+            <span className="ml-auto flex items-center gap-1 pl-2"><When iso={m.sent_at} />
+            {onForward && <button className="rounded p-1 text-zinc-400 hover:bg-zinc-100 hover:text-brand-700" onClick={() => onForward(m.id)} aria-label="Forward this email" title="Forward this email"><Forward size={14} /></button>}</span>
           </p>
           <Recipients label="To" list={m.to} />
           <Recipients label="Cc" list={m.cc} />

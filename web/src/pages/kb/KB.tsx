@@ -5,9 +5,11 @@ import { Link, Outlet, useLocation, useNavigate, useParams, useSearchParams } fr
 import { FormError } from '../../auth/AuthLayout'
 import { get, post } from '../../lib/api'
 import type { KBPage, KBPageDetail, KBSpace, KBTreeNode } from '../../lib/types'
+import { useAccess } from '../../lib/access'
 import { NewPageDialog } from './KBDialogs'
 
 export function KBLayout() {
+  const { can } = useAccess()
   const { id } = useParams()
   const pageId = Number(id) || null
   const spaces = useQuery({ queryKey: ['kb-spaces'], queryFn: () => get<{ items: KBSpace[] }>('/api/kb/spaces') })
@@ -32,14 +34,14 @@ export function KBLayout() {
       {/* Phone toolbar */}
       <div className="flex items-center gap-1 border-b border-zinc-200 px-2 py-1.5 md:hidden">
         <button className="btn-ghost py-1" onClick={() => setTreeOpen(true)}><ListTree size={15} />Pages</button>
-        <button className="btn-ghost py-1" onClick={() => today.mutate()}><CalendarDays size={15} />Today</button>
+        {can('journal') && <button className="btn-ghost py-1" onClick={() => today.mutate()}><CalendarDays size={15} />Today</button>}
         <button className="btn-ghost ml-auto py-1" onClick={() => notes && setNewPage({ spaceId: activeSpace ?? notes.id })}><FilePlus2 size={15} />New</button>
       </div>
       {treeOpen && <div className="fixed inset-0 z-40 bg-black/40 md:hidden" onClick={() => setTreeOpen(false)} />}
       <aside className={`${treeOpen ? 'fixed inset-y-0 left-0 z-50 flex w-80 max-w-[85vw] shadow-2xl' : 'hidden'} shrink-0 flex-col border-r border-zinc-200 bg-white md:static md:z-auto md:flex md:w-64 md:max-w-none md:bg-white/50 md:shadow-none`}>
         <div className="flex gap-1 p-2 pt-[max(0.5rem,env(safe-area-inset-top))] md:pt-2">
           <button className="btn-primary flex-1 py-1.5" onClick={() => notes && setNewPage({ spaceId: activeSpace ?? notes.id })}><FilePlus2 size={14} />New page</button>
-          <button className="btn-ghost py-1.5" title="Today's log" onClick={() => today.mutate()}><CalendarDays size={15} />Today</button>
+          {can('journal') && <button className="btn-ghost py-1.5" title="Today's log" onClick={() => today.mutate()}><CalendarDays size={15} />Today</button>}
         </div>
         <div className="flex-1 overflow-y-auto px-2 pb-4">
           {spaces.data?.items.map((s) => (

@@ -47,7 +47,7 @@ run('sla', async ({ browser, errs, step }) => {
     await page.waitForSelector('[data-policy] >> text=Default SLA')
     await page.click('a:has-text("New policy")')
     await page.fill('#sp-name', `E2E Acme ${tag}`)
-    await page.check(`input[aria-label="Projects: ${proj.name}"]`)
+    await page.check(`input[aria-label="Clients: ${proj.name}"]`)
     await page.fill('input[aria-label="Normal first response"]', '2')
     await page.selectOption('select[aria-label="Normal first response unit"]', 'h')
     await page.fill('input[aria-label="Normal resolution"]', '3')

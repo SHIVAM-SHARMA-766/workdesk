@@ -4,7 +4,7 @@
 const { execFileSync } = require('child_process')
 const crypto = require('crypto')
 const path = require('path')
-const { BASE, STATE, signIn, api, run, totp, freshWindow } = require('./lib.cjs')
+const { BASE, STATE, signIn, api, run, totp, freshWindow, until } = require('./lib.cjs')
 
 const DB = process.env.WORKDESK_DATABASE_URL || 'postgres://workdesk:workdesk@127.0.0.1:55432/workdesk?sslmode=disable'
 const sql = (q) => execFileSync('psql', [DB, '-Atqc', q], { encoding: 'utf8' }).trim()
@@ -42,11 +42,10 @@ run('assign', async ({ browser, errs, step }) => {
     await owner.goto(`${BASE}/tickets/${t.id}`)
     await owner.waitForSelector('#prop-agent')
     await owner.selectOption('#prop-agent', String(id))
-    await owner.waitForSelector('text=1 unsaved change')
-    await owner.click('section[aria-label=Properties] button:has-text("Update")')
+    // Properties save by themselves.
     // Wait for the server, not for text on the page.
-    await owner.waitForFunction(async ([tid, uid]) => (await (await fetch(`/api/tickets/${tid}?peek=1`)).json()).ticket.assignee_id === uid, [t.id, id])
-    await owner.waitForSelector('section[aria-label=Properties] [role=status]:has-text("Updated")')
+    await until(owner, async ([tid, uid]) => (await (await fetch(`/api/tickets/${tid}?peek=1`)).json()).ticket.assignee_id === uid, [t.id, id])
+    await owner.waitForSelector('section[aria-label=Properties] [role=status]:has-text("Saved")')
     await owner.screenshot({ path: path.join(STATE, 'assign-ticket.png') })
     step(`owner assigned ticket #${t.id} from the Agent field`)
 
@@ -57,7 +56,7 @@ run('assign', async ({ browser, errs, step }) => {
     await owner.goto(`${BASE}/boards/${board.id}?issue=${issue.id}`)
     await owner.waitForURL(/\/tasks\//)
     await owner.selectOption('#f-assignee', String(id))
-    await owner.waitForFunction(async ([iid, uid]) => (await (await fetch('/api/issues/' + iid)).json()).issue?.assignee_id === uid
+    await until(owner, async ([iid, uid]) => (await (await fetch('/api/issues/' + iid)).json()).issue?.assignee_id === uid
       || (await (await fetch('/api/issues/' + iid)).json()).assignee_id === uid, [issue.id, id])
     step(`owner assigned task ${issue.key} on its page`)
 
@@ -67,7 +66,7 @@ run('assign', async ({ browser, errs, step }) => {
     if (unread !== 2) throw new Error('unread count ' + unread + ': ' + JSON.stringify((await api(agent, 'GET', '/api/notifications')).body.items.map((n) => n.title)))
     await agent.waitForSelector('a[aria-label="Notifications, 2 unread"] >> visible=true')
     await agent.waitForSelector(`section[aria-label="Assigned to me"] a[href="/tickets/${t.id}"]`)
-    await agent.waitForSelector('section[aria-label="Assigned to me"] >> text=E2E assign task')
+    await agent.waitForSelector('section[aria-label="My tasks"] >> text=E2E assign task')
     await agent.screenshot({ path: path.join(STATE, 'assign-myday.png') })
     await agent.click('a[aria-label="Notifications, 2 unread"] >> visible=true')
     await agent.waitForSelector(`text=#${t.id}`)

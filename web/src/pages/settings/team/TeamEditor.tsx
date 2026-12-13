@@ -130,11 +130,11 @@ export function TeamEditor() {
             {d.lead !== 0 && <button type="button" className="text-xs text-zinc-500 hover:text-zinc-800" onClick={() => set({ lead: 0 })}>Remove the lead</button>}
           </Section>
 
-          <Section title="Covers" hint="Tickets in any picked project, or in any picked group, belong to this team. Pick groups to narrow a team to one queue inside a project.">
+          <Section title="Covers" hint="Tickets for any picked client, or in any picked group, belong to this team. Pick groups to narrow a team to one queue inside a client.">
             <div className="grid gap-4 md:grid-cols-2">
               <div>
-                <p className="label">Projects</p>
-                <div className="max-h-64 space-y-0.5 overflow-y-auto rounded-lg border border-zinc-200 p-2" role="group" aria-label="Projects">
+                <p className="label">Clients</p>
+                <div className="max-h-64 space-y-0.5 overflow-y-auto rounded-lg border border-zinc-200 p-2" role="group" aria-label="Clients">
                   {(projects.data?.items ?? []).map((p) => (
                     <label key={p.project_id} className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-sm hover:bg-zinc-50">
                       <input type="checkbox" checked={d.projects.includes(p.project_id)} onChange={() => set({ projects: toggle(d.projects, p.project_id) })} aria-label={`Project: ${p.name}`} />

@@ -3,7 +3,7 @@ import {
   Activity, ArrowLeft, Bell, BookOpen, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CornerUpLeft, Eye, Forward, KanbanSquare, Mail, MailMinus,
   Merge, MailOpen, MoreVertical, PanelLeftOpen, PanelRightClose, PanelRightOpen, RotateCcw, ShieldOff, StickyNote, Wand2, X, Zap,
 } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { FormError } from '../../auth/AuthLayout'
 import { ConfirmButton } from '../../components/ConfirmButton'
@@ -14,7 +14,7 @@ import type { KBSpace, Priority, Project, Scenario, Tag, Teammate, Ticket, Ticke
 import { Composer, loadDraft, type ComposeMode } from './Composer'
 import { PresenceBar, usePresence, type PresenceState } from './Presence'
 import { MessageCard, snoozeOptions } from './Conversation'
-import { Popover, PRIORITIES, PRIORITY_DOT, PRIORITY_LABEL, ProjectChip, STATUS_LABEL, StatusPill, statusChoices, statusKeyOf, useCustomStatuses, useGroups, useProjectCounts, VIEW_LABEL } from './shared'
+import { Popover, PRIORITIES, PRIORITY_DOT, PRIORITY_LABEL, ProjectChip, STATUS_LABEL, StatusPill, statusChoices, statusKeyOf, useCustomStatuses, useGroups, useProjectCounts, useSingleProject, VIEW_LABEL } from './shared'
 import { TicketContext } from './TicketContext'
 import { TicketTasks } from './TicketTasks'
 import { TagPicker } from './TagPicker'
@@ -27,9 +27,8 @@ import { ScenarioMenu } from './Scenarios'
 
 const TAB_LABEL: Record<string, string> = { updates: 'Updates', promotions: 'Promotions', social: 'Social', forums: 'Forums' }
 
-// The editable properties. Changes are staged in the panel and saved
-// together with Update (Freshdesk-style), so a half-made change never
-// reaches the ticket, its activity log or its SLA.
+// The editable properties. Each change saves by itself a moment after it is
+// made (a quick run of edits goes out as one request), like the list rows.
 interface Props { status: string; // a built-in status or s<id> for a custom one
   priority: Priority; project_id: number | null; group_id: number | null; tags: number[]; assignee_id: number | null; fields: Record<string, unknown> }
 const propsOf = (t: Ticket): Props => ({
@@ -80,6 +79,7 @@ export function TicketPage() {
   const detail = useQuery({ queryKey: ['ticket', id], queryFn: () => get<TicketDetail>(`/api/tickets/${id}`), enabled: id > 0 })
   const tags = useQuery({ queryKey: ['tags'], queryFn: () => get<{ items: Tag[] }>('/api/tags') })
   const projectCounts = useProjectCounts()
+  const singleProject = useSingleProject()
   const groups = useGroups()
   const activity = useQuery({
     queryKey: ['ticket-activity', id],
@@ -130,25 +130,31 @@ export function TicketPage() {
     const tm = setTimeout(() => setSavedAt(0), 2500)
     return () => clearTimeout(tm)
   }, [savedAt])
+  // The edits a save sent: only those are cleared when it succeeds, so a
+  // change made while it was in flight goes out next.
   const save = useMutation({
-    mutationFn: () => applyEdits(),
-    onSuccess: () => { setEdits(null); setSavedAt(Date.now()); setNeedFields(false); refresh() },
+    mutationFn: async () => { const sent = edits; await applyEdits(); return sent },
+    onSuccess: (sent) => { setEdits((cur) => (cur === sent ? null : cur)); setSavedAt(Date.now()); setNeedFields(false); refresh() },
     onError: (e) => { if (e instanceof ApiError && e.code === 'required_fields') setNeedFields(true) },
     onSettled: () => refresh(),
   })
+  // Autosave. A failed save is not retried until something changes again.
+  const attempted = useRef<typeof edits>(null)
+  useEffect(() => {
+    if (!dirty || save.isPending || (save.isError && attempted.current === edits)) return
+    const tm = setTimeout(() => { attempted.current = edits; save.mutate() }, 400)
+    return () => clearTimeout(tm)
+  }, [edits, dirty, save.isPending]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // ---- leaving with unsaved changes ----
-  // Navigation started from this page waits for a decision shown in the
-  // properties panel; closing or reloading the tab gets the browser's check.
-  const [blocked, setBlocked] = useState<{ id: number; run: () => void } | null>(null)
-  const pendingLeave = blocked?.id === id ? blocked : null
+  // ---- leaving while a change is still being saved ----
+  // Navigation started from this page saves first; if that fails the page
+  // stays with the error shown. Closing the tab gets the browser's check.
   const [tab, setTab] = useState<'conversation' | 'details'>('conversation')
   const [panel, setPanel] = useState(() => localStorage.getItem('wd.ticket.panel') !== '0')
   const togglePanel = () => setPanel((v) => { localStorage.setItem('wd.ticket.panel', v ? '0' : '1'); return !v })
   const leave = (run: () => void) => {
     if (!dirty) { run(); return }
-    setBlocked({ id, run })
-    setPanel(true); setTab('details')
+    save.mutate(undefined, { onSuccess: run, onError: () => { setPanel(true); setTab('details') } })
   }
   useEffect(() => {
     if (!dirty) return
@@ -246,10 +252,11 @@ export function TicketPage() {
   const stopCompose = () => setCompose({ id, mode: null })
 
   const [showActivity, setShowActivity] = useState(() => localStorage.getItem('wd.ticket.activity') !== '0')
+  const [openRuns, setOpenRuns] = useState<Set<number>>(new Set())
   const [expandAll, setExpandAll] = useState<number | null>(null)
 
   // Keys: r reply, n note, e resolve, j/k next/previous, Esc back,
-  // Ctrl+S update properties.
+  // Ctrl+S saves a pending property change now.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
@@ -288,7 +295,8 @@ export function TicketPage() {
   const allTags = tags.data?.items ?? []
 
   // ---- properties column ----
-  const mark = (k: keyof Props) => changed.has(k)
+  // Only a change that failed to save is marked; others are on their way.
+  const mark = (k: keyof Props) => save.isError && changed.has(k)
   const allFields = fieldsQ.data ?? []
   const typeField = allFields.find((f) => f.system_key === 'type')
   const customFields = allFields.filter((f) => !f.system_key && appliesTo(f, eff.project_id))
@@ -317,9 +325,11 @@ export function TicketPage() {
           <div className="flex items-center justify-between gap-2">
             <p className="text-lg font-semibold">{t.status_name || STATUS_LABEL[t.status]}</p>
             <span className="ml-auto" />
-            {dirty
-              ? <span className="text-xs font-medium text-amber-700">{changed.size} unsaved change{changed.size === 1 ? '' : 's'}</span>
-              : savedAt ? <span className="flex items-center gap-1 text-xs font-medium text-emerald-700" role="status"><Check size={12} />Updated</span> : null}
+            <span className="text-xs font-medium" role="status">
+              {save.isError && dirty ? <span className="text-red-700">Not saved</span>
+                : dirty || save.isPending ? <span className="text-zinc-500">Saving…</span>
+                : savedAt ? <span className="flex items-center gap-1 text-emerald-700"><Check size={12} />Saved</span> : null}
+            </span>
             <button className="btn-ghost hidden p-1 lg:flex" onClick={togglePanel} aria-label="Hide ticket fields" title="Hide ticket fields"><PanelRightClose size={15} /></button>
           </div>
           <div className="mt-1.5 space-y-1.5 text-xs">
@@ -329,17 +339,6 @@ export function TicketPage() {
           </div>
         </div>
 
-        {pendingLeave && (
-          <div className="space-y-2 border-b border-amber-200 bg-amber-50 px-4 py-3 text-sm" role="alert">
-            <p className="font-medium text-amber-900">You have changes that are not saved yet.</p>
-            <div className="flex flex-wrap gap-2">
-              <button className="btn-primary py-1" disabled={save.isPending}
-                onClick={() => { const run = pendingLeave.run; save.mutate(undefined, { onSuccess: () => { setBlocked(null); run() } }) }}>Update and continue</button>
-              <button className="btn-ghost border border-zinc-300 py-1" onClick={() => { const run = pendingLeave.run; setBlocked(null); discardEdits(); run() }}>Discard and continue</button>
-              <button className="btn-ghost py-1" onClick={() => setBlocked(null)}>Stay</button>
-            </div>
-          </div>
-        )}
 
         <div className="space-y-4 p-4 text-sm">
           <p className="text-[11px] font-semibold uppercase tracking-wide text-zinc-500">Properties</p>
@@ -399,7 +398,7 @@ export function TicketPage() {
             </div>
           </PropField>
 
-          <PropField label="Project" htmlFor="prop-project" changed={mark('project_id')}>
+          {(!singleProject || eff.project_id === null) && <PropField label="Client" htmlFor="prop-project" changed={mark('project_id')}>
             <select id="prop-project" className={`input py-1.5 ${mark('project_id') ? 'border-amber-400' : ''}`} value={eff.project_id ?? ''}
               onChange={(e) => {
                 const pid = Number(e.target.value)
@@ -407,10 +406,10 @@ export function TicketPage() {
                 // the user is just going back to where the ticket already is.
                 edit({ project_id: pid, group_id: pid === base.project_id ? base.group_id : null })
               }}>
-              {eff.project_id === null && <option value="">No project</option>}
+              {eff.project_id === null && <option value="">No client</option>}
               {projectCounts.data?.items.map((p) => <option key={p.project_id} value={p.project_id}>{p.name} ({p.key})</option>)}
             </select>
-          </PropField>
+          </PropField>}
 
           <PropField label="Group" htmlFor="prop-group" changed={mark('group_id')}>
             <select id="prop-group" className={`input py-1.5 ${mark('group_id') ? 'border-amber-400' : ''}`} value={eff.group_id ?? 0} disabled={eff.project_id === null}
@@ -419,7 +418,7 @@ export function TicketPage() {
               {projectGroups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
             </select>
             {group?.auto_resolve_days && <p className="mt-1 text-xs text-zinc-500">Auto-resolves after {group.auto_resolve_days} quiet days</p>}
-            {projectGroups.length === 0 && eff.project_id !== null && <p className="mt-1 text-xs text-zinc-500">This project has no groups. <Link to="/settings/projects" className="text-brand-600 hover:underline">Add groups</Link></p>}
+            {projectGroups.length === 0 && eff.project_id !== null && <p className="mt-1 text-xs text-zinc-500">{singleProject ? 'No groups yet.' : 'This client has no groups.'} <Link to="/settings/projects" className="text-brand-600 hover:underline">Add groups</Link></p>}
           </PropField>
           <div aria-label="Teams">
             <p className="label">Team</p>
@@ -444,13 +443,15 @@ export function TicketPage() {
           Fill in {missing.map((f) => f.label).join(', ')} to resolve this ticket.
         </p>
       )}
-      {mergedInto == null && <div className="sticky bottom-0 flex items-center gap-2 border-t border-zinc-200 bg-white px-4 py-3">
-        <button className="btn-primary flex-1 justify-center" disabled={!dirty || save.isPending} onClick={() => save.mutate()} title="Ctrl+S">
-          {save.isPending ? 'Updating…' : 'Update'}
-        </button>
-        {dirty && <button className="btn-ghost border border-zinc-200" disabled={save.isPending} onClick={discardEdits}>Discard</button>}
-      </div>}
-      {save.error && <div className="px-4 pb-3"><FormError error={save.error} /></div>}
+      {save.isError && dirty && (
+        <div className="space-y-2 border-t border-zinc-200 px-4 py-3">
+          <FormError error={save.error} />
+          <div className="flex gap-2">
+            <button className="btn-primary py-1" onClick={() => save.mutate()}>Try again</button>
+            <button className="btn-ghost border border-zinc-200 py-1" onClick={() => { discardEdits(); save.reset(); setNeedFields(false) }}>Undo the change</button>
+          </div>
+        </div>
+      )}
     </section>
   )
 
@@ -458,7 +459,7 @@ export function TicketPage() {
   const folded = expandAll !== id && messages.length > 4 ? messages.slice(1, -2) : []
   const foldedIds = new Set(folded.map((m) => m.id))
   const firstInbound = messages.find((m) => m.direction === 'in')?.id
-  const thread: { at: string; node: ReactNode }[] = []
+  const thread: { at: string; node: ReactNode; ev?: number }[] = []
   messages.forEach((m) => {
     if (foldedIds.has(m.id)) {
       if (m.id === folded[0].id) thread.push({ at: m.sent_at, node: (
@@ -472,7 +473,7 @@ export function TicketPage() {
   if (showActivity) {
     for (const ev of activity.data?.items ?? []) {
       const text = describeEvent(ev)
-      if (text) thread.push({ at: ev.at, node: (
+      if (text) thread.push({ at: ev.at, ev: ev.id, node: (
         <p key={`ev${ev.id}`} className="flex items-center justify-center gap-1.5 text-center text-xs text-zinc-500">
           {ev.action === 'automation_applied' ? <Zap size={12} className="text-amber-500" /> : ev.action === 'scenario_applied' ? <Wand2 size={12} className="text-violet-500" /> : <Activity size={12} />}
           <span>{text}</span><span className="text-zinc-400" title={fullTime(ev.at)}>· {ago(ev.at)}</span>
@@ -480,6 +481,28 @@ export function TicketPage() {
     }
   }
   thread.sort((a, b) => a.at.localeCompare(b.at))
+  // Two or more changes in a row (rules, assignment, status…) fold into one
+  // line, so the messages stay readable, most of all on a phone.
+  const shown: ReactNode[] = []
+  for (let i = 0; i < thread.length;) {
+    if (!thread[i].ev) { shown.push(thread[i].node); i++; continue }
+    let j = i
+    while (j < thread.length && thread[j].ev) j++
+    const run = thread.slice(i, j)
+    const key = run[0].ev!
+    if (run.length < 2 || openRuns.has(key)) {
+      shown.push(...run.map((x) => x.node))
+      if (run.length >= 2) shown.push(
+        <button key={`fold${key}`} className="mx-auto block text-xs text-zinc-400 hover:text-zinc-700" onClick={() => setOpenRuns((o) => { const n = new Set(o); n.delete(key); return n })}>Hide changes</button>)
+    } else {
+      shown.push(
+        <button key={`run${key}`} className="flex w-full items-center gap-2 text-xs text-zinc-500 hover:text-zinc-800" aria-expanded={false}
+          onClick={() => setOpenRuns((o) => new Set(o).add(key))}>
+          <span className="h-px flex-1 bg-zinc-200" /><Activity size={12} />{run.length} changes · {ago(run[run.length - 1].at)} · Show<span className="h-px flex-1 bg-zinc-200" />
+        </button>)
+    }
+    i = j
+  }
 
   const barBtn = 'btn-ghost shrink-0 border border-zinc-200 bg-white py-1.5'
   // Secondary labels give way to icons as the toolbar narrows (container
@@ -522,7 +545,7 @@ export function TicketPage() {
             </button>
             {!readOnly && (
               <Popover width="w-72" button={(open, toggle) => <button className={`${barBtn} ${open ? 'bg-zinc-100' : ''}`} onClick={toggle} aria-haspopup="menu" aria-expanded={open} disabled={runScenario.isPending} aria-label="Scenarios" title="Run a scenario"><Wand2 size={14} /><span className={lbl2}>{runScenario.isPending ? 'Running…' : 'Scenarios'}</span><ChevronDown size={12} className="hidden text-zinc-400 @xl:block" /></button>}>
-                {(close) => <ScenarioMenu blocked={dirty ? 'Update or discard your property changes first.' : undefined} onPick={(s) => { close(); setRan(null); runScenario.mutate(s) }} />}
+                {(close) => <ScenarioMenu blocked={dirty ? (save.isError ? 'Fix or undo the property change that did not save first.' : 'Saving your property change…') : undefined} onPick={(s) => { close(); setRan(null); runScenario.mutate(s) }} />}
               </Popover>
             )}
             {t.status !== 'spam' && (
@@ -640,17 +663,17 @@ export function TicketPage() {
                   <div className="mt-1.5 flex flex-wrap items-center gap-2">
                     <StatusPill s={t.status} name={t.status_name} color={t.status_color} />
                     {typeField && fieldText(typeField, t.fields?.[String(typeField.id)]) && (
-                      <span className="rounded bg-sky-50 px-1.5 py-0.5 text-[11px] font-medium text-sky-800" title="Type">{fieldText(typeField, t.fields[String(typeField.id)])}</span>
+                      <span className="whitespace-nowrap rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-medium text-sky-800" title="Type">{fieldText(typeField, t.fields[String(typeField.id)])}</span>
                     )}
                     <ProjectChip name={t.project_name} color={t.project_color} keyText={t.project_key} group={t.group_name} groupColor={t.group_color} />
-                    {t.category && <span className="rounded bg-zinc-100 px-1.5 py-0.5 text-[11px] text-zinc-600" title="Gmail sorted this mail into this tab">Gmail · {TAB_LABEL[t.category] ?? t.category}</span>}
-                    {t.tags.map((g) => <span key={g.id} className="rounded-full px-2 py-0.5 text-[11px] text-white" style={{ background: g.color }}>{g.name}</span>)}
+                    {t.category && <span className="whitespace-nowrap rounded-full bg-zinc-100 px-2 py-0.5 text-[11px] font-medium text-zinc-600" title="Gmail sorted this mail into this tab">Gmail · {TAB_LABEL[t.category] ?? t.category}</span>}
+                    {t.tags.map((g) => <span key={g.id} className="whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium text-white" style={{ background: g.color }}>{g.name}</span>)}
                   </div>
                 </div>
               </div>
 
               <div className="mt-5 space-y-4">
-                {thread.map((x) => x.node)}
+                {shown}
                 <div className="sm:pl-11">
                 {mergedInto != null
                   ? <p className="rounded-xl border border-dashed border-zinc-300 px-4 py-3 text-sm text-zinc-500">Replies and notes go on <Link to={`/tickets/${mergedInto}`} className="font-medium text-brand-600 hover:underline">#{mergedInto}</Link>.</p>

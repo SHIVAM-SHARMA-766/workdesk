@@ -223,6 +223,11 @@ func TestSLAPolicies(t *testing.T) {
 	if c, _ := svc.Counts(ctx); c["overdue"] != 1 {
 		t.Fatalf("overdue count: %v", c["overdue"])
 	}
+	// The nav badge: inbox tickets that are mine or nobody's; red when one is late.
+	pool.Exec(ctx, `UPDATE tickets SET automated=false, assignee_id=NULL WHERE id=$1`, ot.ID)
+	if c, _ := svc.Counts(ctx); c["attention"] < 1 || c["attention_overdue"] != 1 {
+		t.Fatalf("attention %d, overdue %d", c["attention"], c["attention_overdue"])
+	}
 	for due, want := range map[string]int{"resolution_overdue": 1, "response_overdue": 0, "overdue": 1, "breached": 1} {
 		if n, _ := svc.CountTickets(ctx, ListFilter{View: "all", Due: due}); n != want {
 			t.Fatalf("due=%s: %d, want %d", due, n, want)

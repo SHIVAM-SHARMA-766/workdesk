@@ -6,7 +6,8 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { FormError } from '../../auth/AuthLayout'
 import { get, patch, post } from '../../lib/api'
-import { ago, initials } from '../../lib/format'
+import { ago, fullTime, initials } from '../../lib/format'
+import { Meta, MetaItem } from '../../components/Meta'
 import { dueState, useNow } from '../../components/Sla'
 import type { Mailbox, SavedView, Scenario, Tag, Teammate, Ticket, TicketField, TicketGroup } from '../../lib/types'
 import { useScenarios } from '../settings/scenarios/ScenariosList'
@@ -16,7 +17,7 @@ import { BASE_PANEL_KEYS, DUE_LABEL, FILTER_KEYS as BASE_FILTER_KEYS, FilterPane
 import { fieldText, useFields } from '../../lib/fields'
 import { ViewsColumn, VIEWS } from './TicketViews'
 import {
-  MovePicker, Popover, PRIORITIES, PRIORITY_DOT, PRIORITY_LABEL, STATUS_LABEL, STATUSES, statusChoices, statusKeyOf, statusLabelOf, useCompanies, useCustomStatuses, useGroups, useProjectCounts,
+  MovePicker, Popover, PRIORITIES, PRIORITY_DOT, PRIORITY_LABEL, STATUS_DOT, STATUS_LABEL, STATUSES, statusChoices, statusKeyOf, statusLabelOf, useCompanies, useCustomStatuses, useGroups, useProjectCounts,
 } from './shared'
 import { PresenceDots } from './Presence'
 
@@ -65,7 +66,7 @@ export function Tickets() {
     for (const [k, v] of Object.entries(patchF)) v ? next.set(k, v) : next.delete(k)
     setParams(next, { replace: true })
   }
-  const [showFilters, setShowFilters] = useState(() => localStorage.getItem('wd.tickets.filters') !== '0' && window.matchMedia('(min-width: 1280px)').matches)
+  const [showFilters, setShowFilters] = useState(() => localStorage.getItem('wd.tickets.filters') === '1' && window.matchMedia('(min-width: 1280px)').matches)
   const toggleFilters = () => setShowFilters((v) => { localStorage.setItem('wd.tickets.filters', v ? '0' : '1'); return !v })
   const [selected, setSelected] = useState<Set<number>>(new Set())
 
@@ -204,13 +205,16 @@ export function Tickets() {
           <div className="flex flex-wrap items-center gap-2">
             <div className="mr-auto flex min-w-0 items-center gap-2">
               {!showViews && <button className="btn-ghost hidden p-1.5 lg:flex" onClick={toggleViews} aria-label="Show views" title="Show views"><PanelLeftOpen size={16} /></button>}
-              <input type="checkbox" className="hidden md:block" aria-label="Select all" checked={allOn} onChange={() => setSelected(allOn ? new Set() : new Set(tickets.map((t) => t.id)))} />
+               <input type="checkbox" className="hidden md:block" aria-label="Select all on this page" title="Select all on this page" checked={allOn} onChange={() => setSelected(allOn ? new Set() : new Set(tickets.map((t) => t.id)))} />
               {/* Phones (and a hidden column): the views as a menu */}
-              <div className={showViews ? 'lg:hidden' : ''}>
+              <div className={`min-w-0 ${showViews ? 'lg:hidden' : ''}`}>
                 <Popover width="w-72" button={(o, t) => (
-                  <button onClick={t} aria-haspopup="menu" aria-expanded={o} aria-label="Switch view" className="flex min-w-0 items-center gap-1 rounded-md px-1.5 py-1 hover:bg-zinc-100">
-                    <ChevronDown size={16} className="shrink-0 text-zinc-400" />
-                  </button>
+                  <span className="block min-w-0">
+                    <button onClick={t} aria-haspopup="menu" aria-expanded={o} title="Switch view" className="-ml-1.5 flex min-w-0 items-center gap-1 rounded-md px-1.5 py-0.5 hover:bg-zinc-100">
+                      <span className="truncate text-lg font-semibold tracking-tight">{unsaved && <span className="text-amber-600">*</span>}{activeView?.name ?? vdef.label}</span>
+                      <ChevronDown size={16} className={`shrink-0 text-zinc-400 transition-transform ${o ? 'rotate-180' : ''}`} />
+                    </button>
+                  </span>
                 )}>
                   {(close) => (
                     <div role="menu" className="max-h-[70vh] overflow-y-auto">
@@ -242,7 +246,7 @@ export function Tickets() {
                   )}
                 </Popover>
               </div>
-              <h1 className="truncate text-lg font-semibold tracking-tight">
+              <h1 className={`truncate text-lg font-semibold tracking-tight ${showViews ? 'sr-only lg:not-sr-only' : 'sr-only'}`}>
                 {unsaved && <span className="text-amber-600" title="Changed since the view was saved">*</span>}{activeView?.name ?? vdef.label}
               </h1>
               <span className="shrink-0 rounded-full bg-zinc-800 px-2 py-0.5 text-xs font-semibold tabular-nums text-white">{list.isPending ? '…' : total}</span>
@@ -266,7 +270,7 @@ export function Tickets() {
                 {SORTS.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
               </select>
             </label>
-            <span className="hidden text-xs tabular-nums text-zinc-500 md:inline">{total > 0 ? `1–${tickets.length} of ${total}` : ''}</span>
+            <span className="hidden text-xs tabular-nums text-zinc-500 md:inline">{total > tickets.length ? `${tickets.length} of ${total} shown` : ''}</span>
             <a className="btn-ghost p-2" href={`/api/tickets/export?${apiQuery}`} download title={`Download ${total > 0 ? `these ${total} tickets` : 'these tickets'} as CSV`} aria-label="Download as CSV">
               <Download size={15} />
             </a>
@@ -358,7 +362,7 @@ export function Tickets() {
               </button>
             </div>
           )}
-          <ul className="space-y-1.5 p-2 md:p-3" aria-label="Tickets">
+          <ul className="@container space-y-1.5 p-2 md:p-3" aria-label="Tickets">
             {tickets.map((t, i) => (
               <TicketRow key={t.id} t={t} index={i} active={cursor === i} selected={selected.has(t.id)} onToggle={() => toggle(t.id)} onOpen={() => open(t.id)}
                 groupsByProject={groupsByProject} projects={projects.data?.items ?? []} people={people} meId={me?.id} typeField={typeField} onQuick={(body) => quick.mutate({ id: t.id, body })} />
@@ -398,7 +402,7 @@ function TicketRow({ t, index, active, selected, onToggle, onOpen, groupsByProje
     <li data-row={index} data-ticket={t.id} onClick={onOpen}
       className={`group relative flex cursor-pointer items-center gap-3 overflow-hidden rounded-lg border bg-white py-2 pl-4 pr-2 transition-shadow hover:shadow-md ${selected ? 'border-brand-300 bg-brand-50/50' : 'border-zinc-200'} ${active ? 'ring-2 ring-brand-400' : ''}`}>
       {(t.priority === 'high' || t.priority === 'urgent') && <span className={`absolute inset-y-0 left-0 w-1 ${PRIORITY_DOT[t.priority]}`} aria-hidden />}
-      <input type="checkbox" className="shrink-0" aria-label={`Select ticket ${t.id}`} checked={selected} onClick={stop} onChange={onToggle} />
+      <input type="checkbox" className="h-5 w-5 shrink-0 md:h-4 md:w-4" aria-label={`Select ticket ${t.id}`} checked={selected} onClick={stop} onChange={onToggle} />
       <span className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-white sm:flex" style={{ background: avatarColor(t.requester_email) }}>
         {initials(t.requester_name, t.requester_email)}
       </span>
@@ -419,19 +423,21 @@ function TicketRow({ t, index, active, selected, onToggle, onOpen, groupsByProje
           {t.merged_into_id != null && <span className="shrink-0 rounded bg-sky-50 px-1.5 text-[10px] font-medium text-sky-700">Merged into #{t.merged_into_id}</span>}
           <PresenceDots others={t.present} />
         </p>
-        <p className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 text-xs text-zinc-500">
-          <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: t.mailbox_color }} title={`via ${t.mailbox_email}`} />
-          <span className="truncate font-medium text-zinc-600">{who}</span>
-          {t.company_name && <span className="inline-flex min-w-0 items-center gap-1 truncate text-zinc-500" title="Company"><Building2 size={11} className="shrink-0 text-zinc-400" />{t.company_name}</span>}
-          <span>· Created {ago(t.created_at)}</span>
-          {t.last_message_at !== t.created_at && <span>· Updated {ago(t.last_message_at)}</span>}
-          {resp && <span className={dueTone(resp.level)}>· {t.first_response ? 'First response' : 'Response'} {resp.text}</span>}
-          {res && <span className={dueTone(res.level)}>· Resolution {res.text}</span>}
-          <span className="md:hidden">· {t.status_name || STATUS_LABEL[t.status]}</span>
-        </p>
+        <Meta className="mt-0.5 text-xs text-zinc-500">
+          <span className="flex min-w-0 items-center gap-1.5">
+            <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: t.mailbox_color }} title={`via ${t.mailbox_email}`} />
+            <span className="truncate font-medium text-zinc-600">{who}</span>
+          </span>
+          {t.company_name && <span className="inline-flex min-w-0 items-center gap-1 truncate" title="Company"><Building2 size={11} className="shrink-0 text-zinc-400" />{t.company_name}</span>}
+          <span className="whitespace-nowrap" title={fullTime(t.created_at)}>Created {ago(t.created_at)}</span>
+          {t.last_message_at !== t.created_at && <span className="whitespace-nowrap" title={fullTime(t.last_message_at)}>Updated {ago(t.last_message_at)}</span>}
+          {resp && <span className={`whitespace-nowrap ${dueTone(resp.level)}`}>{t.first_response ? 'First response' : 'Response'} {resp.text}</span>}
+          {res && <span className={`whitespace-nowrap ${dueTone(res.level)}`}>Resolution {res.text}</span>}
+          <MetaItem className="whitespace-nowrap md:hidden">{t.status_name || STATUS_LABEL[t.status]}</MetaItem>
+        </Meta>
       </div>
       {/* Properties, editable in place */}
-      <div className="hidden w-52 shrink-0 flex-col justify-center md:flex" onClick={stop}>
+      <div className="hidden w-44 shrink-0 grid-cols-1 gap-x-1 md:grid @xl:w-72 @xl:grid-cols-2 @4xl:w-[26rem]" onClick={stop}>
         <RowSelect label={`Priority of ticket ${t.id}`} value={t.priority} onChange={(v) => onQuick({ priority: v })}
           display={<><span className={`h-2 w-2 shrink-0 rounded-full ${PRIORITY_DOT[t.priority]}`} />{PRIORITY_LABEL[t.priority]}</>}>
           {PRIORITIES.map((p) => <option key={p} value={p}>{PRIORITY_LABEL[p]}</option>)}
@@ -439,9 +445,12 @@ function TicketRow({ t, index, active, selected, onToggle, onOpen, groupsByProje
         <RowSelect label={`Group of ticket ${t.id}`} value={groupValue}
           onChange={(v) => onQuick(v.startsWith('g') ? { group_id: Number(v.slice(1)) } : { project_id: Number(v.slice(1)), group_id: 0 })}
           display={<><span className="h-2 w-2 shrink-0 rounded-sm" style={{ background: t.group_color || t.project_color || '#a1a1aa' }} />
-            <span className="truncate">{t.project_key ? `${t.project_key} / ${t.group_name || 'Ungrouped'}` : 'No project'}</span></>}>
-          {!groupValue && <option value="">No project</option>}
-          {projects.map((p) => (
+            <span className="truncate">{!t.project_key ? 'No client' : projects.length === 1 ? (t.group_name || 'Ungrouped') : `${t.project_key} / ${t.group_name || 'Ungrouped'}`}</span></>}>
+          {!groupValue && <option value="">No client</option>}
+          {projects.length === 1 ? [
+            <option key="p" value={`p${projects[0].project_id}`}>Ungrouped</option>,
+            ...(groupsByProject.get(projects[0].project_id) ?? []).map((g) => <option key={g.id} value={`g${g.id}`}>{g.name}</option>),
+          ] : projects.map((p) => (
             <optgroup key={p.project_id} label={p.name}>
               <option value={`p${p.project_id}`}>{p.name} / Ungrouped</option>
               {(groupsByProject.get(p.project_id) ?? []).map((g) => <option key={g.id} value={`g${g.id}`}>{p.name} / {g.name}</option>)}
@@ -451,7 +460,7 @@ function TicketRow({ t, index, active, selected, onToggle, onOpen, groupsByProje
         <RowSelect label={`Status of ticket ${t.id}`} value={t.status === 'snoozed' ? '' : statusKeyOf(t)} onChange={(v) => onQuick({ status: v })}
           display={t.status_name
             ? <><span className="h-2 w-2 shrink-0 rounded-full" style={{ background: t.status_color }} /><span className="truncate">{t.status_name}</span></>
-            : <span className="truncate">{STATUS_LABEL[t.status]}</span>}>
+            : <><span className={`h-2 w-2 shrink-0 rounded-full ${STATUS_DOT[t.status]}`} /><span className="truncate">{STATUS_LABEL[t.status]}</span></>}>
           {t.status === 'snoozed' && <option value="">Snoozed</option>}
           {statusChoices(customStatuses.data?.items, STATUSES.filter((s) => s !== 'snoozed')).map(([v, l]) => <option key={v} value={v}>{/^s\d+$/.test(v) ? `\u2003${l}` : l}</option>)}
         </RowSelect>
@@ -475,9 +484,9 @@ function Badge({ cls, children }: { cls: string; children: ReactNode }) {
 // A compact property control: shows a label, opens a native select.
 function RowSelect({ label, value, onChange, display, children }: { label: string; value: string; onChange: (v: string) => void; display: ReactNode; children: ReactNode }) {
   return (
-    <label className="relative flex h-6 cursor-pointer items-center gap-1.5 rounded px-2 text-xs text-zinc-700 hover:bg-zinc-100" title={label}>
+    <label className="relative flex h-6 min-w-0 cursor-pointer items-center gap-1.5 rounded px-2 text-xs text-zinc-700 hover:bg-zinc-100" title={label}>
       {display}
-      <ChevronDown size={12} className="ml-auto shrink-0 text-zinc-400 opacity-0 group-hover:opacity-100" />
+      <ChevronDown size={12} className="ml-auto shrink-0 text-zinc-300 group-hover:text-zinc-500" />
       <select className="absolute inset-0 cursor-pointer opacity-0" aria-label={label} value={value} onChange={(e) => e.target.value && onChange(e.target.value)}>{children}</select>
     </label>
   )
@@ -532,7 +541,7 @@ function ActiveChips({ f, set, tags, mailboxes, projectName, groupName }: {
     <div className="mt-2 flex flex-wrap gap-1.5">
       {chips.map(([k, label, clear]) => (
         <span key={k} className="inline-flex max-w-full items-center gap-1 rounded-full bg-zinc-100 py-0.5 pl-2.5 pr-1 text-xs text-zinc-700">
-          <span className="truncate">{label}</span><button className="rounded-full p-0.5 hover:bg-zinc-200" onClick={() => set(clear)} aria-label={`Remove ${label}`}><X size={11} /></button>
+          <span className="truncate">{label}</span><button className="rounded-full p-1 hover:bg-zinc-200 md:p-0.5" onClick={() => set(clear)} aria-label={`Remove ${label}`}><X size={11} /></button>
         </span>
       ))}
       {chips.length > 1 && <button className="text-xs text-brand-600 hover:underline" onClick={() => set(Object.fromEntries(chips.flatMap(([, , c]) => Object.entries(c))) as Filters)}>Clear all</button>}

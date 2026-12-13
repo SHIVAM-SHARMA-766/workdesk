@@ -29,7 +29,7 @@ export function TemplatesSection() {
       </div>
       {editing && (
         <form onSubmit={submit} className="mt-4 space-y-3 rounded-lg border border-zinc-200 p-4">
-          <input className="input" placeholder="Name, e.g. Interview: confirm slot" required maxLength={100}
+          <input className="input" placeholder="Name, e.g. Refund: confirm details" required maxLength={100}
             value={editing.name ?? ''} onChange={(e) => setEditing({ ...editing, name: e.target.value })} />
           <textarea className="input min-h-32" required placeholder={'Hi {{requester.first_name}},\n\n…'}
             value={editing.body ?? ''} onChange={(e) => setEditing({ ...editing, body: e.target.value })} />

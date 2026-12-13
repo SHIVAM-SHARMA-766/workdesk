@@ -531,6 +531,15 @@ func (s *Service) Counts(ctx context.Context) (map[string]int, error) {
 		return nil, err
 	}
 	out["watching"] = watching
+	// "attention" drives the nav badge: people's tickets that need a reply
+	// from me or from anyone (mine or unowned); attention_overdue turns it red.
+	var att, attLate int
+	if err := s.DB.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE `+views["overdue"]+`) FROM tickets t
+		WHERE (`+views["inbox"]+`) AND (t.assignee_id = $2 OR t.assignee_id IS NULL)
+		AND ($1::bigint[] IS NULL OR t.project_id = ANY($1))`, scope, access.User(ctx)).Scan(&att, &attLate); err != nil {
+		return nil, err
+	}
+	out["attention"], out["attention_overdue"] = att, attLate
 	return out, nil
 }
 

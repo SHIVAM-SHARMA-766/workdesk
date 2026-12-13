@@ -28,6 +28,7 @@ export function useAccess() {
     role: u?.role,
     isAdmin,
     readOnly: u?.role === 'viewer',
-    can: (m: Module) => isAdmin || !!u?.modules.includes(m),
+    // The server's list already gives admins everything the workspace has on.
+    can: (m: Module) => !!u?.modules.includes(m),
   }
 }

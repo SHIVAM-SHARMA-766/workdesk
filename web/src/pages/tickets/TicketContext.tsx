@@ -52,7 +52,10 @@ export function TicketContext({ t, bounced = [], leave, onNavigate }: { t: Ticke
   const [copied, setCopied] = useState(false)
   const [active, setActive] = useState<SectionId | null>(() => {
     const v = localStorage.getItem(ACTIVE_KEY)
-    return v === null ? 'contact' : (SECTIONS.some((x) => x.id === v) ? v as SectionId : null)
+    // Unset: open on phones (an accordion) and on wide screens; between, start
+    // folded to the rail so the conversation keeps its room.
+    if (v === null) return window.matchMedia('(min-width: 1536px), (max-width: 1023px)').matches ? 'contact' : null
+    return (SECTIONS.some((x) => x.id === v) ? v as SectionId : null)
   })
   const pick = (id: SectionId) => setActive((cur) => { const next = cur === id ? null : id; localStorage.setItem(ACTIVE_KEY, next ?? ''); return next })
 

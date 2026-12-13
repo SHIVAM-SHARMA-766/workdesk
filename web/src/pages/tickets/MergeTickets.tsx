@@ -1,3 +1,4 @@
+import { Meta } from '../../components/Meta'
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Merge, Plus, Search, X } from 'lucide-react'
 import { useDeferredValue, useEffect, useMemo, useState } from 'react'
@@ -102,9 +103,11 @@ export function MergeTickets() {
                     <span className="mt-1 flex flex-wrap items-center gap-2 text-xs text-zinc-500">
                       <StatusPill s={t.status} name={t.status_name} color={t.status_color} />
                       <ProjectChip name={t.project_name} color={t.project_color} keyText={t.project_key} />
-                      <span className="truncate">{t.requester_name ? `${t.requester_name} · ` : ''}{t.requester_email}</span>
-                      <span>· {t.message_count} message{t.message_count === 1 ? '' : 's'}</span>
-                      <span title={fullTime(t.created_at)}>· opened {ago(t.created_at)}</span>
+                      <Meta>
+                        <span className="truncate" title={t.requester_email}>{t.requester_name || t.requester_email}</span>
+                        <span className="whitespace-nowrap">{t.message_count} message{t.message_count === 1 ? '' : 's'}</span>
+                        <span className="whitespace-nowrap" title={fullTime(t.created_at)}>opened {ago(t.created_at)}</span>
+                      </Meta>
                     </span>
                     {blocked && <span className="mt-1 block text-xs text-amber-700">{blocked}; it will be left out.</span>}
                   </label>

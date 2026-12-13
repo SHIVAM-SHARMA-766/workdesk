@@ -16,6 +16,9 @@ export const STATUS_STYLE: Record<TicketStatus, string> = {
   closed: 'bg-zinc-200 text-zinc-700',
   spam: 'bg-red-100 text-red-800',
 }
+export const STATUS_DOT: Record<TicketStatus, string> = {
+  new: 'bg-sky-500', open: 'bg-brand-500', pending: 'bg-amber-500', snoozed: 'bg-violet-500', resolved: 'bg-emerald-500', closed: 'bg-zinc-400', spam: 'bg-red-500',
+}
 export const VIEW_LABEL: Record<string, string> = {
   mine: 'Assigned to me', watching: 'Watching', unassigned: 'Unassigned', inbox: 'Inbox', overdue: 'Overdue', pending: 'Waiting on them', snoozed: 'Snoozed', updates: 'Updates',
   active: 'All active', resolved: 'Resolved', all: 'All tickets', spam: 'Spam',
@@ -70,19 +73,33 @@ export function PriorityBadge({ p }: { p: Priority }) {
 }
 
 export function ProjectChip({ name, color, keyText, group, groupColor }: { name: string; color: string; keyText?: string; group?: string; groupColor?: string }) {
-  if (!name) return <span className="text-xs text-zinc-400">No project</span>
+  const single = useSingleProject()
+  if (!name) return <span className="text-xs text-zinc-400">No client</span>
+  // Same pill as StatusPill: client key, then the group (or Ungrouped).
+  if (single) return (
+    <span className="inline-flex min-w-0 max-w-full items-center gap-1 whitespace-nowrap rounded-full bg-zinc-100 px-2 py-0.5 text-[11px] font-medium text-zinc-700" title={group || 'Ungrouped'}>
+      <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: (group && groupColor) || color || '#6366f1' }} />
+      <span className={`truncate ${group ? '' : 'text-zinc-500'}`}>{group || 'Ungrouped'}</span>
+    </span>
+  )
   return (
-    <span className="inline-flex min-w-0 max-w-full items-center gap-1 text-xs">
-      <span className="shrink-0 rounded px-1 font-mono text-[10px] font-semibold text-white" style={{ background: color || '#6366f1' }} title={name}>{keyText || name.slice(0, 3).toUpperCase()}</span>
-      {group
-        ? <span className="truncate rounded-full border px-1.5 py-px text-zinc-700" style={{ borderColor: groupColor || '#cbd5e1' }}>{group}</span>
-        : <span className="truncate text-zinc-400">Ungrouped</span>}
+    <span className="inline-flex min-w-0 max-w-full items-center gap-1 whitespace-nowrap rounded-full bg-zinc-100 px-2 py-0.5 text-[11px] font-medium text-zinc-700" title={group ? `${name} / ${group}` : name}>
+      <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: (group && groupColor) || color || '#6366f1' }} />
+      <span className="shrink-0 font-semibold">{keyText || name.slice(0, 3).toUpperCase()}</span>
+      <span className="text-zinc-400">/</span>
+      <span className={`truncate ${group ? '' : 'text-zinc-500'}`}>{group || 'Ungrouped'}</span>
     </span>
   )
 }
 
 export function useProjectCounts() {
   return useQuery({ queryKey: ['project-counts'], queryFn: () => get<{ items: ProjectCount[] }>('/api/tickets/project-counts'), refetchInterval: 60_000 })
+}
+// A workspace with one client (ticket project) never shows the word: the
+// client is implied and only its groups matter.
+export function useSingleProject() {
+  const p = useProjectCounts()
+  return (p.data?.items.length ?? 0) === 1
 }
 export function useGroups() {
   return useQuery({ queryKey: ['ticket-groups'], queryFn: () => get<{ items: TicketGroup[] }>('/api/ticket-groups') })
@@ -162,7 +179,7 @@ export function MovePicker({ onPick, current, label = 'Move to', compact }: {
         <div>
           <div className="relative mb-1">
             <Search size={13} className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-zinc-400" />
-            <input autoFocus className="input py-1.5 pl-7 text-sm" placeholder="Project or group" value={q} onChange={(e) => setQ(e.target.value)} />
+            <input autoFocus className="input py-1.5 pl-7 text-sm" placeholder={projects.data?.items.length === 1 ? 'Group' : 'Client or group'} value={q} onChange={(e) => setQ(e.target.value)} />
           </div>
           <div className="max-h-72 overflow-y-auto" role="menu">
             {projects.data?.items.map((p) => {
@@ -188,7 +205,7 @@ export function MovePicker({ onPick, current, label = 'Move to', compact }: {
                 </div>
               )
             })}
-            {projects.data?.items.length === 0 && <p className="p-2 text-xs text-zinc-500">No projects yet.</p>}
+            {projects.data?.items.length === 0 && <p className="p-2 text-xs text-zinc-500">No clients yet.</p>}
           </div>
         </div>
       )}

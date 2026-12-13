@@ -6,7 +6,7 @@ import type { Team } from '../../../lib/types'
 import { useGroups, useProjectCounts } from '../../tickets/shared'
 import { Avatar } from './AgentsList'
 
-// "Projects: Acme · Groups: Security" for a team card.
+// "Clients: Acme · Groups: Security" for a team card.
 export function useCoverText() {
   const projects = useProjectCounts()
   const groups = useGroups()
@@ -26,7 +26,7 @@ export function TeamsList() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-zinc-600">A team covers projects or groups. Its members hear about new tickets there, and rules can share those tickets out among members who are available.</p>
+        <p className="text-sm text-zinc-600">A team covers clients or groups. Its members hear about new tickets there, and rules can share those tickets out among members who are available.</p>
         <Link to="/settings/teams/new" className="btn-primary"><Plus size={15} />New team</Link>
       </div>
       {teams.isPending && <p className="text-sm text-zinc-500">Loading…</p>}
@@ -35,7 +35,7 @@ export function TeamsList() {
         <div className="card flex flex-col items-center gap-2 p-8 text-center">
           <UsersRound size={28} className="text-zinc-300" />
           <p className="text-sm font-medium">No teams yet</p>
-          <p className="max-w-md text-xs text-zinc-500">Make one per kind of work, like L1 support, SOC or DevOps, and say which projects or groups it covers.</p>
+          <p className="max-w-md text-xs text-zinc-500">Make one per kind of work, like L1 support, SOC or DevOps, and say which clients or groups it covers.</p>
           <Link to="/settings/teams/new" className="btn-primary mt-2"><Plus size={15} />New team</Link>
         </div>
       )}

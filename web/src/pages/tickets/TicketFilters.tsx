@@ -6,7 +6,7 @@ import type { Mailbox, Tag, TicketField } from '../../lib/types'
 import { useFields } from '../../lib/fields'
 import { personName, useTeam, useTeams } from '../../lib/team'
 import { useAccess } from '../../lib/access'
-import { Popover, PRIORITIES, PRIORITY_DOT, PRIORITY_LABEL, STATUS_LABEL, STATUSES, statusChoices, useCompanies, useCustomStatuses, useGroups, useProjectCounts } from './shared'
+import { Popover, PRIORITIES, PRIORITY_DOT, PRIORITY_LABEL, STATUS_LABEL, STATUSES, statusChoices, useCompanies, useCustomStatuses, useGroups, useProjectCounts, useSingleProject } from './shared'
 
 // URL params that make up a filter (and a saved view).
 export const FILTER_KEYS = ['view', 'projects', 'groups', 'status', 'priority', 'category', 'mailbox', 'tag', 'q', 'from', 'to', 'due', 'unread', 'auto', 'sort', 'assignee', 'team', 'company'] as const
@@ -41,6 +41,7 @@ export function FilterPanel({ f, set, onClose, mailboxes, tags, fieldKeys = [] }
   const PANEL_KEYS = [...BASE_PANEL_KEYS, ...fieldKeys]
   const fieldDefs = filterable(useFields().data ?? [])
   const projects = useProjectCounts()
+  const singleProject = useSingleProject()
   const groups = useGroups()
   const { people } = useTeam()
   const teams = useTeams()
@@ -81,7 +82,7 @@ export function FilterPanel({ f, set, onClose, mailboxes, tags, fieldKeys = [] }
   const groupOpts: Option[] = [{ value: 'none', label: 'Ungrouped', italic: true }]
   for (const p of projects.data?.items ?? []) {
     if (selProjects.size && !selProjects.has(String(p.project_id))) continue
-    for (const g of groups.data?.items ?? []) if (g.project_id === p.project_id) groupOpts.push({ value: String(g.id), label: g.name, color: g.color, count: g.open, section: p.name })
+    for (const g of groups.data?.items ?? []) if (g.project_id === p.project_id) groupOpts.push({ value: String(g.id), label: g.name, color: g.color, count: g.open, section: singleProject ? undefined : p.name })
   }
   const agentOpts: Option[] = [
     { value: 'me', label: 'Me' }, { value: 'none', label: 'Unassigned', italic: true },
@@ -124,12 +125,12 @@ export function FilterPanel({ f, set, onClose, mailboxes, tags, fieldKeys = [] }
           </div>
         </FieldBlock>
         <Field label="Agent" options={agentOpts} value={d.assignee ?? ''} onChange={put('assignee')} placeholder="Anyone" />
-        {(teams.data?.length ?? 0) > 0 && <Field label="Team" options={teamOpts} value={d.team ?? ''} onChange={put('team')} placeholder="Any team" hint="Tickets in the projects and groups a team covers" />}
+        {(teams.data?.length ?? 0) > 0 && <Field label="Team" options={teamOpts} value={d.team ?? ''} onChange={put('team')} placeholder="Any team" hint="Tickets in the clients and groups a team covers" />}
         {can('contacts') && <Field label="Company" options={companyOpts} value={d.company ?? ''} onChange={put('company')} placeholder="Any company"
           hint="The requester's company: their contact's, or the one that owns their email domain" />}
-        <Field label="Projects" options={projectOpts} value={d.projects ?? ''} onChange={put('projects')} placeholder="Any project" />
+        {!singleProject && <Field label="Clients" options={projectOpts} value={d.projects ?? ''} onChange={put('projects')} placeholder="Any client" />}
         <Field label="Groups" options={groupOpts} value={d.groups ?? ''} onChange={put('groups')} placeholder="Any group"
-          hint={selProjects.size ? 'Showing groups in the picked projects' : undefined} />
+          hint={selProjects.size ? 'Showing groups of the picked clients' : undefined} />
         <Field label="Status" options={statusOpts} value={d.status ?? ''} onChange={put('status')} placeholder="Follows the view"
           hint={d.status ? 'Picked statuses replace the view’s own rule' : undefined} />
         <Field label="Priority" options={priorityOpts} value={d.priority ?? ''} onChange={put('priority')} placeholder="Any priority" />
@@ -164,16 +165,22 @@ export function FilterPanel({ f, set, onClose, mailboxes, tags, fieldKeys = [] }
         </label>
       </div>
 
-      <div className="space-y-2 border-t border-zinc-200 px-4 py-3">
-        <p className="h-4 text-xs text-zinc-500" aria-live="polite">
-          {dirty ? (settled ? <>{preview.data!.total} ticket{preview.data!.total === 1 ? '' : 's'} match</> : 'Counting…') : active ? 'Filters applied' : 'No filters on'}
-        </p>
-        <div className="flex items-center gap-2">
-          <button className="btn-primary flex-1" onClick={apply} disabled={!dirty} title="Ctrl+Enter"><Check size={14} />Apply</button>
-          {dirty
-            ? <button className="btn-ghost" onClick={() => { setD(fromUrl()); setCustom(presetOf(f.from, f.to) === 'custom') }} title="Undo changes not applied yet"><RotateCcw size={14} />Reset</button>
-            : <button className="btn-ghost" disabled={!active} onClick={() => { setD(empty); setCustom(false); set(empty) }}>Clear all</button>}
-        </div>
+      {/* Apply only shows while there are changes to apply. */}
+      <div className="border-t border-zinc-200 px-4 py-3">
+        {dirty ? (
+          <div className="space-y-2">
+            <p className="h-4 text-xs text-zinc-500" aria-live="polite">{settled ? <>{preview.data!.total} ticket{preview.data!.total === 1 ? '' : 's'} match</> : 'Counting…'}</p>
+            <div className="flex items-center gap-2">
+              <button className="btn-primary flex-1" onClick={apply} title="Ctrl+Enter"><Check size={14} />Apply</button>
+              <button className="btn-ghost" onClick={() => { setD(fromUrl()); setCustom(presetOf(f.from, f.to) === 'custom') }} title="Undo changes not applied yet"><RotateCcw size={14} />Reset</button>
+            </div>
+          </div>
+        ) : (
+          <div className="flex h-9 items-center justify-between gap-2 text-xs text-zinc-500" aria-live="polite">
+            <span>{active ? `${active} filter${active === 1 ? '' : 's'} on` : 'Pick filters, then apply'}</span>
+            {active > 0 && <button className="btn-ghost py-1 text-xs" onClick={() => { setD(empty); setCustom(false); set(empty) }}>Clear all</button>}
+          </div>
+        )}
       </div>
     </aside>
   )

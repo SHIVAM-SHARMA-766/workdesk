@@ -130,7 +130,7 @@ export function PolicyEditor() {
   const badEsc = (ls: SlaEscalation[]) => ls.some((l, i) => l.users.length === 0 || (i > 0 && l.after <= ls[i - 1].after))
   const problems: string[] = []
   if (!d.name.trim()) problems.push('Give the policy a name.')
-  if (!isDefault && !d.projects.length && !d.groups.length && !d.types.length) problems.push('Pick at least one condition: projects, groups or types.')
+  if (!isDefault && !d.projects.length && !d.groups.length && !d.types.length) problems.push('Pick at least one condition: clients, groups or types.')
   if (badEsc(d.escResponse) || badEsc(d.escResolution)) problems.push('Fix the escalation levels marked in red.')
 
   const body = () => ({
@@ -174,7 +174,7 @@ export function PolicyEditor() {
           {!isDefault && (
             <Section title="Applies to" hint="A ticket matches when it fits every filled-in condition (any of the picks within one).">
               <div className="space-y-3">
-                <div><p className="label">Projects (clients)</p><Checks label="Projects" items={(projects.data?.items ?? []).map((p) => ({ id: p.project_id, label: p.name, color: p.color }))} picked={d.projects} onChange={(v) => set({ projects: v })} /></div>
+                <div><p className="label">Clients</p><Checks label="Clients" items={(projects.data?.items ?? []).map((p) => ({ id: p.project_id, label: p.name, color: p.color }))} picked={d.projects} onChange={(v) => set({ projects: v })} /></div>
                 <div><p className="label">Groups</p><Checks label="Groups" items={(groups.data?.items ?? []).map((g) => ({ id: g.id, label: g.name, color: g.color, section: projects.data?.items.find((p) => p.project_id === g.project_id)?.key }))} picked={d.groups} onChange={(v) => set({ groups: v })} /></div>
                 {typeField && <div><p className="label">Ticket type</p><Checks label="Types" items={typeField.choices.map((c) => ({ id: c.id, label: c.label }))} picked={d.types} onChange={(v) => set({ types: v })} /></div>}
               </div>
@@ -273,7 +273,7 @@ export function PolicyEditor() {
               <li>First response starts with a new ticket and stops at your first reply.</li>
               <li>Next response starts each time the customer writes again.</li>
               <li>Resolution starts with the ticket and stops when it is resolved.</li>
-              <li>Changing priority, project, group or type re-times a ticket from the same start.</li>
+              <li>Changing priority, client, group or type re-times a ticket from the same start.</li>
             </ul>
           </section>
         </aside>

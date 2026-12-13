@@ -105,14 +105,14 @@ export function MailboxEditor() {
           </div>
 
           <div>
-            <label className="label" htmlFor="mb-project">Default project</label>
+            <label className="label" htmlFor="mb-project">Default client</label>
             <select id="mb-project" className="input" value={d.project_id} onChange={(e) => set({ project_id: Number(e.target.value) })}>
-              {isNew ? <option value={0}>New project named after this mailbox</option> : !cur?.project_id && <option value={0}>None</option>}
+              {isNew ? <option value={0}>New client named after this mailbox</option> : !cur?.project_id && <option value={0}>None</option>}
               {projects.data?.items.map((p) => <option key={p.project_id} value={p.project_id}>{p.name} ({p.key})</option>)}
             </select>
             {moving
-              ? <p className="mt-1.5 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900" role="status">On save, new mail goes to <b>{moveName}</b>, and this mailbox's tickets still in the old project move with it.</p>
-              : <p className="mt-1 text-xs text-zinc-500">Every mail to this address becomes a ticket in this project. Rules can move tickets into groups or other projects.</p>}
+              ? <p className="mt-1.5 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900" role="status">On save, new mail goes to <b>{moveName}</b>, and this mailbox's tickets still in the old client move with it.</p>
+              : <p className="mt-1 text-xs text-zinc-500">Every mail to this address becomes a ticket for this client. Rules can move tickets into groups or other clients.</p>}
           </div>
 
           <div>

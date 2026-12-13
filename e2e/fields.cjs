@@ -2,7 +2,7 @@
 // on a ticket, be stopped when resolving without it, fill it in, filter the
 // list by it, and set Type in bulk.
 const path = require('path')
-const { BASE, STATE, signIn, api, run } = require('./lib.cjs')
+const { BASE, STATE, signIn, api, run, until } = require('./lib.cjs')
 
 run('fields', async ({ browser, errs, step }) => {
   const page = await (await browser.newContext({ viewport: { width: 1600, height: 950 } })).newPage()
@@ -49,13 +49,12 @@ run('fields', async ({ browser, errs, step }) => {
     await page.selectOption('#prop-status', 'resolved')
     await page.waitForSelector('text=Required to resolve this ticket.')
     await page.waitForSelector(`[role=alert] >> text=Fill in ${name}`)
-    await page.click('section[aria-label=Properties] button:has-text("Update")')
+    // The change saves by itself and is refused.
     await page.waitForSelector(`text=/Fill in ${name} before resolving/`)
     step('resolving without the required field is refused and explained')
     await page.selectOption(`#field-${fieldId}`, staging)
     await page.selectOption(`#field-${typeField.id}`, 'incident')
-    await page.click('section[aria-label=Properties] button:has-text("Update")')
-    await page.waitForFunction(async ([id, fid]) => {
+    await until(page, async ([id, fid]) => {
       const r = await (await fetch(`/api/tickets/${id}?peek=1`)).json()
       return r.ticket.status === 'resolved' && r.ticket.fields[String(fid)]
     }, [t.id, fieldId])

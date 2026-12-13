@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { LogOut, Menu, PanelLeftClose, PanelLeftOpen, Plus, Search, X } from 'lucide-react'
+import { Bell, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Plus, Search, X } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useMe } from '../auth/useMe'
@@ -7,13 +7,19 @@ import { RunningTimer } from '../components/Timer'
 import { get, post } from '../lib/api'
 import { TopBar } from './TopBar'
 import { useNav } from './nav'
-import { NotificationBell } from '../pages/Notifications'
+import { useUnreadNotifications } from '../pages/Notifications'
 import { ROLE_LABEL, useAccess } from '../lib/access'
 import { StatusChooser, StatusDot } from '../components/Availability'
 
 const COLLAPSE_KEY = 'wd.sidebar.collapsed'
 
 // Badges shown on nav items: a count when the sidebar is open, a dot when it is collapsed.
+// The workspace's name for the sidebar and the phone header.
+function useOrgName() {
+  const org = useQuery({ queryKey: ['settings'], queryFn: () => get<{ org_name: string }>('/api/settings'), staleTime: 300_000 })
+  return org.data?.org_name?.trim() || 'workdesk'
+}
+
 function useNavBadges(): Record<string, { count: number; urgent: boolean }> {
   const { can } = useAccess()
   const counts = useQuery({
@@ -22,9 +28,8 @@ function useNavBadges(): Record<string, { count: number; urgent: boolean }> {
     refetchInterval: 60_000,
     enabled: can('tickets'),
   })
-  const inbox = counts.data?.inbox ?? 0
-  const overdue = counts.data?.overdue ?? 0
-  return { '/tickets': { count: inbox, urgent: overdue > 0 } }
+  // Tickets waiting on me or on anyone (unowned), not the whole team's inbox.
+  return { '/tickets': { count: counts.data?.attention ?? 0, urgent: (counts.data?.attention_overdue ?? 0) > 0 } }
 }
 
 // Hover label for icon-only items in the collapsed rail.
@@ -49,8 +54,7 @@ function Sidebar({ collapsed, mobile, onToggle, onClose, onLogout }: {
   const [statusOpen, setStatusOpen] = useState(false)
   const name = me?.user?.name || email
   const { nav } = useNav()
-  const org = useQuery({ queryKey: ['settings'], queryFn: () => get<{ org_name: string }>('/api/settings'), staleTime: 300_000 })
-  const orgName = org.data?.org_name?.trim() || 'workdesk'
+  const orgName = useOrgName()
   const item = 'group relative flex items-center rounded-lg text-sm transition-colors'
   const idle = 'text-zinc-600 hover:bg-zinc-200/70 hover:text-zinc-900'
 
@@ -77,7 +81,8 @@ function Sidebar({ collapsed, mobile, onToggle, onClose, onLogout }: {
               </span>
               {!c && <span className="flex-1 truncate">{n.label}</span>}
               {!c && !!b?.count && (
-                <span className={`min-w-5 rounded-full px-1.5 text-center text-[11px] font-semibold leading-5 text-white ${tone}`}>{b.count > 99 ? '99+' : b.count}</span>
+                <span className={`min-w-5 rounded-full px-1.5 text-center text-[11px] font-semibold leading-5 text-white ${tone}`}
+                  title={`${b.count} ticket${b.count === 1 ? '' : 's'} waiting on you or unassigned${b.urgent ? ', some overdue' : ''}`}>{b.count > 99 ? '99+' : b.count}</span>
               )}
               <Tip show={c}>{n.label}{b?.count ? ` · ${b.count}` : ''}</Tip>
             </NavLink>
@@ -132,6 +137,8 @@ function isTyping(t: EventTarget | null): boolean {
 export function Shell() {
   const badges = useNavBadges()
   const { mobile } = useNav()
+  const unread = useUnreadNotifications().data ?? 0
+  const orgName = useOrgName()
   const qc = useQueryClient()
   const location = useLocation()
   const [menuOpen, setMenuOpen] = useState(false)
@@ -180,11 +187,9 @@ export function Shell() {
 
       {/* Mobile top bar */}
       <header className="flex h-12 shrink-0 items-center gap-1 border-b border-zinc-200 bg-white px-2 pt-[env(safe-area-inset-top)] md:hidden">
-        <button className="btn-ghost p-2" onClick={() => setMenuOpen(true)} aria-label="Open menu"><Menu size={20} /></button>
-        <img src="/favicon.svg" alt="" className="h-5 w-5" />
-        <span className="font-semibold tracking-tight">workdesk</span>
+        <img src="/favicon.svg" alt="" className="ml-1.5 h-5 w-5" />
+        <span className="min-w-0 truncate font-semibold tracking-tight">{orgName}</span>
         <div className="ml-auto"><RunningTimer compact /></div>
-        <NotificationBell />
         <Link to="/search" className="btn-ghost p-2" aria-label="Search"><Search size={20} /></Link>
         <Link to="/tickets/new" className="btn-ghost p-2" aria-label="New ticket"><Plus size={20} /></Link>
       </header>
@@ -207,7 +212,7 @@ export function Shell() {
       </div>
 
       {/* Mobile bottom tabs */}
-      <nav className="grid shrink-0 border-t border-zinc-200 bg-white pb-[env(safe-area-inset-bottom)] md:hidden" aria-label="Primary" style={{ gridTemplateColumns: `repeat(${mobile.length}, minmax(0, 1fr))` }}>
+      <nav className="grid shrink-0 border-t border-zinc-200 bg-white pb-[env(safe-area-inset-bottom)] md:hidden" aria-label="Primary" style={{ gridTemplateColumns: `repeat(${mobile.length + 2}, minmax(0, 1fr))` }}>
         {mobile.map((n) => (
           <NavLink key={n.to} to={n.to} end={n.to === '/'}
             className={({ isActive }) => `flex flex-col items-center gap-0.5 py-1.5 text-[10px] ${isActive ? 'text-brand-600' : 'text-zinc-500'}`}>
@@ -217,6 +222,15 @@ export function Shell() {
             </span>{n.short}
           </NavLink>
         ))}
+        <NavLink to="/notifications" className={({ isActive }) => `flex flex-col items-center gap-0.5 py-1.5 text-[10px] ${isActive ? 'text-brand-600' : 'text-zinc-500'}`}>
+          <span className="relative flex">
+            <Bell size={20} />
+            {unread > 0 && <span className="absolute -right-1.5 -top-1 min-w-4 rounded-full bg-red-500 px-1 text-center text-[9px] font-semibold leading-4 text-white ring-2 ring-white">{unread > 99 ? '99+' : unread}</span>}
+          </span>Notifications
+        </NavLink>
+        <button className={`flex flex-col items-center gap-0.5 py-1.5 text-[10px] ${menuOpen ? 'text-brand-600' : 'text-zinc-500'}`} onClick={() => setMenuOpen(true)} aria-label="More: the full menu" aria-expanded={menuOpen}>
+          <Menu size={20} />More
+        </button>
       </nav>
 
     </div>

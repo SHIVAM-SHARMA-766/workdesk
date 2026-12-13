@@ -143,6 +143,12 @@ export function AgentEditor() {
 
             <div>
               <p className="label">Role</p>
+              {a?.role === 'owner' ? (
+                <div className="rounded-lg border border-brand-500 bg-brand-50/60 p-3 ring-1 ring-brand-500" data-role="owner">
+                  <span className="flex items-center justify-between text-sm font-medium">Owner<Check size={14} className="text-brand-600" /></span>
+                  <span className="mt-0.5 block text-xs leading-snug text-zinc-500">Created the workspace. Everything an admin can do, and the only one who can make or change admins. A workspace has one owner.</span>
+                </div>
+              ) : (
               <div className="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Role">
                 {ROLES.map((r) => {
                   const on = role === r.key
@@ -157,12 +163,13 @@ export function AgentEditor() {
                   )
                 })}
               </div>
+              )}
             </div>
 
             <div>
               <p className="label">Access</p>
-              {role === 'admin'
-                ? <p className="rounded-lg bg-zinc-50 px-3 py-2.5 text-sm text-zinc-600">Admins can open every module.</p>
+              {role === 'admin' || a?.role === 'owner'
+                ? <p className="rounded-lg bg-zinc-50 px-3 py-2.5 text-sm text-zinc-600">{a?.role === 'owner' ? 'The owner' : 'Admins'} can open every module switched on for the workspace.</p>
                 : (
                   <div className="grid gap-2 sm:grid-cols-2">
                     {MODULES.map((m) => {
@@ -186,7 +193,7 @@ export function AgentEditor() {
                     })}
                   </div>
                 )}
-              {role !== 'admin' && modules.length === 0 && <p className="mt-1.5 text-xs text-red-600">Pick at least one module.</p>}
+              {role !== 'admin' && a?.role !== 'owner' && modules.length === 0 && <p className="mt-1.5 text-xs text-red-600">Pick at least one module.</p>}
               {role === 'viewer' && <p className="mt-1.5 text-xs text-zinc-500">Viewers can read these modules but not change anything.</p>}
             </div>
             <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-zinc-200 p-3">

@@ -62,8 +62,8 @@ export const GROUPS: SettingGroup[] = [
       {
         key: 'teams', title: 'Teams', icon: UsersRound, keywords: 'agent groups l1 l2 soc devops queue round robin members lead cover availability',
         desc: 'Groups of agents, what they cover and who leads them',
-        about: 'A team covers ticket projects or groups. Members are told about new tickets there, replies on unowned tickets go to them, and rules can share tickets among those who are available.',
-        help: { title: 'Setting up teams', points: [<>One team per kind of work: L1 support, SOC, DevOps.</>, <>Cover a whole project (a client) or only some groups inside it.</>, <>Use the rule action <b>Share among a team</b> to hand out tickets in turn; away members are skipped.</>, <>People can be on several teams.</>] },
+        about: 'A team covers clients or groups. Members are told about new tickets there, replies on unowned tickets go to them, and rules can share tickets among those who are available.',
+        help: { title: 'Setting up teams', points: [<>One team per kind of work: L1 support, SOC, DevOps.</>, <>Cover a whole client or only some groups inside it.</>, <>Use the rule action <b>Share among a team</b> to hand out tickets in turn; away members are skipped.</>, <>People can be on several teams.</>] },
         element: () => <TeamsList />,
       },
       {
@@ -79,18 +79,18 @@ export const GROUPS: SettingGroup[] = [
         element: () => <DataExport />,
       },
       {
-        key: 'organisation', title: 'Organisation', icon: Building2, keywords: 'company name primary mailbox system email invitations journal features',
+        key: 'organisation', title: 'Organisation', icon: Building2, keywords: 'company name primary mailbox system email invitations modules canvas journal clipper features',
         desc: 'Company name, primary mailbox and workspace features',
         element: () => <OrganisationSection />,
       },
     ],
   },
   {
-    key: 'channels', title: 'Tickets', desc: 'Mailboxes, projects and groups', icon: Mail, admin: true,
+    key: 'channels', title: 'Tickets', desc: 'Mailboxes, clients and groups', icon: Mail, admin: true,
     items: [
       {
-        key: 'mailboxes', help: { title: 'Connecting Gmail', points: [<>Turn on 2-Step Verification for the Google account.</>, <>Google Account → Security → App passwords → create one named “workdesk”.</>, <>Paste the 16-letter password here. Mail stays in Gmail; workdesk keeps a copy for search.</>, <>Each mailbox feeds a default project. Change it any time; untransferred tickets move along.</>] }, title: 'Mailboxes', icon: Mail, keywords: 'gmail imap smtp app password sla signature sync email account',
-        desc: 'Connect Gmail accounts; each one feeds a project',
+        key: 'mailboxes', help: { title: 'Connecting Gmail', points: [<>Turn on 2-Step Verification for the Google account.</>, <>Google Account → Security → App passwords → create one named “workdesk”.</>, <>Paste the 16-letter password here. Mail stays in Gmail; workdesk keeps a copy for search.</>, <>Each mailbox feeds a default client. Change it any time; untransferred tickets move along.</>] }, title: 'Mailboxes', icon: Mail, keywords: 'gmail imap smtp app password sla signature sync email account',
+        desc: 'Connect Gmail accounts; each one feeds a client',
         about: <>Gmail accounts connected over IMAP/SMTP with an app password (Google Account → Security → App passwords). Mail stays in Gmail and is never marked read here.</>,
         element: () => <MailboxesSection />,
       },
@@ -102,9 +102,9 @@ export const GROUPS: SettingGroup[] = [
         element: () => <NoticesList />,
       },
       {
-        key: 'projects', help: { title: 'How routing works', points: [<>A new mail becomes a ticket in its mailbox's default project.</>, <>Rules can move it into a group (or another project) as it arrives.</>, <>Anything no rule matched stays “Ungrouped”: sort those by hand or add a rule.</>, <>Boards are separate. Any ticket can still become a board issue from its page.</>] }, title: 'Projects & groups', icon: FolderKanban, keywords: 'project group queue routing github security client team',
-        desc: 'Where tickets live: projects, and groups inside each one',
-        about: 'Every mailbox feeds a default project. Inside a project, groups sort tickets: GitHub, Security, a client. Rules or a manual move put tickets in a group; anything else stays ungrouped.',
+        key: 'projects', help: { title: 'How routing works', points: [<>A new mail becomes a ticket in its mailbox's default client.</>, <>Rules can move it into a group (or another client) as it arrives.</>, <>Anything no rule matched stays “Ungrouped”: sort those by hand or add a rule.</>, <>Boards are separate. Any ticket can still become a board issue from its page.</>] }, title: 'Clients & groups', icon: FolderKanban, keywords: 'client project group queue routing github security team',
+        desc: 'Where tickets live: clients, and groups inside each one',
+        about: 'Every mailbox feeds a default client (one is enough for most teams). Inside a client, groups sort tickets: Billing, Security, Bugs. Rules or a manual move put tickets in a group; anything else stays ungrouped.',
         element: () => <ProjectsSection />,
       },
       {
@@ -118,7 +118,7 @@ export const GROUPS: SettingGroup[] = [
         key: 'ticket-fields', title: 'Ticket fields', icon: ClipboardList, keywords: 'custom fields type dropdown form properties environment required category',
         desc: 'Type and your own fields on every ticket',
         about: 'Fields agents fill in on a ticket: the built-in Type and your own (dropdowns, text, dates, checkboxes…). They show in the ticket’s fields panel, in filters and in rules.',
-        help: { title: 'Good fields', points: [<>Prefer dropdowns: they filter and report cleanly; free text does not.</>, <>Mark a field <b>Required when resolving</b> when a ticket is not done without it.</>, <>Limit a field to some projects when only one client needs it.</>, <>Renaming a choice keeps it on tickets; removing one clears it.</>, <>Archive a field you no longer use: its values stay and it can come back.</>] },
+        help: { title: 'Good fields', points: [<>Prefer dropdowns: they filter and report cleanly; free text does not.</>, <>Mark a field <b>Required when resolving</b> when a ticket is not done without it.</>, <>Limit a field to some clients when only one needs it.</>, <>Renaming a choice keeps it on tickets; removing one clears it.</>, <>Archive a field you no longer use: its values stay and it can come back.</>] },
         element: () => <FieldsList />,
       },
     ],
@@ -182,9 +182,9 @@ export const GROUPS: SettingGroup[] = [
     key: 'integrations', title: 'Integrations', desc: 'Connect workdesk to your browser and calendar', icon: Rss, admin: true,
     items: [
       {
-        key: 'calendar-feed', help: { title: 'Subscribing', points: [<>Create the link and copy it once; it is not shown again.</>, <>Google Calendar → Other calendars → From URL → paste.</>, <>Google refreshes subscribed calendars every few hours.</>, <>Anyone with the link can read the schedule: turn it off or make a new one if it leaks.</>] }, title: 'Calendar feed', icon: CalendarClock, keywords: 'ics google calendar interviews subscribe url',
-        desc: 'Subscribe to interviews and due dates in Google Calendar',
-        about: 'A private ICS link. Google Calendar → Other calendars → From URL. Interviews get a 30-minute reminder.',
+        key: 'calendar-feed', help: { title: 'Subscribing', points: [<>Create the link and copy it once; it is not shown again.</>, <>Google Calendar → Other calendars → From URL → paste.</>, <>Google refreshes subscribed calendars every few hours.</>, <>Anyone with the link can read the schedule: turn it off or make a new one if it leaks.</>] }, title: 'Calendar feed', icon: CalendarClock, keywords: 'ics google calendar due dates tasks subscribe url',
+        desc: 'Subscribe to task due dates in Google Calendar',
+        about: 'A private ICS link. Google Calendar → Other calendars → From URL.',
         element: () => <FeedPanel />,
       },
       {

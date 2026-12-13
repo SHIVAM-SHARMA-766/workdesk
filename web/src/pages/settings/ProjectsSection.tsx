@@ -25,7 +25,7 @@ export function ProjectsSection() {
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-3">
         <p className="text-sm text-zinc-500">{projects.data ? `${projects.data.items.length} project${projects.data.items.length === 1 ? '' : 's'}` : 'Loading…'}</p>
-        {!creating && <button className="btn-primary" onClick={() => setCreating(true)}><Plus size={14} />New project</button>}
+        {!creating && <button className="btn-primary" onClick={() => setCreating(true)}><Plus size={14} />New client</button>}
       </div>
       {creating && <NewProject onDone={() => setCreating(false)} />}
       {projects.data?.items.map((p) => (
@@ -51,13 +51,13 @@ function NewProject({ onDone }: { onDone: () => void }) {
   const submit = (e: FormEvent) => { e.preventDefault(); create.mutate() }
   return (
     <form onSubmit={submit} className="card flex flex-wrap items-end gap-3 p-4">
-      <div className="min-w-48 flex-1"><label className="label" htmlFor="np-name">Project name</label>
+      <div className="min-w-48 flex-1"><label className="label" htmlFor="np-name">Client name</label>
         <input id="np-name" autoFocus className="input" required maxLength={100} placeholder="Suzuki Digital" value={name} onChange={(e) => setName(e.target.value)} /></div>
       <div className="w-32"><label className="label" htmlFor="np-key">Key</label>
         <input id="np-key" className="input font-mono uppercase" maxLength={10} value={touched ? key : autoKey} onChange={(e) => { setTouched(true); setKey(e.target.value.toUpperCase()) }} /></div>
       <button className="btn-primary" disabled={create.isPending || !name.trim()}>Create</button>
       <button type="button" className="btn-ghost" onClick={onDone}>Cancel</button>
-      <p className="w-full text-xs text-zinc-500">A project does not need a mailbox. Point a mailbox at it in Mailboxes, or route tickets here with rules. Boards are separate; any ticket can still become a board issue.</p>
+      <p className="w-full text-xs text-zinc-500">A client does not need a mailbox. Point a mailbox at it in Mailboxes, or route tickets here with rules. Boards are separate; any ticket can still become a board issue.</p>
       <div className="w-full"><FormError error={create.error} /></div>
     </form>
   )
@@ -83,8 +83,8 @@ function ProjectCard({ p, groups, mailboxes, focus }: { p: ProjectCount; groups:
         {editing ? (
           <form className="flex flex-1 flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); saveP.mutate({ name: pname, color: pcolor }) }}>
             <ColorDot value={pcolor} onChange={setPcolor} />
-            <input className="input w-56 py-1" value={pname} maxLength={100} onChange={(e) => setPname(e.target.value)} aria-label="Project name" />
-            <button className="btn-primary px-2 py-1" aria-label="Save project"><Check size={14} /></button>
+            <input className="input w-56 py-1" value={pname} maxLength={100} onChange={(e) => setPname(e.target.value)} aria-label="Client name" />
+            <button className="btn-primary px-2 py-1" aria-label="Save client"><Check size={14} /></button>
             <button type="button" className="btn-ghost px-2 py-1" onClick={() => setEditing(false)} aria-label="Cancel"><X size={14} /></button>
           </form>
         ) : (
@@ -97,16 +97,16 @@ function ProjectCard({ p, groups, mailboxes, focus }: { p: ProjectCount; groups:
               <button className="btn-ghost p-1.5" onClick={() => setEditing(true)} aria-label={`Rename ${p.name}`} title="Rename or recolour"><Pencil size={13} /></button>
               <ConfirmButton className="btn-ghost px-2 py-1" title="Hide from lists; tickets are kept"
                 onConfirm={() => saveP.mutate({ archived: true })} confirmLabel="Archive? Tickets are kept">Archive</ConfirmButton>
-              <ConfirmButton className="btn-ghost p-1.5 text-red-600" ariaLabel={`Delete ${p.name}`} title="Only empty projects can be deleted"
-                onConfirm={() => delP.mutate()} confirmLabel="Delete project?"><Trash2 size={13} /></ConfirmButton>
+              <ConfirmButton className="btn-ghost p-1.5 text-red-600" ariaLabel={`Delete ${p.name}`} title="Only clients without tickets can be deleted"
+                onConfirm={() => delP.mutate()} confirmLabel="Delete client?"><Trash2 size={13} /></ConfirmButton>
             </div>
           </>
         )}
       </header>
       <div className="px-5 py-3 text-xs text-zinc-500">
         {mailboxes.length
-          ? <p className="flex flex-wrap items-center gap-1.5"><Mail size={12} />Default project for {mailboxes.map((m) => <span key={m.id} className="rounded bg-zinc-100 px-1.5 py-0.5 text-zinc-700">{m.email}</span>)}</p>
-          : <p>No mailbox feeds this project. Tickets arrive here by rules or by moving them.</p>}
+          ? <p className="flex flex-wrap items-center gap-1.5"><Mail size={12} />Default client for {mailboxes.map((m) => <span key={m.id} className="rounded bg-zinc-100 px-1.5 py-0.5 text-zinc-700">{m.email}</span>)}</p>
+          : <p>No mailbox feeds this client. Tickets arrive here by rules or by moving them.</p>}
         <FormError error={saveP.error || delP.error} />
       </div>
       <ul className="divide-y divide-zinc-100">

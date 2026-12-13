@@ -1,6 +1,5 @@
-// Package crm tracks people and job hunting: companies, contacts with a
-// timeline (notes plus live helpdesk email), an application pipeline with
-// interview rounds, a question bank, offers and a calendar/ICS feed.
+// Package crm tracks people: companies, contacts with a timeline (notes plus
+// live helpdesk email), and a calendar/ICS feed of task due dates.
 package crm
 
 import (
@@ -69,29 +68,28 @@ func clean(s string, max int, field string) (string, error) {
 // --- companies ---
 
 type Company struct {
-	ID           int64     `json:"id"`
-	Name         string    `json:"name"`
-	Domain       string    `json:"domain"`  // the domains, comma-separated (for display and search)
-	Domains      []string  `json:"domains"` // email domains whose people belong here
-	Website      string    `json:"website"`
-	Location     string    `json:"location"`
-	Notes        string    `json:"notes"`
-	CreatedAt    time.Time `json:"created_at"`
-	UpdatedAt    time.Time `json:"updated_at"`
-	Contacts     int       `json:"contacts"`
-	Applications int       `json:"applications"`
+	ID        int64     `json:"id"`
+	Name      string    `json:"name"`
+	Domain    string    `json:"domain"`  // the domains, comma-separated (for display and search)
+	Domains   []string  `json:"domains"` // email domains whose people belong here
+	Website   string    `json:"website"`
+	Location  string    `json:"location"`
+	Notes     string    `json:"notes"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+	Contacts  int       `json:"contacts"`
 	// Linked is how many contacts a save attached through a new domain.
 	Linked int `json:"linked,omitempty"`
 }
 
 const companySelect = `SELECT c.id, c.name, c.domain, c.website, c.location, c.notes, c.created_at, c.updated_at,
-	(SELECT count(*) FROM contacts x WHERE x.company_id = c.id), (SELECT count(*) FROM applications a WHERE a.company_id = c.id),
+	(SELECT count(*) FROM contacts x WHERE x.company_id = c.id),
 	coalesce((SELECT array_agg(d.domain ORDER BY d.domain) FROM company_domains d WHERE d.company_id = c.id), '{}')
 	FROM companies c`
 
 func scanCompany(row pgx.Row) (Company, error) {
 	var c Company
-	err := row.Scan(&c.ID, &c.Name, &c.Domain, &c.Website, &c.Location, &c.Notes, &c.CreatedAt, &c.UpdatedAt, &c.Contacts, &c.Applications, &c.Domains)
+	err := row.Scan(&c.ID, &c.Name, &c.Domain, &c.Website, &c.Location, &c.Notes, &c.CreatedAt, &c.UpdatedAt, &c.Contacts, &c.Domains)
 	return c, err
 }
 
@@ -225,14 +223,20 @@ func (s *Service) companyFor(ctx context.Context, q interface {
 }
 
 func (s *Service) DeleteCompany(ctx context.Context, id int64) error {
-	c, err := s.Company(ctx, id)
-	if err != nil {
+	if _, err := s.Company(ctx, id); err != nil {
 		return err
 	}
-	if c.Applications > 0 {
-		return fmt.Errorf("%w: delete its %d application(s) first", ErrConflict, c.Applications)
+	// Job applications from the removed recruiting pipeline still sit in the
+	// database (they are kept for data export) and would cascade with the
+	// company, so a company that holds any is not deleted.
+	var apps int
+	if err := s.DB.QueryRow(ctx, `SELECT count(*) FROM applications WHERE company_id=$1`, id).Scan(&apps); err != nil {
+		return err
 	}
-	_, err = s.DB.Exec(ctx, `DELETE FROM companies WHERE id=$1`, id)
+	if apps > 0 {
+		return fmt.Errorf("%w: this company holds %d archived job application record(s), kept for data export", ErrConflict, apps)
+	}
+	_, err := s.DB.Exec(ctx, `DELETE FROM companies WHERE id=$1`, id)
 	return err
 }
 
@@ -491,22 +495,20 @@ func (s *Service) FromTicket(ctx context.Context, ticketID int64) (Contact, bool
 // --- interactions & timeline ---
 
 type Interaction struct {
-	ID            int64     `json:"id"`
-	ContactID     *int64    `json:"contact_id"`
-	CompanyID     *int64    `json:"company_id"`
-	ApplicationID *int64    `json:"application_id"`
-	Kind          string    `json:"kind"`
-	Body          string    `json:"body"`
-	At            time.Time `json:"at"`
+	ID        int64     `json:"id"`
+	ContactID *int64    `json:"contact_id"`
+	CompanyID *int64    `json:"company_id"`
+	Kind      string    `json:"kind"`
+	Body      string    `json:"body"`
+	At        time.Time `json:"at"`
 }
 
 type InteractionInput struct {
-	ContactID     *int64     `json:"contact_id"`
-	CompanyID     *int64     `json:"company_id"`
-	ApplicationID *int64     `json:"application_id"`
-	Kind          string     `json:"kind"`
-	Body          string     `json:"body"`
-	At            *time.Time `json:"at"`
+	ContactID *int64     `json:"contact_id"`
+	CompanyID *int64     `json:"company_id"`
+	Kind      string     `json:"kind"`
+	Body      string     `json:"body"`
+	At        *time.Time `json:"at"`
 }
 
 func (s *Service) AddInteraction(ctx context.Context, in InteractionInput) (Interaction, error) {
@@ -522,31 +524,31 @@ func (s *Service) AddInteraction(ctx context.Context, in InteractionInput) (Inte
 	if body == "" {
 		return Interaction{}, invalid("text is empty")
 	}
-	if in.ContactID == nil && in.CompanyID == nil && in.ApplicationID == nil {
-		return Interaction{}, invalid("attach the entry to a contact, company or application")
+	if in.ContactID == nil && in.CompanyID == nil {
+		return Interaction{}, invalid("attach the entry to a contact or company")
 	}
 	at := s.now()
 	if in.At != nil {
 		at = *in.At
 	}
 	var it Interaction
-	err = s.DB.QueryRow(ctx, `INSERT INTO interactions (contact_id, company_id, application_id, kind, body, at) VALUES ($1,$2,$3,$4,$5,$6)
-		RETURNING id, contact_id, company_id, application_id, kind, body, at`, in.ContactID, in.CompanyID, in.ApplicationID, in.Kind, body, at).
-		Scan(&it.ID, &it.ContactID, &it.CompanyID, &it.ApplicationID, &it.Kind, &it.Body, &it.At)
+	err = s.DB.QueryRow(ctx, `INSERT INTO interactions (contact_id, company_id, kind, body, at) VALUES ($1,$2,$3,$4,$5)
+		RETURNING id, contact_id, company_id, kind, body, at`, in.ContactID, in.CompanyID, in.Kind, body, at).
+		Scan(&it.ID, &it.ContactID, &it.CompanyID, &it.Kind, &it.Body, &it.At)
 	if err != nil && strings.Contains(err.Error(), "foreign key") {
-		return it, invalid("contact, company or application not found")
+		return it, invalid("contact or company not found")
 	}
 	return it, err
 }
 
-// TimelineItem merges manual entries, emails and interview rounds.
+// TimelineItem merges manual entries and emails.
 type TimelineItem struct {
-	Kind     string    `json:"kind"` // note|call|meeting|message|email_in|email_out|round
+	Kind     string    `json:"kind"` // note|call|meeting|message|email_in|email_out
 	At       time.Time `json:"at"`
 	Title    string    `json:"title"`
 	Body     string    `json:"body"`
 	Href     string    `json:"href,omitempty"`
-	RefID    int64     `json:"ref_id,omitempty"` // interaction id (deletable) or ticket/round id
+	RefID    int64     `json:"ref_id,omitempty"` // interaction id (deletable) or ticket id
 	Editable bool      `json:"editable"`
 }
 
@@ -591,9 +593,8 @@ func sortTimeline(items []TimelineItem) []TimelineItem {
 }
 
 type ContactDetail struct {
-	Contact      Contact        `json:"contact"`
-	Timeline     []TimelineItem `json:"timeline"`
-	Applications []AppCard      `json:"applications"` // where this contact is the recruiter
+	Contact  Contact        `json:"contact"`
+	Timeline []TimelineItem `json:"timeline"`
 }
 
 func (s *Service) ContactDetail(ctx context.Context, id int64) (*ContactDetail, error) {
@@ -609,19 +610,13 @@ func (s *Service) ContactDetail(ctx context.Context, id int64) (*ContactDetail, 
 	if err != nil {
 		return nil, err
 	}
-	apps, err := s.appCards(ctx, `a.recruiter_contact_id = $1`, id)
-	if err != nil {
-		return nil, err
-	}
-	return &ContactDetail{Contact: c, Timeline: sortTimeline(append(items, mailItems...)), Applications: apps}, nil
+	return &ContactDetail{Contact: c, Timeline: sortTimeline(append(items, mailItems...))}, nil
 }
 
 type CompanyDetail struct {
-	Company      Company        `json:"company"`
-	Contacts     []Contact      `json:"contacts"`
-	Applications []AppCard      `json:"applications"`
-	Timeline     []TimelineItem `json:"timeline"`
-	Questions    int            `json:"questions"`
+	Company  Company        `json:"company"`
+	Contacts []Contact      `json:"contacts"`
+	Timeline []TimelineItem `json:"timeline"`
 }
 
 func (s *Service) CompanyDetail(ctx context.Context, id int64) (*CompanyDetail, error) {
@@ -631,9 +626,6 @@ func (s *Service) CompanyDetail(ctx context.Context, id int64) (*CompanyDetail, 
 	}
 	d := &CompanyDetail{Company: c}
 	if d.Contacts, err = s.Contacts(ctx, "", id); err != nil {
-		return nil, err
-	}
-	if d.Applications, err = s.appCards(ctx, `a.company_id = $1`, id); err != nil {
 		return nil, err
 	}
 	items, err := s.interactions(ctx, "company_id", id)
@@ -649,6 +641,5 @@ func (s *Service) CompanyDetail(ctx context.Context, id int64) (*CompanyDetail, 
 		return nil, err
 	}
 	d.Timeline = sortTimeline(append(items, mailItems...))
-	err = s.DB.QueryRow(ctx, `SELECT count(*) FROM questions WHERE company_id=$1`, id).Scan(&d.Questions)
-	return d, err
+	return d, nil
 }

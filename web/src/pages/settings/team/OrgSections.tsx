@@ -9,7 +9,15 @@ import { MODULES, ROLE_LABEL, useAccess } from '../../../lib/access'
 import type { Mailbox, NotifyEvent, NotifyPrefs } from '../../../lib/types'
 import { AvailabilityPanel } from '../../../components/Availability'
 
-interface AppSettings { org_name: string; system_mailbox_id: number; journal_enabled: boolean; load_remote_images: boolean }
+interface AppSettings { org_name: string; system_mailbox_id: number; journal_enabled: boolean; canvas_enabled: boolean; clipper_enabled: boolean; load_remote_images: boolean }
+type ModuleKey = 'canvas_enabled' | 'journal_enabled' | 'clipper_enabled'
+type ModuleSwitches = Record<ModuleKey, boolean>
+const OPTIONAL: { key: ModuleKey; label: string; text: string }[] = [
+  { key: 'canvas_enabled', label: 'Canvas', text: 'Drawings and architecture diagrams, with shapes, auto-layout and draw.io import.' },
+  { key: 'journal_enabled', label: 'Journal', text: 'A private daily log in Knowledge, for people given the Journal module in Agents.' },
+  { key: 'clipper_enabled', label: 'Web clipper', text: 'A bookmark that saves a web page, or the text you selected, into Knowledge.' },
+]
+const switchesOf = (d: AppSettings): ModuleSwitches => ({ canvas_enabled: d.canvas_enabled, journal_enabled: d.journal_enabled, clipper_enabled: d.clipper_enabled })
 
 function Saved({ show }: { show: boolean }) {
   return show ? <span className="flex items-center gap-1 text-sm text-emerald-700" role="status"><Check size={14} />Saved</span> : null
@@ -23,14 +31,16 @@ export function OrganisationSection() {
   const mbs = useQuery({ queryKey: ['mailboxes'], queryFn: () => get<{ items: Mailbox[] }>('/api/mailboxes') })
   const [name, setName] = useState('')
   const [mailbox, setMailbox] = useState(0)
-  const [journal, setJournal] = useState(true)
+  const [mods, setMods] = useState<ModuleSwitches>({ canvas_enabled: false, journal_enabled: false, clipper_enabled: false })
+  const refreshMe = useRefreshMe()
   const [saved, setSaved] = useState(false)
-  useEffect(() => { if (st.data) { setName(st.data.org_name); setMailbox(st.data.system_mailbox_id); setJournal(st.data.journal_enabled) } }, [st.data])
+  useEffect(() => { if (st.data) { setName(st.data.org_name); setMailbox(st.data.system_mailbox_id); setMods(switchesOf(st.data)) } }, [st.data])
   const save = useMutation({
-    mutationFn: () => patch<AppSettings>('/api/settings', { org_name: name.trim(), system_mailbox_id: mailbox, journal_enabled: journal }),
-    onSuccess: (d) => { qc.setQueryData(['settings'], d); setSaved(true); setTimeout(() => setSaved(false), 2500) },
+    mutationFn: () => patch<AppSettings>('/api/settings', { org_name: name.trim(), system_mailbox_id: mailbox, ...mods }),
+    // Switching a module changes what everyone can open: reload access and nav.
+    onSuccess: (d) => { qc.setQueryData(['settings'], d); refreshMe(); setSaved(true); setTimeout(() => setSaved(false), 2500) },
   })
-  const dirty = !!st.data && (name.trim() !== st.data.org_name || mailbox !== st.data.system_mailbox_id || journal !== st.data.journal_enabled)
+  const dirty = !!st.data && (name.trim() !== st.data.org_name || mailbox !== st.data.system_mailbox_id || OPTIONAL.some((m) => mods[m.key] !== st.data[m.key]))
   const list = mbs.data?.items ?? []
   const effective = list.find((m) => m.id === mailbox) ?? list[0]
 
@@ -55,15 +65,20 @@ export function OrganisationSection() {
       </section>
 
       <section className="card p-5">
-        <h3 className="text-sm font-semibold">Features</h3>
-        <label className="mt-3 flex cursor-pointer items-start justify-between gap-4">
-          <span>
-            <span className="block text-sm">Journal</span>
-            <span className="block text-xs text-zinc-500">A private daily log in Knowledge, for people given the Journal module in Agents.</span>
-          </span>
-          <input type="checkbox" role="switch" className="peer sr-only" checked={journal} onChange={(e) => setJournal(e.target.checked)} aria-label="Journal" />
-          <span className="relative mt-0.5 h-5 w-9 shrink-0 rounded-full bg-zinc-300 transition-colors after:absolute after:left-0.5 after:top-0.5 after:h-4 after:w-4 after:rounded-full after:bg-white after:shadow after:transition-transform peer-checked:bg-brand-600 peer-checked:after:translate-x-4 peer-focus-visible:ring-2 peer-focus-visible:ring-brand-500/40" />
-        </label>
+        <h3 className="text-sm font-semibold">Modules</h3>
+        <p className="mt-0.5 text-xs text-zinc-500">Tickets, Contacts, Knowledge base, Reports and Boards are always on. These are extras; switching one off hides it from everyone and keeps what was made in it.</p>
+        <div className="mt-3 divide-y divide-zinc-100">
+          {OPTIONAL.map((m) => (
+            <label key={m.key} className="flex cursor-pointer items-start justify-between gap-4 py-2.5">
+              <span>
+                <span className="block text-sm">{m.label}</span>
+                <span className="block text-xs text-zinc-500">{m.text}</span>
+              </span>
+              <input type="checkbox" role="switch" className="peer sr-only" checked={mods[m.key]} onChange={(e) => setMods({ ...mods, [m.key]: e.target.checked })} aria-label={m.label} />
+              <span className="relative mt-0.5 h-5 w-9 shrink-0 rounded-full bg-zinc-300 transition-colors after:absolute after:left-0.5 after:top-0.5 after:h-4 after:w-4 after:rounded-full after:bg-white after:shadow after:transition-transform peer-checked:bg-brand-600 peer-checked:after:translate-x-4 peer-focus-visible:ring-2 peer-focus-visible:ring-brand-500/40" />
+            </label>
+          ))}
+        </div>
       </section>
 
       <FormError error={save.error ?? st.error} />

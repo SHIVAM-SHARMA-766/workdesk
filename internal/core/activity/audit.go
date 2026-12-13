@@ -55,7 +55,6 @@ const entityLabel = `coalesce(CASE a.entity_type
 	WHEN 'drawing' THEN (SELECT title FROM drawings WHERE id = a.entity_id)
 	WHEN 'contact' THEN (SELECT name FROM contacts WHERE id = a.entity_id)
 	WHEN 'company' THEN (SELECT name FROM companies WHERE id = a.entity_id)
-	WHEN 'application' THEN (SELECT coalesce(c.name || ' · ', '') || x.role FROM applications x LEFT JOIN companies c ON c.id = x.company_id WHERE x.id = a.entity_id)
 	WHEN 'tag' THEN (SELECT name FROM tags WHERE id = a.entity_id)
 	WHEN 'team' THEN (SELECT name FROM teams WHERE id = a.entity_id)
 	WHEN 'mailbox' THEN (SELECT email FROM mailboxes WHERE id = a.entity_id)

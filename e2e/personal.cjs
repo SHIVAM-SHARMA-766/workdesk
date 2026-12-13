@@ -28,9 +28,9 @@ run('personal', async ({ browser, errs, step }) => {
     if (r.status !== 201) throw new Error('save view: ' + r.status)
     await ownerPage.reload()
     await ownerPage.waitForSelector(`text=${viewName}`)
-    // Owner opens today's log from My Day.
-    await ownerPage.goto(BASE + '/')
-    await ownerPage.click('a:has-text("Today\'s log")')
+    // Owner opens today's log from Knowledge.
+    await ownerPage.goto(BASE + '/kb')
+    await ownerPage.click('button[title="Today\'s log"] >> visible=true')
     await ownerPage.waitForURL(/\/kb\/\d+/)
     const ownerDaily = Number(ownerPage.url().match(/\/kb\/(\d+)/)[1])
     step(`owner saved "${viewName}" and opened their log (page ${ownerDaily})`)

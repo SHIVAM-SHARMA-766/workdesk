@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { BookOpen, Briefcase, Building2, HelpCircle, KanbanSquare, Mail, PenTool, Search, Settings, UserRound } from 'lucide-react'
+import { BookOpen, Building2, KanbanSquare, Mail, PenTool, Search, Settings, UserRound } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { get } from '../lib/api'
@@ -11,7 +11,6 @@ const TYPES: { key: SearchResult['type']; label: string; icon: typeof Mail }[] =
   { key: 'ticket', label: 'Tickets', icon: Mail }, { key: 'issue', label: 'Board issues', icon: KanbanSquare },
   { key: 'page', label: 'Knowledge', icon: BookOpen }, { key: 'drawing', label: 'Drawings', icon: PenTool },
   { key: 'contact', label: 'Contacts', icon: UserRound }, { key: 'company', label: 'Companies', icon: Building2 },
-  { key: 'application', label: 'Applications', icon: Briefcase }, { key: 'question', label: 'Question bank', icon: HelpCircle },
 ]
 
 // Search across everything, as a page (no popup). The header search box

@@ -22,14 +22,14 @@ const AREAS: { key: string; label: string; types: string[] }[] = [
   { key: 'boards', label: 'Boards', types: ['project', 'sprint', 'issue'] },
   { key: 'kb', label: 'Knowledge', types: ['page', 'space'] },
   { key: 'canvas', label: 'Canvas', types: ['drawing'] },
-  { key: 'contacts', label: 'Contacts', types: ['contact', 'company', 'application'] },
+  { key: 'contacts', label: 'Contacts', types: ['contact', 'company'] },
   { key: 'export', label: 'Data export', types: ['data_export'] },
 ]
 const areaOf = (type: string) => AREAS.find((a) => a.types.includes(type))
 
 const NOUN: Record<string, string> = {
   ticket: 'ticket', user: 'person', issue: 'task', project: 'board', sprint: 'sprint', page: 'page', space: 'space', drawing: 'drawing',
-  contact: 'contact', company: 'company', application: 'application', tag: 'tag', team: 'team', mailbox: 'mailbox', saved_view: 'view',
+  contact: 'contact', company: 'company', tag: 'tag', team: 'team', mailbox: 'mailbox', saved_view: 'view',
   sla_policy: 'SLA policy', business_calendar: 'business hours', ticket_field: 'ticket field', ticket_project: 'ticket project',
   ticket_group: 'group', ticket_status: 'status', automation_rule: 'rule', scenario: 'scenario', reply_template: 'reply template', settings: 'settings', bounce: 'bounced address', data_export: 'data export',
 }
@@ -50,7 +50,7 @@ const VERB: Record<string, string> = {
   automation_applied: 'ran a rule on', scenario_applied: 'ran a scenario on', issue_created: 'made a board task from', article_created: 'drafted an article from',
   watcher_added: 'added a watcher to', watcher_removed: 'removed a watcher from', notice_sent: 'emailed the customer of', delivery_failed: 'saw mail bounce on',
   follow_up_due: 'reopened for follow-up', snooze_ended: 'woke up', auto_resolved: 'auto-resolved', unsubscribed: 'unsubscribed from the sender of',
-  round_added: 'added a round to', status: 'changed the status of', checklist_added: 'added a checklist item to', checklist_removed: 'removed a checklist item from',
+  status: 'changed the status of', checklist_added: 'added a checklist item to', checklist_removed: 'removed a checklist item from',
   started: 'started', downloaded: 'downloaded', expired: 'expired', failed: 'failed to make',
   subtask_added: 'added a subtask to', subtask_deleted: 'deleted a subtask of', forward_replied: 'got a forward answer on',
 }

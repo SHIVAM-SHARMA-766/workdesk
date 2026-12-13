@@ -5,14 +5,16 @@ import type { Module } from '../lib/types'
 
 type NavItem = { to: string; label: string; short: string; icon: typeof Home; module?: Module }
 
+// Helpdesk first: the daily queue, the people it is for, the answers, the
+// numbers. Boards and the optional modules (Canvas) follow.
 export const NAV: NavItem[] = [
-  { to: '/', label: 'My Day', short: 'Today', icon: Home },
+  { to: '/', label: 'Home', short: 'Home', icon: Home },
   { to: '/tickets', label: 'Tickets', short: 'Tickets', icon: Ticket, module: 'tickets' },
+  { to: '/contacts', label: 'Contacts', short: 'Contacts', icon: Users, module: 'contacts' },
+  { to: '/kb', label: 'Knowledge base', short: 'Knowledge', icon: BookOpen, module: 'kb' },
   { to: '/reports', label: 'Reports', short: 'Reports', icon: BarChart3, module: 'tickets' },
   { to: '/boards', label: 'Boards', short: 'Boards', icon: KanbanSquare, module: 'boards' },
-  { to: '/kb', label: 'Knowledge', short: 'Notes', icon: BookOpen, module: 'kb' },
   { to: '/canvas', label: 'Canvas', short: 'Canvas', icon: PenTool, module: 'canvas' },
-  { to: '/contacts', label: 'Contacts', short: 'People', icon: Users, module: 'contacts' },
   { to: '/settings', label: 'Settings', short: 'Settings', icon: Settings },
 ]
 
@@ -20,7 +22,8 @@ export const NAV: NavItem[] = [
 export function useNav() {
   const { can } = useAccess()
   const nav = NAV.filter((n) => !n.module || can(n.module))
-  // Up to five destinations on the phone's bottom bar; the rest live in the menu.
-  const mobile = nav.filter((n) => ['/', '/tickets', '/boards', '/kb', '/contacts', '/settings'].includes(n.to)).slice(0, 5)
+  // The phone's bottom bar: Home, Tickets, Contacts, then Notifications and
+  // More (the full menu), which the shell adds.
+  const mobile = nav.filter((n) => ['/', '/tickets', '/contacts'].includes(n.to))
   return { nav, mobile }
 }

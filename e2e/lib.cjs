@@ -65,6 +65,18 @@ const api = (page, method, p, body) => page.evaluate(async ([m, p, b]) => {
   return { status: r.status, body: r.status === 204 ? null : await r.json().catch(() => null) }
 }, [method, p, body])
 
+// until polls an async check in the page (a fetch, usually) until it is
+// truthy. page.waitForFunction does not wait for an async check's promise:
+// it treats the promise itself as truthy and returns at once.
+async function until(page, fn, arg, timeout = 15000) {
+  const end = Date.now() + timeout
+  for (;;) {
+    if (await page.evaluate(fn, arg)) return
+    if (Date.now() > end) throw new Error('until: condition not met in ' + timeout + ' ms')
+    await page.waitForTimeout(200)
+  }
+}
+
 function run(name, fn) {
   ;(async () => {
     const browser = await launch()
@@ -77,10 +89,16 @@ function run(name, fn) {
       const at = (e.stack || '').split('\n').find((l) => /e2e\/(?!lib)/.test(l)) || ''
       console.log('FAIL', name, e.message.split('\n')[0], at.trim())
       process.exitCode = 1
+      // Every open page as it was when the step failed: .state/fail-<name>-<n>.png
+      let n = 0
+      for (const ctx of browser.contexts()) for (const pg of ctx.pages()) {
+        await pg.screenshot({ path: path.join(STATE, `fail-${name}-${++n}.png`) }).catch(() => {})
+        console.log('FAIL screenshot', path.join(STATE, `fail-${name}-${n}.png`), pg.url())
+      }
     } finally {
       await browser.close()
     }
   })()
 }
 
-module.exports = { BASE, STATE, totp, freshWindow, launch, signIn, api, run }
+module.exports = { BASE, STATE, totp, freshWindow, launch, signIn, api, run, until }

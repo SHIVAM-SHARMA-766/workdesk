@@ -64,7 +64,11 @@ export function SlaBlock({ t }: { t: Ticket }) {
           {[t.response_breached && 'Response target missed', t.resolution_breached && 'Resolution target missed'].filter(Boolean).join(' · ')}
         </p>
       )}
-      {open && !t.sla_due_at && !t.resolution_due && <p className="text-zinc-500">No SLA target running</p>}
+      {open && !t.sla_due_at && !t.resolution_due && (
+        <p className="text-zinc-500" title="SLA clocks run for people's mail that arrived after the mailbox was connected">
+          {t.automated ? 'No SLA clock: automated mail is not timed' : t.sla_policy_id ? 'No SLA clock: mail from before the mailbox was connected' : 'No SLA policy matches this ticket'}
+        </p>
+      )}
       {t.sla_policy_name && <p className="text-[11px] text-zinc-400">SLA policy: {t.sla_policy_name}</p>}
     </div>
   )

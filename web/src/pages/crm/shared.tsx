@@ -1,30 +1,11 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Mail, MessageSquare, Phone, StickyNote, Users, X, Calendar as CalIcon } from 'lucide-react'
+import { useMutation } from '@tanstack/react-query'
+import { Mail, MessageSquare, Phone, StickyNote, Users, X } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { FormError } from '../../auth/AuthLayout'
 import { del, post } from '../../lib/api'
 import { fullTime } from '../../lib/format'
-import type { AppStatus, TimelineItem } from '../../lib/types'
-
-export const STATUS_LABEL: Record<AppStatus, string> = {
-  wishlist: 'Wishlist', applied: 'Applied', screening: 'Screening', interviewing: 'Interviewing', offer: 'Offer',
-  accepted: 'Accepted', rejected: 'Rejected', withdrawn: 'Withdrawn',
-}
-export const STATUS_CLASS: Record<AppStatus, string> = {
-  wishlist: 'bg-zinc-100 text-zinc-700',
-  applied: 'bg-sky-100 text-sky-800',
-  screening: 'bg-indigo-100 text-indigo-800',
-  interviewing: 'bg-violet-100 text-violet-800',
-  offer: 'bg-emerald-100 text-emerald-800',
-  accepted: 'bg-emerald-600 text-white',
-  rejected: 'bg-red-100 text-red-700',
-  withdrawn: 'bg-zinc-200 text-zinc-600',
-}
-
-export function StatusBadge({ s }: { s: AppStatus }) {
-  return <span className={`rounded px-1.5 py-0.5 text-[11px] font-medium ${STATUS_CLASS[s]}`}>{STATUS_LABEL[s]}</span>
-}
+import type { TimelineItem } from '../../lib/types'
 
 export function Drawer({ title, onClose, children, actions }: { title: React.ReactNode; onClose: () => void; children: React.ReactNode; actions?: React.ReactNode }) {
   return (
@@ -70,17 +51,16 @@ export function Field({ label, value, onSave, type = 'text', placeholder, multil
   )
 }
 
-const KIND_ICON = { note: StickyNote, call: Phone, meeting: Users, message: MessageSquare, email_in: Mail, email_out: Mail, round: CalIcon }
-const KIND_LABEL = { note: 'Note', call: 'Call', meeting: 'Meeting', message: 'Message', email_in: 'Email received', email_out: 'Email sent', round: 'Interview' }
+const KIND_ICON = { note: StickyNote, call: Phone, meeting: Users, message: MessageSquare, email_in: Mail, email_out: Mail }
+const KIND_LABEL = { note: 'Note', call: 'Call', meeting: 'Meeting', message: 'Message', email_in: 'Email received', email_out: 'Email sent' }
 
 export function Timeline({ items, target, onChange }: {
-  items: TimelineItem[]; target: { contact_id?: number; company_id?: number; application_id?: number }; onChange: () => void
+  items: TimelineItem[]; target: { contact_id?: number; company_id?: number }; onChange: () => void
 }) {
-  const qc = useQueryClient()
   const [kind, setKind] = useState<'note' | 'call' | 'meeting' | 'message'>('note')
   const [body, setBody] = useState('')
   const add = useMutation({ mutationFn: () => post('/api/interactions', { ...target, kind, body }), onSuccess: () => { setBody(''); onChange() } })
-  const remove = useMutation({ mutationFn: (id: number) => del(`/api/interactions/${id}`), onSuccess: () => { onChange(); qc.invalidateQueries({ queryKey: ['crm-upcoming'] }) } })
+  const remove = useMutation({ mutationFn: (id: number) => del(`/api/interactions/${id}`), onSuccess: onChange })
   const submit = (e: FormEvent) => { e.preventDefault(); if (body.trim()) add.mutate() }
   return (
     <div>
@@ -110,14 +90,4 @@ export function Timeline({ items, target, onChange }: {
       </ol>
     </div>
   )
-}
-
-export const money = (n: number, cur = 'INR') =>
-  new Intl.NumberFormat(cur === 'INR' ? 'en-IN' : undefined, { style: 'currency', currency: cur, maximumFractionDigits: 0 }).format(n)
-
-export const toLocalInput = (iso: string | null) => {
-  if (!iso) return ''
-  const d = new Date(iso)
-  const p = (n: number) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`
 }

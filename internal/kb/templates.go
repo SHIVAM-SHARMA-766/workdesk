@@ -83,24 +83,6 @@ We will …
 ## Consequences
 What becomes easier, what becomes harder, what we must watch.
 `},
-	{"interview", "Interview notes", "One interview round", `# {{title}}
-
-**Company:** · **Role:** · **Round:** · **Date:** {{date}}
-**Interviewer(s):**
-
-## Questions asked
-1. Q:
-   - My answer:
-   - Better answer:
-
-## Things they cared about
-
-## My questions to them
-
-## How it went / next steps
-- [ ] Send thank-you note
-- [ ] Follow up on
-`},
 	{"meeting", "Meeting notes", "Agenda, notes, decisions, actions", `# {{title}}
 
 **Date:** {{date}} · **Attendees:**

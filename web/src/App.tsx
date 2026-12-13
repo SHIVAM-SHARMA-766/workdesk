@@ -82,7 +82,9 @@ export function App() {
         </Route>
         <Route path="canvas" element={<Need m="canvas"><CanvasList /></Need>} />
         <Route path="canvas/:id" element={<Need m="canvas"><Suspense fallback={<p className="p-6 text-sm text-zinc-500">Loading canvas…</p>}><CanvasEditor /></Suspense></Need>} />
-        <Route path="contacts" element={<Navigate to="/contacts/pipeline" replace />} />
+        <Route path="contacts" element={<Navigate to="/contacts/people" replace />} />
+        {/* The recruiting tabs were removed (2026-12-14); old links land on People. */}
+        {['pipeline', 'questions', 'offers'].map((t) => <Route key={t} path={`contacts/${t}`} element={<Navigate to="/contacts/people" replace />} />)}
         <Route path="contacts/:tab" element={<Need m="contacts"><CRM /></Need>} />
         <Route path="settings" element={<SettingsLayout />}>
           <Route index element={<SettingsHome />} />
@@ -134,7 +136,7 @@ function Need({ m, children }: { m: Module; children: ReactNode }) {
     <div className="mx-auto max-w-md px-6 py-20 text-center">
       <p className="text-base font-semibold">You do not have access to this</p>
       <p className="mt-1 text-sm text-zinc-500">Ask an admin to add this area to your account in Settings → Agents.</p>
-      <a href="/" className="btn-ghost mt-5 inline-flex border border-zinc-200">Go to My Day</a>
+      <a href="/" className="btn-ghost mt-5 inline-flex border border-zinc-200">Go to Home</a>
     </div>
   )
 }

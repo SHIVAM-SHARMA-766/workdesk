@@ -222,11 +222,11 @@ Agreed with the owner on 2026-12-09: these stay out until the core is complete.
 
 ## 8. Customers and contacts
 
-Contacts exist from the interview CRM; they need reshaping into customers.
+Contacts exist from the interview CRM; they need reshaping into customers. Recruiting pipeline (applications, interviews, question bank, offers): removed 2026-12-14 (product is a helpdesk).
 
 | ID | Feature | Status | Notes |
 |---|---|---|---|
-| CM-01 | Customer profiles | Partial | Contacts; built for interviews |
+| CM-01 | Customer profiles | Partial | Contacts (first built for interviews) |
 | CM-02 | Contact info | Done |  |
 | CM-03 | Customer ticket history | Done | Recent timeline on the ticket |
 | CM-04 | Company profiles | Partial | Companies (CRM) |

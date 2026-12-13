@@ -36,13 +36,13 @@ interface ExportPage {
 
 const HOLDS: { icon: typeof Ticket; title: string; text: string }[] = [
   { icon: Ticket, title: 'Tickets', text: 'Every ticket with its emails, notes, properties, statuses, tags and history, plus tickets.csv' },
-  { icon: Building2, title: 'Contacts', text: 'Contacts, companies, applications and interviews' },
+  { icon: Building2, title: 'Contacts', text: 'Contacts, companies and their history' },
   { icon: KanbanSquare, title: 'Boards', text: 'Boards, tasks, sprints, checklists, comments and time logged' },
   { icon: BookOpen, title: 'Knowledge', text: 'Pages as Markdown in their tree, with every saved version' },
   { icon: PenTool, title: 'Canvas', text: 'Drawings and their pages' },
   { icon: UsersRound, title: 'People', text: 'Agents, teams, notifications and the full activity log' },
   { icon: Settings2, title: 'Setup', text: 'Mailboxes, projects, groups, fields, rules, SLA policies, templates and views' },
-  { icon: FileSpreadsheet, title: 'Files', text: 'Attachments, page images and résumés, if you include them' },
+  { icon: FileSpreadsheet, title: 'Files', text: 'Attachments, page and canvas images, if you include them' },
 ]
 
 const daysLeft = (iso: string) => {
@@ -121,7 +121,7 @@ export function DataExport() {
             <span className="min-w-0">
               <span className="block text-sm font-medium text-zinc-900">Include files</span>
               <span className="block text-xs text-zinc-500">
-                {d.estimate.files === 0 ? 'There are no files yet.' : `${d.estimate.files.toLocaleString()} file${d.estimate.files === 1 ? '' : 's'}, ${bytes(d.estimate.files_bytes)}: attachments, page images, canvas images and résumés.`}
+                {d.estimate.files === 0 ? 'There are no files yet.' : `${d.estimate.files.toLocaleString()} file${d.estimate.files === 1 ? '' : 's'}, ${bytes(d.estimate.files_bytes)}: attachments, page images and canvas images.`}
               </span>
             </span>
           </label>

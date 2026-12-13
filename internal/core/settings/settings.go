@@ -24,11 +24,36 @@ type Settings struct {
 	// SystemMailboxID sends workspace mail (invitations, password resets).
 	// 0 means the first connected mailbox.
 	SystemMailboxID int64 `json:"system_mailbox_id"`
-	// JournalEnabled turns on the daily journal for people given the module.
-	JournalEnabled bool `json:"journal_enabled"`
+	// Optional modules, off on a new workspace (a helpdesk first). Off hides
+	// the module from everyone, admins included; turning it back on keeps
+	// what was made before.
+	JournalEnabled bool `json:"journal_enabled"` // the private daily log in Knowledge
+	CanvasEnabled  bool `json:"canvas_enabled"`  // drawings
+	ClipperEnabled bool `json:"clipper_enabled"` // save web pages into Knowledge
 }
 
-func Defaults() Settings { return Settings{LoadRemoteImages: true, JournalEnabled: true} }
+func Defaults() Settings { return Settings{LoadRemoteImages: true} }
+
+// OffModules lists the optional modules switched off for the workspace
+// ("journal", "canvas", "clipper"). On a read error nothing is switched off,
+// so a database hiccup never hides someone's work.
+func (s *Store) OffModules(ctx context.Context) []string {
+	st, err := s.Get(ctx)
+	if err != nil {
+		return nil
+	}
+	var off []string
+	if !st.JournalEnabled {
+		off = append(off, "journal")
+	}
+	if !st.CanvasEnabled {
+		off = append(off, "canvas")
+	}
+	if !st.ClipperEnabled {
+		off = append(off, "clipper")
+	}
+	return off
+}
 
 // OrgName returns the company name, or "" when unset.
 func (s *Store) OrgName(ctx context.Context) string {
@@ -81,7 +106,7 @@ func (s *Store) handlePatch(w http.ResponseWriter, r *http.Request) {
 		httpx.Fail(w, r, err)
 		return
 	}
-	known := map[string]bool{"load_remote_images": true, "org_name": true, "system_mailbox_id": true, "journal_enabled": true}
+	known := map[string]bool{"load_remote_images": true, "org_name": true, "system_mailbox_id": true, "journal_enabled": true, "canvas_enabled": true, "clipper_enabled": true}
 	for k, v := range in {
 		if !known[k] {
 			httpx.Fail(w, r, httpx.NewError(http.StatusBadRequest, "unknown_setting", "Unknown setting "+k+"."))

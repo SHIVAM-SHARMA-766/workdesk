@@ -62,16 +62,19 @@ var (
 func (u User) IsAdmin() bool { return u.Role == RoleOwner || u.Role == RoleAdmin }
 
 // Can reports whether the user may open a module.
-func (u User) Can(module string) bool { return u.IsAdmin() || slices.Contains(u.Modules, module) }
+// A module switched off for the workspace is closed to everyone.
+func (u User) Can(module string) bool {
+	if slices.Contains(u.Off, module) {
+		return false
+	}
+	return u.IsAdmin() || slices.Contains(u.Modules, module)
+}
 
 // EffectiveModules is what the user can actually open.
 func (u User) EffectiveModules() []string {
-	if u.IsAdmin() {
-		return AllModules
-	}
 	out := []string{}
 	for _, m := range AllModules {
-		if slices.Contains(u.Modules, m) {
+		if u.Can(m) {
 			out = append(out, m)
 		}
 	}
@@ -87,8 +90,7 @@ var routeModule = map[string]string{
 	"projects": "boards", "issues": "boards", "columns": "boards", "checklist": "boards", "comments": "boards", "sprints": "boards", "issue-attachments": "boards",
 	"kb": "kb", "thread": "boards",
 	"drawings": "canvas", "drawing-pages": "canvas",
-	"contacts": "contacts", "companies": "contacts", "applications": "contacts", "interactions": "contacts",
-	"offers": "contacts", "questions": "contacts", "rounds": "contacts", "crm": "contacts", "calendar": "contacts",
+	"contacts": "contacts", "companies": "contacts", "interactions": "contacts", "crm": "contacts", "calendar": "contacts",
 }
 
 // adminWrites are resources only admins may change (reading stays open to
@@ -145,10 +147,18 @@ func (h *Handler) Gate(next http.Handler) http.Handler {
 		r = r.WithContext(access.WithUser(r.Context(), u.ID))
 		if !u.IsAdmin() {
 			r = r.WithContext(access.With(r.Context(), &access.Scope{Limits: u.Scopes, Modules: u.EffectiveModules()}))
+		} else if len(u.Off) > 0 {
+			// Admins see every item, but not a module switched off for the workspace.
+			r = r.WithContext(access.With(r.Context(), &access.Scope{Modules: u.EffectiveModules()}))
 		}
 		seg, _, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/api/"), "/")
 		write := r.Method != http.MethodGet && r.Method != http.MethodHead
 		if m, ok := routeModule[seg]; ok && !u.Can(m) {
+			httpx.Fail(w, r, errForbidden)
+			return
+		}
+		// The web clipper is an optional workspace module.
+		if r.URL.Path == "/api/kb/clip" && slices.Contains(u.Off, "clipper") {
 			httpx.Fail(w, r, errForbidden)
 			return
 		}

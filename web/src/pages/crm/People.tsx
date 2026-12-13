@@ -9,7 +9,7 @@ import { del, get, patch, post } from '../../lib/api'
 import { ago } from '../../lib/format'
 import { useAccess } from '../../lib/access'
 import type { Company, CompanyDetail, Contact, ContactDetail } from '../../lib/types'
-import { Drawer, Field, Section, StatusBadge, Timeline } from './shared'
+import { Drawer, Field, Section, Timeline } from './shared'
 
 export function People() {
   const [params, setParams] = useSearchParams()
@@ -82,7 +82,7 @@ export function ContactDrawer({ id, onClose }: { id: number; onClose: () => void
   const update = useMutation({ mutationFn: (b: Record<string, unknown>) => patch(`/api/contacts/${id}`, b), onSuccess: refresh })
   const remove = useMutation({ mutationFn: () => del(`/api/contacts/${id}`), onSuccess: () => { refresh(); onClose() } })
   if (!d.data) return <Drawer title="…" onClose={onClose}>{d.isError ? <FormError error={d.error} /> : <p className="text-sm text-zinc-500">Loading…</p>}</Drawer>
-  const { contact: c, timeline, applications } = d.data
+  const { contact: c, timeline } = d.data
   return (
     <Drawer onClose={onClose} title={<div className="flex items-center gap-2"><UserRound size={16} className="text-zinc-400" /><h2 className="font-semibold">{c.name}</h2>
       {c.company_id && <Link to={`/contacts/companies?company=${c.company_id}`} className="text-sm text-brand-600 hover:underline">{c.company_name}</Link>}</div>}>
@@ -98,11 +98,6 @@ export function ContactDrawer({ id, onClose }: { id: number; onClose: () => void
       </div>
       <div className="mt-3"><Field label="Notes" multiline value={c.notes} onSave={(v) => update.mutate({ notes: v })} /></div>
       {c.emails.length > 0 && <a href={`mailto:${c.emails[0]}`} className="mt-2 inline-flex items-center gap-1 text-xs text-brand-600 hover:underline"><Mail size={12} />Email {c.emails[0]}</a>}
-      {applications.length > 0 && (
-        <Section title="Recruiter for">
-          {applications.map((a) => <Link key={a.id} to={`/contacts/pipeline?app=${a.id}`} className="flex items-center gap-2 py-1 text-sm hover:underline">{a.company_name}: {a.role} <StatusBadge s={a.status} /></Link>)}
-        </Section>
-      )}
       <Section title="Timeline"><Timeline items={timeline} target={{ contact_id: id }} onChange={refresh} /></Section>
       <Section title="Linked"><LinkedItems type="contact" id={id} /></Section>
       <div className="mt-8 border-t border-zinc-200 pt-3 text-right">
@@ -136,7 +131,7 @@ export function Companies() {
         {list.data?.items.map((c) => (
           <button key={c.id} onClick={() => open(c.id)} className="card p-3 text-left hover:border-brand-500">
             <p className="flex items-center gap-2 font-medium"><Building2 size={14} className="text-zinc-400" />{c.name}</p>
-            <p className="mt-1 text-xs text-zinc-500">{c.domain || c.location || '—'} · {c.contacts} contacts · {c.applications} applications</p>
+            <p className="mt-1 text-xs text-zinc-500">{[c.domain || c.location, `${c.contacts} contact${c.contacts === 1 ? '' : 's'}`].filter(Boolean).join(' · ')}</p>
           </button>
         ))}
       </div>
@@ -153,7 +148,7 @@ function CompanyDrawer({ id, onClose }: { id: number; onClose: () => void }) {
   const update = useMutation({ mutationFn: (b: Record<string, unknown>) => patch(`/api/companies/${id}`, b), onSuccess: refresh })
   const remove = useMutation({ mutationFn: () => del(`/api/companies/${id}`), onSuccess: () => { refresh(); onClose() } })
   if (!d.data) return <Drawer title="…" onClose={onClose}>{d.isError ? <FormError error={d.error} /> : <p className="text-sm text-zinc-500">Loading…</p>}</Drawer>
-  const { company: c, contacts, applications, timeline, questions } = d.data
+  const { company: c, contacts, timeline } = d.data
   return (
     <Drawer onClose={onClose} title={<h2 className="flex items-center gap-2 font-semibold"><Building2 size={16} className="text-zinc-400" />{c.name}</h2>}>
       <FormError error={update.error || remove.error} />
@@ -164,13 +159,9 @@ function CompanyDrawer({ id, onClose }: { id: number; onClose: () => void }) {
       </div>
       <div className="mt-3"><Field label="Notes (culture, tech stack, people…)" multiline value={c.notes} onSave={(v) => update.mutate({ notes: v })} /></div>
       <Domains company={c} onSaved={refresh} />
-      <Section title={`Applications (${applications.length})`}>
-        {applications.map((a) => <Link key={a.id} to={`/contacts/pipeline?app=${a.id}`} className="flex items-center gap-2 py-1 text-sm hover:underline">{a.role} <StatusBadge s={a.status} /></Link>)}
-      </Section>
       <Section title={`People (${contacts.length})`}>
         {contacts.map((x) => <Link key={x.id} to={`/contacts/people?contact=${x.id}`} className="block py-1 text-sm hover:underline">{x.name}{x.title && <span className="text-zinc-500"> · {x.title}</span>}</Link>)}
       </Section>
-      {questions > 0 && <p className="mt-4 text-sm"><Link className="text-brand-600 hover:underline" to={`/contacts/questions?company=${id}`}>{questions} interview questions from {c.name} →</Link></p>}
       <Section title="Timeline"><Timeline items={timeline} target={{ company_id: id }} onChange={refresh} /></Section>
       <div className="mt-8 border-t border-zinc-200 pt-3 text-right">
         <ConfirmButton className="inline-flex items-center gap-1 text-xs text-red-600 hover:underline" onConfirm={() => remove.mutate()} confirmLabel={`Delete ${c.name}?`}><Trash2 size={12} />Delete company</ConfirmButton>
