@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { ConfirmButton } from '../../components/ConfirmButton'
 import { Check, Mail, Pencil, Plus, Trash2, X } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -92,12 +93,12 @@ function ProjectCard({ p, groups, mailboxes, focus }: { p: ProjectCount; groups:
             <h3 className="font-semibold">{p.name}</h3>
             <span className="text-xs text-zinc-500">{p.open} open ticket{p.open === 1 ? '' : 's'}</span>
             <div className="ml-auto flex items-center gap-1 text-xs">
-              <Link to={`/tickets?view=active&project=${p.project_id}`} className="btn-ghost px-2 py-1 text-brand-600">Open tickets</Link>
+              <Link to={`/tickets?view=active&project=${p.project_id}`} className="btn-ghost px-2 py-1 text-brand-600">Active tickets</Link>
               <button className="btn-ghost p-1.5" onClick={() => setEditing(true)} aria-label={`Rename ${p.name}`} title="Rename or recolour"><Pencil size={13} /></button>
-              <button className="btn-ghost px-2 py-1" title="Hide from lists; tickets are kept"
-                onClick={() => confirm(`Archive "${p.name}"? It disappears from lists; its tickets are kept.`) && saveP.mutate({ archived: true })}>Archive</button>
-              <button className="btn-ghost p-1.5 text-red-600" aria-label={`Delete ${p.name}`}
-                onClick={() => confirm(`Delete "${p.name}"? Only empty projects can be deleted.`) && delP.mutate()}><Trash2 size={13} /></button>
+              <ConfirmButton className="btn-ghost px-2 py-1" title="Hide from lists; tickets are kept"
+                onConfirm={() => saveP.mutate({ archived: true })} confirmLabel="Archive? Tickets are kept">Archive</ConfirmButton>
+              <ConfirmButton className="btn-ghost p-1.5 text-red-600" ariaLabel={`Delete ${p.name}`} title="Only empty projects can be deleted"
+                onConfirm={() => delP.mutate()} confirmLabel="Delete project?"><Trash2 size={13} /></ConfirmButton>
             </div>
           </>
         )}
@@ -155,8 +156,8 @@ function GroupRow({ g, onChange }: { g: TicketGroup; onChange: () => void }) {
       </div>
       <span className="text-xs text-zinc-500">{g.open} open · {g.total} total</span>
       <button className="btn-ghost p-1.5 opacity-60 group-hover:opacity-100" onClick={() => setEditing(true)} aria-label={`Edit ${g.name}`}><Pencil size={13} /></button>
-      <button className="btn-ghost p-1.5 text-red-600 opacity-60 group-hover:opacity-100" aria-label={`Delete ${g.name}`}
-        onClick={() => confirm(`Delete group "${g.name}"? Its ${g.total} tickets stay in the project, ungrouped.`) && remove.mutate()}><Trash2 size={13} /></button>
+      <ConfirmButton className="btn-ghost p-1.5 text-red-600" ariaLabel={`Delete ${g.name}`}
+        onConfirm={() => remove.mutate()} confirmLabel={g.total ? `Delete? ${g.total} tickets become ungrouped` : 'Delete group?'}><Trash2 size={13} /></ConfirmButton>
     </li>
   )
 }

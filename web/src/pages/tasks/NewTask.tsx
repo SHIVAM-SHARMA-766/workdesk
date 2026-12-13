@@ -108,7 +108,7 @@ export function NewTask() {
           </p>
         )}
 
-        <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_16rem]">
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-[minmax(0,1fr)_16rem]">
           <div className="min-w-0 space-y-4">
             <div>
               <label htmlFor="nt-title" className="label">Title</label>

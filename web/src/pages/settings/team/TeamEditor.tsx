@@ -81,7 +81,7 @@ export function TeamEditor() {
         </div>
       </header>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_17rem]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_17rem]">
         <form onSubmit={submit} className="card space-y-8 p-5 md:p-6" aria-label="Team">
           <div className="grid gap-4 sm:grid-cols-2">
             <div><label className="label" htmlFor="tm-name">Name</label><input id="tm-name" className="input" maxLength={60} value={d.name} onChange={(e) => set({ name: e.target.value })} autoFocus={isNew} placeholder="e.g. L1 support" /></div>

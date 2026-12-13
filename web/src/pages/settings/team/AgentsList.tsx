@@ -98,15 +98,16 @@ export function AgentsList() {
                   className="grid w-full grid-cols-[minmax(0,1fr)_1.5rem] items-center gap-4 px-4 py-3 text-left hover:bg-zinc-50 md:grid-cols-[minmax(0,2fr)_6rem_minmax(0,1.6fr)_minmax(0,1.2fr)_1.5rem]">
                   <span className="flex min-w-0 items-center gap-3">
                     <Avatar a={a} />
-                    <span className="min-w-0">
-                      <span className="flex items-center gap-1.5 truncate text-sm font-medium text-zinc-900">
-                        {a.name || a.email}{a.id === user?.id && <span className="text-xs font-normal text-zinc-500">(you)</span>}
+                    <span className="min-w-0 flex-1">
+                      <span className="flex min-w-0 items-center gap-1.5 text-sm font-medium text-zinc-900">
+                        <span className={`min-w-0 truncate ${a.name ? '' : 'font-normal italic text-zinc-500'}`} title={a.name || a.email}>{a.name || 'No name set'}</span>
+                        {a.id === user?.id && <span className="shrink-0 text-xs font-normal text-zinc-500">(you)</span>}
                         {a.status === 'active' && (a.totp_enabled
-                          ? <ShieldCheck size={13} className="text-emerald-600" aria-label="Two-factor on" />
-                          : <ShieldAlert size={13} className="text-amber-600" aria-label="Two-factor not set up" />)}
-                        {a.status === 'active' && a.away && <span className="rounded bg-amber-50 px-1.5 text-[10px] font-medium text-amber-700" title={a.away_until ? `Until ${fullTime(a.away_until)}` : 'Until they switch back'}>Away</span>}
+                          ? <ShieldCheck size={13} className="shrink-0 text-emerald-600" aria-label="Two-factor on" />
+                          : <ShieldAlert size={13} className="shrink-0 text-amber-600" aria-label="Two-factor not set up" />)}
+                        {a.status === 'active' && a.away && <span className="shrink-0 rounded bg-amber-50 px-1.5 text-[10px] font-medium text-amber-700" title={a.away_until ? `Until ${fullTime(a.away_until)}` : 'Until they switch back'}>Away</span>}
                       </span>
-                      <span className="block truncate text-xs text-zinc-500">{a.email}</span>
+                      <span className="block truncate text-xs text-zinc-500" title={a.email}>{a.email}</span>
                       <span className="mt-1 flex items-center gap-2 md:hidden"><RoleBadge role={a.role} /><Access a={a} /></span>
                     </span>
                   </span>

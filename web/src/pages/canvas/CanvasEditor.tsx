@@ -77,6 +77,9 @@ export default function CanvasEditor() {
   const [panel, setPanel] = useState<'shapes' | 'props' | 'history' | null>(null)
   const [menu, setMenu] = useState<'export' | 'mermaid' | null>(null)
   const [selection, setSelection] = useState<any[]>([])
+  const [renaming, setRenaming] = useState<number | null>(null)
+  const [delArmed, setDelArmed] = useState<number | null>(null)
+  const [restyle, setRestyle] = useState<'sketch' | 'clean' | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const saving = useRef<Promise<void> | null>(null)
   const lastThumb = useRef(0)
@@ -89,19 +92,47 @@ export default function CanvasEditor() {
 
   const isFirstPage = drawing.data?.pages?.[0]?.id === pageId
 
-  const uploadThumb = useCallback(async () => {
-    const api = apiRef.current
-    if (!api || !isFirstPage || Date.now() - lastThumb.current < 30_000) return
+  // Thumbnails are throttled to one per 30s, but trailing: the last change always
+  // gets drawn (it used to be dropped, leaving a half-built picture in the list).
+  const thumbTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const thumbApi = useRef<API | null>(null)
+  const renderThumb = useCallback(async () => {
+    clearTimeout(thumbTimer.current)
+    thumbTimer.current = undefined
+    const api = thumbApi.current
+    thumbApi.current = null
+    if (!api) return
     lastThumb.current = Date.now()
     const elements = api.getSceneElements()
     try {
+      // Hand-drawn and clean fonts load lazily; drawing before they arrive
+      // measures text in a fallback font and the labels overlap.
+      await document.fonts.ready
       const blob: Blob = elements.length
         ? await exportToBlob({ elements, appState: { ...api.getAppState(), exportBackground: true, exportWithDarkMode: false }, files: api.getFiles(), maxWidthOrHeight: 480, mimeType: 'image/png' })
         : dataURLToBlob('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=')
       await fetch(`/api/drawings/${drawingId}/thumbnail`, { method: 'PUT', body: blob, credentials: 'same-origin', headers: { 'Content-Type': 'image/png', 'X-Workdesk': '1' } })
       qc.invalidateQueries({ queryKey: ['drawings'] })
     } catch { /* thumbnails are best effort */ }
-  }, [drawingId, isFirstPage, qc])
+  }, [drawingId, qc])
+  // Only the first page is the drawing's picture. The API is captured now, so a
+  // render that fires after switching pages still draws the right scene.
+  const uploadThumb = useCallback(() => {
+    if (!isFirstPage || !apiRef.current) return
+    thumbApi.current = apiRef.current
+    if (thumbTimer.current) return
+    const wait = 30_000 - (Date.now() - lastThumb.current)
+    if (wait <= 0) { renderThumb(); return }
+    thumbTimer.current = setTimeout(renderThumb, wait)
+  }, [isFirstPage, renderThumb])
+  // Leaving the page draws the pending thumbnail now instead of losing it.
+  useEffect(() => () => { if (thumbTimer.current) renderThumb() }, [pageId]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Drawings made before thumbnails existed (or whose upload failed) get one on open.
+  useEffect(() => {
+    if (!drawing.data || drawing.data.has_thumb || !isFirstPage || !page.data?.scene.elements.length) return
+    const t = setTimeout(() => { lastThumb.current = 0; uploadThumb() }, 2000)
+    return () => clearTimeout(t)
+  }, [drawing.data, isFirstPage, page.data, uploadThumb])
 
   const save = useCallback(async (): Promise<void> => {
     if (saving.current) { await saving.current; return save() }
@@ -346,16 +377,19 @@ export default function CanvasEditor() {
           defaultValue={d.title} aria-label="Title" onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== d.title) updateDrawing.mutate({ title: v }) }}
           onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} />}
         <div className="flex items-center gap-0.5 overflow-x-auto">
-          {d?.pages?.map((p) => (
-            <button key={p.id} onClick={() => switchPage(p.id)} title="Double-click to rename"
-              onDoubleClick={() => { const n = prompt('Page name', p.name); if (n?.trim()) renamePage.mutate({ id: p.id, name: n.trim() }) }}
-              className={`group flex items-center gap-1 whitespace-nowrap rounded-md px-2 py-1 ${p.id === pageId ? 'bg-zinc-200/80 font-medium' : 'text-zinc-500 hover:bg-zinc-100'}`}>
-              {p.name}
-              {(d.pages?.length ?? 0) > 1 && p.id === pageId && (
-                <X size={12} className="opacity-50 hover:opacity-100" aria-label={`Delete ${p.name}`}
-                  onClick={(e) => { e.stopPropagation(); if (confirm(`Delete page "${p.name}"? Its history is deleted too.`)) deletePage.mutate(p.id) }} />
-              )}
-            </button>
+          {d?.pages?.map((p) => renaming === p.id ? (
+            <input key={p.id} autoFocus defaultValue={p.name} aria-label="Page name" maxLength={80}
+              className="w-32 rounded-md border border-brand-400 bg-white px-2 py-0.5 text-sm outline-none"
+              onFocus={(e) => e.target.select()}
+              onBlur={(e) => { const n = e.target.value.trim(); setRenaming(null); if (n && n !== p.name) renamePage.mutate({ id: p.id, name: n }) }}
+              onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') { e.preventDefault(); setRenaming(null) } }} />
+          ) : (
+            <span key={p.id} className={`group flex items-center whitespace-nowrap rounded-md ${p.id === pageId ? 'bg-zinc-200/80 font-medium' : 'text-zinc-500 hover:bg-zinc-100'}`}>
+              <button className="px-2 py-1" onClick={() => switchPage(p.id)} onDoubleClick={() => setRenaming(p.id)} title="Double-click to rename">{p.name}</button>
+              {(d.pages?.length ?? 0) > 1 && p.id === pageId && (delArmed === p.id
+                ? <button className="mr-1 rounded bg-red-600 px-1.5 py-0.5 text-[11px] text-white" onClick={() => { setDelArmed(null); deletePage.mutate(p.id) }} onBlur={() => setDelArmed(null)} autoFocus>Delete page?</button>
+                : <button className="mr-1 rounded p-0.5 text-zinc-400 hover:bg-zinc-300 hover:text-zinc-800" aria-label={`Delete ${p.name}`} title="Delete page (and its history)" onClick={() => setDelArmed(p.id)}><X size={12} /></button>)}
+            </span>
           ))}
           <button className="btn-ghost p-1" onClick={() => addPage.mutate()} aria-label="Add page" title="Add page"><Plus size={14} /></button>
         </div>
@@ -364,9 +398,16 @@ export default function CanvasEditor() {
           <div className="flex rounded-md border border-zinc-200 p-0.5" role="group" aria-label="Style">
             {(['sketch', 'clean'] as const).map((m) => (
               <button key={m} className={`rounded px-2 py-0.5 text-xs capitalize ${mode === m ? 'bg-zinc-200 font-medium' : 'text-zinc-500'}`}
-                onClick={() => setMode(m, confirm(`Switch to ${m} style. Also restyle the existing shapes on this page?`))}>{m}</button>
+                onClick={() => { if (mode !== m) { setMode(m, false); setRestyle(m) } }}>{m}</button>
             ))}
           </div>
+          {restyle && restyle === mode && (
+            <span className="flex items-center gap-1 rounded-md bg-brand-50 px-2 py-0.5 text-xs text-brand-800" role="status">
+              New shapes are {restyle}.
+              <button className="font-medium underline" onClick={() => { setMode(restyle, true); setRestyle(null) }}>Restyle this page too</button>
+              <button className="ml-0.5 text-brand-500 hover:text-brand-800" aria-label="Dismiss" onClick={() => setRestyle(null)}><X size={12} /></button>
+            </span>
+          )}
           <Tool active={panel === 'shapes'} onClick={() => setPanel(panel === 'shapes' ? null : 'shapes')} icon={Shapes} label="Shapes" />
           <Tool onClick={() => runLayout('RIGHT')} icon={ArrowRight} label="Layout →" disabled={layoutBusy} title="Auto-layout left to right (selection, or whole page)" />
           <Tool onClick={() => runLayout('DOWN')} icon={ArrowDown} label="↓" disabled={layoutBusy} title="Auto-layout top to bottom" />

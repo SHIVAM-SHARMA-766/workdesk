@@ -143,3 +143,12 @@ func TestCompanyDomains(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestOrgDomain(t *testing.T) {
+	for in, want := range map[string]string{"email.openai.com": "openai.com", "acme.io": "acme.io", "mail.acme.co.uk": "acme.co.uk", "acme.co.uk": "acme.co.uk",
+		"a.b.example.in": "example.in", "x.gov.in": "x.gov.in", "localhost": "localhost", "Mail.Acme.COM.": "acme.com"} {
+		if got := orgDomain(in); got != want {
+			t.Errorf("orgDomain(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

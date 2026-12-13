@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { ConfirmButton } from '../../components/ConfirmButton'
 import { ArrowDown, ArrowUp, Plus, Trash2, X } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { FormError } from '../../auth/AuthLayout'
@@ -55,7 +56,7 @@ export function ProjectSettings({ board, onClose }: { board: Board; onClose: () 
                   </select>
                   <input className="input w-24 py-1" type="number" min={0} placeholder="WIP" defaultValue={c.wip_limit ?? ''} title="WIP limit (empty = none)"
                     onBlur={(e) => { const v = e.target.value === '' ? 0 : Number(e.target.value); if (v !== (c.wip_limit ?? 0)) colUpd.mutate({ id: c.id, wip_limit: v }) }} />
-                  <button className="btn-ghost p-1.5 text-red-600" aria-label={`Delete ${c.name}`} onClick={() => confirm(`Delete column "${c.name}"?`) && colDel.mutate(c.id)}><Trash2 size={14} /></button>
+                  <ConfirmButton className="btn-ghost p-1.5 text-red-600" ariaLabel={`Delete ${c.name}`} onConfirm={() => colDel.mutate(c.id)} confirmLabel="Delete column?"><Trash2 size={14} /></ConfirmButton>
                 </div>
               ))}
             </div>
@@ -77,14 +78,9 @@ export function ProjectSettings({ board, onClose }: { board: Board; onClose: () 
                   <span className="ml-auto flex gap-2">
                     {s.state === 'planned' && <button className="btn-ghost py-0.5 text-xs" onClick={() => spUpd.mutate({ id: s.id, state: 'active' })}>Start</button>}
                     {s.state === 'active' && (
-                      <button className="btn-ghost py-0.5 text-xs" onClick={() => {
-                        const left = s.total - s.done
-                        const target = planned[0]
-                        const msg = left === 0 ? `Close ${s.name}?` : target
-                          ? `Close ${s.name}? ${left} unfinished issue(s) move to ${target.name}.`
-                          : `Close ${s.name}? ${left} unfinished issue(s) go back to the backlog.`
-                        if (confirm(msg)) spUpd.mutate({ id: s.id, state: 'closed', move_to: left > 0 ? target?.id : undefined })
-                      }}>Close</button>
+                      <ConfirmButton className="btn-ghost py-0.5 text-xs"
+                        onConfirm={() => spUpd.mutate({ id: s.id, state: 'closed', move_to: s.total - s.done > 0 ? planned[0]?.id : undefined })}
+                        confirmLabel={s.total - s.done === 0 ? 'Close sprint?' : planned[0] ? `Close? ${s.total - s.done} unfinished move to ${planned[0].name}` : `Close? ${s.total - s.done} unfinished go to the backlog`}>Close</ConfirmButton>
                     )}
                   </span>
                   {s.goal && <p className="w-full text-xs text-zinc-500">{s.goal}</p>}
@@ -110,9 +106,9 @@ export function ProjectSettings({ board, onClose }: { board: Board; onClose: () 
               <label className="flex items-center gap-2 text-sm">
                 <input type="color" defaultValue={board.project.color} onChange={(e) => projUpd.mutate({ color: e.target.value })} /> Color
               </label>
-              <button className="btn-ghost w-fit text-red-600" onClick={() => confirm(`Archive ${board.project.name}? It disappears from Boards; issues are kept.`) && projUpd.mutate({ archived: true }, { onSuccess: () => { window.location.href = '/boards' } })}>
+              <ConfirmButton className="btn-ghost w-fit text-red-600" onConfirm={() => projUpd.mutate({ archived: true }, { onSuccess: () => { window.location.href = '/boards' } })} confirmLabel="Archive it? Tasks are kept" title="It disappears from Boards; its tasks are kept">
                 Archive project
-              </button>
+              </ConfirmButton>
             </div>
             <FormError error={projUpd.error} />
           </section>

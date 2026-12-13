@@ -125,7 +125,7 @@ export function AgentEditor() {
 
       {result && <div className="mb-6"><InviteOutcome res={result} onDone={() => { setResult(null); if (isNew) nav(`/settings/agents/${result.agent.id}`) }} /></div>}
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
         <form onSubmit={submit} className="card space-y-6 p-5 md:p-6" aria-label="Agent details">
           {locked && <p className="rounded-lg bg-zinc-50 px-3 py-2 text-sm text-zinc-600">{lockReason}</p>}
           <fieldset disabled={locked || (isNew && !!result)} className="space-y-6">

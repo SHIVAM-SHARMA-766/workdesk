@@ -17,7 +17,7 @@ export const STATUS_STYLE: Record<TicketStatus, string> = {
   spam: 'bg-red-100 text-red-800',
 }
 export const VIEW_LABEL: Record<string, string> = {
-  mine: 'Assigned to me', watching: 'Watching', unassigned: 'Unassigned', inbox: 'Open tickets', overdue: 'Overdue', pending: 'Waiting on them', snoozed: 'Snoozed', updates: 'Updates',
+  mine: 'Assigned to me', watching: 'Watching', unassigned: 'Unassigned', inbox: 'Inbox', overdue: 'Overdue', pending: 'Waiting on them', snoozed: 'Snoozed', updates: 'Updates',
   active: 'All active', resolved: 'Resolved', all: 'All tickets', spam: 'Spam',
 }
 export const PRIORITY_LABEL: Record<Priority, string> = { low: 'Low', normal: 'Normal', high: 'High', urgent: 'Urgent' }

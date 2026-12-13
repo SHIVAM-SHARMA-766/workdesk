@@ -62,7 +62,7 @@ export function StatusEditor() {
         </div>
       </header>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
         <form onSubmit={submit} className="card space-y-6 p-5 md:p-6" aria-label="Status details">
           <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto]">
             <div>

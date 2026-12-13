@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, ChevronRight, Link2, Tag as TagIcon, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useAutoGrow } from '../../lib/autogrow'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { FormError } from '../../auth/AuthLayout'
 import { ConfirmButton } from '../../components/ConfirmButton'
@@ -86,6 +87,7 @@ function Task({ id, d }: { id: number; d: IssueDetail }) {
   const ro = readOnly
 
   const [title, setTitle] = useState(is.title)
+  const titleRef = useAutoGrow<HTMLTextAreaElement>(title)
   useEffect(() => setTitle(is.title), [is.title])
   const saveTitle = () => {
     const t = title.trim()
@@ -167,8 +169,8 @@ function Task({ id, d }: { id: number; d: IssueDetail }) {
           <div className="order-1 min-w-0 lg:col-start-1 lg:row-start-1">
             <div className="flex items-start gap-2">
               <span className="mt-2"><IssueTypeIcon type={is.type} size={18} /></span>
-              <textarea className="w-full resize-none rounded-md border border-transparent bg-transparent px-1 py-0.5 text-2xl font-semibold leading-snug outline-none hover:border-zinc-200 focus:border-brand-500 disabled:hover:border-transparent"
-                rows={Math.min(4, Math.max(1, Math.ceil(title.length / 50)))} value={title} disabled={ro} aria-label="Title" maxLength={300}
+              <textarea className="w-full resize-none overflow-hidden rounded-md border border-transparent bg-transparent px-1 py-0.5 text-2xl font-semibold leading-snug outline-none hover:border-zinc-200 focus:border-brand-500 disabled:hover:border-transparent"
+                ref={titleRef} rows={1} value={title} disabled={ro} aria-label="Title" maxLength={300}
                 onChange={(e) => setTitle(e.target.value.replace(/\n/g, ' '))} onBlur={saveTitle}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') { e.preventDefault(); (e.target as HTMLTextAreaElement).blur() }

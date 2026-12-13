@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { ConfirmButton } from '../../components/ConfirmButton'
 import { Briefcase, CalendarClock, Download, Gift, Plus, Search, Trash2, Upload } from 'lucide-react'
 import { useRef, useState, type DragEvent, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
@@ -25,6 +26,8 @@ export function Pipeline() {
   const apps = useQuery({ queryKey: key, queryFn: () => get<{ items: AppCard[] }>(`/api/applications?q=${encodeURIComponent(q)}`) })
   const [dragId, setDragId] = useState<number | null>(null)
   const [over, setOver] = useState<string | null>(null)
+  // Dropping on Closed asks how it ended, in the column itself.
+  const [closing, setClosing] = useState<{ id: number; name: string; after: number; before: number } | null>(null)
   const open = (id: number | null) => { const n = new URLSearchParams(params); id ? n.set('app', String(id)) : n.delete('app'); setParams(n, { replace: true }) }
 
   const move = useMutation({
@@ -50,9 +53,10 @@ export function Pipeline() {
     if (col.key === 'closed') {
       if (col.statuses.includes(dragged.status)) status = dragged.status
       else {
-        const pick = prompt('Close as: accepted, rejected or withdrawn?', 'rejected')?.trim().toLowerCase()
-        if (!pick || !['accepted', 'rejected', 'withdrawn'].includes(pick)) return
-        status = pick
+        const closed = cards.filter((c) => c.id !== id)
+        const idx = Math.min(indexAt(e), closed.length)
+        setClosing({ id, name: `${dragged.company_name}: ${dragged.role}`, after: closed[idx - 1]?.id ?? 0, before: closed[idx]?.id ?? 0 })
+        return
       }
     }
     const without = cards.filter((c) => c.id !== id && c.status === status)
@@ -83,6 +87,19 @@ export function Pipeline() {
                 <span className="text-xs text-zinc-500">{cards.length}</span>
               </div>
               <div className="flex flex-1 flex-col gap-2 overflow-y-auto px-2 pb-2">
+                {col.key === 'closed' && closing && (
+                  <div className="rounded-lg border border-brand-300 bg-white p-2.5 text-sm shadow-sm" role="group" aria-label="How did it end?">
+                    <p className="font-medium">How did it end?</p>
+                    <p className="truncate text-xs text-zinc-500">{closing.name}</p>
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {(['accepted', 'rejected', 'withdrawn'] as const).map((st) => (
+                        <button key={st} className="btn-ghost border border-zinc-200 py-1 text-xs" autoFocus={st === 'rejected'}
+                          onClick={() => { move.mutate({ id: closing.id, status: st, after_id: closing.after, before_id: closing.before }); setClosing(null) }}>{STATUS_LABEL[st]}</button>
+                      ))}
+                      <button className="btn-ghost py-1 text-xs text-zinc-500" onClick={() => setClosing(null)}>Cancel</button>
+                    </div>
+                  </div>
+                )}
                 {cards.map((a) => (
                   <div key={a.id} data-app draggable role="button" tabIndex={0} onClick={() => open(a.id)} onKeyDown={(e) => { if (e.key === 'Enter') open(a.id) }}
                     onDragStart={(e) => { e.dataTransfer.setData('text/plain', String(a.id)); setDragId(a.id) }} onDragEnd={() => { setDragId(null); setOver(null) }}
@@ -252,9 +269,9 @@ export function AppDrawer({ id, onClose }: { id: number; onClose: () => void }) 
       <Section title="Linked"><LinkedItems type="application" id={id} /></Section>
 
       <div className="mt-8 border-t border-zinc-200 pt-3 text-right">
-        <button className="inline-flex items-center gap-1 text-xs text-red-600 hover:underline" onClick={() => confirm(`Delete ${a.company_name}: ${a.role}? Rounds, offer and notes go too.`) && remove.mutate()}>
+        <ConfirmButton className="inline-flex items-center gap-1 text-xs text-red-600 hover:underline" onConfirm={() => remove.mutate()} confirmLabel="Delete it with its rounds, offer and notes?">
           <Trash2 size={12} />Delete application
-        </button>
+        </ConfirmButton>
       </div>
     </Drawer>
   )
@@ -281,7 +298,7 @@ function Rounds({ appId, rounds, onChange }: { appId: number; rounds: Round[]; o
             <select className={`ml-auto rounded border-0 bg-transparent text-xs ${OUT[r.outcome]}`} value={r.outcome} onChange={(e) => upd.mutate({ id: r.id, outcome: e.target.value })} aria-label="Outcome">
               <option value="pending">pending</option><option value="passed">passed</option><option value="failed">failed</option><option value="cancelled">cancelled</option>
             </select>
-            <button className="text-zinc-400 hover:text-red-600" aria-label="Delete round" onClick={() => confirm(`Delete ${r.name}?`) && rm.mutate(r.id)}><Trash2 size={12} /></button>
+            <ConfirmButton className="text-zinc-400 hover:text-red-600" ariaLabel={`Delete round ${r.name}`} onConfirm={() => rm.mutate(r.id)} confirmLabel="Delete round?"><Trash2 size={12} /></ConfirmButton>
           </div>
           <p className="text-xs text-zinc-500">
             {r.scheduled_at ? fullTime(r.scheduled_at) : 'not scheduled'} · {r.duration_min} min{r.interviewers && ` · ${r.interviewers}`}

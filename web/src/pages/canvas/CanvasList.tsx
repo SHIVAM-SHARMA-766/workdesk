@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { ConfirmButton } from '../../components/ConfirmButton'
 import { FileUp, PenTool, Plus, Search, Trash2 } from 'lucide-react'
 import { useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
@@ -102,8 +103,8 @@ export function CanvasList() {
                 <p className="truncate text-sm font-medium">{d.title}</p>
                 <p className="text-xs text-zinc-500">{d.page_count} page{d.page_count > 1 ? 's' : ''} · {d.mode} · {ago(d.updated_at)}</p>
               </Link>
-              <button className="hidden text-zinc-400 hover:text-red-600 group-hover:block" aria-label={`Delete ${d.title}`}
-                onClick={() => confirm(`Delete "${d.title}" and all its pages and history?`) && remove.mutate(d.id)}><Trash2 size={14} /></button>
+              <ConfirmButton className="text-zinc-400 opacity-0 hover:text-red-600 focus:opacity-100 group-hover:opacity-100" ariaLabel={`Delete ${d.title}`}
+                onConfirm={() => remove.mutate(d.id)} confirmLabel="Delete with all pages?"><Trash2 size={14} /></ConfirmButton>
             </div>
           </div>
         ))}

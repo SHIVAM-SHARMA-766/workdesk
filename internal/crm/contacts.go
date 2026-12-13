@@ -459,7 +459,7 @@ func (s *Service) FromTicket(ctx context.Context, ticketID int64) (Contact, bool
 		name = email[:strings.Index(email, "@")]
 	}
 	in := ContactInput{Name: &name, Emails: &[]string{email}}
-	if domain := email[strings.Index(email, "@")+1:]; !freeMail[domain] {
+	if domain := orgDomain(email[strings.Index(email, "@")+1:]); !freeMail[domain] {
 		cid, err := companyByDomain(ctx, s.DB, email)
 		switch {
 		case err == nil && cid != nil:

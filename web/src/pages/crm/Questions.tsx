@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { ConfirmButton } from '../../components/ConfirmButton'
 import { Plus, Search, Star, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
@@ -74,7 +75,7 @@ function QuestionCard({ q, open, onChange }: { q: Question; open: boolean; onCha
       </div>
       <div className="mt-2 flex items-center">
         <FormError error={save.error} />
-        <button className="ml-auto inline-flex items-center gap-1 text-xs text-red-600 hover:underline" onClick={() => confirm('Delete this question?') && rm.mutate()}><Trash2 size={12} />Delete</button>
+        <ConfirmButton className="ml-auto inline-flex items-center gap-1 text-xs text-red-600 hover:underline" onConfirm={() => rm.mutate()} confirmLabel="Delete this question?"><Trash2 size={12} />Delete</ConfirmButton>
       </div>
     </details>
   )

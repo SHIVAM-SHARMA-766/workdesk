@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { ConfirmButton } from '../../components/ConfirmButton'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { FormError } from '../../auth/AuthLayout'
@@ -47,9 +48,9 @@ export function TemplatesSection() {
               <p className="line-clamp-2 whitespace-pre-wrap text-xs text-zinc-500">{t.body}</p>
             </div>
             <button className="btn-ghost p-1.5" aria-label={`Edit ${t.name}`} onClick={() => setEditing(t)}><Pencil size={14} /></button>
-            <button className="btn-ghost p-1.5 text-red-600" aria-label={`Delete ${t.name}`} onClick={() => confirm(`Delete "${t.name}"?`) && remove.mutate(t.id)}>
+            <ConfirmButton className="btn-ghost p-1.5 text-red-600" ariaLabel={`Delete ${t.name}`} onConfirm={() => remove.mutate(t.id)} confirmLabel="Delete template?">
               <Trash2 size={14} />
-            </button>
+            </ConfirmButton>
           </div>
         ))}
         {list.data?.items.length === 0 && !editing && <p className="py-3 text-sm text-zinc-500">No templates yet.</p>}

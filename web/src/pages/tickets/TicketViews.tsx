@@ -15,7 +15,7 @@ export const VIEWS: { key: string; label: string; icon: LucideIcon; hint: string
   { key: 'mine', label: 'Assigned to me', icon: UserRound, hint: 'New, open and waiting tickets you own' },
   { key: 'watching', label: 'Watching', icon: Eye, hint: 'Unresolved tickets you watch' },
   { key: 'unassigned', label: 'Unassigned', icon: UserX, hint: 'New, open and waiting tickets nobody owns yet' },
-  { key: 'inbox', label: 'Open tickets', icon: InboxIcon, hint: 'New and open, from people (plus raised alerts)' },
+  { key: 'inbox', label: 'Inbox', icon: InboxIcon, hint: 'Tickets that need you: new and open, from people (plus raised alerts)' },
   { key: 'overdue', label: 'Overdue', icon: AlarmClock, hint: 'Past their response target' },
   { key: 'pending', label: 'Waiting on them', icon: Clock, hint: 'You replied; waiting for an answer' },
   { key: 'snoozed', label: 'Snoozed', icon: Bell, hint: 'Hidden until a set time' },
@@ -134,7 +134,7 @@ export function ViewsColumn({ view, savedId, saved, counts, currentParams, onPic
                   <label className="mt-1.5 flex items-center gap-1.5 text-xs text-zinc-700">
                     <input type="checkbox" checked={shareNext} onChange={(e) => setShareNext(e.target.checked)} />Share it with my team next
                   </label>
-                  <p className="mt-1 text-[11px] text-zinc-500">{Object.keys(currentParams).length ? `Saves ${Object.keys(currentParams).length} filter setting${Object.keys(currentParams).length === 1 ? '' : 's'} from the list.` : 'No filters set: the view will show Open tickets.'}</p>
+                  <p className="mt-1 text-[11px] text-zinc-500">{Object.keys(currentParams).length ? `Saves ${Object.keys(currentParams).length} filter setting${Object.keys(currentParams).length === 1 ? '' : 's'} from the list.` : 'No filters set: the view will show the Inbox.'}</p>
                   <div className="mt-2 flex gap-1.5">
                     <button className="btn-primary px-2.5 py-1 text-xs" disabled={!name.trim() || create.isPending}>{create.isPending ? 'Saving…' : 'Save view'}</button>
                     <button type="button" className="btn-ghost px-2 py-1 text-xs" onClick={() => { setCreating(false); setName('') }}>Cancel</button>

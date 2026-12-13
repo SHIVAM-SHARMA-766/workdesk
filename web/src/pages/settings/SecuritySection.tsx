@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { ConfirmButton } from '../../components/ConfirmButton'
 import { useState, type FormEvent } from 'react'
 import { FormError } from '../../auth/AuthLayout'
 import { RecoveryCodes } from '../../auth/RecoveryCodes'
@@ -44,9 +45,9 @@ export function SecuritySection() {
       )}
       <div className="mt-2"><FormError error={regen.error} /></div>
       <hr className="my-5 border-zinc-200" />
-      <button className="btn-danger" onClick={() => confirm('Sign out on every device, including this one?') && logoutAll.mutate()}>
+      <ConfirmButton className="btn-ghost border border-red-200 text-red-700 hover:bg-red-50" onConfirm={() => logoutAll.mutate()} confirmLabel="Sign out on every device, this one too?">
         Sign out everywhere
-      </button>
+      </ConfirmButton>
     </section>
   )
 }

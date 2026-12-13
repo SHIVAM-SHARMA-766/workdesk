@@ -482,6 +482,10 @@ export function TicketPage() {
   thread.sort((a, b) => a.at.localeCompare(b.at))
 
   const barBtn = 'btn-ghost shrink-0 border border-zinc-200 bg-white py-1.5'
+  // Secondary labels give way to icons as the toolbar narrows (container
+  // widths), so nothing is ever cut off at the right edge.
+  const lbl1 = 'hidden @5xl:inline'
+  const lbl2 = 'hidden @7xl:inline'
   const backView = new URLSearchParams(navState.back ?? '').get('view') ?? 'inbox'
 
   return (
@@ -494,48 +498,58 @@ export function TicketPage() {
       )}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Toolbar */}
-        <header className="border-b border-zinc-200 bg-white">
+        <header className="@container border-b border-zinc-200 bg-white">
           <div className="flex items-center gap-1.5 overflow-x-auto px-3 py-2 md:px-4" role="toolbar" aria-label="Ticket actions">
             {!listOpen && <button className="btn-ghost hidden shrink-0 p-1.5 lg:flex" onClick={toggleList} aria-label="Show ticket list" title="Show ticket list"><PanelLeftOpen size={16} /></button>}
             <button className="btn-ghost shrink-0 p-1.5" onClick={() => leave(() => nav(back))} aria-label="Back to tickets" title="Back to tickets (Esc)"><ArrowLeft size={17} /></button>
             <span className="mx-0.5 h-5 w-px shrink-0 bg-zinc-200" />
             {mergedInto == null && <>
             <button className={barBtn} onClick={() => startCompose('reply')} title="Reply (r)"><CornerUpLeft size={14} />Reply</button>
-            <button className={barBtn} onClick={() => startCompose('note')} title="Add an internal note (n)"><StickyNote size={14} />Note</button>
-            <button className={barBtn} onClick={() => startCompose('forward')} title="Forward an email of this ticket to someone else (f)"><Forward size={14} />Forward</button>
+            <button className={barBtn} onClick={() => startCompose('note')} title="Add an internal note (n)" aria-label="Note"><StickyNote size={14} /><span className="hidden @md:inline">Note</span></button>
+            <button className={`${barBtn} hidden md:flex`} onClick={() => startCompose('forward')} title="Forward an email of this ticket to someone else (f)" aria-label="Forward"><Forward size={14} /><span className={lbl1}>Forward</span></button>
             {done
               ? <button className={barBtn} onClick={() => update.mutate({ status: 'open' })} disabled={update.isPending}><RotateCcw size={14} />Reopen</button>
               : <button className={`${barBtn} text-emerald-700`} onClick={() => closeOut.mutate({ status: 'resolved', tid: id })} disabled={closeOut.isPending}
                 title={dirty ? 'Save your changes, resolve and open the next ticket (e)' : nextId ? 'Resolve and open the next ticket (e)' : 'Resolve (e)'}><CheckCircle2 size={14} />Resolve</button>}
-            <Popover width="w-64" button={(open, toggle) => <button className={`${barBtn} ${open ? 'bg-zinc-100' : ''}`} onClick={toggle} aria-haspopup="menu" aria-expanded={open}><Bell size={14} />Snooze<ChevronDown size={12} className="text-zinc-400" /></button>}>
+            <Popover width="w-64" button={(open, toggle) => <button className={`${barBtn} ${open ? 'bg-zinc-100' : ''}`} onClick={toggle} aria-haspopup="menu" aria-expanded={open} aria-label="Snooze" title="Snooze until later"><Bell size={14} /><span className={lbl1}>Snooze</span><ChevronDown size={12} className="hidden text-zinc-400 @xl:block" /></button>}>
               {(close) => <SnoozeMenu onPick={(at) => { close(); update.mutate({ status: 'snoozed', snoozed_until: at.toISOString() }) }} />}
             </Popover>
-            <button className={`${barBtn} ${watching ? 'border-brand-300 bg-brand-50 text-brand-700' : ''}`} aria-pressed={watching} disabled={setWatch.isPending}
+            <button className={`${barBtn} hidden md:flex ${watching ? 'border-brand-300 bg-brand-50 text-brand-700' : ''}`} aria-pressed={watching} disabled={setWatch.isPending} aria-label={watching ? 'Watching' : 'Watch'}
               onClick={() => setWatch.mutate({ on: !watching })}
               title={watching ? 'Stop getting notified about this ticket (w)' : 'Get notified of replies, notes, status and owner changes (w)'}>
-              <Eye size={14} />{watching ? 'Watching' : 'Watch'}
+              <Eye size={14} /><span className={lbl1}>{watching ? 'Watching' : 'Watch'}</span>
               {watchers.length > 0 && <span className="rounded-full bg-zinc-100 px-1.5 text-[11px] tabular-nums text-zinc-600" aria-label={`${watchers.length} watching`}>{watchers.length}</span>}
             </button>
             {!readOnly && (
-              <Popover width="w-72" button={(open, toggle) => <button className={`${barBtn} ${open ? 'bg-zinc-100' : ''}`} onClick={toggle} aria-haspopup="menu" aria-expanded={open} disabled={runScenario.isPending}><Wand2 size={14} />{runScenario.isPending ? 'Running…' : 'Scenarios'}<ChevronDown size={12} className="text-zinc-400" /></button>}>
+              <Popover width="w-72" button={(open, toggle) => <button className={`${barBtn} ${open ? 'bg-zinc-100' : ''}`} onClick={toggle} aria-haspopup="menu" aria-expanded={open} disabled={runScenario.isPending} aria-label="Scenarios" title="Run a scenario"><Wand2 size={14} /><span className={lbl2}>{runScenario.isPending ? 'Running…' : 'Scenarios'}</span><ChevronDown size={12} className="hidden text-zinc-400 @xl:block" /></button>}>
                 {(close) => <ScenarioMenu blocked={dirty ? 'Update or discard your property changes first.' : undefined} onPick={(s) => { close(); setRan(null); runScenario.mutate(s) }} />}
               </Popover>
             )}
             {t.status !== 'spam' && (
-              <ConfirmButton className={`${barBtn} text-red-600`} onConfirm={() => closeOut.mutate({ status: 'spam', tid: id })} confirmLabel="Mark as spam?" title="Mark as spam and open the next ticket" ariaLabel="Mark as spam">
-                <ShieldOff size={14} />Spam
+              <ConfirmButton className={`${barBtn} hidden text-red-600 md:flex`} onConfirm={() => closeOut.mutate({ status: 'spam', tid: id })} confirmLabel="Mark as spam?" title="Mark as spam and open the next ticket" ariaLabel="Mark as spam">
+                <ShieldOff size={14} /><span className={lbl2}>Spam</span>
               </ConfirmButton>
             )}
             {unsubKind && (lastUnsub && lastUnsub.data?.method !== 'link'
-              ? <span className="flex shrink-0 items-center gap-1 rounded-md bg-emerald-50 px-2 py-1.5 text-xs text-emerald-800" title={fullTime(lastUnsub.at)}><MailMinus size={13} />Unsubscribed {ago(lastUnsub.at)}</span>
-              : <ConfirmButton className={barBtn} onConfirm={() => unsubscribe.mutate()} disabled={unsubscribe.isPending}
+              ? <span className="hidden shrink-0 items-center gap-1 rounded-md bg-emerald-50 px-2 py-1.5 text-xs text-emerald-800 md:flex" title={`Unsubscribed ${fullTime(lastUnsub.at)}`}><MailMinus size={13} /><span className={lbl2}>Unsubscribed {ago(lastUnsub.at)}</span></span>
+              : <ConfirmButton className={`${barBtn} hidden md:flex`} onConfirm={() => unsubscribe.mutate()} disabled={unsubscribe.isPending}
                 confirmLabel={unsubKind === 'email' ? 'Send unsubscribe email?' : unsubKind === 'link' ? 'Open unsubscribe page?' : 'Unsubscribe?'}
                 title={unsubKind === 'one-click' ? 'Ask the sender to stop this mail (one click, no email sent)' : unsubKind === 'email' ? 'Sends an unsubscribe email from this mailbox' : 'Opens the sender’s unsubscribe page'}
-                ariaLabel="Unsubscribe from this sender"><MailMinus size={14} />{unsubscribe.isPending ? 'Unsubscribing…' : 'Unsubscribe'}</ConfirmButton>)}
+                ariaLabel="Unsubscribe from this sender"><MailMinus size={14} /><span className={lbl2}>{unsubscribe.isPending ? 'Unsubscribing…' : 'Unsubscribe'}</span></ConfirmButton>)}
             </>}
             <Popover width="w-64" button={(open, toggle) => <button className={`${barBtn} px-2 ${open ? 'bg-zinc-100' : ''}`} onClick={toggle} aria-label="More actions" title="More actions" aria-haspopup="menu" aria-expanded={open}><MoreVertical size={14} /></button>}>
               {(close) => (
                 <div className="max-h-[70vh] overflow-y-auto text-sm" role="menu">
+                  {mergedInto == null && (
+                    <div className="border-b border-zinc-100 pb-1 md:hidden">
+                      <MenuItem icon={<Forward size={14} />} onClick={() => { close(); startCompose('forward') }}>Forward</MenuItem>
+                      <MenuItem icon={<Eye size={14} />} disabled={setWatch.isPending} onClick={() => { close(); setWatch.mutate({ on: !watching }) }}>{watching ? 'Stop watching' : 'Watch'}{watchers.length > 0 && <span className="ml-auto text-xs text-zinc-400">{watchers.length} watching</span>}</MenuItem>
+                      {unsubKind && !(lastUnsub && lastUnsub.data?.method !== 'link') && (
+                        <MenuConfirm icon={<MailMinus size={14} />} confirm={unsubKind === 'email' ? 'Tap again to send the unsubscribe email' : 'Tap again to unsubscribe'} onConfirm={() => { close(); unsubscribe.mutate() }}>Unsubscribe from this sender</MenuConfirm>
+                      )}
+                      {t.status !== 'spam' && <MenuConfirm icon={<ShieldOff size={14} />} danger confirm="Tap again to mark as spam" onConfirm={() => { close(); closeOut.mutate({ status: 'spam', tid: id }) }}>Mark as spam</MenuConfirm>}
+                    </div>
+                  )}
                   <MenuItem icon={<MailOpen size={14} />} onClick={() => { close(); leave(() => markUnread.mutate()) }}>Mark as unread and go back</MenuItem>
                   {!readOnly && mergedInto == null && t.status !== 'spam' && (
                     <MenuItem icon={<Merge size={14} />} onClick={() => { close(); leave(() => nav(`/tickets/merge?ids=${t.id}`, { state: { back: `/tickets/${t.id}` } })) }}>Merge with other tickets…</MenuItem>
@@ -559,8 +573,8 @@ export function TicketPage() {
 
             <div className="ml-auto flex shrink-0 items-center gap-1.5 pl-2">
               <button className={`${barBtn} hidden sm:flex ${showActivity ? 'border-brand-300 bg-brand-50 text-brand-700' : ''}`} aria-pressed={showActivity}
-                onClick={() => { setShowActivity(!showActivity); localStorage.setItem('wd.ticket.activity', showActivity ? '0' : '1') }} title="Show changes and rules between messages">
-                <Activity size={14} />Activities
+                onClick={() => { setShowActivity(!showActivity); localStorage.setItem('wd.ticket.activity', showActivity ? '0' : '1') }} title="Show changes and rules between messages" aria-label="Activities">
+                <Activity size={14} /><span className={lbl2}>Activities</span>
               </button>
               {ids.length > 1 && pos >= 0 && (
                 <div className="flex items-center rounded-md border border-zinc-200 bg-white">
@@ -683,6 +697,17 @@ function PropField({ label, htmlFor, changed, required, children }: { label: str
       </label>
       {children}
     </div>
+  )
+}
+
+// MenuConfirm asks for a second tap before acting (no popups).
+function MenuConfirm({ icon, children, confirm, onConfirm, danger }: { icon: ReactNode; children: ReactNode; confirm: string; onConfirm: () => void; danger?: boolean }) {
+  const [armed, setArmed] = useState(false)
+  return (
+    <button role="menuitem" onClick={() => (armed ? onConfirm() : setArmed(true))} onBlur={() => setArmed(false)}
+      className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-left ${armed ? 'bg-red-600 text-white' : danger ? 'text-red-600 hover:bg-red-50' : 'hover:bg-zinc-100'}`}>
+      {icon}{armed ? confirm : children}
+    </button>
   )
 }
 

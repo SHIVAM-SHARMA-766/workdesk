@@ -39,6 +39,7 @@ export function PageView() {
   const [split, setSplit] = useState(() => window.matchMedia('(min-width: 768px)').matches)
   const [dialog, setDialog] = useState<'history' | 'share' | 'move' | null>(null)
   const [menu, setMenu] = useState(false)
+  const [delArmed, setDelArmed] = useState(false)
   // Pasted / dropped images go to this page's assets; failures are listed above the editor.
   const [uploadErrors, setUploadErrors] = useState<string[]>([])
   const uploadImage = useCallback(async (file: File) => {
@@ -189,9 +190,9 @@ export function PageView() {
                   <m.icon size={14} />{m.label}
                 </button>
               ))}
-              <button className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-red-600 hover:bg-zinc-100"
-                onClick={() => { setMenu(false); if (confirm(`Delete "${d.page.title}"${d.children.length ? ' and its subpages' : ''}? History is deleted too.`)) remove.mutate() }}>
-                <Trash2 size={14} />Delete
+              <button className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-left ${delArmed ? 'bg-red-600 text-white' : 'text-red-600 hover:bg-zinc-100'}`}
+                onClick={() => { if (delArmed) { setMenu(false); setDelArmed(false); remove.mutate() } else setDelArmed(true) }} onBlur={() => setDelArmed(false)}>
+                <Trash2 size={14} />{delArmed ? (d.children.length ? 'Delete it and its subpages?' : 'Click again to delete') : 'Delete'}
               </button>
             </div>
           )}

@@ -164,7 +164,7 @@ export function PolicyEditor() {
         </div>
       </header>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_17rem]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_17rem]">
         <form onSubmit={submit} className="card space-y-8 p-5 md:p-6" aria-label="Policy">
           <div className="grid gap-4 sm:grid-cols-2">
             <div><label className="label" htmlFor="sp-name">Name</label><input id="sp-name" className="input" maxLength={80} value={d.name} onChange={(e) => set({ name: e.target.value })} autoFocus={isNew} placeholder="e.g. Acme — business hours" /></div>

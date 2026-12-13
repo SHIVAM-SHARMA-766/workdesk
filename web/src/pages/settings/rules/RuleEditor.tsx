@@ -178,7 +178,7 @@ export function RuleEditor() {
         </div>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <form className="min-w-0 space-y-5" onSubmit={(e) => { e.preventDefault(); trySave() }}>
           <Card title="Basics">
             <div className="grid gap-4 sm:grid-cols-2">

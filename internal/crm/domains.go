@@ -119,3 +119,21 @@ func companyByDomain(ctx context.Context, q interface {
 	}
 	return &id, nil
 }
+
+// secondLevel are labels that sit under a country code (example.co.uk).
+var secondLevel = map[string]bool{"co": true, "com": true, "org": true, "net": true, "ac": true, "gov": true, "edu": true, "ltd": true, "plc": true, "gen": true, "firm": true, "nic": true, "res": true}
+
+// orgDomain is the organisation's own domain behind a mail host:
+// email.openai.com → openai.com, mail.acme.co.uk → acme.co.uk.
+func orgDomain(d string) string {
+	d = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(d), "."))
+	parts := strings.Split(d, ".")
+	n := 2
+	if len(parts) >= 3 && len(parts[len(parts)-1]) == 2 && secondLevel[parts[len(parts)-2]] {
+		n = 3
+	}
+	if len(parts) <= n {
+		return d
+	}
+	return strings.Join(parts[len(parts)-n:], ".")
+}

@@ -104,7 +104,7 @@ export function ViewEditor() {
           <div>
             <p className="label">Filters</p>
             {filters.length === 0
-              ? <p className="text-sm text-zinc-500">None: the view shows Open tickets.</p>
+              ? <p className="text-sm text-zinc-500">None: the view shows the Inbox.</p>
               : (
                 <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
                   {filters.map(([k, val]) => (

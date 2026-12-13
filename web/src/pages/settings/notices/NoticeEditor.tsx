@@ -106,7 +106,7 @@ export function NoticeEditor() {
         </div>
       </header>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_19rem]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_19rem]">
         <form onSubmit={submit} className="card space-y-8 p-5 md:p-6" aria-label="Notification">
           <Section title="Default email" hint="Every mailbox sends this unless you give it its own below.">
             <div>

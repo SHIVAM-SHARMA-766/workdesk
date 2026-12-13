@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { ConfirmButton } from '../../components/ConfirmButton'
 import { ChevronLeft, ChevronRight, Copy, Rss } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -95,8 +96,10 @@ export function FeedPanel() {
         </div>
       )}
       <div className="mt-3 flex gap-2">
-        <button className="btn-primary py-1.5" onClick={() => (!s?.active || confirm('Create a new link? The old one stops working.')) && rotate.mutate()}>{s?.active ? 'New link' : 'Create link'}</button>
-        {s?.active && <button className="btn-ghost py-1.5 text-red-600" onClick={() => confirm('Turn off the feed?') && revoke.mutate()}>Turn off</button>}
+        {s?.active
+          ? <ConfirmButton className="btn-primary py-1.5" onConfirm={() => rotate.mutate()} confirmLabel="New link? The old one stops working">New link</ConfirmButton>
+          : <button className="btn-primary py-1.5" onClick={() => rotate.mutate()}>Create link</button>}
+        {s?.active && <ConfirmButton className="btn-ghost py-1.5 text-red-600" onConfirm={() => revoke.mutate()} confirmLabel="Turn off the feed?">Turn off</ConfirmButton>}
       </div>
       <FormError error={rotate.error || revoke.error} />
     </aside>

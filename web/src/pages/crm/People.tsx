@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { ConfirmButton } from '../../components/ConfirmButton'
 import { AtSign, Building2, Mail, Plus, Search, Ticket, Trash2, UserRound, X } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -105,7 +106,7 @@ export function ContactDrawer({ id, onClose }: { id: number; onClose: () => void
       <Section title="Timeline"><Timeline items={timeline} target={{ contact_id: id }} onChange={refresh} /></Section>
       <Section title="Linked"><LinkedItems type="contact" id={id} /></Section>
       <div className="mt-8 border-t border-zinc-200 pt-3 text-right">
-        <button className="inline-flex items-center gap-1 text-xs text-red-600 hover:underline" onClick={() => confirm(`Delete ${c.name}?`) && remove.mutate()}><Trash2 size={12} />Delete contact</button>
+        <ConfirmButton className="inline-flex items-center gap-1 text-xs text-red-600 hover:underline" onConfirm={() => remove.mutate()} confirmLabel={`Delete ${c.name}?`}><Trash2 size={12} />Delete contact</ConfirmButton>
       </div>
     </Drawer>
   )
@@ -172,7 +173,7 @@ function CompanyDrawer({ id, onClose }: { id: number; onClose: () => void }) {
       {questions > 0 && <p className="mt-4 text-sm"><Link className="text-brand-600 hover:underline" to={`/contacts/questions?company=${id}`}>{questions} interview questions from {c.name} →</Link></p>}
       <Section title="Timeline"><Timeline items={timeline} target={{ company_id: id }} onChange={refresh} /></Section>
       <div className="mt-8 border-t border-zinc-200 pt-3 text-right">
-        <button className="inline-flex items-center gap-1 text-xs text-red-600 hover:underline" onClick={() => confirm(`Delete ${c.name}?`) && remove.mutate()}><Trash2 size={12} />Delete company</button>
+        <ConfirmButton className="inline-flex items-center gap-1 text-xs text-red-600 hover:underline" onConfirm={() => remove.mutate()} confirmLabel={`Delete ${c.name}?`}><Trash2 size={12} />Delete company</ConfirmButton>
       </div>
     </Drawer>
   )
