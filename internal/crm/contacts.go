@@ -78,18 +78,35 @@ type Company struct {
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
 	Contacts  int       `json:"contacts"`
+	// Tickets from the company's people (by contact email or domain), not
+	// counting spam; Open is the ones still in play (new, open, waiting).
+	Tickets      int        `json:"tickets"`
+	OpenTickets  int        `json:"open_tickets"`
+	LastActivity *time.Time `json:"last_activity"` // latest ticket mail or logged interaction
 	// Linked is how many contacts a save attached through a new domain.
 	Linked int `json:"linked,omitempty"`
 }
 
+// companyTickets counts tickets per company with the same company_for_email
+// match the ticket list's filter uses. Tickets are first grouped by sender,
+// so the match runs once per address rather than once per ticket.
+const companyTickets = `(SELECT company_for_email(e.email) AS cid, sum(e.n)::int AS n, sum(e.open)::int AS open, max(e.last_at) AS last_at
+	FROM (SELECT lower(trim(t.requester_email)) AS email, count(*) AS n,
+		count(*) FILTER (WHERE t.status IN ('new','open','pending')) AS open, max(t.last_message_at) AS last_at
+		FROM tickets t WHERE t.status <> 'spam' GROUP BY 1) e GROUP BY 1)`
+
 const companySelect = `SELECT c.id, c.name, c.domain, c.website, c.location, c.notes, c.created_at, c.updated_at,
 	(SELECT count(*) FROM contacts x WHERE x.company_id = c.id),
-	coalesce((SELECT array_agg(d.domain ORDER BY d.domain) FROM company_domains d WHERE d.company_id = c.id), '{}')
-	FROM companies c`
+	coalesce((SELECT array_agg(d.domain ORDER BY d.domain) FROM company_domains d WHERE d.company_id = c.id), '{}'),
+	coalesce(tk.n, 0), coalesce(tk.open, 0),
+	GREATEST(tk.last_at, (SELECT max(i.at) FROM interactions i WHERE i.company_id = c.id),
+		(SELECT max(i.at) FROM interactions i JOIN contacts x ON x.id = i.contact_id WHERE x.company_id = c.id))
+	FROM companies c LEFT JOIN ` + companyTickets + ` tk ON tk.cid = c.id`
 
 func scanCompany(row pgx.Row) (Company, error) {
 	var c Company
-	err := row.Scan(&c.ID, &c.Name, &c.Domain, &c.Website, &c.Location, &c.Notes, &c.CreatedAt, &c.UpdatedAt, &c.Contacts, &c.Domains)
+	err := row.Scan(&c.ID, &c.Name, &c.Domain, &c.Website, &c.Location, &c.Notes, &c.CreatedAt, &c.UpdatedAt, &c.Contacts, &c.Domains,
+		&c.Tickets, &c.OpenTickets, &c.LastActivity)
 	return c, err
 }
 

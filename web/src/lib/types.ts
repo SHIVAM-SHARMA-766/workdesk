@@ -444,7 +444,7 @@ export interface Drawing {
 export interface DrawingPage extends DrawingPageMeta { drawing_id: number; scene: { elements: unknown[]; appState: Record<string, unknown> } }
 export interface DrawingVersion { id: number; version: number; created_at: string; updated_at: string; elements: number; scene?: DrawingPage['scene'] }
 
-export interface Company { id: number; name: string; domain: string; domains: string[]; linked?: number; website: string; location: string; notes: string; contacts: number; created_at: string; updated_at: string }
+export interface Company { id: number; name: string; domain: string; domains: string[]; linked?: number; website: string; location: string; notes: string; contacts: number; tickets: number; open_tickets: number; last_activity: string | null; created_at: string; updated_at: string }
 export interface Contact {
   id: number; company_id: number | null; company_name: string; name: string; emails: string[]; title: string; phone: string
   linkedin: string; source: string; notes: string; created_at: string; updated_at: string; last_contact: string | null; tickets: number

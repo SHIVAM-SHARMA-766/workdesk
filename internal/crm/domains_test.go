@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/access"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/files"
@@ -122,6 +123,33 @@ func TestCompanyDomains(t *testing.T) {
 	}
 	if got := list(0); len(got) != 2 || !got[free] || !got[none] {
 		t.Fatalf("no company filter: %v", got)
+	}
+
+	// The companies list counts the same tickets: all but spam, and the ones
+	// still in play. Last activity is the newest ticket mail or interaction.
+	if _, err := pool.Exec(ctx, `UPDATE tickets SET status='resolved', last_message_at = now() - interval '3 days' WHERE id=$1`, bySub); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE tickets SET status='spam' WHERE id=$1`, byContact); err != nil {
+		t.Fatal(err)
+	}
+	one(`INSERT INTO interactions (company_id, kind, body, at) VALUES ($1, 'call', 'Renewal', now() + interval '1 hour') RETURNING id`, acme.ID)
+	cos, err := svc.Companies(ctx, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]Company{}
+	for _, c := range cos {
+		got[c.Name] = c
+	}
+	if a := got["Acme"]; a.Tickets != 2 || a.OpenTickets != 1 || a.LastActivity == nil || a.LastActivity.Before(time.Now()) {
+		t.Fatalf("acme counts: %d/%d %v", a.Tickets, a.OpenTickets, a.LastActivity)
+	}
+	if g := got["Globex"]; g.Tickets != 0 || g.OpenTickets != 0 || g.LastActivity != nil {
+		t.Fatalf("globex (only a spam ticket): %d/%d %v", g.Tickets, g.OpenTickets, g.LastActivity)
+	}
+	if c, _ := svc.Company(ctx, acme.ID); c.Tickets != 2 || c.OpenTickets != 1 {
+		t.Fatalf("one company: %d/%d", c.Tickets, c.OpenTickets)
 	}
 
 	// Removing a domain unlinks tickets (they follow the domains) but keeps

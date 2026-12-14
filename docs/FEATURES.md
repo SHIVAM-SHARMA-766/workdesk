@@ -230,9 +230,9 @@ Every customer who writes in is filed as a contact (with a company for business 
 | CM-01 | Customer profiles | Done | Made from requesters automatically; earlier requesters added in one click |
 | CM-02 | Contact info | Done |  |
 | CM-03 | Customer ticket history | Done | Recent timeline on the ticket |
-| CM-04 | Company profiles | Partial | Companies (CRM) |
-| CM-05 | Company association | Partial |  |
-| CM-06 | Many contacts per company | Partial |  |
+| CM-04 | Company profiles | Done | Companies table: domains, people, open and all tickets, last activity; sortable; side panel with fields, domains, people, timeline |
+| CM-05 | Company association | Done | By saved contact or email domain (subdomains too) |
+| CM-06 | Many contacts per company | Done | People count opens People filtered to the company |
 | CM-07 | Custom fields | Later |  |
 | CM-08 | Segmentation | Later |  |
 | CM-09 | Customer notes | Partial | CRM interactions |
