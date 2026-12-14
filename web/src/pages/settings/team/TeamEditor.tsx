@@ -12,8 +12,8 @@ import { Avatar } from './AgentsList'
 
 const COLORS = ['#6366f1', '#0ea5e9', '#10b981', '#f59e0b', '#ef4444', '#ec4899', '#8b5cf6', '#64748b']
 
-interface Draft { name: string; description: string; color: string; lead: number; members: number[]; projects: number[]; groups: number[] }
-const blank: Draft = { name: '', description: '', color: COLORS[0], lead: 0, members: [], projects: [], groups: [] }
+interface Draft { name: string; description: string; color: string; lead: number; members: number[]; projects: number[]; groups: number[]; auto: boolean }
+const blank: Draft = { name: '', description: '', color: COLORS[0], lead: 0, members: [], projects: [], groups: [], auto: false }
 
 function Section({ title, hint, children }: { title: string; hint?: ReactNode; children: ReactNode }) {
   return (
@@ -41,13 +41,13 @@ export function TeamEditor() {
   const [saved, setSaved] = useState(false)
 
   useEffect(() => {
-    if (!isNew && existing && !d) setD({ name: existing.name, description: existing.description, color: existing.color, lead: existing.lead_id ?? 0, members: existing.members, projects: existing.project_ids, groups: existing.group_ids })
+    if (!isNew && existing && !d) setD({ name: existing.name, description: existing.description, color: existing.color, lead: existing.lead_id ?? 0, members: existing.members, projects: existing.project_ids, groups: existing.group_ids, auto: existing.auto_assign })
   }, [existing, d, isNew])
 
   const refresh = () => { qc.invalidateQueries({ queryKey: ['teams'] }) }
   const save = useMutation({
     mutationFn: (x: Draft) => {
-      const body = { name: x.name, description: x.description, color: x.color, lead_id: x.lead, members: x.members, project_ids: x.projects, group_ids: x.groups }
+      const body = { name: x.name, description: x.description, color: x.color, lead_id: x.lead, members: x.members, project_ids: x.projects, group_ids: x.groups, auto_assign: x.auto }
       return isNew ? post<Team>('/api/teams', body) : patch<Team>(`/api/teams/${teamId}`, body)
     },
     onSuccess: (t) => { refresh(); if (isNew) nav(`/settings/teams/${t.id}`, { replace: true }); setSaved(true); setTimeout(() => setSaved(false), 2500) },
@@ -159,6 +159,16 @@ export function TeamEditor() {
             </div>
           </Section>
 
+          <Section title="New tickets">
+            <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-zinc-200 p-3 text-sm hover:bg-zinc-50">
+              <input type="checkbox" className="mt-0.5" checked={d.auto} onChange={() => set({ auto: !d.auto })} />
+              <span>
+                <span className="font-medium">Share new tickets in turn</span>
+                <span className="mt-0.5 block text-xs text-zinc-500">Each new customer email this team covers goes to the next member who is not away. Off: the team is told and someone picks it up.</span>
+              </span>
+            </label>
+          </Section>
+
           {problems.length > 0 && d.name && <ul className="space-y-0.5 text-xs text-red-600">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}
           <FormError error={save.error} />
           <div className="flex items-center gap-3 border-t border-zinc-100 pt-4">
@@ -184,7 +194,7 @@ export function TeamEditor() {
             <ul className="list-disc space-y-1 pl-4">
               <li>Members are told about new tickets it covers, unless a rule already gave the ticket to someone.</li>
               <li>A customer reply on a ticket nobody owns goes to the team.</li>
-              <li>A rule can share tickets round-robin among members who are not away (Automation rules → “Share among a team”).</li>
+              <li>With “Share new tickets in turn” on, new tickets go to members one by one, skipping anyone away. A rule can do the same for a narrower set of tickets (Automation rules → “Share among a team”).</li>
               <li>Members show first in a ticket's agent list, and “My teams” filters the ticket list.</li>
             </ul>
           </section>

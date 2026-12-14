@@ -2,15 +2,30 @@ import { useQuery } from '@tanstack/react-query'
 
 const SHORTCUTS: { group: string; keys: [string[], string][] }[] = [
   { group: 'Everywhere', keys: [
-    [['Ctrl', 'K'], 'Search and run commands'],
+    [['Ctrl', 'K'], 'Go to search'],
     [['['], 'Collapse or expand the sidebar'],
-    [['Esc'], 'Close a drawer or dialog'],
+    [['Esc'], 'Close a menu or side panel'],
   ] },
-  { group: 'Inbox', keys: [
-    [['j'], 'Next conversation'],
-    [['k'], 'Previous conversation'],
-    [['/'], 'Focus the search box'],
-    [['c'], 'Write a new email'],
+  { group: 'Ticket list', keys: [
+    [['j'], 'Move down the list'],
+    [['k'], 'Move up the list'],
+    [['Enter'], 'Open the highlighted ticket'],
+    [['x'], 'Select the highlighted ticket'],
+  ] },
+  { group: 'Ticket', keys: [
+    [['r'], 'Reply'],
+    [['n'], 'Add a private note'],
+    [['f'], 'Forward'],
+    [['e'], 'Resolve and open the next ticket'],
+    [['w'], 'Watch or stop watching'],
+    [['j'], 'Next ticket'],
+    [['k'], 'Previous ticket'],
+    [['Esc'], 'Back to the list'],
+    [['Ctrl', 'Enter'], 'Send the reply or note'],
+    [['Ctrl', 'Shift', 'Enter'], 'Send and resolve'],
+  ] },
+  { group: 'Settings', keys: [
+    [['/'], 'Search settings'],
   ] },
   { group: 'Knowledge editor', keys: [
     [['Ctrl', 'B'], 'Bold'],
@@ -57,8 +72,7 @@ export function AboutSection() {
   const rows: [string, React.ReactNode][] = [
     ['Version', <code key="v" className="font-mono">{v.data?.version ?? '…'}</code>],
     ['Server', v.data?.status === 'ok' ? <span key="s" className="text-emerald-600">Healthy</span> : (v.data?.status ?? '…')],
-    ['Backups', 'Nightly to OCI Object Storage, with a monthly restore drill'],
-    ['Your data', 'Stays on this server. Mail stays in Gmail; workdesk keeps a copy for search'],
+    ['Your data', 'Stays on this server. Mail stays in your mailbox; workdesk keeps a copy for search. Settings → Data export takes a full copy any time'],
   ]
   return (
     <section className="card p-6">

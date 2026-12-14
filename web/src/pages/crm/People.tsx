@@ -18,6 +18,13 @@ export function People() {
   const [adding, setAdding] = useState(false)
   const list = useQuery({ queryKey: ['contacts', q], queryFn: () => get<{ items: Contact[] }>(`/api/contacts?q=${encodeURIComponent(q)}`) })
   const open = (cid: number | null) => { const n = new URLSearchParams(params); cid ? n.set('contact', String(cid)) : n.delete('contact'); setParams(n, { replace: true }) }
+  const qc = useQueryClient()
+  const pending = useQuery({ queryKey: ['contacts', 'from-tickets'], queryFn: () => get<{ pending: number }>('/api/contacts/from-tickets') })
+  const importAll = useMutation({
+    mutationFn: () => post<{ created: number }>('/api/contacts/from-tickets'),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['contacts'] }); qc.invalidateQueries({ queryKey: ['companies'] }) },
+  })
+  const waiting = pending.data?.pending ?? 0
   return (
     <div className="px-3 py-3 md:px-6">
       <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -25,6 +32,15 @@ export function People() {
           <input className="input py-1.5 pl-8" placeholder="Name, email, company, title" value={q} onChange={(e) => setQ(e.target.value)} /></div>
         <button className="btn-primary ml-auto" onClick={() => setAdding(true)}><Plus size={14} />New contact</button>
       </div>
+      {waiting > 0 && (
+        <div className="mb-3 flex flex-wrap items-center gap-3 rounded-xl border border-brand-100 bg-brand-50/60 px-4 py-3 text-sm" role="status">
+          <UserRound size={16} className="shrink-0 text-brand-600" />
+          <span className="min-w-0 flex-1">{waiting} customer{waiting === 1 ? '' : 's'} who wrote in {waiting === 1 ? 'is' : 'are'} not a contact yet. New customers are added on their own from now on.</span>
+          <button className="btn-primary" disabled={importAll.isPending} onClick={() => importAll.mutate()}>{importAll.isPending ? 'Adding…' : `Add ${waiting === 1 ? 'them' : `all ${waiting}`}`}</button>
+          <FormError error={importAll.error} />
+        </div>
+      )}
+      {importAll.data && waiting === 0 && <p className="mb-3 text-sm text-emerald-700" role="status">Added {importAll.data.created} contact{importAll.data.created === 1 ? '' : 's'}, with companies for business domains.</p>}
       {adding && <NewContact onDone={(cid) => { setAdding(false); if (cid) open(cid) }} />}
       {/* Phones: cards */}
       <div className="space-y-2 md:hidden">
@@ -36,19 +52,20 @@ export function People() {
         ))}
       </div>
       <table className="card hidden w-full overflow-hidden text-sm md:table">
-        <thead className="bg-zinc-50 text-left text-xs text-zinc-500"><tr>{['Name', 'Company', 'Email', 'Last touch'].map((h) => <th key={h} className="px-3 py-2 font-medium">{h}</th>)}</tr></thead>
+        <thead className="bg-zinc-50 text-left text-xs text-zinc-500"><tr>{['Name', 'Company', 'Email', 'Tickets', 'Last touch'].map((h) => <th key={h} className="px-3 py-2 font-medium">{h}</th>)}</tr></thead>
         <tbody className="divide-y divide-zinc-100">
           {list.data?.items.map((c) => (
             <tr key={c.id} className="cursor-pointer hover:bg-zinc-50" onClick={() => open(c.id)}>
               <td className="px-3 py-2"><span className="font-medium">{c.name}</span>{c.title && <span className="block text-xs text-zinc-500">{c.title}</span>}</td>
               <td className="px-3 py-2 text-zinc-600">{c.company_name}</td>
               <td className="px-3 py-2 text-zinc-600">{c.emails[0]}{c.emails.length > 1 && <span className="text-xs text-zinc-400"> +{c.emails.length - 1}</span>}</td>
+              <td className="px-3 py-2 text-zinc-600">{c.tickets > 0 ? <Link to={`/tickets?view=all&q=${encodeURIComponent(c.emails[0] ?? '')}`} onClick={(e) => e.stopPropagation()} className="hover:text-brand-700 hover:underline">{c.tickets}</Link> : <span className="text-zinc-400">0</span>}</td>
               <td className="px-3 py-2 text-xs text-zinc-500">{c.last_contact ? `${ago(c.last_contact)}` : '—'}</td>
             </tr>
           ))}
         </tbody>
       </table>
-      {list.data?.items.length === 0 && <p className="mt-6 text-center text-sm text-zinc-500">No contacts. Add one, or use "Contact" on a ticket to save the sender.</p>}
+      {list.data?.items.length === 0 && <p className="mt-6 text-center text-sm text-zinc-500">{q.trim() ? `No contacts match “${q.trim()}”.` : 'No contacts yet. Customers who email you are added here on their own; you can also add one by hand.'}</p>}
       {id && <ContactDrawer key={id} id={id} onClose={() => open(null)} />}
     </div>
   )

@@ -123,7 +123,7 @@ Agreed with the owner on 2026-12-09: these stay out until the core is complete.
 | EM-13 | Bounce handling | Done | DSN/Exim/Postfix reports threaded onto the ticket; hard bounces flag the address (ticket, contact, reply warning, server-side confirm); mark as fixed |
 | EM-14 | Parsing | Done |  |
 | EM-15 | Duplicate detection | Done | By Message-ID |
-| EM-16 | Auto-acknowledgement | Done | Per mailbox: default, its own or off; skips automated, spam, bounced and backfilled mail; not an SLA response |
+| EM-16 | Auto-acknowledgement | Done | On for new workspaces; per mailbox: default, its own or off; skips automated, spam, bounced, backfilled and pre-connection mail; not an SLA response |
 | EM-17 | Email templates per event | Done | Acknowledgement, resolved, closed; placeholders, live preview |
 | EM-18 | Mailbox health | Done | Last error, test button, sync status |
 
@@ -133,7 +133,7 @@ Agreed with the owner on 2026-12-09: these stay out until the core is complete.
 |---|---|---|---|
 | AS-01 | Manual assignment | Done |  |
 | AS-02 | Automatic assignment | Done | Rules |
-| AS-03 | Round-robin | Done | Rule action |
+| AS-03 | Round-robin | Done | Per team (“Share new tickets in turn”) or as a rule action |
 | AS-04 | Load-based | Later |  |
 | AS-05 | Skill-based | Later |  |
 | AS-06 | Group routing | Done | Rules |
@@ -222,11 +222,11 @@ Agreed with the owner on 2026-12-09: these stay out until the core is complete.
 
 ## 8. Customers and contacts
 
-Contacts exist from the interview CRM; they need reshaping into customers. Recruiting pipeline (applications, interviews, question bank, offers): removed 2026-12-14 (product is a helpdesk).
+Every customer who writes in is filed as a contact (with a company for business domains). Recruiting pipeline (applications, interviews, question bank, offers): removed 2026-12-14 (product is a helpdesk).
 
 | ID | Feature | Status | Notes |
 |---|---|---|---|
-| CM-01 | Customer profiles | Partial | Contacts (first built for interviews) |
+| CM-01 | Customer profiles | Done | Made from requesters automatically; earlier requesters added in one click |
 | CM-02 | Contact info | Done |  |
 | CM-03 | Customer ticket history | Done | Recent timeline on the ticket |
 | CM-04 | Company profiles | Partial | Companies (CRM) |

@@ -163,7 +163,7 @@ export function Reports() {
           {!showFilters && activeKeys.length > 0 && <Chips params={params} set={set} keys={activeKeys} />}
         </div>
 
-        <nav className="mb-4 flex gap-1 overflow-x-auto border-b border-zinc-200" aria-label="Reports">
+        <nav className="scroll-fade mb-4 flex gap-1 overflow-x-auto border-b border-zinc-200 md:[mask-image:none]" aria-label="Reports">
           {TABS.map((t) => (
             <button key={t.key} onClick={() => set({ tab: t.key === 'overview' ? '' : t.key })} aria-current={t.key === tab ? 'page' : undefined}
               className={`-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium transition-colors ${t.key === tab ? 'border-brand-600 text-brand-700' : 'border-transparent text-zinc-500 hover:text-zinc-800'}`}>

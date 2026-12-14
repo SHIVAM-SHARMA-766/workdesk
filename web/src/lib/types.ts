@@ -142,7 +142,7 @@ export interface Teammate { id: number; name: string; email: string; role: Role;
 
 export interface Team {
   id: number; name: string; description: string; color: string; lead_id: number | null
-  members: number[]; project_ids: number[]; group_ids: number[]
+  members: number[]; project_ids: number[]; group_ids: number[]; auto_assign: boolean
   available: number; open_tickets: number; unassigned: number
 }
 export interface TeamRef { id: number; name: string; color: string }
@@ -424,7 +424,7 @@ export interface KBPageDetail {
 export interface KBTemplate { key: string; name: string; description: string; body: string }
 export interface KBVersion { id: number; version: number; title: string; body?: string; created_at: string; updated_at: string }
 export interface ShareLink { id: number; page_id: number; url?: string; expires_at: string; revoked_at: string | null; views: number; last_viewed_at: string | null; created_at: string }
-export interface SearchResult { type: 'ticket' | 'issue' | 'page' | 'drawing' | 'contact' | 'company'; id: number; title: string; snippet: string; href: string }
+export interface SearchResult { type: 'ticket' | 'issue' | 'page' | 'drawing' | 'contact' | 'company'; id: number; title: string; snippet: string; href: string; status?: TicketStatus; status_name?: string; at?: string }
 
 export interface DrawingPageMeta { id: number; name: string; position: number; version: number; updated_at: string }
 export interface Drawing {
@@ -443,7 +443,7 @@ export interface DrawingVersion { id: number; version: number; created_at: strin
 export interface Company { id: number; name: string; domain: string; domains: string[]; linked?: number; website: string; location: string; notes: string; contacts: number; created_at: string; updated_at: string }
 export interface Contact {
   id: number; company_id: number | null; company_name: string; name: string; emails: string[]; title: string; phone: string
-  linkedin: string; source: string; notes: string; created_at: string; updated_at: string; last_contact: string | null
+  linkedin: string; source: string; notes: string; created_at: string; updated_at: string; last_contact: string | null; tickets: number
 }
 export interface TimelineItem { kind: 'note' | 'call' | 'meeting' | 'message' | 'email_in' | 'email_out'; at: string; title: string; body: string; href?: string; ref_id?: number; editable: boolean }
 export interface ContactDetail { contact: Contact; timeline: TimelineItem[] }

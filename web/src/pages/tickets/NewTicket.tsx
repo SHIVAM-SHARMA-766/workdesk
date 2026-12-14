@@ -6,7 +6,7 @@ import { FormError } from '../../auth/AuthLayout'
 import { get, patch, post, upload } from '../../lib/api'
 import { bytes } from '../../lib/format'
 import type { Mailbox, Upload } from '../../lib/types'
-import { PRIORITIES, PRIORITY_DOT, PRIORITY_LABEL, useGroups, useProjectCounts } from './shared'
+import { PRIORITIES, PRIORITY_DOT, PRIORITY_LABEL, useGroups, useProjectCounts, useSingleProject } from './shared'
 
 const split = (s: string) => s.split(/[,;\n]+/).map((x) => x.trim()).filter(Boolean)
 
@@ -18,6 +18,7 @@ export function NewTicket() {
   const defaultMailbox = Number(params.get('mailbox')) || undefined
   const projects = useProjectCounts()
   const groups = useGroups()
+  const single = useSingleProject()
   const [where, setWhere] = useState('') // "" = mailbox default, p<id> or g<id>
   const [priority, setPriority] = useState('normal')
   const mbs = useQuery({ queryKey: ['mailboxes'], queryFn: () => get<{ items: Mailbox[] }>('/api/mailboxes') })
@@ -114,10 +115,11 @@ export function NewTicket() {
           <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-zinc-500">Properties</h2>
           <div className="space-y-4">
             <div>
-              <label className="label" htmlFor="nt-where">Project / group</label>
+              <label className="label" htmlFor="nt-where">{single ? 'Group' : 'Client / group'}</label>
               <select id="nt-where" className="input py-1.5" value={where} onChange={(e) => setWhere(e.target.value)}>
-                <option value="">Mailbox's default project</option>
-                {projects.data?.items.map((p) => (
+                <option value="">{single ? 'Ungrouped (mailbox default)' : 'The mailbox’s client'}</option>
+                {single ? projects.data?.items.flatMap((p) => (groups.data?.items ?? []).filter((g) => g.project_id === p.project_id)
+                  .map((g) => <option key={g.id} value={`g${g.id}`}>{g.name}</option>)) : projects.data?.items.map((p) => (
                   <optgroup key={p.project_id} label={p.name}>
                     <option value={`p${p.project_id}`}>{p.name} / Ungrouped</option>
                     {(groups.data?.items ?? []).filter((g) => g.project_id === p.project_id).map((g) => <option key={g.id} value={`g${g.id}`}>{p.name} / {g.name}</option>)}

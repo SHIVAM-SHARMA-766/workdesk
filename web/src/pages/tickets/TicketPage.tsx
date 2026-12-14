@@ -544,14 +544,9 @@ export function TicketPage() {
               {watchers.length > 0 && <span className="rounded-full bg-zinc-100 px-1.5 text-[11px] tabular-nums text-zinc-600" aria-label={`${watchers.length} watching`}>{watchers.length}</span>}
             </button>
             {!readOnly && (
-              <Popover width="w-72" button={(open, toggle) => <button className={`${barBtn} ${open ? 'bg-zinc-100' : ''}`} onClick={toggle} aria-haspopup="menu" aria-expanded={open} disabled={runScenario.isPending} aria-label="Scenarios" title="Run a scenario"><Wand2 size={14} /><span className={lbl2}>{runScenario.isPending ? 'Running…' : 'Scenarios'}</span><ChevronDown size={12} className="hidden text-zinc-400 @xl:block" /></button>}>
+              <Popover width="w-72" button={(open, toggle) => <button className={`${barBtn} ${open ? 'bg-zinc-100' : ''}`} onClick={toggle} aria-haspopup="menu" aria-expanded={open} disabled={runScenario.isPending} aria-label="Scenarios" title="Run a scenario"><Wand2 size={14} /><span className={lbl1}>{runScenario.isPending ? 'Running…' : 'Scenarios'}</span><ChevronDown size={12} className="hidden text-zinc-400 @xl:block" /></button>}>
                 {(close) => <ScenarioMenu blocked={dirty ? (save.isError ? 'Fix or undo the property change that did not save first.' : 'Saving your property change…') : undefined} onPick={(s) => { close(); setRan(null); runScenario.mutate(s) }} />}
               </Popover>
-            )}
-            {t.status !== 'spam' && (
-              <ConfirmButton className={`${barBtn} hidden text-red-600 md:flex`} onConfirm={() => closeOut.mutate({ status: 'spam', tid: id })} confirmLabel="Mark as spam?" title="Mark as spam and open the next ticket" ariaLabel="Mark as spam">
-                <ShieldOff size={14} /><span className={lbl2}>Spam</span>
-              </ConfirmButton>
             )}
             {unsubKind && (lastUnsub && lastUnsub.data?.method !== 'link'
               ? <span className="hidden shrink-0 items-center gap-1 rounded-md bg-emerald-50 px-2 py-1.5 text-xs text-emerald-800 md:flex" title={`Unsubscribed ${fullTime(lastUnsub.at)}`}><MailMinus size={13} /><span className={lbl2}>Unsubscribed {ago(lastUnsub.at)}</span></span>
@@ -570,14 +565,14 @@ export function TicketPage() {
                       {unsubKind && !(lastUnsub && lastUnsub.data?.method !== 'link') && (
                         <MenuConfirm icon={<MailMinus size={14} />} confirm={unsubKind === 'email' ? 'Tap again to send the unsubscribe email' : 'Tap again to unsubscribe'} onConfirm={() => { close(); unsubscribe.mutate() }}>Unsubscribe from this sender</MenuConfirm>
                       )}
-                      {t.status !== 'spam' && <MenuConfirm icon={<ShieldOff size={14} />} danger confirm="Tap again to mark as spam" onConfirm={() => { close(); closeOut.mutate({ status: 'spam', tid: id }) }}>Mark as spam</MenuConfirm>}
                     </div>
                   )}
+                  {mergedInto == null && t.status !== 'spam' && <MenuConfirm icon={<ShieldOff size={14} />} danger confirm="Click again: mark as spam and open the next ticket" onConfirm={() => { close(); closeOut.mutate({ status: 'spam', tid: id }) }}>Mark as spam</MenuConfirm>}
                   <MenuItem icon={<MailOpen size={14} />} onClick={() => { close(); leave(() => markUnread.mutate()) }}>Mark as unread and go back</MenuItem>
                   {!readOnly && mergedInto == null && t.status !== 'spam' && (
                     <MenuItem icon={<Merge size={14} />} onClick={() => { close(); leave(() => nav(`/tickets/merge?ids=${t.id}`, { state: { back: `/tickets/${t.id}` } })) }}>Merge with other tickets…</MenuItem>
                   )}
-                  <p className="mt-1 border-t border-zinc-100 px-2 pb-1 pt-2 text-[11px] font-medium uppercase tracking-wide text-zinc-400">Create board issue in</p>
+                  <p className="mt-1 border-t border-zinc-100 px-2 pb-1 pt-2 text-[11px] font-medium uppercase tracking-wide text-zinc-400">Create board task in</p>
                   {boards.data?.items.filter((p) => !p.archived).map((p) => (
                     <MenuItem key={p.id} icon={<KanbanSquare size={14} />} disabled={toIssue.isPending} onClick={() => { close(); leave(() => toIssue.mutate(p.id)) }}>
                       <span className="rounded px-1 font-mono text-[10px] text-white" style={{ background: p.color }}>{p.key}</span>{p.name}
@@ -785,7 +780,7 @@ function describeEvent(ev: ActivityEvent): string | null {
       if (d.fields && typeof d.fields === 'object') {
         for (const [label, v] of Object.entries(d.fields as Record<string, string>)) parts.push(v ? `${label} → ${v}` : `${label} cleared`)
       }
-      if ('assignee' in d) parts.push((d.assignee ? `assigned to ${String(d.assignee)}` : 'unassigned') + (d.by_rule ? ` by rule “${String(d.by_rule)}”` : ''))
+      if ('assignee' in d) parts.push((d.assignee ? `assigned to ${String(d.assignee)}` : 'unassigned') + (d.by_rule ? ` by rule “${String(d.by_rule)}”` : d.by_team ? ` in turn by team ${String(d.by_team)}` : ''))
       if ('cc' in d) parts.push(d.cc ? `Cc on replies → ${String(d.cc)}` : 'Cc on replies cleared')
       if (d.snoozed_until) parts.push(`snoozed until ${fullTime(String(d.snoozed_until))}`)
       return parts.length ? parts.join(', ').replace(/^./, (c) => c.toUpperCase()) : null

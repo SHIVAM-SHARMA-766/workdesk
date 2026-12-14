@@ -182,7 +182,7 @@ export function PolicyEditor() {
           )}
 
           <Section title="Targets" hint="Leave a box empty for no target. Next response is the time to answer each later message from the customer.">
-            <div className="overflow-x-auto">
+            <div className="scroll-fade overflow-x-auto sm:[mask-image:none] sm:pr-0">
               <table className="w-full min-w-[34rem] text-sm">
                 <thead><tr className="text-left text-[11px] uppercase tracking-wide text-zinc-500"><th className="pb-2 font-semibold">Priority</th><th className="pb-2 font-semibold">First response</th><th className="pb-2 font-semibold">Next response</th><th className="pb-2 font-semibold">Resolution</th><th className="pb-2 font-semibold">Hours</th></tr></thead>
                 <tbody>

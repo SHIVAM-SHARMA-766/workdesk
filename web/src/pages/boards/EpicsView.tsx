@@ -28,7 +28,7 @@ export function EpicsView({ board, onFilter }: { board: Board; onFilter: (id: nu
       <div className="mx-auto max-w-lg p-10 text-center">
         <Layers size={28} className="mx-auto text-violet-500" />
         <h2 className="mt-3 font-semibold">No epics yet</h2>
-        <p className="mt-1 text-sm text-zinc-600">An epic groups the issues of one bigger goal (a feature, a launch) and shows how far along it is.</p>
+        <p className="mt-1 text-sm text-zinc-600">An epic groups the tasks of one bigger goal (a feature, a launch) and shows how far along it is.</p>
         <Link to={`/boards/${board.project.id}/new?type=epic`} className="btn-primary mt-4">New epic</Link>
       </div>
     )
@@ -64,7 +64,7 @@ export function EpicsView({ board, onFilter }: { board: Board; onFilter: (id: nu
                   <div className="h-full rounded-full bg-emerald-500" style={{ width: `${pct}%` }} />
                 </div>
                 <p className="mt-1.5 flex justify-between text-xs text-zinc-500">
-                  <span>{e.epic_total ? `${e.epic_done} of ${e.epic_total} issues done` : 'No issues yet'}</span>
+                  <span>{e.epic_total ? `${e.epic_done} of ${e.epic_total} tasks done` : 'No tasks yet'}</span>
                   {e.epic_points > 0 && <span>{fmtPoints(e.epic_points_done)} / {fmtPoints(e.epic_points)} pts</span>}
                 </p>
               </div>

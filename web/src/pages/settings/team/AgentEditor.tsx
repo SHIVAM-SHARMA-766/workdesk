@@ -112,7 +112,7 @@ export function AgentEditor() {
         {a ? <Avatar a={a} size="h-11 w-11" /> : <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600"><UserPlus size={22} /></span>}
         <div className="min-w-0">
           <h1 className="flex flex-wrap items-center gap-2 text-xl font-semibold tracking-tight">
-            {isNew ? 'Invite an agent' : a?.name || a?.email || '…'}
+            <span className="min-w-0 max-w-full truncate">{isNew ? 'Invite an agent' : a?.name || a?.email || '…'}</span>
             {a && <RoleBadge role={a.role} />}
             {a?.status === 'invited' && <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-800">Invitation pending</span>}
             {a?.status === 'deactivated' && <span className="rounded bg-red-100 px-1.5 py-0.5 text-[11px] font-medium text-red-800">Deactivated</span>}

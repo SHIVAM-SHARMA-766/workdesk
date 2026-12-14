@@ -36,7 +36,6 @@ export function NoticesList() {
   })
   return (
     <div className="space-y-4">
-      <p className="text-sm text-zinc-600">Emails workdesk sends to customers on its own, from the ticket’s mailbox and in the same thread. Each starts off; turn one on when its wording suits you.</p>
       {q.isPending && <p className="text-sm text-zinc-500">Loading…</p>}
       <FormError error={q.error} />
       <ul className="space-y-3">

@@ -26,10 +26,40 @@ Work list:
 - [ ] P11 Organisation basics: logo, timezone, date format, system mail From
 - [ ] P12 Settings regrouped: Channels, Ticket workflow, Team, Workspace; personal settings to the avatar menu
 - [ ] P13 Insert KB article from the composer; related articles on the ticket
-- [ ] P14 Contacts made from requesters automatically (freemail excluded)
-- [ ] P15 New-install defaults: acknowledgement email on; round-robin offered per group
+- [x] P14 Contacts made from requesters automatically: every new customer ticket files its requester (company only for business domains); People offers to add earlier requesters in one click; Tickets column and last touch from mail
+- [x] P15 New-install defaults: acknowledgement email on for new workspaces (never for mail sent before the mailbox was connected); teams can “Share new tickets in turn”
 
 Later (the owner's call; outside this pass): Google/Microsoft OAuth and forwarding-address mailboxes; AI on a no-training endpoint (the free-tier Gemini note on mailboxes); CSAT, public help centre, webhooks and API; a seeded demo workspace.
+
+## Second review (after deploy, 2026-12-14)
+
+A fresh reviewer went through every screenshot again. Fixed:
+- [x] R1 Audit log said “workdesk signed in”: sign-in steps now name the person
+- [x] R2 About page claimed nightly OCI backups on every install: removed
+- [x] R3 Merge page showed every ticket as Ungrouped, and kept the oldest (possibly closed) ticket: shows groups, keeps the ticket you started from, warns when keeping a closed one
+- [x] R4 Wording: Board › Task everywhere (no “issue”), Client › Group for tickets (fields, New ticket), settings group “Shortcuts” → “Scenarios”, Boards “New project” → “New board”
+- [x] R5 Settings pages started at two different widths: one width for all
+- [x] R6 Repeated intros on Teams, Calendar feed and Customer notifications; two “New team” buttons
+- [x] R7 Home “Unassigned” counted newsletters: Unassigned leaves out automated mail, like Reports
+- [x] R8 Spam was a bare red icon next to Watch: moved into More; Scenarios keeps its label at 1440
+- [x] R9 Keyboard shortcuts page listed keys that do not exist and missed the ticket keys
+- [x] R10 Search results: ticket number, status, time, highlighted words, plain-text snippets (no Markdown debris), “See all in Tickets”
+- [x] R11 Contacts › Calendar only showed board due dates: removed (each board has a calendar; the feed is in Settings)
+- [x] R12 SLA list said “Calendar” where the editor said “Business” (24×7 schedules)
+- [x] R13 Ticket fields: built-in Type sat under “Your fields”; Project wording
+- [x] R14 Reply templates: own editor page, variable buttons, starter templates when empty
+- [x] R15 Phone: Reports tabs fade at the edge; SLA tables fit; long agent names truncate
+
+Open (next passes, one at a time):
+- [ ] R16 Rich reply editor (formatting, links, pasted images) and a searchable template/article picker in the composer (with P13)
+- [ ] R17 Knowledge base reads as a personal wiki: help-centre basics (categories, published state) or rename
+- [ ] R18 Ticket list density: compact rows, properties on hover, full subjects
+- [ ] R19 One page header and one form footer (sticky, actions right) on every create/edit page
+- [ ] R20 Dates through one formatter in the workspace locale; one styled date picker; no native selects left
+- [ ] R21 Companies as a table like People (contacts, open tickets, last activity)
+- [ ] R22 Canvas thumbnails missing or with overlapping text
+- [ ] R23 Phone: ticket toolbar and board toolbar take too much room
+- [ ] R24 Clean the e2e leftovers out of the demo data before showing it to a buyer
 
 ## Batch 1: broken or blocking
 

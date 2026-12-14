@@ -23,6 +23,8 @@ func (fakeMail) TicketBrief(_ context.Context, id int64) (*helpdesk.TicketBrief,
 		return &helpdesk.TicketBrief{ID: 1, Subject: "Interview", RequesterName: "Priya Nair", RequesterEmail: "Priya@Acme.io"}, nil
 	case 2:
 		return &helpdesk.TicketBrief{ID: 2, RequesterEmail: "ravi.k@gmail.com"}, nil
+	case 3, 4:
+		return &helpdesk.TicketBrief{ID: id, RequesterName: "Lena", RequesterEmail: "lena@initech.io"}, nil
 	}
 	return nil, entity.ErrNotFound
 }
@@ -90,6 +92,36 @@ func TestCRM(t *testing.T) {
 	}
 	if _, _, err := svc.FromTicket(ctx, 99); err == nil {
 		t.Fatal("unknown ticket")
+	}
+
+	// Requesters of real tickets are filed as contacts in bulk; automated
+	// mail, spam, our own mailboxes and existing contacts are left out.
+	if _, err := pool.Exec(ctx, `INSERT INTO mailboxes (email, username, password_enc) VALUES ('support@desk.io', 'x', '\x00')`); err != nil {
+		t.Fatal(err)
+	}
+	for _, tk := range []struct {
+		id        int64
+		email     string
+		automated bool
+		status    string
+	}{{1, "priya@acme.io", false, "open"}, {3, "lena@initech.io", false, "open"}, {4, "lena@initech.io", false, "closed"},
+		{5, "noreply@shop.io", true, "open"}, {6, "spam@bad.io", false, "spam"}, {7, "support@desk.io", false, "open"}} {
+		if _, err := pool.Exec(ctx, `INSERT INTO tickets (id, mailbox_id, subject, requester_email, requester_name, status, automated, last_message_at)
+			OVERRIDING SYSTEM VALUE VALUES ($1, (SELECT id FROM mailboxes LIMIT 1), 's', $2, '', $3, $4, now())`, tk.id, tk.email, tk.status, tk.automated); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n, err := svc.RequestersWithoutContact(ctx); err != nil || n != 1 {
+		t.Fatalf("pending requesters: %d %v", n, err)
+	}
+	if n, err := svc.ContactsFromTickets(ctx); err != nil || n != 1 {
+		t.Fatalf("made from tickets: %d %v", n, err)
+	}
+	if lena, err := svc.ContactByEmail(ctx, "lena@initech.io"); err != nil || lena.CompanyName != "Initech" {
+		t.Fatalf("lena: %+v %v", lena, err)
+	}
+	if n, _ := svc.RequestersWithoutContact(ctx); n != 0 {
+		t.Fatalf("still pending: %d", n)
 	}
 
 	// Timeline: manual entries plus email from the helpdesk.

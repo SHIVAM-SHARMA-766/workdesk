@@ -16,7 +16,7 @@ func (s *Service) Search(ctx context.Context, q string, limit int) ([]search.Res
 		return nil, nil
 	}
 	scope, journal := spaceScope(ctx)
-	rows, err := s.DB.Query(ctx, `SELECT 'page', id, title, left(regexp_replace(body, '\s+', ' ', 'g'), 140), '',
+	rows, err := s.DB.Query(ctx, `SELECT 'page', id, title, left(body, 20000), '',
 		ts_rank(search, to_tsquery('simple', $1)) + CASE WHEN lower(title) LIKE lower($2) || '%' THEN 1 ELSE 0 END
 		FROM pages WHERE search @@ to_tsquery('simple', $1) AND (owner_id IS NULL OR owner_id = $6)
 		  AND space_id IN (SELECT s.id FROM spaces s WHERE `+spaceVisible("s", "$4", "$5")+`)
@@ -28,6 +28,7 @@ func (s *Service) Search(ctx context.Context, q string, limit int) ([]search.Res
 		var res search.Result
 		err := r.Scan(&res.Type, &res.ID, &res.Title, &res.Snippet, &res.Href, &res.Rank)
 		res.Href = fmt.Sprintf("/kb/%d", res.ID)
+		res.Snippet = search.Snippet(res.Snippet, q, 140)
 		return res, err
 	})
 }

@@ -170,7 +170,21 @@ func TestCustomerNoticesAndBounces(t *testing.T) {
 		return string(outbox[len(outbox)-1].raw)
 	}
 
-	// Off by default: nothing is queued.
+	// A new workspace acknowledges by default, but never mail sent before
+	// the mailbox was connected.
+	tpls, err := svc.NoticeTemplates(ctx)
+	if err != nil || len(tpls) == 0 || tpls[0].Event != "ack" || !tpls[0].Enabled {
+		t.Fatalf("ack should start on: %+v %v", tpls, err)
+	}
+	if s, _ := queued(inbound(mb, "old@customer.io", "From before", clock.Add(-time.Hour), ""), "ack"); s != "" {
+		t.Fatalf("acknowledged mail from before the mailbox: %q", s)
+	}
+	off := false
+	if err := svc.UpdateNotice(ctx, "ack", NoticeInput{Enabled: &off}); err != nil {
+		t.Fatal(err)
+	}
+
+	// Off: nothing is queued.
 	t1 := inbound(mb, "Ravi Kumar <ravi@customer.io>", "Login broken", clock, "")
 	if s, _ := queued(t1, "ack"); s != "" || send() != 0 {
 		t.Fatalf("notice while off: %q", s)
@@ -198,7 +212,7 @@ func TestCustomerNoticesAndBounces(t *testing.T) {
 	}
 	mail := lastMail()
 	if !strings.Contains(mail, "Hi Ravi,") || !strings.Contains(mail, fmt.Sprintf("ticket #%d", t2)) || strings.Contains(mail, "{{ticket") ||
-		!strings.Contains(mail, "Invoice {{requester.email}}") || !strings.Contains(mail, "In-Reply-To: <in2@customer.io>") {
+		!strings.Contains(mail, "Invoice {{requester.email}}") || !strings.Contains(mail, "In-Reply-To: <in3@customer.io>") {
 		t.Fatalf("ack mail:\n%s", mail)
 	}
 	d, _ := svc.GetTicket(ctx, t2, false)
@@ -219,7 +233,7 @@ func TestCustomerNoticesAndBounces(t *testing.T) {
 
 	// A follow-up in the same thread is not acknowledged again.
 	n++
-	raw := fmt.Sprintf("From: ravi@customer.io\r\nTo: support@acme.io\r\nSubject: Re: Invoice\r\nMessage-ID: <in%d@customer.io>\r\nIn-Reply-To: <in2@customer.io>\r\nDate: %s\r\n\r\nmore\r\n", n, clock.Format(time.RFC1123Z))
+	raw := fmt.Sprintf("From: ravi@customer.io\r\nTo: support@acme.io\r\nSubject: Re: Invoice\r\nMessage-ID: <in%d@customer.io>\r\nIn-Reply-To: <in3@customer.io>\r\nDate: %s\r\n\r\nmore\r\n", n, clock.Format(time.RFC1123Z))
 	svc.Ingest(ctx, mb, int64(n), []byte(raw), IngestOptions{})
 	if send() != 0 {
 		t.Fatal("follow-up acknowledged")
@@ -260,7 +274,7 @@ func TestCustomerNoticesAndBounces(t *testing.T) {
 		t.Fatalf("templates: %+v", list[0])
 	}
 	// The event switch is the master switch, custom mailboxes included.
-	off := false
+	off = false
 	svc.UpdateNotice(ctx, "ack", NoticeInput{Enabled: &off})
 	if s, _ := queued(inbound(other, "z@customer.io", "Later", clock, ""), "ack"); s != "" {
 		t.Fatal("custom sent while the event is off")

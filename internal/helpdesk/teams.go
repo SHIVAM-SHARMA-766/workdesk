@@ -29,6 +29,7 @@ type Team struct {
 	Members     []int64 `json:"members"`
 	ProjectIDs  []int64 `json:"project_ids"`
 	GroupIDs    []int64 `json:"group_ids"`
+	AutoAssign  bool    `json:"auto_assign"` // new tickets go to members in turn
 	// Counts for the list page.
 	Available   int `json:"available"`    // members not away
 	OpenTickets int `json:"open_tickets"` // new/open/pending tickets it covers
@@ -48,7 +49,7 @@ func covers(team string) string {
 		OR EXISTS (SELECT 1 FROM team_projects tp WHERE tp.team_id = ` + team + ` AND tp.project_id = t.project_id))`
 }
 
-const teamCols = `tm.id, tm.name, tm.description, tm.color, tm.lead_id,
+const teamCols = `tm.id, tm.name, tm.description, tm.color, tm.lead_id, tm.auto_assign,
 	coalesce((SELECT array_agg(m.user_id ORDER BY m.user_id) FROM team_members m WHERE m.team_id = tm.id), '{}'),
 	coalesce((SELECT array_agg(p.project_id ORDER BY p.project_id) FROM team_projects p WHERE p.team_id = tm.id), '{}'),
 	coalesce((SELECT array_agg(g.group_id ORDER BY g.group_id) FROM team_groups g WHERE g.team_id = tm.id), '{}'),
@@ -60,7 +61,7 @@ func teamSelect() string { return fmt.Sprintf("SELECT "+teamCols+" FROM teams tm
 
 func scanTeam(r pgx.Row) (Team, error) {
 	var t Team
-	err := r.Scan(&t.ID, &t.Name, &t.Description, &t.Color, &t.LeadID, &t.Members, &t.ProjectIDs, &t.GroupIDs, &t.Available, &t.OpenTickets, &t.Unassigned)
+	err := r.Scan(&t.ID, &t.Name, &t.Description, &t.Color, &t.LeadID, &t.AutoAssign, &t.Members, &t.ProjectIDs, &t.GroupIDs, &t.Available, &t.OpenTickets, &t.Unassigned)
 	return t, err
 }
 
@@ -93,6 +94,7 @@ type TeamInput struct {
 	Members     *[]int64 `json:"members"`
 	ProjectIDs  *[]int64 `json:"project_ids"`
 	GroupIDs    *[]int64 `json:"group_ids"`
+	AutoAssign  *bool    `json:"auto_assign"`
 }
 
 func teamErr(msg string) error { return httpx.NewError(http.StatusBadRequest, "invalid_team", msg) }
@@ -125,6 +127,9 @@ func (s *Service) SaveTeam(ctx context.Context, id int64, in TeamInput) (Team, e
 	}
 	if in.GroupIDs != nil {
 		cur.GroupIDs = dedupe(*in.GroupIDs)
+	}
+	if in.AutoAssign != nil {
+		cur.AutoAssign = *in.AutoAssign
 	}
 	if in.LeadID != nil {
 		cur.LeadID = in.LeadID
@@ -169,12 +174,12 @@ func (s *Service) SaveTeam(ctx context.Context, id int64, in TeamInput) (Team, e
 			return teamErr("A group no longer exists. Reload and try again.")
 		}
 		if id == 0 {
-			if err := tx.QueryRow(ctx, `INSERT INTO teams (name, description, color, lead_id) VALUES ($1,$2,$3,$4) RETURNING id`,
-				cur.Name, cur.Description, cur.Color, cur.LeadID).Scan(&id); err != nil {
+			if err := tx.QueryRow(ctx, `INSERT INTO teams (name, description, color, lead_id, auto_assign) VALUES ($1,$2,$3,$4,$5) RETURNING id`,
+				cur.Name, cur.Description, cur.Color, cur.LeadID, cur.AutoAssign).Scan(&id); err != nil {
 				return err
 			}
-		} else if _, err := tx.Exec(ctx, `UPDATE teams SET name=$2, description=$3, color=$4, lead_id=$5, updated_at=now() WHERE id=$1`,
-			id, cur.Name, cur.Description, cur.Color, cur.LeadID); err != nil {
+		} else if _, err := tx.Exec(ctx, `UPDATE teams SET name=$2, description=$3, color=$4, lead_id=$5, auto_assign=$6, updated_at=now() WHERE id=$1`,
+			id, cur.Name, cur.Description, cur.Color, cur.LeadID, cur.AutoAssign); err != nil {
 			return err
 		}
 		for _, q := range []struct {
@@ -274,6 +279,43 @@ func notifyTeam(ctx context.Context, tx pgx.Tx, ticketID int64, kind, title, bod
 		}
 	}
 	return nil
+}
+
+// teamAutoAssign gives a new unowned ticket to the next member of the first
+// covering team (by name) that shares tickets in turn. False when no such
+// team covers it or nobody on it can take the ticket.
+func teamAutoAssign(ctx context.Context, tx pgx.Tx, ticketID int64, subject string) (bool, error) {
+	rows, err := tx.Query(ctx, `SELECT tm.id, tm.name FROM teams tm, tickets t WHERE t.id=$1 AND tm.auto_assign AND `+covers("tm.id")+`
+		ORDER BY lower(tm.name)`, ticketID)
+	if err != nil {
+		return false, err
+	}
+	type team struct {
+		ID   int64
+		Name string
+	}
+	teams, err := pgx.CollectRows(rows, pgx.RowToStructByPos[team])
+	if err != nil {
+		return false, err
+	}
+	for _, tm := range teams {
+		who, name, err := teamRoundRobin(ctx, tx, tm.ID, ticketID)
+		if err != nil {
+			return false, err
+		}
+		if who == 0 {
+			continue
+		}
+		if _, err := tx.Exec(ctx, `UPDATE tickets SET assignee_id=$2 WHERE id=$1`, ticketID, who); err != nil {
+			return false, err
+		}
+		if err := activity.Record(ctx, tx, "ticket", ticketID, "updated", map[string]any{"assignee": name, "by_team": tm.Name}); err != nil {
+			return false, err
+		}
+		return true, notify.Send(ctx, tx, who, 0, "ticket_assigned", fmt.Sprintf("#%d %s", ticketID, subject),
+			fmt.Sprintf("New ticket for you: %s shares new tickets in turn.", tm.Name), fmt.Sprintf("/tickets/%d", ticketID))
+	}
+	return false, nil
 }
 
 // teamRoundRobin picks the next available member of a team who can take the
@@ -400,6 +442,9 @@ func (s *Service) notifyInbound(ctx context.Context, tx pgx.Tx, ticketID int64, 
 	title := fmt.Sprintf("#%d %s", ticketID, subject)
 	switch {
 	case created && assignee == nil:
+		if picked, err := teamAutoAssign(ctx, tx, ticketID, subject); err != nil || picked {
+			return err // the person picked was told
+		}
 		return notifyTeam(ctx, tx, ticketID, "ticket_new", title, "New ticket from "+who+".")
 	case created:
 		return nil

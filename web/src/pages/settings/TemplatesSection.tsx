@@ -1,60 +1,64 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ConfirmButton } from '../../components/ConfirmButton'
-import { Pencil, Plus, Trash2 } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { ChevronRight, MessageSquareText, Plus } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { FormError } from '../../auth/AuthLayout'
-import { del, get, patch, post } from '../../lib/api'
-import { TEMPLATE_VARS } from '../../lib/templateVars'
+import { get } from '../../lib/api'
 import type { ReplyTemplate } from '../../lib/types'
 
-export function TemplatesSection() {
-  const qc = useQueryClient()
-  const list = useQuery({ queryKey: ['reply-templates'], queryFn: () => get<{ items: ReplyTemplate[] }>('/api/reply-templates') })
-  const [editing, setEditing] = useState<Partial<ReplyTemplate> | null>(null)
-  const refresh = () => qc.invalidateQueries({ queryKey: ['reply-templates'] })
-  const save = useMutation({
-    mutationFn: (t: Partial<ReplyTemplate>) => t.id
-      ? patch(`/api/reply-templates/${t.id}`, { name: t.name, body: t.body })
-      : post('/api/reply-templates', { name: t.name, body: t.body }),
-    onSuccess: () => { setEditing(null); refresh() },
-  })
-  const remove = useMutation({ mutationFn: (id: number) => del(`/api/reply-templates/${id}`), onSuccess: refresh })
-  const submit = (e: FormEvent) => { e.preventDefault(); if (editing) save.mutate(editing) }
+// Starting points offered while the list is empty; each opens the editor
+// pre-filled, so nothing is saved until the person says so.
+export const STARTERS: { name: string; body: string }[] = [
+  { name: 'Thanks, we are on it', body: 'Hi {{requester.first_name}},\n\nThanks for getting in touch. We are looking into this now and will update you as soon as we know more.\n\nBest regards,' },
+  { name: 'Need more details', body: 'Hi {{requester.first_name}},\n\nTo help with this, could you send us:\n\n- what you were trying to do\n- what happened instead\n- a screenshot, if you have one\n\nThanks,' },
+  { name: 'Fixed: please confirm', body: 'Hi {{requester.first_name}},\n\nThis should now be fixed. Could you check and let us know if everything works on your side?\n\nBest regards,' },
+  { name: 'Closing the loop', body: 'Hi {{requester.first_name}},\n\nWe haven’t heard back, so we’ll close this request for now. Just reply to this email if you still need help and it will open again.\n\nBest regards,' },
+]
 
+export function TemplatesSection() {
+  const list = useQuery({ queryKey: ['reply-templates'], queryFn: () => get<{ items: ReplyTemplate[] }>('/api/reply-templates') })
+  const items = list.data?.items ?? []
   return (
-    <section className="card p-6">
-      <div className="flex items-start justify-between gap-3">
-        <p className="text-sm text-zinc-500">Variables: {TEMPLATE_VARS.map((v) => <code key={v} className="mr-1 rounded bg-zinc-100 px-1 text-xs">{v}</code>)}</p>
-        {!editing && <button className="btn-primary shrink-0" onClick={() => setEditing({ name: '', body: '' })}><Plus size={14} />New</button>}
-      </div>
-      {editing && (
-        <form onSubmit={submit} className="mt-4 space-y-3 rounded-lg border border-zinc-200 p-4">
-          <input className="input" placeholder="Name, e.g. Refund: confirm details" required maxLength={100}
-            value={editing.name ?? ''} onChange={(e) => setEditing({ ...editing, name: e.target.value })} />
-          <textarea className="input min-h-32" required placeholder={'Hi {{requester.first_name}},\n\n…'}
-            value={editing.body ?? ''} onChange={(e) => setEditing({ ...editing, body: e.target.value })} />
-          <div className="flex items-center gap-2">
-            <button className="btn-primary" disabled={save.isPending}>Save</button>
-            <button type="button" className="btn-ghost" onClick={() => setEditing(null)}>Cancel</button>
-            <FormError error={save.error} />
-          </div>
-        </form>
+    <div className="space-y-4">
+      {items.length > 0 && (
+        <div className="flex justify-end">
+          <Link to="/settings/templates/new" className="btn-primary"><Plus size={15} />New template</Link>
+        </div>
       )}
-      <div className="mt-4 divide-y divide-zinc-100">
-        {list.data?.items.map((t) => (
-          <div key={t.id} className="flex items-start gap-3 py-3">
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium">{t.name}</p>
-              <p className="line-clamp-2 whitespace-pre-wrap text-xs text-zinc-500">{t.body}</p>
-            </div>
-            <button className="btn-ghost p-1.5" aria-label={`Edit ${t.name}`} onClick={() => setEditing(t)}><Pencil size={14} /></button>
-            <ConfirmButton className="btn-ghost p-1.5 text-red-600" ariaLabel={`Delete ${t.name}`} onConfirm={() => remove.mutate(t.id)} confirmLabel="Delete template?">
-              <Trash2 size={14} />
-            </ConfirmButton>
+      {list.isPending && <p className="text-sm text-zinc-500">Loading…</p>}
+      <FormError error={list.error} />
+      {list.data && items.length === 0 && (
+        <section className="card p-6">
+          <div className="flex flex-col items-center gap-2 text-center">
+            <MessageSquareText size={28} className="text-zinc-300" />
+            <p className="text-sm font-medium">No templates yet</p>
+            <p className="max-w-md text-xs text-zinc-500">Start from one of these and make it yours, or write your own.</p>
           </div>
-        ))}
-        {list.data?.items.length === 0 && !editing && <p className="py-3 text-sm text-zinc-500">No templates yet.</p>}
-      </div>
-    </section>
+          <div className="mt-5 grid gap-3 sm:grid-cols-2">
+            {STARTERS.map((s) => (
+              <Link key={s.name} to="/settings/templates/new" state={{ starter: s }} className="rounded-lg border border-zinc-200 p-3 text-left hover:border-brand-300 hover:bg-brand-50/40">
+                <span className="block text-sm font-medium">{s.name}</span>
+                <span className="mt-1 line-clamp-3 whitespace-pre-line text-xs text-zinc-500">{s.body.replace('{{requester.first_name}}', 'Priya')}</span>
+              </Link>
+            ))}
+          </div>
+          <div className="mt-4 text-center"><Link to="/settings/templates/new" className="btn-primary"><Plus size={15} />Write your own</Link></div>
+        </section>
+      )}
+      {items.length > 0 && (
+        <ul className="card divide-y divide-zinc-100 overflow-hidden">
+          {items.map((t) => (
+            <li key={t.id}>
+              <Link to={`/settings/templates/${t.id}`} className="flex items-start gap-3 px-4 py-3 hover:bg-zinc-50">
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-medium">{t.name}</span>
+                  <span className="line-clamp-2 whitespace-pre-line text-xs text-zinc-500">{t.body}</span>
+                </span>
+                <ChevronRight size={15} className="mt-0.5 shrink-0 text-zinc-300" />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   )
 }

@@ -32,9 +32,11 @@ export function MergeTickets() {
   const failed = ids.filter((_, i) => loaded[i]?.isError)
   const mergeable = tickets.filter((t) => t.merged_into_id == null && t.status !== 'spam')
 
-  // The oldest ticket stays by default: it holds the original request.
+  // The oldest ticket still in play stays by default (it holds the original
+  // request); a resolved or closed one only when every ticket is.
   const [primaryPick, setPrimary] = useState<number | null>(null)
-  const oldest = [...mergeable].sort((a, b) => a.created_at.localeCompare(b.created_at))[0]
+  const byAge = [...mergeable].sort((a, b) => a.created_at.localeCompare(b.created_at))
+  const oldest = byAge.find((t) => !['resolved', 'closed'].includes(t.status)) ?? byAge[0]
   const primary = mergeable.find((t) => t.id === primaryPick) ?? oldest
   const others = mergeable.filter((t) => t.id !== primary?.id)
   const newPeople = [...new Set(others.flatMap((t) => [t.requester_email.toLowerCase(), ...(t.cc_emails ?? [])])
@@ -102,7 +104,7 @@ export function MergeTickets() {
                     </span>
                     <span className="mt-1 flex flex-wrap items-center gap-2 text-xs text-zinc-500">
                       <StatusPill s={t.status} name={t.status_name} color={t.status_color} />
-                      <ProjectChip name={t.project_name} color={t.project_color} keyText={t.project_key} />
+                      <ProjectChip name={t.project_name} color={t.project_color} keyText={t.project_key} group={t.group_name} groupColor={t.group_color} />
                       <Meta>
                         <span className="truncate" title={t.requester_email}>{t.requester_name || t.requester_email}</span>
                         <span className="whitespace-nowrap">{t.message_count} message{t.message_count === 1 ? '' : 's'}</span>
@@ -147,6 +149,9 @@ export function MergeTickets() {
 
         {primary && others.length > 0 && (
           <section className="card mt-4 space-y-3 p-4" aria-label="Merge summary">
+            {['resolved', 'closed'].includes(primary.status) && (
+              <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">You are keeping #{primary.id}, which is {primary.status_name || primary.status}. The merged conversation continues on a {primary.status} ticket; pick an open one to keep it in the queue.</p>
+            )}
             {newPeople.length > 0 && (
               <label className="flex items-start gap-2 text-sm">
                 <input type="checkbox" className="mt-0.5" checked={addCc} onChange={(e) => setAddCc(e.target.checked)} />

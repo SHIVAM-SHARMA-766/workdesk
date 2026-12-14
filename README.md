@@ -7,7 +7,7 @@ hub, a whiteboard/diagram canvas, and contacts & companies.
 - **Boards**: Kanban, lists, sprints, epics with progress, story points, a page per task (Markdown, attachments, history), time tracking.
 - **Knowledge Hub**: wiki pages, backlinks, templates, daily log.
 - **Canvas**: hand-drawn sketches and clean architecture diagrams, with shape libraries and `.drawio` import.
-- **Contacts**: people and companies (with email domains), a timeline of notes and emails, a calendar of due dates with a private ICS feed.
+- **Contacts**: every customer who writes in becomes a contact on their own, with a company for business domains; a timeline of notes and emails, and their ticket count and last contact.
 - **AI assists** (Gemini): summaries, reply drafts, semantic search.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for the design and [docs/ROADMAP.md](docs/ROADMAP.md) for progress.

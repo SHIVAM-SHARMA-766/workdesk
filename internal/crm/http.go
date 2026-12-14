@@ -24,6 +24,8 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 	r("DELETE /api/companies/{id}", h.deleteCompany)
 	r("GET /api/contacts", h.contacts)
 	r("POST /api/contacts", h.saveContact)
+	r("GET /api/contacts/from-tickets", h.requestersPending)
+	r("POST /api/contacts/from-tickets", h.fromTickets)
 	r("GET /api/contacts/by-email", h.contactByEmail)
 	r("GET /api/contacts/{id}", h.contact)
 	r("PATCH /api/contacts/{id}", h.saveContact)
@@ -161,6 +163,19 @@ func (h *Handler) fromTicket(w http.ResponseWriter, r *http.Request) {
 			return nil, err
 		}
 		return map[string]any{"contact": c, "created": created}, nil
+	})(w, r)
+}
+
+func (h *Handler) requestersPending(w http.ResponseWriter, r *http.Request) {
+	do(200, func(ctx context.Context, _ int64, _ none) (any, error) {
+		n, err := h.Svc.RequestersWithoutContact(ctx)
+		return map[string]int{"pending": n}, err
+	})(w, r)
+}
+func (h *Handler) fromTickets(w http.ResponseWriter, r *http.Request) {
+	do(200, func(ctx context.Context, _ int64, _ none) (any, error) {
+		n, err := h.Svc.ContactsFromTickets(ctx)
+		return map[string]int{"created": n}, err
 	})(w, r)
 }
 

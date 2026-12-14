@@ -9,7 +9,7 @@ export function ListView({ board }: { board: Board }) {
   const sprintName = new Map(board.sprints.map((s) => [s.id, s.name]))
   const rows = [...board.issues].sort((a, b) =>
     Number(!!a.completed_at) - Number(!!b.completed_at) || (a.due_date ?? '9999').localeCompare(b.due_date ?? '9999') || b.id - a.id)
-  if (rows.length === 0) return <p className="p-6 text-sm text-zinc-500">No issues match.</p>
+  if (rows.length === 0) return <p className="p-6 text-sm text-zinc-500">No tasks match.</p>
   const points = rows.reduce((n, r) => n + (r.story_points ?? 0), 0)
   const open = rows.filter((r) => !r.completed_at).reduce((n, r) => n + (r.story_points ?? 0), 0)
   return (
@@ -42,7 +42,7 @@ export function ListView({ board }: { board: Board }) {
         </tbody>
         {points > 0 && (
           <tfoot className="bg-zinc-50 text-xs text-zinc-500">
-            <tr><td className="px-3 py-2" colSpan={9}>{rows.length} issues · {fmtPoints(points)} points ({fmtPoints(open)} still open)</td></tr>
+            <tr><td className="px-3 py-2" colSpan={9}>{rows.length} task{rows.length === 1 ? '' : 's'} · {fmtPoints(points)} points ({fmtPoints(open)} still open)</td></tr>
           </tfoot>
         )}
       </table>

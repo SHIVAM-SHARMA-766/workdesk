@@ -13,7 +13,7 @@ func (s *Service) Search(ctx context.Context, q string, limit int) ([]search.Res
 	if tq == "" {
 		return nil, nil
 	}
-	rows, err := s.DB.Query(ctx, `SELECT i.id, p.key || '-' || i.number || ' ' || i.title, left(regexp_replace(i.description, '\s+', ' ', 'g'), 140),
+	rows, err := s.DB.Query(ctx, `SELECT i.id, p.key || '-' || i.number || ' ' || i.title, left(i.description, 20000),
 		p.key || '-' || i.number,
 		ts_rank(i.search, to_tsquery('simple', $1)) + CASE WHEN upper(p.key || '-' || i.number) = upper($2) THEN 5 ELSE 0 END
 		  - CASE WHEN i.completed_at IS NOT NULL THEN 0.05 ELSE 0 END
@@ -29,6 +29,7 @@ func (s *Service) Search(ctx context.Context, q string, limit int) ([]search.Res
 		err := r.Scan(&res.ID, &res.Title, &res.Snippet, &key, &res.Rank)
 		res.Type = "issue"
 		res.Href = TaskHref(key)
+		res.Snippet = search.Snippet(res.Snippet, q, 140)
 		return res, err
 	})
 }

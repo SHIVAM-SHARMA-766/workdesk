@@ -35,7 +35,7 @@ run('tasks', async ({ browser, errs, step }) => {
     step(`epic ${epicKey} created from the Epics view and opens on its own page`)
 
     // An issue added inline on the epic page.
-    await page.click('button:has-text("New issue")')
+    await page.click('button:has-text("New task")')
     await page.fill('input[aria-label="Title of the new issue"]', `E2E inline ${stamp}`)
     await page.keyboard.press('Enter')
     await page.waitForSelector(`a:has-text("E2E inline ${stamp}")`)
@@ -128,7 +128,7 @@ run('tasks', async ({ browser, errs, step }) => {
 
     // Epics view progress; old drawer links land on the page.
     await page.goto(`${BASE}/boards/${board.id}?view=epics`)
-    await page.waitForSelector(`li:has-text("E2E epic ${stamp}") >> text=0 of 2 issues done`)
+    await page.waitForSelector(`li:has-text("E2E epic ${stamp}") >> text=0 of 2 tasks done`)
     await page.waitForSelector(`li:has-text("E2E epic ${stamp}") >> text=0 / 3 pts`)
     await page.screenshot({ path: path.join(STATE, 'task-epics.png') })
     await page.goto(`${BASE}/boards/${board.id}?issue=${id}`)

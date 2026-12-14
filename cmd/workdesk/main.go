@@ -213,6 +213,11 @@ func run(ctx context.Context, cfg *config.Config, args []string) error {
 		kbs := &kb.Service{DB: pool, Tickets: hd, IssueIDByKey: bd.IssueIDByKey, PublicURL: cfg.PublicURL, Files: hd.Files}
 		cv := &canvas.Service{DB: pool, Files: hd.Files}
 		cr := &crm.Service{DB: pool, Files: hd.Files, Mail: hd, Due: bd, PublicURL: cfg.PublicURL}
+		hd.OnNewTicket = func(ctx context.Context, id int64) {
+			if _, _, err := cr.FromTicket(ctx, id); err != nil {
+				slog.Warn("requester to contact", "ticket", id, "err", err)
+			}
+		}
 		ents := entity.Registry{"ticket": hd.ResolveTicket, "issue": bd.ResolveIssue, "page": kbs.ResolvePage, "drawing": cv.ResolveDrawing,
 			"contact": cr.ResolveContact, "company": cr.ResolveCompany}
 		exp := &export.Service{DB: pool, Files: hd.Files, Dir: filepath.Join(cfg.DataDir, "exports"), Version: server.Version}

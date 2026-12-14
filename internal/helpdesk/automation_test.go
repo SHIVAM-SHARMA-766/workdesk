@@ -116,6 +116,10 @@ func TestUpdateAndTimeRules(t *testing.T) {
 		}}
 	pw := "pw"
 	mb, _ := svc.CreateMailbox(ctx, MailboxInput{Email: "support@acme.io", Password: &pw})
+	ackOff := false // only the rule's own email is counted below
+	if err := svc.UpdateNotice(ctx, "ack", NoticeInput{Enabled: &ackOff}); err != nil {
+		t.Fatal(err)
+	}
 	person := func(email, role string) int64 {
 		var id int64
 		if err := pool.QueryRow(ctx, `INSERT INTO users (email, password_hash, name, role, modules) VALUES ($1,'x',$2,$3,'{tickets}') RETURNING id`,

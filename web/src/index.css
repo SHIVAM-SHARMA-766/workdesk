@@ -5,9 +5,15 @@
 @theme {
   --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --color-brand-50: #eef2ff;
+  --color-brand-100: #e0e7ff;
+  --color-brand-200: #c7d2fe;
+  --color-brand-300: #a5b4fc;
+  --color-brand-400: #818cf8;
   --color-brand-500: #6366f1;
   --color-brand-600: #4f46e5;
   --color-brand-700: #4338ca;
+  --color-brand-800: #3730a3;
+  --color-brand-900: #312e81;
 }
 
 html, body, #root { height: 100%; }
@@ -75,3 +81,11 @@ body { @apply bg-zinc-50 text-zinc-900 antialiased; }
 
 .prose-wd a.drawing-embed { @apply my-3 block overflow-hidden rounded-lg border border-zinc-200 bg-white p-2 no-underline hover:border-brand-500; }
 .prose-wd a.drawing-embed img { @apply mx-auto max-h-96; min-height: 3rem; }
+
+/* A horizontally scrolling strip (tabs, toolbars) fades at the right edge so
+   it is clear there is more; the padding keeps the last item clear of it. */
+@utility scroll-fade {
+  mask-image: linear-gradient(to right, #000 calc(100% - 1.5rem), transparent);
+  padding-right: 1.5rem;
+  scrollbar-width: none;
+}

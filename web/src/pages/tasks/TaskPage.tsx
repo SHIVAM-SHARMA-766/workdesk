@@ -233,8 +233,8 @@ function Task({ id, d }: { id: number; d: IssueDetail }) {
                 </Prop>
                 {isEpic ? (
                   <Prop label="Story points">
-                    <p className="py-1 text-sm text-zinc-700" title="An epic's points are the sum of its issues' points">
-                      {fmtPoints(is.epic_points)} <span className="text-xs text-zinc-500">from its issues</span>
+                    <p className="py-1 text-sm text-zinc-700" title="An epic's points are the sum of its tasks' points">
+                      {fmtPoints(is.epic_points)} <span className="text-xs text-zinc-500">from its tasks</span>
                     </p>
                   </Prop>
                 ) : (

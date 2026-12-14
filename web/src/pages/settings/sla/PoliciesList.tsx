@@ -91,7 +91,7 @@ export function PoliciesList() {
               </div>
               <table className="w-full border-t border-zinc-100 text-xs">
                 <thead className="bg-zinc-50 text-[10px] uppercase tracking-wide text-zinc-500">
-                  <tr><th className="px-4 py-1.5 text-left font-semibold">Priority</th><th className="px-2 text-left font-semibold">First response</th><th className="px-2 text-left font-semibold">Next response</th><th className="px-2 text-left font-semibold">Resolution</th><th className="px-2 text-left font-semibold">Hours</th></tr>
+                  <tr><th className="px-4 py-1.5 text-left font-semibold">Priority</th><th className="px-2 text-left font-semibold">First response</th><th className="hidden px-2 text-left font-semibold sm:table-cell">Next response</th><th className="px-2 text-left font-semibold">Resolution</th><th className="hidden px-2 text-left font-semibold sm:table-cell">Hours</th></tr>
                 </thead>
                 <tbody>
                   {PRIORITY_ORDER.map((k) => {
@@ -100,9 +100,9 @@ export function PoliciesList() {
                       <tr key={k} className="border-t border-zinc-50">
                         <td className="px-4 py-1.5 font-medium text-zinc-700">{PRIORITY_NAME[k]}</td>
                         <td className="px-2 text-zinc-700">{minutesText(tg.first)}</td>
-                        <td className="px-2 text-zinc-700">{minutesText(tg.next)}</td>
+                        <td className="hidden px-2 text-zinc-700 sm:table-cell">{minutesText(tg.next)}</td>
                         <td className="px-2 text-zinc-700">{minutesText(tg.resolve)}</td>
-                        <td className="px-2 text-zinc-500">{tg.business && !cal?.all_day ? 'Business' : 'Calendar'}</td>
+                        <td className="hidden px-2 text-zinc-500 sm:table-cell" title={tg.business && cal?.all_day ? 'This schedule is open 24×7, so business hours count every hour' : undefined}>{tg.business ? (cal?.all_day ? 'Business (24×7)' : 'Business') : 'Calendar'}</td>
                       </tr>
                     )
                   })}

@@ -178,7 +178,7 @@ function QuickAdd({ projectId, columnId, sprint, epic }: { projectId: number; co
   if (!open) {
     return (
       <button className="flex items-center gap-1 rounded-md px-2 py-1.5 text-left text-xs text-zinc-500 hover:bg-zinc-200/60" onClick={() => setOpen(true)}>
-        <Plus size={13} />Add issue
+        <Plus size={13} />Add task
       </button>
     )
   }

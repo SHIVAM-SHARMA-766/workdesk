@@ -39,7 +39,7 @@ const VERB: Record<string, string> = {
   created: 'created', updated: 'changed', deleted: 'deleted', renamed: 'renamed', restored: 'restored a version of', shared: 'shared', unshared: 'stopped sharing',
   cleared: 'cleared', moved: 'moved', commented: 'commented on', comment_edited: 'edited a comment on', comment_deleted: 'deleted a comment on',
   attached: 'attached a file to', attachment_removed: 'removed a file from', time_logged: 'logged time on', timer_started: 'started a timer on',
-  login_ok: 'signed in', login_password_ok: 'entered the right password', login_failed: 'entered a wrong password', mfa_failed: 'entered a wrong two-factor code',
+  login_ok: 'signed in', login_password_ok: 'passed the password step', login_failed: 'entered a wrong password', mfa_failed: 'entered a wrong two-factor code',
   locked: 'was locked out after failed sign-ins', logout_all: 'signed out everywhere', joined: 'joined', invited: 'invited', invite_resent: 'sent the invitation again to',
   invite_cancelled: 'cancelled the invitation of', deactivated: 'deactivated', reactivated: 'reactivated', totp_enabled: 'turned on two-factor sign-in',
   totp_setup_failed: 'failed to set up two-factor sign-in', recovery_codes_regenerated: 'made new recovery codes', password_reset: 'reset their password',
@@ -205,10 +205,12 @@ export function AuditLog() {
 }
 
 function Row({ e, open, onToggle, onPerson }: { e: AuditEvent; open: boolean; onToggle: () => void; onPerson: (id: string) => void }) {
-  const auto = e.actor_id == null
+  // Sign-in steps happen before there is a session: the person is the subject.
+  const signer = e.actor_id == null && SELF.has(e.action) && e.entity_type === 'user'
+  const auto = e.actor_id == null && !signer
   const self = SELF.has(e.action) || (e.entity_type === 'user' && e.entity_id === e.actor_id)
   const href = hrefOf(e)
-  const who = auto ? 'workdesk' : e.actor_name || 'Someone'
+  const who = signer ? e.entity_label || 'Someone' : auto ? 'workdesk' : e.actor_name || 'Someone'
   const noun = NOUN[e.entity_type] ?? e.entity_type.replaceAll('_', ' ')
   const item = e.entity_label || (e.entity_id ? `${noun} #${e.entity_id}` : noun)
   const details = Object.entries(e.data ?? {}).filter(([k]) => k !== 'name' && k !== 'title')
@@ -219,7 +221,7 @@ function Row({ e, open, onToggle, onPerson }: { e: AuditEvent; open: boolean; on
         <time className="w-16 shrink-0 whitespace-nowrap pt-0.5 text-xs tabular-nums text-zinc-400" dateTime={e.at} title={fullTime(e.at)}>{time}</time>
         {auto
           ? <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700" title="Done by workdesk itself (rules, timers, sync)"><Zap size={12} /></span>
-          : <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-50 text-[10px] font-semibold text-brand-700">{initials(e.actor_name ?? '', '')}</span>}
+          : <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-50 text-[10px] font-semibold text-brand-700">{initials((signer ? e.entity_label : e.actor_name) ?? '', '')}</span>}
         <span className="min-w-0 flex-1">
           <span className={`[overflow-wrap:anywhere] ${RISKY.has(e.action) ? 'text-red-700' : 'text-zinc-800'}`}>
             <b className="font-medium text-zinc-900">{who}</b> {VERB[e.action] ?? e.action.replaceAll('_', ' ')}
@@ -236,7 +238,7 @@ function Row({ e, open, onToggle, onPerson }: { e: AuditEvent; open: boolean; on
           <dl className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
             <dt className="text-zinc-500">When</dt><dd>{fullTime(e.at)}</dd>
             <dt className="text-zinc-500">Who</dt>
-            <dd>{auto ? 'workdesk itself (a rule, timer or mail sync)' : <button className="text-brand-700 hover:underline" onClick={() => onPerson(String(e.actor_id))}>{who}: show only their events</button>}</dd>
+            <dd>{signer ? who : auto ? 'workdesk itself (a rule, timer or mail sync)' : <button className="text-brand-700 hover:underline" onClick={() => onPerson(String(e.actor_id))}>{who}: show only their events</button>}</dd>
             {e.ip && <><dt className="text-zinc-500">IP address</dt><dd className="font-mono">{e.ip}</dd></>}
             <dt className="text-zinc-500">Item</dt><dd>{noun}{e.entity_id ? ` #${e.entity_id}` : ''}{e.entity_label ? ` · ${e.entity_label}` : ''}</dd>
             <dt className="text-zinc-500">Action</dt><dd className="font-mono">{e.action}</dd>

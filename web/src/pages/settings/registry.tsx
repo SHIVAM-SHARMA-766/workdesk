@@ -6,7 +6,7 @@ import {
 import type { ReactNode } from 'react'
 import { useMe } from '../../auth/useMe'
 import { get } from '../../lib/api'
-import { FeedPanel } from '../crm/Calendar'
+import { FeedPanel } from './FeedPanel'
 import { AboutSection, ShortcutsSection, useVersion } from './ExtraSections'
 import { AuditLog } from './AuditLog'
 import { DataExport } from './DataExport'
@@ -153,7 +153,7 @@ export const GROUPS: SettingGroup[] = [
     ],
   },
   {
-    key: 'shortcuts', title: 'Shortcuts', desc: 'One-click actions for tickets', icon: Wand2,
+    key: 'shortcuts', title: 'Quick actions', desc: 'Several ticket changes in one click', icon: Wand2,
     items: [
       {
         key: 'scenarios', title: 'Scenarios', icon: Wand2, keywords: 'scenario macro one click bulk actions escalate close shortcut',
@@ -169,7 +169,7 @@ export const GROUPS: SettingGroup[] = [
     items: [
       {
         key: 'tags', help: { title: 'Tags vs groups', points: [<>A ticket lives in one group; it can carry many tags.</>, <>Use groups for where work belongs (GitHub, Security) and tags for cross-cutting labels (invoice, follow-up).</>, <>Tags are shared with issues, pages, boards and contacts.</>] }, title: 'Tags', icon: Tags, keywords: 'labels colors categories',
-        desc: 'Shared tags for tickets, issues, pages, boards and contacts',
+        desc: 'Shared tags for tickets, tasks, pages, boards and contacts',
         element: () => <TagsSection />,
       },
       {
@@ -185,7 +185,7 @@ export const GROUPS: SettingGroup[] = [
         key: 'calendar-feed', help: { title: 'Subscribing', points: [<>Create the link and copy it once; it is not shown again.</>, <>Google Calendar → Other calendars → From URL → paste.</>, <>Google refreshes subscribed calendars every few hours.</>, <>Anyone with the link can read the schedule: turn it off or make a new one if it leaks.</>] }, title: 'Calendar feed', icon: CalendarClock, keywords: 'ics google calendar due dates tasks subscribe url',
         desc: 'Subscribe to task due dates in Google Calendar',
         about: 'A private ICS link. Google Calendar → Other calendars → From URL.',
-        element: () => <FeedPanel />,
+        element: () => <FeedPanel bare />,
       },
       {
         key: 'clipper', help: { title: 'Using the clipper', points: [<>Drag the button to your bookmarks bar.</>, <>On any page, optionally select text, then click it.</>, <>The page and your selection land in Knowledge → Clipped.</>] }, title: 'Web clipper', icon: Scissors, keywords: 'bookmarklet clip save web page browser',

@@ -136,8 +136,9 @@ var views = map[string]string{
 	"all":      `t.status <> 'spam'`,
 	// Project and group queues: everything still in play, automated mail included.
 	"active": `t.status IN ('new','open','pending')`,
-	// Work nobody has picked up yet. ("mine" needs the person: see filterSQL.)
-	"unassigned": `t.status IN ('new','open','pending') AND t.assignee_id IS NULL`,
+	// Work nobody has picked up yet; automated mail (Updates) is not work
+	// unless a rule raised it. ("mine" needs the person: see filterSQL.)
+	"unassigned": `t.status IN ('new','open','pending') AND t.assignee_id IS NULL AND (NOT t.automated OR t.priority IN ('high','urgent'))`,
 }
 
 type ListFilter struct {

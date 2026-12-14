@@ -19,6 +19,10 @@ import (
 // ackMaxAge keeps a mailbox backfill from acknowledging old mail.
 const ackMaxAge = 48 * time.Hour
 
+// ackGrace allows for a sender's clock running behind when deciding whether
+// mail arrived after its mailbox was connected.
+const ackGrace = 10 * time.Minute
+
 // Customer notification events, in the order Settings shows them.
 var noticeEvents = []string{"ack", "resolved", "closed"}
 

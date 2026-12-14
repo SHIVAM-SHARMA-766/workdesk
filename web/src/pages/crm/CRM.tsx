@@ -1,9 +1,8 @@
-import { NavLink, useParams } from 'react-router-dom'
-import { Calendar } from './Calendar'
+import { Navigate, NavLink, useParams } from 'react-router-dom'
 import { Companies, People } from './People'
 
 const TABS = [
-  { key: 'people', label: 'People' }, { key: 'companies', label: 'Companies' }, { key: 'calendar', label: 'Calendar' },
+  { key: 'people', label: 'People' }, { key: 'companies', label: 'Companies' },
 ]
 
 export function CRM() {
@@ -22,7 +21,7 @@ export function CRM() {
       <div className="min-h-0 flex-1 overflow-y-auto">
         {tab === 'people' && <People />}
         {tab === 'companies' && <Companies />}
-        {tab === 'calendar' && <Calendar />}
+        {tab === 'calendar' && <Navigate to="/boards" replace />}
       </div>
     </div>
   )

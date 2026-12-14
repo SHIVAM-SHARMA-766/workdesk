@@ -169,6 +169,39 @@ func TestTeamsNotificationsMentions(t *testing.T) {
 		t.Fatal("assigned-at-ingest ticket still announced to the team")
 	}
 
+	// A team that shares new tickets in turn hands them out itself.
+	yes, no := true, false
+	if got, err := svc.SaveTeam(ctx, l1.ID, TeamInput{AutoAssign: &yes}); err != nil || !got.AutoAssign {
+		t.Fatalf("auto-assign on: %+v %v", got, err)
+	}
+	before = len(notes(ravi, "ticket_new")) + len(notes(asha, "ticket_new"))
+	var owners []int64
+	for i := 0; i < 2; i++ {
+		d, _ = svc.GetTicket(ctx, inbound(mb, fmt.Sprintf("In turn %d", i), ""), false)
+		if d.Ticket.AssigneeID == nil {
+			t.Fatal("team did not assign a new ticket")
+		}
+		owners = append(owners, *d.Ticket.AssigneeID)
+	}
+	if owners[0] == owners[1] || len(notes(ravi, "ticket_new"))+len(notes(asha, "ticket_new")) != before {
+		t.Fatalf("in turn: %v, new-ticket notes %d→%d", owners, before, len(notes(ravi, "ticket_new"))+len(notes(asha, "ticket_new")))
+	}
+	if got := notes(owners[1], "ticket_assigned"); len(got) == 0 || !strings.Contains(got[len(got)-1], "L1 shares new tickets in turn") {
+		t.Fatalf("assigned note: %v", got)
+	}
+	// Tickets other teams cover are not touched.
+	d, _ = svc.GetTicket(ctx, inbound(other, "Sales question", ""), false)
+	if d.Ticket.AssigneeID != nil {
+		t.Fatal("assigned a ticket the team does not cover")
+	}
+	if _, err := svc.SaveTeam(ctx, l1.ID, TeamInput{AutoAssign: &no}); err != nil {
+		t.Fatal(err)
+	}
+	d, _ = svc.GetTicket(ctx, inbound(mb, "Off again", ""), false)
+	if d.Ticket.AssigneeID != nil {
+		t.Fatal("assigned with sharing off")
+	}
+
 	// The group's team (SOC) covers tickets in its group.
 	t3 := inbound(other, "Phishing", "")
 	if len(notes(meera, "ticket_new")) != 0 {

@@ -23,7 +23,7 @@ export function BoardsHome() {
   const nav = useNavigate()
   useEffect(() => { if (projects.data?.items.length === 0) setCreating(true) }, [projects.data])
   return (
-    <Page title="Boards" actions={!creating && <button className="btn-primary" onClick={() => setCreating(true)}><Plus size={14} />New project</button>}>
+    <Page title="Boards" actions={!creating && <button className="btn-primary" onClick={() => setCreating(true)}><Plus size={14} />New board</button>}>
       {creating && <NewProject onDone={(p) => { setCreating(false); if (p) nav(`/boards/${p.id}`) }} nextColor={COLORS[(projects.data?.items.length ?? 0) % COLORS.length]} />}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {projects.data?.items.map((p) => (
@@ -33,7 +33,7 @@ export function BoardsHome() {
               <span className="font-medium">{p.name}</span>
             </div>
             {p.description && <p className="mt-2 line-clamp-2 text-sm text-zinc-500">{p.description}</p>}
-            <p className="mt-3 text-xs text-zinc-500">{p.open_issues} open issues</p>
+            <p className="mt-3 text-xs text-zinc-500">{p.open_issues} open task{p.open_issues === 1 ? '' : 's'}</p>
           </Link>
         ))}
       </div>
@@ -136,7 +136,7 @@ export function ProjectPage() {
           )}
           {view !== 'calendar' && view !== 'epics' && (
             <select className="input w-auto py-1 text-sm" value={sprint || board.data?.sprint || 'all'} onChange={(e) => set({ sprint: e.target.value })} aria-label="Sprint">
-              <option value="all">All issues</option>
+              <option value="all">All tasks</option>
               <option value="backlog">Backlog (no sprint)</option>
               {board.data?.sprints.filter((s) => s.state !== 'closed').map((s) => (
                 <option key={s.id} value={s.id}>{s.name}{s.state === 'active' ? ' (active)' : ''}</option>
@@ -153,7 +153,7 @@ export function ProjectPage() {
           )}
           {view !== 'epics' && <form onSubmit={(e) => { e.preventDefault(); set({ q: search || null }) }} className="relative">
             <Search size={14} className="absolute left-2.5 top-2 text-zinc-400" />
-            <input className="input w-40 py-1 pl-8 text-sm md:w-48" placeholder="Filter issues" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Filter issues" />
+            <input className="input w-40 py-1 pl-8 text-sm md:w-48" placeholder="Filter tasks" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Filter tasks" />
           </form>}
           <button className="btn-ghost py-1" onClick={() => setSettings(true)}><Settings2 size={14} />Settings</button>
           {!readOnly && (

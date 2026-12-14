@@ -9,7 +9,7 @@ import type { TicketField } from '../../../lib/types'
 import { useProjectCounts } from '../../tickets/shared'
 
 // Fields every ticket has; shown so the list reads like the ticket panel.
-const BUILT_IN = ['Requester', 'Subject', 'Status', 'Priority', 'Project', 'Group', 'Agent', 'Tags']
+const BUILT_IN = ['Requester', 'Subject', 'Status', 'Priority', 'Client', 'Group', 'Agent', 'Tags']
 
 export function FieldsList() {
   const qc = useQueryClient()
@@ -22,7 +22,7 @@ export function FieldsList() {
   const restore = useMutation({ mutationFn: (id: number) => patch(`/api/ticket-fields/${id}`, { archived: false }), onSuccess: refresh })
   const active = (all.data ?? []).filter((f) => !f.archived)
   const archived = (all.data ?? []).filter((f) => f.archived)
-  const projectNames = (f: TicketField) => f.project_ids === null ? 'All projects'
+  const projectNames = (f: TicketField) => f.project_ids === null ? 'All clients'
     : f.project_ids.map((id) => projects.data?.items.find((p) => p.project_id === id)?.name ?? '…').join(', ')
 
   return (
@@ -32,17 +32,17 @@ export function FieldsList() {
         <div className="mt-2 flex flex-wrap gap-1.5">
           {BUILT_IN.map((b) => <span key={b} className="rounded-md bg-zinc-100 px-2 py-1 text-xs text-zinc-600">{b}</span>)}
         </div>
-        <p className="mt-2 text-xs text-zinc-500">Every ticket has these. The fields below come after them in the ticket’s fields panel, in this order.</p>
+        <p className="mt-2 text-xs text-zinc-500">Every ticket has these and they can’t be changed. The fields below come after them in the ticket’s fields panel, in this order; built-in ones such as Type let you edit their choices.</p>
       </section>
 
       <div className="flex items-center justify-between gap-3">
-        <h3 className="text-sm font-semibold">Your fields <span className="font-normal text-zinc-500">· {active.length}</span></h3>
+        <h3 className="text-sm font-semibold">Editable fields <span className="font-normal text-zinc-500">· {active.length}</span></h3>
         <Link to="/settings/ticket-fields/new" className="btn-primary"><Plus size={15} />New field</Link>
       </div>
 
       <div className="card overflow-hidden">
         <div className="hidden grid-cols-[3.5rem_minmax(0,2fr)_8rem_minmax(0,1.4fr)_7rem_1.5rem] gap-3 border-b border-zinc-200 bg-zinc-50 px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-zinc-500 md:grid">
-          <span>Order</span><span>Field</span><span>Kind</span><span>Projects</span><span>Used on</span><span />
+          <span>Order</span><span>Field</span><span>Kind</span><span>Clients</span><span>Used on</span><span />
         </div>
         {all.isPending && <p className="px-4 py-6 text-sm text-zinc-500">Loading…</p>}
         {all.data && active.length === 0 && <p className="px-4 py-8 text-center text-sm text-zinc-500">No fields yet. Add one for what your team needs to record: environment, account ID, region…</p>}

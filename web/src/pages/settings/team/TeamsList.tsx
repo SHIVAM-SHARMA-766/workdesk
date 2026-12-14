@@ -25,10 +25,11 @@ export function TeamsList() {
   const cover = useCoverText()
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-zinc-600">A team covers clients or groups. Its members hear about new tickets there, and rules can share those tickets out among members who are available.</p>
-        <Link to="/settings/teams/new" className="btn-primary"><Plus size={15} />New team</Link>
-      </div>
+      {teams.data?.length !== 0 && (
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          <Link to="/settings/teams/new" className="btn-primary"><Plus size={15} />New team</Link>
+        </div>
+      )}
       {teams.isPending && <p className="text-sm text-zinc-500">Loading…</p>}
       <FormError error={teams.error} />
       {teams.data?.length === 0 && (

@@ -34,6 +34,7 @@ import { PolicyEditor } from './pages/settings/sla/PolicyEditor'
 import { BusinessHoursEditor } from './pages/settings/sla/BusinessHours'
 import { NoticeEditor } from './pages/settings/notices/NoticeEditor'
 import { TeamEditor } from './pages/settings/team/TeamEditor'
+import { TemplateEditor } from './pages/settings/TemplateEditor'
 import { SettingsHome, SettingsLayout, SettingsPage } from './pages/settings/Settings'
 
 // Excalidraw is large: load it only when a drawing is opened.
@@ -95,6 +96,7 @@ export function App() {
           <Route path="business-hours/new" element={<AdminOnly><BusinessHoursEditor /></AdminOnly>} />
           <Route path="business-hours/:calendarId" element={<AdminOnly><BusinessHoursEditor /></AdminOnly>} />
           <Route path="teams/:teamId" element={<AdminOnly><TeamEditor /></AdminOnly>} />
+          <Route path="templates/:templateId" element={<Need m="tickets"><TemplateEditor /></Need>} />
           <Route path="customer-notifications/:event" element={<AdminOnly><NoticeEditor /></AdminOnly>} />
           <Route path="mailboxes/new" element={<AdminOnly><MailboxEditor /></AdminOnly>} />
           <Route path="mailboxes/:mailboxId" element={<AdminOnly><MailboxEditor /></AdminOnly>} />

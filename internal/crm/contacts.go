@@ -255,19 +255,21 @@ type Contact struct {
 	Notes       string     `json:"notes"`
 	CreatedAt   time.Time  `json:"created_at"`
 	UpdatedAt   time.Time  `json:"updated_at"`
-	LastContact *time.Time `json:"last_contact"`
+	LastContact *time.Time `json:"last_contact"` // latest interaction or ticket mail
+	Tickets     int        `json:"tickets"`      // tickets they raised
 }
 
 const contactSelect = `SELECT x.id, x.company_id, coalesce(c.name, ''), x.name,
 	coalesce((SELECT array_agg(e.email ORDER BY e.email) FROM contact_emails e WHERE e.contact_id = x.id), '{}'),
 	x.title, x.phone, x.linkedin, x.source, x.notes, x.created_at, x.updated_at,
-	(SELECT max(i.at) FROM interactions i WHERE i.contact_id = x.id)
-	FROM contacts x LEFT JOIN companies c ON c.id = x.company_id`
+	GREATEST((SELECT max(i.at) FROM interactions i WHERE i.contact_id = x.id), tk.last_at), coalesce(tk.n, 0)::int
+	FROM contacts x LEFT JOIN LATERAL (SELECT max(t.last_message_at) AS last_at, count(*) AS n FROM tickets t
+		WHERE lower(t.requester_email) IN (SELECT e.email FROM contact_emails e WHERE e.contact_id = x.id) AND t.status <> 'spam') tk ON true LEFT JOIN companies c ON c.id = x.company_id`
 
 func scanContact(row pgx.Row) (Contact, error) {
 	var c Contact
 	err := row.Scan(&c.ID, &c.CompanyID, &c.CompanyName, &c.Name, &c.Emails, &c.Title, &c.Phone, &c.LinkedIn, &c.Source, &c.Notes,
-		&c.CreatedAt, &c.UpdatedAt, &c.LastContact)
+		&c.CreatedAt, &c.UpdatedAt, &c.LastContact, &c.Tickets)
 	return c, err
 }
 
@@ -490,6 +492,45 @@ func (s *Service) FromTicket(ctx context.Context, ticketID int64) (Contact, bool
 	}
 	_ = links.Add(ctx, s.DB, "ticket", ticketID, "contact", c.ID, "requester")
 	return c, true, nil
+}
+
+// requesterTickets picks, per customer address with no contact yet, its
+// latest real ticket (not automated mail or spam).
+const requesterTickets = `SELECT DISTINCT ON (lower(t.requester_email)) t.id FROM tickets t
+	WHERE NOT t.automated AND t.status <> 'spam' AND t.requester_email LIKE '%_@_%'
+	AND NOT EXISTS (SELECT 1 FROM contact_emails ce WHERE ce.email = lower(t.requester_email))
+	AND NOT EXISTS (SELECT 1 FROM mailboxes m WHERE lower(m.email) = lower(t.requester_email))
+	ORDER BY lower(t.requester_email), t.created_at DESC, t.id DESC`
+
+// RequestersWithoutContact counts customers who wrote in but are not contacts.
+func (s *Service) RequestersWithoutContact(ctx context.Context) (int, error) {
+	var n int
+	err := s.DB.QueryRow(ctx, `SELECT count(*) FROM (`+requesterTickets+`) x`).Scan(&n)
+	return n, err
+}
+
+// ContactsFromTickets files every such customer as a contact (with a company
+// for non-free-mail domains), up to 1000 at a time. It returns how many it made.
+func (s *Service) ContactsFromTickets(ctx context.Context) (int, error) {
+	rows, err := s.DB.Query(ctx, requesterTickets+` LIMIT 1000`)
+	if err != nil {
+		return 0, err
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	if err != nil {
+		return 0, err
+	}
+	made := 0
+	for _, id := range ids {
+		if _, created, err := s.FromTicket(ctx, id); errors.Is(err, pgx.ErrNoRows) || errors.Is(err, ErrInvalid) {
+			continue // deleted meanwhile, or no usable address
+		} else if err != nil {
+			return made, err
+		} else if created {
+			made++
+		}
+	}
+	return made, nil
 }
 
 // --- interactions & timeline ---

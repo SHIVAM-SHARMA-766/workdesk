@@ -89,7 +89,7 @@ export function EpicIssues({ epic, items, columns, readOnly, onChange }: {
     <Section title="Issues in this epic" icon={Layers} id="sec-epic" count={epic.epic_total ? `${epic.epic_done} of ${epic.epic_total} done` : undefined}
       actions={!readOnly && (
         <>
-          <button className="btn-ghost px-2 py-1 text-xs" onClick={() => setAdding(adding === 'new' ? null : 'new')} aria-expanded={adding === 'new'}><Plus size={12} />New issue</button>
+          <button className="btn-ghost px-2 py-1 text-xs" onClick={() => setAdding(adding === 'new' ? null : 'new')} aria-expanded={adding === 'new'}><Plus size={12} />New task</button>
           <button className="btn-ghost px-2 py-1 text-xs" onClick={() => setAdding(adding === 'existing' ? null : 'existing')} aria-expanded={adding === 'existing'}><Search size={12} />Add existing</button>
         </>
       )}>
@@ -106,7 +106,7 @@ export function EpicIssues({ epic, items, columns, readOnly, onChange }: {
       {adding === 'new' && <AddLine placeholder="Title of the new issue" autoFocus onAdd={(t) => post(`/api/projects/${epic.project_id}/issues`, { title: t, epic_id: epic.id }).then(onChange)} />}
       {adding === 'existing' && <AddExisting epic={epic} onAdded={onChange} />}
       {items.length === 0 ? (
-        <p className="rounded-lg border border-dashed border-zinc-300 px-3 py-3 text-sm text-zinc-500">No issues yet. Add new ones here, or pick an epic on any task.</p>
+        <p className="rounded-lg border border-dashed border-zinc-300 px-3 py-3 text-sm text-zinc-500">No tasks yet. Add new ones here, or pick an epic on any task.</p>
       ) : (
         <ul className="divide-y divide-zinc-100 rounded-lg border border-zinc-200">
           {items.map((s) => (
@@ -142,8 +142,8 @@ function AddExisting({ epic, onAdded }: { epic: Issue; onAdded: () => void }) {
   return (
     <div className="mb-3 rounded-lg border border-zinc-200 p-2">
       <input className="input py-1 text-sm" autoFocus placeholder="Search this board by title or key" value={q} onChange={(e) => setQ(e.target.value)}
-        aria-label="Find an issue to add to this epic" />
-      {q.trim() && hits.data && items.length === 0 && <p className="px-1 pt-2 text-xs text-zinc-500">No matching issue outside this epic.</p>}
+        aria-label="Find a task to add to this epic" />
+      {q.trim() && hits.data && items.length === 0 && <p className="px-1 pt-2 text-xs text-zinc-500">No matching task outside this epic.</p>}
       <ul className="mt-1">
         {items.map((i) => (
           <li key={i.id}>

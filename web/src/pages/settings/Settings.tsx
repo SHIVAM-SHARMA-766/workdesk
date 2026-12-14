@@ -199,7 +199,7 @@ export function SettingsPage() {
   const status = statuses[item.key]
 
   return (
-    <div className={`mx-auto px-4 py-5 md:px-8 md:py-8 ${item.help ? 'max-w-6xl' : 'max-w-4xl'}`}>
+    <div className="mx-auto max-w-6xl px-4 py-5 md:px-8 md:py-8">
       <nav className="mb-4 flex items-center gap-1 text-sm text-zinc-500" aria-label="Breadcrumb">
         <Link to="/settings" className="flex items-center gap-0.5 hover:text-zinc-900"><ChevronLeft size={15} className="lg:hidden" />Settings</Link>
         <ChevronRight size={14} className="hidden text-zinc-300 lg:block" />
@@ -226,7 +226,7 @@ export function SettingsPage() {
           </ol>
         </details>
       )}
-      <div className={item.help ? 'grid gap-6 2xl:grid-cols-[minmax(0,1fr)_18rem]' : ''}>
+      <div className={item.help ? 'grid gap-6 2xl:grid-cols-[minmax(0,1fr)_18rem]' : 'max-w-4xl'}>
         <div className="min-w-0">{item.element()}</div>
         {item.help && (
           <aside className="hidden h-fit rounded-xl border border-zinc-200 bg-zinc-50/80 p-5 text-sm 2xl:sticky 2xl:top-6 2xl:block" aria-label="Help">

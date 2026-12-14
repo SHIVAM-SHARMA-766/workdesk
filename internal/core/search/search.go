@@ -1,23 +1,29 @@
 // Package search runs one query across modules (tickets, issues, pages) for
-// the Ctrl+K palette. Each module registers a Searcher.
+// the search page. Each module registers a Searcher.
 package search
 
 import (
 	"context"
 	"net/http"
+	"regexp"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/platform/httpx"
 )
 
 type Result struct {
-	Type    string  `json:"type"`
-	ID      int64   `json:"id"`
-	Title   string  `json:"title"`
-	Snippet string  `json:"snippet"`
-	Href    string  `json:"href"`
-	Rank    float64 `json:"-"`
+	Type    string `json:"type"`
+	ID      int64  `json:"id"`
+	Title   string `json:"title"`
+	Snippet string `json:"snippet"`
+	Href    string `json:"href"`
+	// Optional context a result type can add (tickets: status and last mail).
+	Status     string     `json:"status,omitempty"`
+	StatusName string     `json:"status_name,omitempty"`
+	At         *time.Time `json:"at,omitempty"`
+	Rank       float64    `json:"-"`
 }
 
 type Searcher func(ctx context.Context, q string, limit int) ([]Result, error)
@@ -84,4 +90,61 @@ func PrefixQuery(q string) string {
 		}
 	}
 	return strings.Join(parts, " & ")
+}
+
+var (
+	mdLink     = regexp.MustCompile(`!?\[([^\]]*)\]\([^)]*\)`)                      // [text](url), ![alt](src)
+	mdWiki     = regexp.MustCompile(`\[\[(?:[a-z]+:)?([^\]|]*)(?:\|([^\]]*))?\]\]`) // [[page]], [[issue:WD-3|label]]
+	mdMarks    = regexp.MustCompile("(?m)^\\s*(?:#{1,6}|>|[-*+]|\\d+\\.)\\s+|[*_`~]{1,3}|<[^>]+>")
+	whitespace = regexp.MustCompile(`\s+`)
+)
+
+// Snippet turns a Markdown body into plain text around the first search
+// word: about max runes, cut at word boundaries, with … where text is left out.
+func Snippet(body, q string, max int) string {
+	t := mdWiki.ReplaceAllStringFunc(body, func(m string) string {
+		p := mdWiki.FindStringSubmatch(m)
+		if p[2] != "" {
+			return p[2]
+		}
+		return p[1]
+	})
+	t = mdLink.ReplaceAllString(t, "$1")
+	t = mdMarks.ReplaceAllString(t, " ")
+	t = strings.TrimSpace(whitespace.ReplaceAllString(t, " "))
+	r := []rune(t)
+	if len(r) <= max {
+		return t
+	}
+	start := 0
+	low := strings.ToLower(t)
+	for _, w := range strings.Fields(strings.ToLower(q)) {
+		if i := strings.Index(low, w); i >= 0 {
+			start = max/4 - len([]rune(low[:i]))
+			start = -start
+			break
+		}
+	}
+	if start < 0 {
+		start = 0
+	}
+	if start > len(r)-max {
+		start = len(r) - max
+	}
+	end := start + max
+	// Move the cuts to the nearest space so words are not split.
+	for start > 0 && start < len(r) && r[start-1] != ' ' {
+		start++
+	}
+	for end < len(r) && end > start && r[end] != ' ' {
+		end--
+	}
+	out := strings.TrimSpace(string(r[start:end]))
+	if start > 0 {
+		out = "…" + out
+	}
+	if end < len(r) {
+		out += "…"
+	}
+	return out
 }

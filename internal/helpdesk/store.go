@@ -36,6 +36,10 @@ type Service struct {
 	SMTP SMTPSender
 	// Categories reads Gmail tabs during sync; nil picks the real one for Gmail.
 	Categories CategoryFunc
+	// OnNewTicket runs after a new customer ticket is saved (not automated
+	// mail, spam or a backfill); the server uses it to file the requester
+	// as a contact.
+	OnNewTicket func(ctx context.Context, ticketID int64)
 	// presence: who is on which ticket right now (collision detection).
 	presence presenceHub
 }
@@ -569,8 +573,9 @@ func (s *Service) Ingest(ctx context.Context, mb *Mailbox, uid int64, raw []byte
 				}
 			}
 		}
-		// Acknowledge new customer mail; skip old mail brought in by a backfill.
-		if direction == "in" && res.Created && !bounce && s.now().Sub(p.Date) < ackMaxAge {
+		// Acknowledge new customer mail; skip old mail brought in by a backfill
+		// and anything sent before the mailbox was connected.
+		if direction == "in" && res.Created && !bounce && s.now().Sub(p.Date) < ackMaxAge && p.Date.After(mb.CreatedAt.Add(-ackGrace)) {
 			if err := queueNotice(ctx, tx, ticketID, "ack"); err != nil {
 				return err
 			}
@@ -582,6 +587,12 @@ func (s *Service) Ingest(ctx context.Context, mb *Mailbox, uid int64, raw []byte
 		}
 		return activity.Record(ctx, tx, "ticket", ticketID, action, map[string]any{"from": p.From.Email, "direction": direction})
 	})
+	if err == nil && res.Created && direction == "in" && s.OnNewTicket != nil && s.now().Sub(p.Date) < ackMaxAge {
+		var skip bool
+		if qerr := s.DB.QueryRow(ctx, `SELECT automated OR status = 'spam' FROM tickets WHERE id=$1`, res.TicketID).Scan(&skip); qerr == nil && !skip {
+			s.OnNewTicket(ctx, res.TicketID)
+		}
+	}
 	return res, err
 }
 
