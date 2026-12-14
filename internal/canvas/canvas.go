@@ -49,14 +49,19 @@ const (
 )
 
 type Drawing struct {
-	ID        int64      `json:"id"`
-	Title     string     `json:"title"`
-	Mode      string     `json:"mode"`
-	HasThumb  bool       `json:"has_thumb"`
-	CreatedAt time.Time  `json:"created_at"`
-	UpdatedAt time.Time  `json:"updated_at"`
-	Pages     []PageMeta `json:"pages,omitempty"`
-	PageCount int        `json:"page_count"`
+	ID       int64  `json:"id"`
+	Title    string `json:"title"`
+	Mode     string `json:"mode"`
+	HasThumb bool   `json:"has_thumb"`
+	// The first page: the drawing's picture. Empty means it has no shapes;
+	// ThumbStale means the picture is missing or shows an older version.
+	FirstPageID int64      `json:"first_page_id"`
+	Empty       bool       `json:"empty"`
+	ThumbStale  bool       `json:"thumb_stale"`
+	CreatedAt   time.Time  `json:"created_at"`
+	UpdatedAt   time.Time  `json:"updated_at"`
+	Pages       []PageMeta `json:"pages,omitempty"`
+	PageCount   int        `json:"page_count"`
 }
 
 type PageMeta struct {
@@ -68,11 +73,16 @@ type PageMeta struct {
 }
 
 const drawingSelect = `SELECT d.id, d.title, d.mode, d.thumb_sha256 IS NOT NULL, d.created_at, d.updated_at,
-	(SELECT count(*) FROM drawing_pages p WHERE p.drawing_id = d.id) FROM drawings d`
+	(SELECT count(*) FROM drawing_pages p WHERE p.drawing_id = d.id),
+	coalesce(fp.id, 0), coalesce(fp.element_count, 0) = 0,
+	coalesce(fp.element_count, 0) > 0 AND (d.thumb_sha256 IS NULL OR d.thumb_page_id IS DISTINCT FROM fp.id OR d.thumb_version IS DISTINCT FROM fp.version)
+	FROM drawings d LEFT JOIN LATERAL (SELECT p.id, p.version, p.element_count FROM drawing_pages p
+		WHERE p.drawing_id = d.id ORDER BY p.position, p.id LIMIT 1) fp ON true`
 
 func scanDrawing(row pgx.Row) (Drawing, error) {
 	var d Drawing
-	err := row.Scan(&d.ID, &d.Title, &d.Mode, &d.HasThumb, &d.CreatedAt, &d.UpdatedAt, &d.PageCount)
+	err := row.Scan(&d.ID, &d.Title, &d.Mode, &d.HasThumb, &d.CreatedAt, &d.UpdatedAt, &d.PageCount,
+		&d.FirstPageID, &d.Empty, &d.ThumbStale)
 	return d, err
 }
 
@@ -475,12 +485,15 @@ func (s *Service) FileIDs(ctx context.Context, drawingID int64) ([]string, error
 	return out, err
 }
 
-func (s *Service) PutThumb(ctx context.Context, drawingID int64, r io.Reader) error {
+// PutThumb saves the drawing's picture. pageID and version say which first
+// page it shows (0 = unknown, so the list treats it as stale and redraws it).
+func (s *Service) PutThumb(ctx context.Context, drawingID, pageID int64, version int, r io.Reader) error {
 	sha, _, err := s.Files.Put(ctx, s.DB, r, maxThumb)
 	if err != nil {
 		return invalid("thumbnail too large")
 	}
-	tag, err := s.DB.Exec(ctx, `UPDATE drawings SET thumb_sha256=$2 WHERE id=$1`, drawingID, sha)
+	tag, err := s.DB.Exec(ctx, `UPDATE drawings SET thumb_sha256=$2, thumb_page_id=nullif($3, 0), thumb_version=nullif($4, 0) WHERE id=$1`,
+		drawingID, sha, pageID, version)
 	if err == nil && tag.RowsAffected() == 0 {
 		err = pgx.ErrNoRows
 	}

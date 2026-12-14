@@ -263,7 +263,9 @@ func (h *Handler) putThumb(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, invalid("thumbnail must be PNG"))
 		return
 	}
-	err = h.Svc.PutThumb(r.Context(), id, http.MaxBytesReader(w, r.Body, maxThumb+1))
+	page, _ := strconv.ParseInt(r.URL.Query().Get("page"), 10, 64)
+	version, _ := strconv.Atoi(r.URL.Query().Get("version"))
+	err = h.Svc.PutThumb(r.Context(), id, page, version, http.MaxBytesReader(w, r.Body, maxThumb+1))
 	out(w, r, http.StatusNoContent, nil, err)
 }
 

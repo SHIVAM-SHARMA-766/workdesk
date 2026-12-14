@@ -213,6 +213,15 @@ nosniff, sandbox CSP). Fonts are copied to `/fonts` at build and `window.FontFac
 drop Excalidraw's hard-coded esm.sh fallback, so no request leaves the origin. Infra icons are
 our own SVGs (vendor icon packs are not bundled for licensing reasons).
 
+Thumbnails (`pages/canvas/thumb.ts`): the first page as a PNG (≤800 px), stored with the page
+id and version it shows (`drawings.thumb_page_id`, `thumb_version`, migration 00041). The API
+gives `thumb_stale` (first page has shapes and the picture is missing, from another page or an
+older version) and `empty` (from the generated `drawing_pages.element_count`, so the list never
+reads scenes). The editor uploads one after saves (throttled, the last change always drawn) and
+on open if stale; the canvas list redraws stale ones itself, one at a time, from the saved scene
+(restored like the editor loads it), so imports, API saves and short visits still get a correct
+picture. Excalidraw's export loads the fonts the text uses before drawing.
+
 ## 7. Data model (key tables)
 
 ```

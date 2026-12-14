@@ -14,6 +14,7 @@ import { dataURLToBlob, fullTime } from '../../lib/format'
 import type { Drawing, DrawingPage, DrawingVersion } from '../../lib/types'
 import { toDrawio, type Skeleton } from './drawio'
 import { autoLayout } from './layout'
+import { loadFiles, putThumb, renderThumb as drawThumb } from './thumb'
 import { iconDataURL, LIBRARY, type ShapeDef } from './shapes'
 
 type API = any
@@ -34,10 +35,6 @@ const download = (blob: Blob, name: string) => {
 }
 const safeName = (s: string) => s.replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '') || 'drawing'
 
-async function blobToDataURL(b: Blob): Promise<string> {
-  return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = rej; r.readAsDataURL(b) })
-}
-
 export default function CanvasEditor() {
   const { id } = useParams()
   const drawingId = Number(id)
@@ -48,21 +45,7 @@ export default function CanvasEditor() {
   const page = useQuery({ queryKey: ['drawing-page', pageId], queryFn: () => get<DrawingPage>(`/api/drawing-pages/${pageId}`), enabled: !!pageId, staleTime: Infinity, gcTime: 0 })
 
   // Images are drawing-wide; load them once and hand them to every page.
-  const files = useQuery({
-    queryKey: ['drawing-files', drawingId],
-    staleTime: Infinity,
-    queryFn: async () => {
-      const { items } = await get<{ items: string[] }>(`/api/drawings/${drawingId}/files`)
-      const out: any[] = []
-      for (const fid of items) {
-        const r = await fetch(`/api/drawings/${drawingId}/files/${encodeURIComponent(fid)}`, { credentials: 'same-origin' })
-        if (!r.ok) continue
-        const blob = await r.blob()
-        out.push({ id: fid, dataURL: await blobToDataURL(blob), mimeType: blob.type || 'image/png', created: Date.now() })
-      }
-      return out
-    },
-  })
+  const files = useQuery({ queryKey: ['drawing-files', drawingId], staleTime: Infinity, queryFn: () => loadFiles(drawingId) })
 
   const apiRef = useRef<API>(null)
   const version = useRef(0)
@@ -96,6 +79,8 @@ export default function CanvasEditor() {
   // gets drawn (it used to be dropped, leaving a half-built picture in the list).
   const thumbTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const thumbApi = useRef<API | null>(null)
+  const thumbPage = useRef(0)
+  const thumbVersion = useRef(0)
   const renderThumb = useCallback(async () => {
     clearTimeout(thumbTimer.current)
     thumbTimer.current = undefined
@@ -104,32 +89,34 @@ export default function CanvasEditor() {
     if (!api) return
     lastThumb.current = Date.now()
     const elements = api.getSceneElements()
+    // An empty first page has no picture: the list says "Empty drawing".
+    if (!elements.length) return
+    // The saved version (taken when queued) this picture is at least as new
+    // as. If the scene moved on since, the list sees the mismatch and redraws.
+    const ver = thumbVersion.current
     try {
-      // Hand-drawn and clean fonts load lazily; drawing before they arrive
-      // measures text in a fallback font and the labels overlap.
-      await document.fonts.ready
-      const blob: Blob = elements.length
-        ? await exportToBlob({ elements, appState: { ...api.getAppState(), exportBackground: true, exportWithDarkMode: false }, files: api.getFiles(), maxWidthOrHeight: 480, mimeType: 'image/png' })
-        : dataURLToBlob('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=')
-      await fetch(`/api/drawings/${drawingId}/thumbnail`, { method: 'PUT', body: blob, credentials: 'same-origin', headers: { 'Content-Type': 'image/png', 'X-Workdesk': '1' } })
+      const blob = await drawThumb(elements, api.getAppState(), api.getFiles())
+      await putThumb(drawingId, thumbPage.current, ver, blob)
       qc.invalidateQueries({ queryKey: ['drawings'] })
-    } catch { /* thumbnails are best effort */ }
+    } catch { /* thumbnails are best effort; the list redraws stale ones */ }
   }, [drawingId, qc])
   // Only the first page is the drawing's picture. The API is captured now, so a
   // render that fires after switching pages still draws the right scene.
   const uploadThumb = useCallback(() => {
     if (!isFirstPage || !apiRef.current) return
     thumbApi.current = apiRef.current
+    thumbPage.current = pageId
+    thumbVersion.current = version.current
     if (thumbTimer.current) return
     const wait = 30_000 - (Date.now() - lastThumb.current)
     if (wait <= 0) { renderThumb(); return }
     thumbTimer.current = setTimeout(renderThumb, wait)
-  }, [isFirstPage, renderThumb])
+  }, [isFirstPage, pageId, renderThumb])
   // Leaving the page draws the pending thumbnail now instead of losing it.
   useEffect(() => () => { if (thumbTimer.current) renderThumb() }, [pageId]) // eslint-disable-line react-hooks/exhaustive-deps
-  // Drawings made before thumbnails existed (or whose upload failed) get one on open.
+  // A missing or stale picture (made before thumbnails existed, or the upload failed) is redrawn on open.
   useEffect(() => {
-    if (!drawing.data || drawing.data.has_thumb || !isFirstPage || !page.data?.scene.elements.length) return
+    if (!drawing.data || !drawing.data.thumb_stale || !isFirstPage || !page.data?.scene.elements.length) return
     const t = setTimeout(() => { lastThumb.current = 0; uploadThumb() }, 2000)
     return () => clearTimeout(t)
   }, [drawing.data, isFirstPage, page.data, uploadThumb])

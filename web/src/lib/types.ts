@@ -436,6 +436,9 @@ export interface Drawing {
   title: string
   mode: 'sketch' | 'clean'
   has_thumb: boolean
+  first_page_id: number
+  empty: boolean // the first page has no shapes
+  thumb_stale: boolean // the picture is missing or older than the first page
   created_at: string
   updated_at: string
   page_count: number

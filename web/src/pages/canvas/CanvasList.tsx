@@ -1,13 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ConfirmButton } from '../../components/ConfirmButton'
 import { FileUp, PenTool, Plus, Search, Trash2 } from 'lucide-react'
-import { useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { FormError } from '../../auth/AuthLayout'
 import { del, get, post } from '../../lib/api'
 import { ago, dataURLToBlob } from '../../lib/format'
 import type { Drawing } from '../../lib/types'
 import { Page } from '../Page'
+import { redrawThumb } from './thumb'
 
 
 export function CanvasList() {
@@ -56,6 +57,7 @@ export function CanvasList() {
     onSuccess: (d) => { qc.invalidateQueries({ queryKey: ['drawings'] }); nav(`/canvas/${d.id}`) },
   })
   const submit = (e: FormEvent) => { e.preventDefault(); create.mutate() }
+  const fresh = useThumbRepair(list.data?.items)
 
   return (
     <Page title="Canvas" actions={
@@ -93,10 +95,8 @@ export function CanvasList() {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {list.data?.items.map((d) => (
           <div key={d.id} className="card group overflow-hidden">
-            <Link to={`/canvas/${d.id}`} className="block aspect-[2/1] sm:aspect-[16/10] bg-zinc-50">
-              {d.has_thumb
-                ? <img src={`/api/drawings/${d.id}/thumbnail?v=${encodeURIComponent(d.updated_at)}`} alt="" className="h-full w-full object-contain p-2" loading="lazy" />
-                : <div className="flex h-full items-center justify-center text-zinc-300"><PenTool size={28} /></div>}
+            <Link to={`/canvas/${d.id}`} className="block aspect-[2/1] border-b border-zinc-100 bg-white sm:aspect-[16/10]" aria-label={`Open ${d.title}`}>
+              <Thumb d={d} fresh={fresh[d.id]} />
             </Link>
             <div className="flex items-center gap-2 px-3 py-2">
               <Link to={`/canvas/${d.id}`} className="min-w-0 flex-1">
@@ -111,4 +111,42 @@ export function CanvasList() {
       </div>
     </Page>
   )
+}
+
+// The picture on a card. A stale one is shown until its redraw lands; one
+// still being drawn for the first time shows a placeholder, not a blank.
+function Thumb({ d, fresh }: { d: Drawing; fresh?: string }) {
+  if (d.empty) return <div className="flex h-full flex-col items-center justify-center gap-1 bg-zinc-50 text-zinc-400"><PenTool size={24} className="text-zinc-300" /><span className="text-xs">Empty drawing</span></div>
+  const src = fresh ?? (d.has_thumb ? `/api/drawings/${d.id}/thumbnail?v=${encodeURIComponent(d.updated_at)}` : '')
+  if (!src) return <div className="h-full animate-pulse bg-zinc-100" aria-label="Drawing the preview" role="img" />
+  return <img src={src} alt="" className="h-full w-full object-contain p-2" loading="lazy" data-thumb={fresh ? 'fresh' : d.thumb_stale ? 'stale' : 'saved'} />
+}
+
+// Redraws missing or stale pictures one at a time (Excalidraw loads only if
+// one is needed), shows each as it lands and stores it for next time. Each
+// drawing is tried once per visit, so a failure cannot loop.
+function useThumbRepair(items: Drawing[] | undefined): Record<number, string> {
+  const [fresh, setFresh] = useState<Record<number, string>>({})
+  const urls = useRef<string[]>([])
+  const tried = useRef(new Set<string>()) // "id@updated_at"
+  const busy = useRef(false)
+  const [tick, setTick] = useState(0)
+  useEffect(() => {
+    if (busy.current || !items) return
+    const key = (d: Drawing) => `${d.id}@${d.updated_at}`
+    const next = items.find((d) => d.thumb_stale && !tried.current.has(key(d)))
+    if (!next) return
+    tried.current.add(key(next))
+    busy.current = true
+    redrawThumb(next.id, next.first_page_id)
+      .then((blob) => {
+        const url = URL.createObjectURL(blob)
+        urls.current.push(url)
+        setFresh((f) => ({ ...f, [next.id]: url }))
+      })
+      .catch(() => { /* keep the old picture or the placeholder */ })
+      .finally(() => { busy.current = false; setTick((t) => t + 1) })
+  }, [items, tick])
+  useEffect(() => () => urls.current.forEach((u) => URL.revokeObjectURL(u)), [])
+  return fresh
 }

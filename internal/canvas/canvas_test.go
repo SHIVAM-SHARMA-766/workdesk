@@ -118,12 +118,41 @@ func TestCanvas(t *testing.T) {
 	if ids, _ := svc.FileIDs(ctx, d.ID); len(ids) != 1 || ids[0] != "svg1" {
 		t.Fatalf("file ids: %v", ids)
 	}
-	if err := svc.PutThumb(ctx, d.ID, bytes.NewReader([]byte("\x89PNG fake"))); err != nil {
+	// Thumbnails say which first page and version they show; anything else
+	// (none yet, unknown, older, or another page) is stale. Empty pages need none.
+	stale := func(want, empty bool) {
+		t.Helper()
+		got, _ := svc.Get(ctx, d.ID)
+		if got.ThumbStale != want || got.Empty != empty || got.FirstPageID != p2.ID {
+			t.Fatalf("stale %v empty %v page %d, want %v %v %d", got.ThumbStale, got.Empty, got.FirstPageID, want, empty, p2.ID)
+		}
+	}
+	stale(true, false)
+	png := func() *bytes.Reader { return bytes.NewReader([]byte("\x89PNG fake")) }
+	if err := svc.PutThumb(ctx, d.ID, 0, 0, png()); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := svc.Get(ctx, d.ID); !got.HasThumb || got.PageCount != 1 {
 		t.Fatalf("thumb flag: %+v", got)
 	}
+	stale(true, false)
+	if err := svc.PutThumb(ctx, d.ID, pg.ID, 2, png()); err != nil {
+		t.Fatal(err)
+	}
+	stale(true, false)
+	if err := svc.PutThumb(ctx, d.ID, p2.ID, 2, png()); err != nil {
+		t.Fatal(err)
+	}
+	stale(false, false)
+	svc.UpdatePage(ctx, p2.ID, PageInput{Scene: json.RawMessage(`{"elements":[{"type":"text","text":"Transit gateway"},{"type":"rectangle"}]}`), Version: 2})
+	stale(true, false)
+	svc.UpdatePage(ctx, p2.ID, PageInput{Scene: json.RawMessage(`{"elements":[]}`), Version: 3})
+	stale(false, true)
+	svc.UpdatePage(ctx, p2.ID, PageInput{Scene: json.RawMessage(`{"elements":[{"type":"text","text":"Transit gateway"}]}`), Version: 4})
+	if err := svc.PutThumb(ctx, d.ID, p2.ID, 5, png()); err != nil {
+		t.Fatal(err)
+	}
+	stale(false, false)
 
 	// Raw uploads are allowed only for drawing images, and still need the CSRF header.
 	httpx.RawUploadAllowed = IsRawUpload
