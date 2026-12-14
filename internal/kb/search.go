@@ -74,7 +74,7 @@ func (s *Service) Articles(ctx context.Context, q string, suggest bool, limit in
 	}
 	rows, err := s.DB.Query(ctx, `SELECT p.id, p.title, sp.name, left(p.body, 20000), p.updated_at
 		FROM pages p JOIN spaces sp ON sp.id = p.space_id
-		WHERE sp.kind = 'normal' AND p.owner_id IS NULL AND ($1::bigint[] IS NULL OR sp.id = ANY($1)) AND ($3 = '' OR `+where+`)
+		WHERE sp.kind = 'normal' AND p.owner_id IS NULL AND p.published_at IS NOT NULL AND ($1::bigint[] IS NULL OR sp.id = ANY($1)) AND ($3 = '' OR `+where+`)
 		ORDER BY `+rank+` DESC, p.updated_at DESC LIMIT $2`, scope, limit, tq)
 	if err != nil {
 		return nil, err

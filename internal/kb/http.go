@@ -22,6 +22,7 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 	r("DELETE /api/kb/spaces/{id}", h.deleteSpace)
 	r("GET /api/kb/spaces/{id}/tree", h.tree)
 	r("GET /api/kb/templates", h.templates)
+	r("GET /api/kb/overview", h.overview)
 	r("POST /api/kb/pages", h.createPage)
 	r("GET /api/kb/articles", h.articles)
 	r("GET /api/kb/pages/{id}", h.page)
@@ -91,6 +92,11 @@ func (h *Handler) spaces(w http.ResponseWriter, r *http.Request) {
 	reply(w, r, http.StatusOK, map[string]any{"items": sp}, err)
 }
 
+func (h *Handler) overview(w http.ResponseWriter, r *http.Request) {
+	o, err := h.Svc.Overview(r.Context())
+	reply(w, r, http.StatusOK, o, err)
+}
+
 func (h *Handler) createSpace(w http.ResponseWriter, r *http.Request) {
 	if in, ok := decode[SpaceInput](w, r); ok {
 		sp, err := h.Svc.CreateSpace(r.Context(), in)
@@ -144,7 +150,11 @@ func (h *Handler) articles(w http.ResponseWriter, r *http.Request) {
 	if len(q) > 300 {
 		q = q[:300]
 	}
-	items, err := h.Svc.Articles(r.Context(), q, r.URL.Query().Get("suggest") == "1", 8)
+	limit := 8
+	if n, err := strconv.Atoi(r.URL.Query().Get("limit")); err == nil && n > 0 && n <= 50 {
+		limit = n
+	}
+	items, err := h.Svc.Articles(r.Context(), q, r.URL.Query().Get("suggest") == "1", limit)
 	if err != nil {
 		fail(w, r, err)
 		return

@@ -10,10 +10,46 @@ type Template struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
 	Body        string `json:"body"`
+	// Group: "help" for answers to customers' questions, "team" for internal docs.
+	Group string `json:"group"`
 }
 
-// {{title}} and {{date}} are filled at creation.
+// {{title}} and {{date}} are filled at creation. Help-centre templates come first.
 var templates = []Template{
+	{"howto", "How-to", "Steps to get something done", `# {{title}}
+
+A sentence on what this helps with.
+
+## Before you start
+- What the customer needs (plan, permission, details)
+
+## Steps
+1. Go to …
+2. Choose …
+3. …
+
+## Didn't work?
+What to check next, or how to reach us.
+`, "help"},
+	{"article", "Troubleshooting", "A problem, its cause and the fix", `# {{title}}
+
+## Problem
+What the customer sees.
+
+## Cause
+
+## Solution
+
+## Applies to
+`, "help"},
+	{"faq", "FAQ", "Short questions with short answers", `# {{title}}
+
+### Question one?
+Answer.
+
+### Question two?
+Answer.
+`, "help"},
 	{"runbook", "Runbook", "Steps to operate or recover a system", `# {{title}}
 
 **Owner:** · **Last verified:** {{date}}
@@ -38,7 +74,7 @@ How to undo.
 
 ## Related
 <!-- Link pages with [[Page title]], work with [[ticket:12]] or [[issue:WD-3]]. -->
-`},
+`, "team"},
 	{"postmortem", "Postmortem", "Blameless incident review", `# {{title}}
 
 **Date:** {{date}} · **Severity:** · **Duration:**
@@ -65,7 +101,7 @@ Who/what was affected and for how long.
 ## Action items
 - [ ] …
 <!-- Track each action as an issue and mention it here, e.g. [[issue:WD-3]]. -->
-`},
+`, "team"},
 	{"adr", "ADR", "Architecture decision record", `# {{title}}
 
 **Status:** Proposed · **Date:** {{date}}
@@ -82,7 +118,7 @@ We will …
 
 ## Consequences
 What becomes easier, what becomes harder, what we must watch.
-`},
+`, "team"},
 	{"meeting", "Meeting notes", "Agenda, notes, decisions, actions", `# {{title}}
 
 **Date:** {{date}} · **Attendees:**
@@ -96,17 +132,7 @@ What becomes easier, what becomes harder, what we must watch.
 
 ## Action items
 - [ ]
-`},
-	{"article", "KB article", "Problem and solution, e.g. from a ticket", `# {{title}}
-
-## Problem
-
-## Cause
-
-## Solution
-
-## Applies to
-`},
+`, "team"},
 }
 
 var dailyTemplate = `## Plan

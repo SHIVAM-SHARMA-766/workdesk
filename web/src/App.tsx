@@ -14,8 +14,9 @@ import { TaskPage } from './pages/tasks/TaskPage'
 import { CanvasList } from './pages/canvas/CanvasList'
 import { CRM } from './pages/crm/CRM'
 import { Home } from './pages/Home'
-import { Clip, GoIssue, KBHome, KBLayout, WikiResolve } from './pages/kb/KB'
+import { CategoryPage, Clip, GoIssue, KBHome, KBLayout, WikiResolve } from './pages/kb/KB'
 import { PageView } from './pages/kb/PageView'
+import { HistoryPage, MovePage, NewArticle, SharePage } from './pages/kb/KBPages'
 import { SearchPage } from './app/SearchPage'
 import { MergeTickets } from './pages/tickets/MergeTickets'
 import { NewTicket } from './pages/tickets/NewTicket'
@@ -79,7 +80,12 @@ export function App() {
         <Route path="go/issue/:key" element={<Need m="boards"><GoIssue /></Need>} />
         <Route path="kb" element={<Need m="kb"><KBLayout /></Need>}>
           <Route index element={<KBHome />} />
+          <Route path="new" element={<NewArticle />} />
+          <Route path="c/:spaceId" element={<CategoryPage />} />
           <Route path=":id" element={<KeyedPage />} />
+          <Route path=":id/history" element={<HistoryPage />} />
+          <Route path=":id/share" element={<SharePage />} />
+          <Route path=":id/move" element={<MovePage />} />
         </Route>
         <Route path="canvas" element={<Need m="canvas"><CanvasList /></Need>} />
         <Route path="canvas/:id" element={<Need m="canvas"><Suspense fallback={<p className="p-6 text-sm text-zinc-500">Loading canvas…</p>}><CanvasEditor /></Suspense></Need>} />

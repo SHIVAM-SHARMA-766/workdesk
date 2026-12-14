@@ -246,9 +246,9 @@ Every customer who writes in is filed as a contact (with a company for business 
 
 | ID | Feature | Status | Notes |
 |---|---|---|---|
-| KB-01 | Knowledge base | Done | Spaces + page tree |
-| KB-02 | Articles | Done | Markdown editor, templates, ticket → article |
-| KB-03 | Categories | Done | Spaces |
+| KB-01 | Knowledge base | Done | Front page with search, categories, drafts and recent articles; page tree |
+| KB-02 | Articles | Done | Markdown editor, help-centre templates (How-to, Troubleshooting, FAQ), ticket → article |
+| KB-03 | Categories | Done | Name, description and colour, edited inline; a page per category |
 | KB-04 | Folders | Done | Nested pages |
 | KB-05 | Search | Done | Agents |
 | KB-06 | Public articles | Partial | Read-only share links with expiry |
@@ -257,7 +257,7 @@ Every customer who writes in is filed as a contact (with a company for business 
 | KB-09 | Feedback | Later |  |
 | KB-10 | Versioning | Done | History + restore |
 | KB-11 | Approval | Later |  |
-| KB-12 | Publish/unpublish | Partial | Share links |
+| KB-12 | Publish/unpublish | Done | Articles start as drafts; only published ones are offered in replies |
 | KB-13 | Multilingual | Later |  |
 | KB-14 | Suggested articles | Done | Reply box suggests articles matching the ticket subject; insert in one click |
 | KB-15 | Customer portal | Later |  |

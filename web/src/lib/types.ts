@@ -396,8 +396,11 @@ export interface TimeEntry {
 
 export interface LinkItem { id: number; kind: string; type: string; entity_id: number; label: string; href: string; created_at: string }
 
-export interface KBSpace { id: number; key: string; name: string; color: string; kind: 'normal' | 'journal' | 'inbox'; position: number; pages: number }
-export interface KBTreeNode { id: number; parent_id: number | null; title: string; position: number; daily_date: string | null; updated_at: string }
+export interface KBSpace { id: number; key: string; name: string; color: string; kind: 'normal' | 'journal' | 'inbox'; position: number; pages: number; description: string; drafts: number }
+export interface KBTreeNode { id: number; parent_id: number | null; title: string; position: number; daily_date: string | null; updated_at: string; draft: boolean }
+export interface KBArticleRef { id: number; title: string; space_id: number; updated_at: string; draft: boolean }
+export interface KBCategory extends KBSpace { published: number; articles: KBArticleRef[] }
+export interface KBOverview { categories: KBCategory[]; drafts: KBArticleRef[]; recent: KBArticleRef[] }
 export interface KBPage {
   id: number
   space_id: number
@@ -410,6 +413,7 @@ export interface KBPage {
   version: number
   created_at: string
   updated_at: string
+  published_at: string | null
 }
 export interface PageRef { id: number; title: string; space_id: number }
 export interface KBPageDetail {
@@ -421,7 +425,7 @@ export interface KBPageDetail {
   missing: string[]
   resolved: Record<string, number>
 }
-export interface KBTemplate { key: string; name: string; description: string; body: string }
+export interface KBTemplate { key: string; name: string; description: string; body: string; group: 'help' | 'team' }
 export interface KBVersion { id: number; version: number; title: string; body?: string; created_at: string; updated_at: string }
 export interface ShareLink { id: number; page_id: number; url?: string; expires_at: string; revoked_at: string | null; views: number; last_viewed_at: string | null; created_at: string }
 export interface SearchResult { type: 'ticket' | 'issue' | 'page' | 'drawing' | 'contact' | 'company'; id: number; title: string; snippet: string; href: string; status?: TicketStatus; status_name?: string; at?: string }

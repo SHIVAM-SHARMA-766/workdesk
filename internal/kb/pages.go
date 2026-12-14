@@ -68,13 +68,16 @@ type Page struct {
 	Version   int       `json:"version"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
+	// PublishedAt is set on published knowledge articles; nil is a draft
+	// (journal and clipped pages are never published).
+	PublishedAt *time.Time `json:"published_at"`
 }
 
-const pageCols = `id, space_id, parent_id, title, body, position, to_char(daily_date, 'YYYY-MM-DD'), source_url, version, created_at, updated_at`
+const pageCols = `id, space_id, parent_id, title, body, position, to_char(daily_date, 'YYYY-MM-DD'), source_url, version, created_at, updated_at, published_at`
 
 func scanPage(row pgx.Row) (Page, error) {
 	var p Page
-	err := row.Scan(&p.ID, &p.SpaceID, &p.ParentID, &p.Title, &p.Body, &p.Position, &p.DailyDate, &p.SourceURL, &p.Version, &p.CreatedAt, &p.UpdatedAt)
+	err := row.Scan(&p.ID, &p.SpaceID, &p.ParentID, &p.Title, &p.Body, &p.Position, &p.DailyDate, &p.SourceURL, &p.Version, &p.CreatedAt, &p.UpdatedAt, &p.PublishedAt)
 	return p, err
 }
 
@@ -96,11 +99,13 @@ type TreeNode struct {
 	Position  float64   `json:"position"`
 	DailyDate *string   `json:"daily_date"`
 	UpdatedAt time.Time `json:"updated_at"`
+	Draft     bool      `json:"draft"` // an unpublished article in a knowledge category
 }
 
 // Tree returns a space's pages flat; the client nests them by parent_id.
 func (s *Service) Tree(ctx context.Context, spaceID int64) ([]TreeNode, error) {
-	rows, err := s.DB.Query(ctx, `SELECT id, parent_id, title, position, to_char(daily_date, 'YYYY-MM-DD'), updated_at
+	rows, err := s.DB.Query(ctx, `SELECT id, parent_id, title, position, to_char(daily_date, 'YYYY-MM-DD'), updated_at,
+		published_at IS NULL AND (SELECT kind FROM spaces WHERE id=$1) = 'normal'
 		FROM pages WHERE space_id=$1 AND `+ownVisible("$2")+` ORDER BY daily_date DESC NULLS LAST, position, lower(title)`, spaceID, access.User(ctx))
 	if err != nil {
 		return nil, err
@@ -230,6 +235,9 @@ type PageInput struct {
 	Template string   `json:"template"`
 	Position *float64 `json:"position"`
 	Version  int      `json:"version"` // expected current version for updates (0 = skip check)
+	// Published publishes (true) or unpublishes (false) a knowledge article.
+	// On create, nil means a draft.
+	Published *bool `json:"published"`
 }
 
 func cleanTitle(t string) (string, error) {
@@ -269,6 +277,14 @@ func (s *Service) CreatePage(ctx context.Context, in PageInput) (Page, error) {
 	err := pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
 		var err error
 		id, err = s.insertPage(ctx, tx, *in.SpaceID, in.ParentID, title, body, nil, "")
+		if err != nil || in.Published == nil || !*in.Published {
+			return err
+		}
+		tag, err := tx.Exec(ctx, `UPDATE pages SET published_at = now() WHERE id=$1
+			AND (SELECT kind FROM spaces WHERE id = pages.space_id) = 'normal'`, id)
+		if err == nil && tag.RowsAffected() == 0 {
+			err = invalid("only knowledge base articles can be published")
+		}
 		return err
 	})
 	if err != nil {
@@ -385,6 +401,40 @@ func (s *Service) UpdatePage(ctx context.Context, id int64, in PageInput) (Page,
 		pos := cur.Position
 		if in.Position != nil {
 			pos = *in.Position
+		}
+		if in.Published != nil || spaceID != cur.SpaceID {
+			var kind string
+			if err := tx.QueryRow(ctx, `SELECT kind FROM spaces WHERE id=$1`, spaceID).Scan(&kind); err != nil {
+				return err
+			}
+			if in.Published != nil && *in.Published && kind != "normal" {
+				return invalid("only knowledge base articles can be published")
+			}
+			publish := cur.PublishedAt != nil
+			if in.Published != nil {
+				publish = *in.Published
+			}
+			// Leaving the knowledge base (into the journal or clips) unpublishes the subtree.
+			if kind != "normal" {
+				publish = false
+				if _, err := tx.Exec(ctx, `WITH RECURSIVE sub AS (SELECT id FROM pages WHERE parent_id=$1
+					UNION ALL SELECT p.id FROM pages p JOIN sub ON p.parent_id = sub.id)
+					UPDATE pages SET published_at = NULL WHERE id IN (SELECT id FROM sub)`, id); err != nil {
+					return err
+				}
+			}
+			if publish != (cur.PublishedAt != nil) {
+				if _, err := tx.Exec(ctx, `UPDATE pages SET published_at = CASE WHEN $2 THEN now() END WHERE id=$1`, id, publish); err != nil {
+					return err
+				}
+				action := "unpublished"
+				if publish {
+					action = "published"
+				}
+				if err := activity.Record(ctx, tx, "page", id, action, map[string]any{"title": title}); err != nil {
+					return err
+				}
+			}
 		}
 		changed := title != cur.Title || body != cur.Body
 		next := cur.Version

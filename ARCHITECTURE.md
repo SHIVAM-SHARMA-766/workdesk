@@ -140,10 +140,11 @@ lands a box, migrate by restoring the latest backup there.
 - **Epics**: issues of type `epic` hold issues through `issues.epic_id` (separate from `parent_id`); a subtask follows its parent's epic (`epicOf` in SQL). Rules: the epic is in the same project and of type epic; epics are not subtasks, not in an epic and have no subtasks; an epic holding issues can't change type; becoming a subtask or an epic leaves the epic. Epic progress (issues and points done) comes with every issue row. The board leaves epics out of the columns and filters by `?epic=<id>|none`; existing subtasks of epics became issues in them in the migration.
 - **Story points**: `issues.story_points` numeric(5,1), 0–999, one decimal; shown on cards, summed per column, in the list, and as epic progress.
 
-### 4.4 Knowledge Hub (Confluence/Notion-like)
-- Page tree (spaces → pages), CodeMirror Markdown editor with preview and autosave, optimistic concurrency (stale tabs get a conflict, never overwrite), `[[wiki-links]]` + backlinks, version history with restore.
+### 4.4 Knowledge base
+- **Help-centre shape** (migration 00040): `spaces` of kind `normal` are the knowledge base's *categories* (name, colour, `description` ≤300); their pages are *articles*. `pages.published_at` is null for a draft: new articles start as drafts (`published: true` on create or `PATCH {published}` publishes; activity `published`/`unpublished`), only published articles reach `GET /api/kb/articles` (the reply editor's Insert menu), and moving an article out to the journal or clips unpublishes it and the articles under it. Journal and clipped pages are never published. Existing shared pages were published by the migration, and the default "Notes" category was renamed "General". `GET /api/kb/overview` feeds the front page: categories with published/draft counts and their first five published articles in tree order, up to 20 drafts and 8 recently updated articles, all within the person's knowledge scope. `/kb` (front page with search), `/kb/c/:id` (category), `/kb/new`, `/kb/:id/history`, `/kb/:id/share` and `/kb/:id/move` are pages; there are no popups.
+- Page tree (categories → articles), CodeMirror Markdown editor with preview and autosave, optimistic concurrency (stale tabs get a conflict, never overwrite), `[[wiki-links]]` + backlinks, version history with restore.
 - Embeds: canvas boards, Mermaid blocks (rendered; one-click "open as canvas"), ticket/issue cards.
-- Templates: Runbook, Postmortem, ADR, Meeting notes (Interview notes removed 2026-12-14).
+- Templates (`group`): for customers' questions How-to, Troubleshooting (key `article`), FAQ; for the team Runbook, Postmortem, ADR, Meeting notes (Interview notes removed 2026-12-14).
 - **Daily log / journal**: one page per day, quick capture.
 - **Web clipper**: bookmarklet saves URL + readable text into an "Inbox" space.
 - **Read-only share links**: random token (only its hash stored), 1–90 day expiry, revocable, view count; rendered server-side (goldmark + bluemonday) under a strict CSP; links to private pages become plain text.
@@ -152,7 +153,7 @@ lands a box, migrate by restoring the latest backup there.
 
 ### Outgoing mail formatting
 - What agents write in replies, forwards and new tickets is Markdown entered through `MailEditor` (toolbar, Ctrl+B/I/K, list continuation, paste images as attachments). `helpdesk/markdown.go` `mailParts` builds both parts: `markdownHTML` (goldmark with hard wraps, strikethrough, linkify; `<` always escaped so nothing typed is dropped as raw HTML; bluemonday allow-list; inline styles for mail clients) and `markdownText` (same words, links as "text (url)"). Text the agent did not write (the forwarded email, the signature, customer notices, rule emails) is verbatim, so a customer cannot plant formatting or links in our mail. `POST /api/tickets/mail-preview` returns the HTML with the mailbox signature for the editor's Preview. The stored `html_body` is what was sent.
-- The editor's Insert menu lists reply templates (filled for the ticket) and knowledge articles from `GET /api/kb/articles` (shared spaces only, never the journal; `suggest=1` ORs the words of the ticket subject minus stop words).
+- The editor's Insert menu lists reply templates (filled for the ticket) and knowledge articles from `GET /api/kb/articles` (published articles in shared categories only, never drafts or the journal; `suggest=1` ORs the words of the ticket subject minus stop words).
 
 ### 4.6 CRM — Contacts & Companies
 - Contacts, companies, interactions timeline (emails auto-attached by address, notes, calls, meetings).

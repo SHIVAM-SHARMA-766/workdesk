@@ -134,7 +134,45 @@ func TestKB(t *testing.T) {
 	}
 	// Reply-box articles: shared spaces only (never the journal), by words or
 	// suggested from a ticket subject.
-	if _, err := svc.CreatePage(ctx, PageInput{SpaceID: &notes, Title: sp("Reset a password"), Body: sp("Open **Settings** and pick Reset.")}); err != nil {
+	// Articles start as drafts; drafts are never offered in replies.
+	reset, err := svc.CreatePage(ctx, PageInput{SpaceID: &notes, Title: sp("Reset a password"), Body: sp("Open **Settings** and pick Reset.")})
+	if err != nil || reset.PublishedAt != nil {
+		t.Fatalf("new article should be a draft: %+v %v", reset, err)
+	}
+	if got, _ := svc.Articles(ctx, "reset pass", false, 8); len(got) != 0 {
+		t.Fatalf("draft offered in replies: %+v", got)
+	}
+	ov, err := svc.Overview(ctx)
+	if err != nil || len(ov.Drafts) == 0 || ov.Drafts[0].ID != reset.ID || !ov.Drafts[0].Draft {
+		t.Fatalf("overview drafts: %+v %v", ov, err)
+	}
+	yes, no := true, false
+	if reset, err = svc.UpdatePage(ctx, reset.ID, PageInput{Published: &yes}); err != nil || reset.PublishedAt == nil || reset.Version != 1 {
+		t.Fatalf("publish: %+v %v", reset, err)
+	}
+	ov, _ = svc.Overview(ctx)
+	found := false
+	for _, c := range ov.Categories {
+		for _, a := range c.Articles {
+			found = found || a.ID == reset.ID
+		}
+	}
+	if !found || len(ov.Recent) == 0 || ov.Recent[0].ID != reset.ID {
+		t.Fatalf("overview after publish: %+v", ov)
+	}
+	if _, err := svc.CreatePage(ctx, PageInput{SpaceID: &notes, Title: sp("Published at once"), Published: &yes}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := svc.Articles(ctx, "published once", false, 8); len(got) != 1 {
+		t.Fatalf("created published: %+v", got)
+	}
+	if _, err := svc.UpdatePage(ctx, reset.ID, PageInput{Published: &no}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := svc.Articles(ctx, "reset pass", false, 8); len(got) != 0 {
+		t.Fatalf("unpublished still offered: %+v", got)
+	}
+	if _, err := svc.UpdatePage(ctx, reset.ID, PageInput{Published: &yes}); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := svc.Articles(ctx, "reset pass", false, 8); err != nil || len(got) != 1 || got[0].Title != "Reset a password" || strings.Contains(got[0].Snippet, "**") {
@@ -160,6 +198,17 @@ func TestKB(t *testing.T) {
 	clip, err := svc.Clip(ctx, ClipInput{URL: "https://kubernetes.io/docs/concepts/", Title: "Concepts | Kubernetes [docs]", Selection: "Pods are\nthe smallest unit"})
 	if err != nil || clip.Title != "Concepts - Kubernetes (docs)" || !strings.Contains(clip.Body, "> the smallest unit") || clip.SourceURL == "" {
 		t.Fatalf("clip: %+v %v", clip, err)
+	}
+	if _, err := svc.UpdatePage(ctx, clip.ID, PageInput{Published: &yes}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("clip published: %v", err)
+	}
+	// Moving a published article out of the knowledge base unpublishes it.
+	inbox := clip.SpaceID
+	if moved, err := svc.UpdatePage(ctx, reset.ID, PageInput{SpaceID: &inbox}); err != nil || moved.PublishedAt != nil {
+		t.Fatalf("moved to clips still published: %+v %v", moved, err)
+	}
+	if _, err := svc.UpdatePage(ctx, reset.ID, PageInput{SpaceID: &notes, Published: &yes}); err != nil {
+		t.Fatal(err)
 	}
 	art, err := svc.FromTicket(ctx, 7, notes)
 	if err != nil || art.Title != "Disk full on (prod) db" || !strings.Contains(art.Body, "> no space left") || !strings.Contains(art.Body, "> Rotated WAL") {
