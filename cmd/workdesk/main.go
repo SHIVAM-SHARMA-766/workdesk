@@ -25,6 +25,8 @@ import (
 
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/boards"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/canvas"
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/auth"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/entity"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/export"
@@ -33,6 +35,7 @@ import (
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/notify"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/search"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/settings"
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/testdata"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/timetrack"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/crm"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/helpdesk"
@@ -59,6 +62,8 @@ Usage:
   workdesk mailbox list | test -id N | sync -id N | backfill -id N
   workdesk rules apply -f triage.json  create/update ticket groups and routing rules from a file
   workdesk rules run [-ungrouped]     re-run every rule on existing tickets
+  workdesk cleanup-test-data [-apply] list what automated tests left behind
+                                     ("E2E " names, @example.invalid people); -apply deletes it
   workdesk version
 
 Configuration comes from WORKDESK_* environment variables (see deploy/workdesk.env.example).
@@ -121,6 +126,17 @@ func run(ctx context.Context, cfg *config.Config, args []string) error {
 		}
 		slog.Info("migrations applied")
 		return nil
+
+	case "cleanup-test-data":
+		fs := flag.NewFlagSet("cleanup-test-data", flag.ContinueOnError)
+		apply := fs.Bool("apply", false, "delete what is listed (default: only list it)")
+		if err := fs.Parse(args[1:]); err != nil {
+			return err
+		}
+		if err := db.Migrate(ctx, pool); err != nil {
+			return fmt.Errorf("migrate: %w", err)
+		}
+		return cleanupTestData(ctx, pool, *apply, os.Stdout)
 
 	case "user":
 		if len(args) < 2 {
@@ -471,5 +487,48 @@ func inviteCmd(ctx context.Context, cfg *config.Config, svc *auth.Service, email
 		return err
 	}
 	fmt.Printf("invited %s (id %d). One-time link, valid 7 days:\n%s/invite#%s\n", a.Email, a.ID, cfg.PublicURL, tok)
+	return nil
+}
+
+// cleanupTestData lists test data, or removes it with apply, all at once.
+func cleanupTestData(ctx context.Context, pool *pgxpool.Pool, apply bool, w io.Writer) error {
+	find := testdata.Find
+	if apply {
+		find = testdata.Remove
+	}
+	groups, err := find(ctx, pool)
+	if err != nil {
+		return err
+	}
+	kept, err := testdata.Kept(ctx, pool)
+	if err != nil {
+		return err
+	}
+	for _, g := range kept {
+		fmt.Fprintf(w, "Kept %d %s: %s\n", len(g.Items), g.Kind, g.Why)
+	}
+	if len(groups) == 0 {
+		fmt.Fprintln(w, "No test data to remove.")
+		return nil
+	}
+	verb := "Found"
+	if apply {
+		verb = "Removed"
+	}
+	total := 0
+	for _, g := range groups {
+		total += len(g.Items)
+		fmt.Fprintf(w, "%s %d %s\n", verb, len(g.Items), g.Kind)
+		for i, it := range g.Items {
+			if i == 8 {
+				fmt.Fprintf(w, "    … and %d more\n", len(g.Items)-i)
+				break
+			}
+			fmt.Fprintf(w, "    %s\n", it.Label)
+		}
+	}
+	if !apply {
+		fmt.Fprintf(w, "\n%d items. Nothing was changed; run again with -apply to delete them (back up first).\n", total)
+	}
 	return nil
 }

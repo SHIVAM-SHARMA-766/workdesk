@@ -102,8 +102,9 @@ run('collision', async ({ browser, errs, step }) => {
     await owner.waitForSelector('[aria-label="Others on this ticket"]', { state: 'detached', timeout: BEAT })
     step('the agent goes back to the list; the owner no longer sees them')
   } finally {
-    // Closed, not deleted: Gmail syncs the sent reply back, and its stored
-    // Message-ID is what makes that copy a duplicate instead of a new ticket.
-    sql(`UPDATE tickets SET status='closed', unread=false WHERE id=${tid}; DELETE FROM users WHERE email='${email}'`)
+    // Gmail syncs the sent mail back later: remembering its Message-ID (as
+    // cleanup-test-data does) makes that copy a duplicate, not a new ticket.
+    sql(`INSERT INTO forgotten_messages (mailbox_id, message_id) SELECT mailbox_id, message_id FROM messages
+      WHERE ticket_id=${tid} AND message_id <> '' ON CONFLICT DO NOTHING; DELETE FROM tickets WHERE id=${tid}; DELETE FROM users WHERE email='${email}'`)
   }
 })

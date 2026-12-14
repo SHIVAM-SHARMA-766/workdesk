@@ -367,7 +367,9 @@ func (s *Service) Ingest(ctx context.Context, mb *Mailbox, uid int64, raw []byte
 	res := &IngestResult{}
 	err = pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
 		var exists bool
-		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM messages WHERE mailbox_id=$1 AND message_id=$2)`,
+		// Mail of a ticket removed on purpose (forgotten_messages) counts as seen.
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM messages WHERE mailbox_id=$1 AND message_id=$2)
+			OR EXISTS (SELECT 1 FROM forgotten_messages WHERE mailbox_id=$1 AND message_id=$2)`,
 			mb.ID, p.MessageID).Scan(&exists); err != nil {
 			return err
 		}

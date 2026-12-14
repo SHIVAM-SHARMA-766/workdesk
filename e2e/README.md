@@ -19,3 +19,10 @@ EMAIL=owner@… PASSWORD=… PLAYWRIGHT_CORE=/path/to/node_modules/playwright-co
 - Each run waits for a fresh 30-second TOTP window, because a code works once.
 - Checks never send real email except where a file says so; invitations are
   created with a token written straight to the local database.
+- Test data follows one convention so it can be found and removed: names
+  start with `E2E `, people and customers use `@example.invalid`, company
+  domains are `e2e-<tag>.example`. Each check removes what it made; tickets
+  whose mail was really sent are deleted with their Message-IDs remembered
+  (`forgotten_messages`) so the synced copies do not come back.
+  `bin/workdesk cleanup-test-data` lists anything left over (and `-apply`
+  removes it); after a full run it should list nothing.

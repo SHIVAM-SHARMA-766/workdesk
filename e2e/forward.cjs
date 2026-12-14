@@ -66,8 +66,9 @@ run('forward', async ({ browser, errs, step }) => {
     await phone.evaluate((id) => localStorage.removeItem(`wd.draft.ticket.${id}`), tid)
     step('forward editor fits a phone')
   } finally {
-    // Closed, not deleted: Gmail syncs the sent forward back, and the stored
-    // Message-ID is what makes that copy a duplicate instead of a new ticket.
-    sql(`UPDATE tickets SET status='closed', unread=false WHERE id=${tid}`)
+    // Gmail syncs the sent mail back later: remembering its Message-ID (as
+    // cleanup-test-data does) makes that copy a duplicate, not a new ticket.
+    sql(`INSERT INTO forgotten_messages (mailbox_id, message_id) SELECT mailbox_id, message_id FROM messages
+      WHERE ticket_id=${tid} AND message_id <> '' ON CONFLICT DO NOTHING; DELETE FROM tickets WHERE id=${tid}`)
   }
 })

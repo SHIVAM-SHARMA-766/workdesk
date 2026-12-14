@@ -80,8 +80,8 @@ run('assign', async ({ browser, errs, step }) => {
     await agent.goto(`${BASE}/boards/${board.id}?assignee=me&sprint=all`)
     await agent.waitForSelector('text=E2E assign task')
     step('agent finds the work in "Assigned to me" and the board\'s My tasks')
-    await api(owner, 'DELETE', `/api/issues/${issue.id}`)
   } finally {
-    sql(`DELETE FROM users WHERE email='${email}'`)
+    // Removed even when a step failed, so no test task stays on the board.
+    sql(`DELETE FROM issues WHERE title = 'E2E assign task'; DELETE FROM users WHERE email='${email}'`)
   }
 })
