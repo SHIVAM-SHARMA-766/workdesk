@@ -273,7 +273,7 @@ export function Tickets() {
             </div>
             <label className="flex items-center gap-1 text-sm text-zinc-500">
               <span className="hidden sm:inline">Sort by:</span>
-              <select className="rounded-md border-0 bg-transparent py-1 pl-1 pr-6 text-sm font-medium text-zinc-800 hover:bg-zinc-100 focus:ring-2 focus:ring-brand-400" value={f.sort ?? ''} onChange={(e) => set({ sort: e.target.value })} aria-label="Sort">
+              <select className="select-bare rounded-md border-0 bg-transparent py-1 pl-1 text-sm font-medium text-zinc-800 hover:bg-zinc-100 focus:ring-2 focus:ring-brand-400" value={f.sort ?? ''} onChange={(e) => set({ sort: e.target.value })} aria-label="Sort">
                 {SORTS.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
               </select>
             </label>

@@ -22,9 +22,15 @@ run('sla', async ({ browser, errs, step }) => {
     await page.fill('#bh-name', `E2E Office ${tag}`)
     await page.selectOption('#bh-tz', 'Asia/Kolkata')
     await page.click('label:has-text("Set working hours") input')
-    await page.fill('[data-day=Monday] input[aria-label="Monday from"]', '09:30')
+    await page.selectOption('[data-day=Monday] select[aria-label="Monday from"]', String(9 * 60 + 30))
     await page.click('[data-day=Monday] button:has-text("Copy to weekdays")')
-    await page.fill('input[aria-label="Holiday date"]', '2026-12-25')
+    // The date picker: open it, page to the month, pick the day.
+    await page.click('button[aria-label^="Holiday date"]')
+    for (let i = 0; i < 24 && !(await page.locator('[data-day="2026-12-25"]').count()); i++) {
+      await page.click(new Date() < new Date('2026-12-01') ? 'button[aria-label="Next month"]' : 'button[aria-label="Previous month"]')
+    }
+    await page.click('[data-day="2026-12-25"]')
+    if ((await page.getAttribute('button[aria-label^="Holiday date"]', 'data-value')) !== '2026-12-25') throw new Error('date picker did not set the day')
     await page.fill('input[aria-label="Holiday name"]', 'Christmas')
     await page.click('button:has-text("Add holiday")')
     await page.waitForSelector('[data-holiday="2026-12-25"]')

@@ -8,7 +8,7 @@ import { FormError } from '../../auth/AuthLayout'
 import { EditorHeader, SaveBar } from '../../components/EditorPage'
 import { MarkdownView } from '../../components/MarkdownView'
 import { del, get, patch, post } from '../../lib/api'
-import { ago, fullTime } from '../../lib/format'
+import { ago, fmtDate, fullTime } from '../../lib/format'
 import type { KBPage, KBPageDetail, KBSpace, KBTemplate, KBTreeNode, KBVersion, ShareLink } from '../../lib/types'
 
 function SubPage({ back, backLabel, title, children, wide }: { back: string; backLabel: string; title: ReactNode; children: ReactNode; wide?: boolean }) {
@@ -197,7 +197,7 @@ export function SharePage() {
               return (
                 <li key={s.id} className={`flex items-center gap-2 py-2 ${dead ? 'text-zinc-400' : ''}`}>
                   <span className="flex-1">
-                    Created {ago(s.created_at)} · {s.revoked_at ? 'revoked' : dead ? 'expired' : `expires ${new Date(s.expires_at).toLocaleDateString()}`}
+                    Created {ago(s.created_at)} · {s.revoked_at ? 'revoked' : dead ? 'expired' : `expires ${fmtDate(s.expires_at)}`}
                     <span className="block text-xs text-zinc-500">{s.views} view{s.views === 1 ? '' : 's'}{s.last_viewed_at && `, last ${ago(s.last_viewed_at)}`}</span>
                   </span>
                   {!dead && <button className="btn-ghost py-1 text-red-600" onClick={() => revoke.mutate(s.id)}>Revoke</button>}

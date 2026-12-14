@@ -1,4 +1,5 @@
 import type { Grain } from './types'
+import { fmtDate, fmtNum } from '../../lib/format'
 
 // A duration in minutes, short: "45m", "3h 20m", "2d 4h".
 export function dur(m: number | null | undefined): string {
@@ -13,7 +14,7 @@ export function dur(m: number | null | undefined): string {
   return d >= 10 || h === 0 ? `${Math.round(m / 1440)}d` : `${d}d ${h}h`
 }
 
-export const num = (n: number | null | undefined) => (n == null ? '—' : n.toLocaleString())
+export const num = (n: number | null | undefined) => (n == null ? '—' : fmtNum(n))
 export const pct = (part: number, whole: number) => (whole > 0 ? `${Math.round((part / whole) * 100)}%` : '—')
 export const ratio = (part: number, whole: number) => (whole > 0 ? part / whole : null)
 
@@ -23,19 +24,19 @@ const short: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' }
 // Bucket labels: "Dec 2", "Dec 2 – 8", "Dec 2026".
 export function bucketLabel(b: string, grain: Grain, long = false): string {
   const d = D(b)
-  if (grain === 'month') return d.toLocaleDateString(undefined, { month: long ? 'long' : 'short', year: 'numeric' })
+  if (grain === 'month') return fmtDate(d, { month: long ? 'long' : 'short', year: 'numeric' })
   if (grain === 'week') {
     const end = new Date(d); end.setDate(d.getDate() + 6)
-    return long ? `Week of ${d.toLocaleDateString(undefined, { ...short, year: 'numeric' })}` : `${d.toLocaleDateString(undefined, short)} – ${end.getMonth() === d.getMonth() ? end.getDate() : end.toLocaleDateString(undefined, short)}`
+    return long ? `Week of ${fmtDate(d, { ...short, year: 'numeric' })}` : `${fmtDate(d, short)} – ${end.getMonth() === d.getMonth() ? end.getDate() : fmtDate(end, short)}`
   }
-  return d.toLocaleDateString(undefined, long ? { weekday: 'short', ...short, year: 'numeric' } : short)
+  return fmtDate(d, long ? { weekday: 'short', ...short, year: 'numeric' } : short)
 }
 
 export function rangeLabel(from: string, to: string): string {
   const a = D(from), b = D(to)
   const sameYear = a.getFullYear() === b.getFullYear()
-  if (from === to) return a.toLocaleDateString(undefined, { ...short, year: 'numeric' })
-  return `${a.toLocaleDateString(undefined, sameYear ? short : { ...short, year: 'numeric' })} – ${b.toLocaleDateString(undefined, { ...short, year: 'numeric' })}`
+  if (from === to) return fmtDate(a, { ...short, year: 'numeric' })
+  return `${fmtDate(a, sameYear ? short : { ...short, year: 'numeric' })} – ${fmtDate(b, { ...short, year: 'numeric' })}`
 }
 
 // Change against the previous period, as a fraction (null when unknown).

@@ -6,7 +6,7 @@ import { useMe } from '../auth/useMe'
 import { dueState, useNow } from '../components/Sla'
 import { useAccess } from '../lib/access'
 import { get } from '../lib/api'
-import { ago } from '../lib/format'
+import { ago, fmtTime } from '../lib/format'
 import { personName, useTeam } from '../lib/team'
 import type { Issue, Mailbox, NoticeTemplate, Ticket } from '../lib/types'
 import { Page } from './Page'
@@ -125,7 +125,7 @@ function TeamCard() {
         <div key={p.id} className="flex items-center gap-2 border-b border-zinc-50 px-4 py-2 text-sm last:border-0">
           <span className={`h-2 w-2 shrink-0 rounded-full ${p.away ? 'bg-amber-400' : 'bg-emerald-500'}`} aria-hidden />
           <span className="min-w-0 flex-1 truncate">{personName(p)}</span>
-          <span className="shrink-0 text-xs text-zinc-500">{p.away ? (p.away_until ? `Away until ${new Date(p.away_until).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}` : 'Away') : 'Available'}</span>
+          <span className="shrink-0 text-xs text-zinc-500">{p.away ? (p.away_until ? `Away until ${fmtTime(p.away_until, { hour: 'numeric', minute: '2-digit' })}` : 'Away') : 'Available'}</span>
         </div>
       ))}
     </section>

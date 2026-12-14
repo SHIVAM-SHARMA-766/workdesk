@@ -8,8 +8,9 @@ import { get, patch } from '../../../lib/api'
 import { MODULES, ROLE_LABEL, useAccess } from '../../../lib/access'
 import type { Mailbox, NotifyEvent, NotifyPrefs } from '../../../lib/types'
 import { AvailabilityPanel } from '../../../components/Availability'
+import { LOCALES } from '../../../lib/format'
 
-interface AppSettings { org_name: string; system_mailbox_id: number; journal_enabled: boolean; canvas_enabled: boolean; clipper_enabled: boolean; load_remote_images: boolean }
+interface AppSettings { org_name: string; system_mailbox_id: number; journal_enabled: boolean; canvas_enabled: boolean; clipper_enabled: boolean; load_remote_images: boolean; locale: string }
 type ModuleKey = 'canvas_enabled' | 'journal_enabled' | 'clipper_enabled'
 type ModuleSwitches = Record<ModuleKey, boolean>
 const OPTIONAL: { key: ModuleKey; label: string; text: string }[] = [
@@ -31,16 +32,17 @@ export function OrganisationSection() {
   const mbs = useQuery({ queryKey: ['mailboxes'], queryFn: () => get<{ items: Mailbox[] }>('/api/mailboxes') })
   const [name, setName] = useState('')
   const [mailbox, setMailbox] = useState(0)
+  const [locale, setLoc] = useState('')
   const [mods, setMods] = useState<ModuleSwitches>({ canvas_enabled: false, journal_enabled: false, clipper_enabled: false })
   const refreshMe = useRefreshMe()
   const [saved, setSaved] = useState(false)
-  useEffect(() => { if (st.data) { setName(st.data.org_name); setMailbox(st.data.system_mailbox_id); setMods(switchesOf(st.data)) } }, [st.data])
+  useEffect(() => { if (st.data) { setName(st.data.org_name); setMailbox(st.data.system_mailbox_id); setLoc(st.data.locale ?? ''); setMods(switchesOf(st.data)) } }, [st.data])
   const save = useMutation({
-    mutationFn: () => patch<AppSettings>('/api/settings', { org_name: name.trim(), system_mailbox_id: mailbox, ...mods }),
+    mutationFn: () => patch<AppSettings>('/api/settings', { org_name: name.trim(), system_mailbox_id: mailbox, locale, ...mods }),
     // Switching a module changes what everyone can open: reload access and nav.
     onSuccess: (d) => { qc.setQueryData(['settings'], d); refreshMe(); setSaved(true); setTimeout(() => setSaved(false), 2500) },
   })
-  const dirty = !!st.data && (name.trim() !== st.data.org_name || mailbox !== st.data.system_mailbox_id || OPTIONAL.some((m) => mods[m.key] !== st.data[m.key]))
+  const dirty = !!st.data && (name.trim() !== st.data.org_name || mailbox !== st.data.system_mailbox_id || locale !== (st.data.locale ?? '') || OPTIONAL.some((m) => mods[m.key] !== st.data[m.key]))
   const list = mbs.data?.items ?? []
   const effective = list.find((m) => m.id === mailbox) ?? list[0]
 
@@ -61,6 +63,13 @@ export function OrganisationSection() {
           <p className="mt-1 text-xs text-zinc-500">
             {effective ? <>Invitations and password resets are sent from <span className="font-medium text-zinc-700">{effective.email}</span>. They are not saved as tickets.</> : <>Connect a mailbox in <Link to="/settings/mailboxes" className="text-brand-600 hover:underline">Mailboxes</Link> so workdesk can send invitations.</>}
           </p>
+        </div>
+        <div>
+          <label className="label" htmlFor="org-locale">Date format</label>
+          <select id="org-locale" className="input max-w-md" value={locale} onChange={(e) => setLoc(e.target.value)}>
+            {LOCALES.map(([v, l]) => <option key={v} value={v}>{l}{v ? ` · ${new Date(2026, 11, 14, 15, 30).toLocaleString(v, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })}` : ''}</option>)}
+          </select>
+          <p className="mt-1 text-xs text-zinc-500">How dates, times and numbers look for everyone, e.g. {new Date(2026, 11, 14, 15, 30).toLocaleString(locale || undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })} and {(1234567.5).toLocaleString(locale || undefined)}. Browser default lets each person's browser decide.</p>
         </div>
       </section>
 

@@ -8,7 +8,7 @@ import { ConfirmButton } from '../../../components/ConfirmButton'
 import { EditorHeader, SaveBar } from '../../../components/EditorPage'
 import { del, get, patch, post } from '../../../lib/api'
 import { MODULES, ROLES, useAccess } from '../../../lib/access'
-import { ago, fullTime } from '../../../lib/format'
+import { ago, fmtDate, fullTime } from '../../../lib/format'
 import type { ActivityEvent, Agent, InviteResult, Module, Role, Scopes } from '../../../lib/types'
 import { Avatar, RoleBadge } from './AgentsList'
 import { ScopePicker, useScopeItems, type ScopeModule } from './ScopePicker'
@@ -218,7 +218,7 @@ export function AgentEditor() {
                   <dd className={`flex items-center gap-1 ${a.totp_enabled ? 'text-emerald-700' : 'text-amber-700'}`}>{a.totp_enabled ? <><ShieldCheck size={12} />On</> : <><ShieldAlert size={12} />Not set up</>}</dd></div>
                 <div className="flex justify-between gap-2"><dt className="text-zinc-500">Last sign-in</dt><dd title={a.last_login_at ? fullTime(a.last_login_at) : undefined}>{a.last_login_at ? ago(a.last_login_at) : 'Never'}</dd></div>
                 {a.invited_by && <div className="flex justify-between gap-2"><dt className="text-zinc-500">Invited by</dt><dd className="truncate">{a.invited_by}</dd></div>}
-                <div className="flex justify-between gap-2"><dt className="text-zinc-500">Added</dt><dd>{new Date(a.created_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}</dd></div>
+                <div className="flex justify-between gap-2"><dt className="text-zinc-500">Added</dt><dd>{fmtDate(a.created_at, { day: 'numeric', month: 'short', year: 'numeric' })}</dd></div>
                 {a.status === 'invited' && a.invite_expires_at && <div className="flex justify-between gap-2"><dt className="text-zinc-500">Link expires</dt><dd>{fullTime(a.invite_expires_at)}</dd></div>}
               </dl>
 

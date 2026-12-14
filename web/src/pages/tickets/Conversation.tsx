@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
 import { ChevronDown, Forward, MailCheck, MailWarning, MailX, Paperclip, StickyNote, Zap } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { ago, bytes, initials } from '../../lib/format'
+import { ago, bytes, fmtDateTime, initials } from '../../lib/format'
 import type { Message } from '../../lib/types'
 import { MentionText } from '../../components/Mentions'
 
@@ -93,8 +93,8 @@ function BounceCard({ m }: { m: Message }) {
 // "17 hours ago (Tue, 8 Dec 2026, 5:17 PM)"
 function When({ iso }: { iso: string }) {
   const d = new Date(iso)
-  const full = d.toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })
-  const short = d.toLocaleString(undefined, { day: 'numeric', month: 'short', ...(d.getFullYear() !== new Date().getFullYear() && { year: 'numeric' }), hour: 'numeric', minute: '2-digit' })
+  const full = fmtDateTime(d, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })
+  const short = fmtDateTime(d, { day: 'numeric', month: 'short', ...(d.getFullYear() !== new Date().getFullYear() && { year: 'numeric' }), hour: 'numeric', minute: '2-digit' })
   return (
     <time dateTime={iso} title={full} className="whitespace-nowrap text-xs text-zinc-500">
       {ago(iso)}<span className="hidden text-zinc-400 sm:inline"> · {short}</span>

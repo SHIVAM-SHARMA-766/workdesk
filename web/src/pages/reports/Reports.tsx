@@ -18,6 +18,7 @@ import { TimesTab } from './TimesTab'
 import { SlaTab } from './SlaTab'
 import { AgentsTab } from './AgentsTab'
 import { BacklogTab } from './BacklogTab'
+import { DateInput } from '../../components/DateInput'
 
 export const TABS = [
   { key: 'overview', label: 'Overview' },
@@ -139,10 +140,10 @@ export function Reports() {
             {period === 'custom' && (
               <div className="flex items-end gap-2">
                 <label className="text-[11px] font-semibold uppercase tracking-wide text-zinc-500">From
-                  <input type="date" className="input mt-1 py-1 text-sm normal-case" aria-label="From date" value={from} max={to} onChange={(e) => e.target.value && set({ from: e.target.value })} />
+                  <DateInput className="mt-1 py-1 text-sm normal-case" ariaLabel="From date" clearable={false} value={from} max={to} onChange={(v) => v && set({ from: v })} />
                 </label>
                 <label className="text-[11px] font-semibold uppercase tracking-wide text-zinc-500">To
-                  <input type="date" className="input mt-1 py-1 text-sm normal-case" aria-label="To date" value={to} min={from} max={ymd(new Date())} onChange={(e) => e.target.value && set({ to: e.target.value })} />
+                  <DateInput className="mt-1 py-1 text-sm normal-case" ariaLabel="To date" clearable={false} value={to} min={from} max={ymd(new Date())} onChange={(v) => v && set({ to: v })} />
                 </label>
               </div>
             )}

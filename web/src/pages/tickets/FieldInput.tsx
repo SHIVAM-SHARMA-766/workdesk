@@ -1,6 +1,7 @@
 import { Check, ChevronDown, X } from 'lucide-react'
 import type { TicketField } from '../../lib/types'
 import { Popover } from './shared'
+import { DateInput } from '../../components/DateInput'
 
 // The control for one ticket field, by kind. `invalid` paints it red (a
 // required field before resolving); `changed` amber (an unsaved edit).
@@ -18,7 +19,7 @@ export function FieldInput({ f, value, onChange, disabled, invalid, changed, id 
       return <input id={inputId} type="number" step="any" className={`input py-1.5 ${border}`} value={value === undefined || value === null ? '' : String(value)} disabled={disabled}
         onChange={(e) => onChange(e.target.value === '' ? null : Number(e.target.value))} />
     case 'date':
-      return <input id={inputId} type="date" className={`input py-1.5 ${border}`} value={(value as string) ?? ''} disabled={disabled} onChange={(e) => onChange(e.target.value || null)} />
+      return <DateInput id={inputId} className={`py-1.5 ${border}`} value={(value as string) ?? ''} disabled={disabled} onChange={(v) => onChange(v || null)} placeholder="Not set" />
     case 'checkbox':
       return (
         <label className={`flex cursor-pointer items-center gap-2 rounded-md border px-3 py-1.5 text-sm ${border || 'border-zinc-300'} ${disabled ? 'opacity-60' : ''}`}>

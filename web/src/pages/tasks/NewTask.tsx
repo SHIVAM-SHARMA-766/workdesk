@@ -12,6 +12,7 @@ import { optionLabel, useTeam } from '../../lib/team'
 import type { BoardColumn, EpicRef, Issue, IssueType, Project, Sprint } from '../../lib/types'
 import { MarkdownField } from './MarkdownField'
 import { PRIORITIES, POINTS } from './TaskPage'
+import { DateInput } from '../../components/DateInput'
 
 interface Meta { project: Project; columns: BoardColumn[]; sprints: Sprint[]; epics: EpicRef[] }
 
@@ -190,7 +191,7 @@ export function NewTask() {
               </div>
               <div>
                 <label htmlFor="nt-due" className="label">Due</label>
-                <input id="nt-due" className="input py-1" type="date" value={f.due_date} onChange={(e) => set({ due_date: e.target.value })} />
+                <DateInput id="nt-due" className="py-1" value={f.due_date} onChange={(v) => set({ due_date: v })} placeholder="No due date" />
               </div>
               <div>
                 <label htmlFor="nt-sprint" className="label">Sprint</label>

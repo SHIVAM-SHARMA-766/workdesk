@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { AlignLeft, Calendar, CheckSquare, ChevronDownSquare, Hash, ListChecks, Type as TypeIcon, type LucideIcon } from 'lucide-react'
 import { get } from './api'
 import type { FieldKind, TicketField } from './types'
+import { fmtDate } from './format'
 
 export const KINDS: { key: FieldKind; label: string; hint: string; icon: LucideIcon }[] = [
   { key: 'dropdown', label: 'Dropdown', hint: 'Pick one from a list', icon: ChevronDownSquare },
@@ -35,7 +36,7 @@ export function fieldText(f: TicketField, v: unknown): string {
     case 'dropdown': return f.choices.find((c) => c.id === v)?.label ?? ''
     case 'multi': return (v as string[]).map((id) => f.choices.find((c) => c.id === id)?.label).filter(Boolean).join(', ')
     case 'checkbox': return v ? 'Yes' : ''
-    case 'date': return new Date(`${v}T00:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+    case 'date': return fmtDate(`${v}T00:00:00`, { day: 'numeric', month: 'short', year: 'numeric' })
     default: return String(v)
   }
 }

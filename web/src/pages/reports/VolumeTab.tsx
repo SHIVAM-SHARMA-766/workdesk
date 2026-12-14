@@ -4,6 +4,7 @@ import { BarList, C, Card, Chart, Heatmap, Kpi, PRIORITY_COLOR, type BarItem } f
 import { bucketLabel, change, num } from './format'
 import { Grid, useReport } from './Reports'
 import type { Slice, VolumeReport } from './types'
+import { fmtTime } from '../../lib/format'
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 
@@ -15,7 +16,7 @@ export function VolumeTab({ data }: { data: VolumeReport }) {
   const byDay = data.heatmap.map((r) => r.reduce((a, b) => a + b, 0))
   const byHour = Array.from({ length: 24 }, (_, h) => data.heatmap.reduce((a, r) => a + r[h], 0))
   const topDay = byDay.indexOf(Math.max(...byDay)), topHour = byHour.indexOf(Math.max(...byHour))
-  const hour = (h: number) => new Date(2000, 0, 1, h).toLocaleTimeString(undefined, { hour: 'numeric' })
+  const hour = (h: number) => fmtTime(new Date(2000, 0, 1, h), { hour: 'numeric' })
   const typeFields = data.fields
   const [fieldId, setFieldId] = useState<number | null>(null)
   const field = typeFields.find((f) => f.field_id === fieldId) ?? typeFields[0]
@@ -64,7 +65,7 @@ export function VolumeTab({ data }: { data: VolumeReport }) {
           <Card title={`By ${field.label.toLowerCase()}`} csvName={`by-${field.label.toLowerCase().replace(/\W+/g, '-')}-${fileStem}`}
             table={{ head: [field.label, 'Created', 'Still open'], rows: field.slices.map((x) => [x.key === 'none' ? 'Not set' : x.label, x.count, x.open]) }}
             actions={typeFields.length > 1 && (
-              <select className="rounded-md border border-zinc-200 bg-white py-0.5 pl-2 pr-7 text-xs" aria-label="Break down by field" value={field.field_id} onChange={(e) => setFieldId(Number(e.target.value))}>
+              <select className="input w-auto py-0.5 pl-2 text-xs" aria-label="Break down by field" value={field.field_id} onChange={(e) => setFieldId(Number(e.target.value))}>
                 {typeFields.map((f) => <option key={f.field_id} value={f.field_id}>{f.label}</option>)}
               </select>
             )}>

@@ -7,6 +7,7 @@ import type { KBSpace } from '../lib/types'
 import { useAccess } from '../lib/access'
 import { Popover } from '../pages/tickets/shared'
 import { NotificationBell } from '../pages/Notifications'
+import { fmtDateTime } from '../lib/format'
 
 // Global header (desktop): search everything and create anything, like
 // Freshdesk's top bar. Search goes to the /search page; nothing pops up.
@@ -37,7 +38,7 @@ export function NewMenu() {
   const navigate = useNavigate()
   const { can } = useAccess()
   const spaces = useQuery({ queryKey: ['kb-spaces'], queryFn: () => get<{ items: KBSpace[] }>('/api/kb/spaces'), enabled: can('kb') })
-  const stamp = () => new Date().toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+  const stamp = () => fmtDateTime(new Date(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
   const page = useMutation({
     mutationFn: () => {
       const space = spaces.data?.items.find((s) => s.kind === 'normal')

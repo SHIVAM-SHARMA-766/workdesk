@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { FormError } from '../../auth/AuthLayout'
 import { ConfirmButton } from '../../components/ConfirmButton'
 import { del, get, post } from '../../lib/api'
-import { bytes, fullTime } from '../../lib/format'
+import { bytes, fmtNum, fullTime } from '../../lib/format'
 
 interface ExportJob {
   id: number
@@ -109,7 +109,7 @@ export function DataExport() {
             <div className="h-full rounded-full bg-brand-600 transition-all" style={{ width: `${running.steps ? Math.max(4, (running.step / running.steps) * 100) : 4}%` }} />
           </div>
           <p className="mt-2 text-xs text-zinc-600">
-            {running.stage || 'Starting'}{running.steps > 0 && <> · step {running.step} of {running.steps}</>}{running.rows > 0 && <> · {running.rows.toLocaleString()} rows so far</>}
+            {running.stage || 'Starting'}{running.steps > 0 && <> · step {running.step} of {running.steps}</>}{running.rows > 0 && <> · {fmtNum(running.rows)} rows so far</>}
           </p>
           <p className="mt-1 text-xs text-zinc-500">It carries on if you leave this page. It will be listed below when it is ready.</p>
         </section>
@@ -121,7 +121,7 @@ export function DataExport() {
             <span className="min-w-0">
               <span className="block text-sm font-medium text-zinc-900">Include files</span>
               <span className="block text-xs text-zinc-500">
-                {d.estimate.files === 0 ? 'There are no files yet.' : `${d.estimate.files.toLocaleString()} file${d.estimate.files === 1 ? '' : 's'}, ${bytes(d.estimate.files_bytes)}: attachments, page images and canvas images.`}
+                {d.estimate.files === 0 ? 'There are no files yet.' : `${fmtNum(d.estimate.files)} file${d.estimate.files === 1 ? '' : 's'}, ${bytes(d.estimate.files_bytes)}: attachments, page images and canvas images.`}
               </span>
             </span>
           </label>
@@ -158,7 +158,7 @@ export function DataExport() {
                   </p>
                   <p className="mt-0.5 text-xs text-zinc-500">
                     {fullTime(j.created_at)}{j.requested_name && <> · by {j.requested_name}</>} · {j.include_files ? 'with files' : 'without files'}
-                    {j.status === 'done' && <> · {bytes(j.size)} · {j.rows.toLocaleString()} rows{j.include_files && <>, {j.files.toLocaleString()} files</>}</>}
+                    {j.status === 'done' && <> · {bytes(j.size)} · {fmtNum(j.rows)} rows{j.include_files && <>, {fmtNum(j.files)} files</>}</>}
                   </p>
                   {j.status === 'done' && j.expires_at && (
                     <p className="mt-0.5 text-xs text-zinc-500">

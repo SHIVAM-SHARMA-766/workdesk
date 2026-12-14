@@ -4,8 +4,9 @@ import { Fragment, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { FormError } from '../../auth/AuthLayout'
 import { get } from '../../lib/api'
-import { fullTime, initials, ymd } from '../../lib/format'
+import { fmtDate, fmtTime, fullTime, initials, ymd } from '../../lib/format'
 import type { ActivityEvent } from '../../lib/types'
+import { DateInput } from '../../components/DateInput'
 
 interface AuditEvent extends ActivityEvent { entity_label: string }
 interface Facets {
@@ -89,7 +90,7 @@ const dayLabel = (iso: string) => {
   const y = new Date(); y.setDate(today.getDate() - 1)
   if (ymd(d) === ymd(today)) return 'Today'
   if (ymd(d) === ymd(y)) return 'Yesterday'
-  return d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: d.getFullYear() === today.getFullYear() ? undefined : 'numeric' })
+  return fmtDate(d, { weekday: 'short', day: 'numeric', month: 'short', year: d.getFullYear() === today.getFullYear() ? undefined : 'numeric' })
 }
 
 const show = (v: unknown): string => typeof v === 'string' ? v : v === null || v === undefined ? '—' : typeof v === 'object' ? JSON.stringify(v) : String(v)
@@ -170,8 +171,8 @@ export function AuditLog() {
             <option value="">Any action</option>
             {actions.map(([a, n]) => <option key={a} value={a}>{actionLabel(a)} ({n})</option>)}
           </select>
-          <label className="flex min-w-0 items-center gap-2 text-xs text-zinc-500"><span className="w-8 shrink-0 lg:w-auto">From</span><input type="date" className="input min-w-0 lg:w-40" value={from} max={to || undefined} onChange={(e) => set('from', e.target.value)} aria-label="From date" /></label>
-          <label className="flex min-w-0 items-center gap-2 text-xs text-zinc-500"><span className="w-8 shrink-0 lg:w-auto">To</span><input type="date" className="input min-w-0 lg:w-40" value={to} min={from || undefined} onChange={(e) => set('to', e.target.value)} aria-label="To date" /></label>
+          <div className="flex min-w-0 items-center gap-2 text-xs text-zinc-500"><span className="w-8 shrink-0 lg:w-auto">From</span><DateInput className="min-w-0 flex-1 lg:w-40 lg:flex-none" value={from} max={to || undefined} onChange={(v) => set('from', v)} ariaLabel="From date" placeholder="Any" /></div>
+          <div className="flex min-w-0 items-center gap-2 text-xs text-zinc-500"><span className="w-8 shrink-0 lg:w-auto">To</span><DateInput className="min-w-0 flex-1 lg:w-40 lg:flex-none" value={to} min={from || undefined} onChange={(v) => set('to', v)} ariaLabel="To date" placeholder="Any" /></div>
         </div>
         {filtered && (
           <button className="flex items-center gap-1 text-xs font-medium text-brand-700 hover:underline" onClick={() => { setText(''); setSp(new URLSearchParams(), { replace: true }) }}>
@@ -214,7 +215,7 @@ function Row({ e, open, onToggle, onPerson }: { e: AuditEvent; open: boolean; on
   const noun = NOUN[e.entity_type] ?? e.entity_type.replaceAll('_', ' ')
   const item = e.entity_label || (e.entity_id ? `${noun} #${e.entity_id}` : noun)
   const details = Object.entries(e.data ?? {}).filter(([k]) => k !== 'name' && k !== 'title')
-  const time = new Date(e.at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
+  const time = fmtTime(e.at, { hour: '2-digit', minute: '2-digit' })
   return (
     <li data-audit={e.id}>
       <button className="flex w-full items-start gap-3 px-4 py-2.5 text-left text-sm hover:bg-zinc-50" onClick={onToggle} aria-expanded={open}>

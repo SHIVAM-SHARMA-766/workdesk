@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { get } from '../../../lib/api'
 import { MODULES, ROLE_LABEL, useAccess } from '../../../lib/access'
-import { ago, fullTime, initials } from '../../../lib/format'
+import { ago, fmtDate, fullTime, initials } from '../../../lib/format'
 import type { Agent } from '../../../lib/types'
 
 const TABS = [
@@ -116,7 +116,7 @@ export function AgentsList() {
                   <span className="hidden text-xs text-zinc-500 md:block">
                     {a.status === 'invited'
                       ? (a.invite_expires_at
-                        ? <span className={expired ? 'text-red-600' : ''} title={fullTime(a.invite_expires_at)}>{expired ? 'Expired — resend it' : `Expires ${new Date(a.invite_expires_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`}</span>
+                        ? <span className={expired ? 'text-red-600' : ''} title={fullTime(a.invite_expires_at)}>{expired ? 'Expired — resend it' : `Expires ${fmtDate(a.invite_expires_at, { day: 'numeric', month: 'short' })}`}</span>
                         : 'Not sent')
                       : a.last_login_at ? <span title={fullTime(a.last_login_at)}>{ago(a.last_login_at)}</span> : 'Never'}
                   </span>

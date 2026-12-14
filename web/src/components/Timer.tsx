@@ -4,8 +4,9 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { FormError } from '../auth/AuthLayout'
 import { del, get, post } from '../lib/api'
-import { minutes, ymd } from '../lib/format'
+import { fmtDate, minutes, ymd } from '../lib/format'
 import type { TimeEntry } from '../lib/types'
+import { DateInput } from './DateInput'
 
 function useRunning() {
   return useQuery({
@@ -117,7 +118,7 @@ export function TimePanel({ type, id }: { type: 'ticket' | 'issue'; id: number }
       {adding && (
         <form onSubmit={submit} className="mt-2 flex flex-wrap items-center gap-2">
           <input className="input w-24 py-1" placeholder="1h 30m" value={mins} onChange={(e) => setMins(e.target.value)} aria-label="Duration" />
-          <input className="input w-36 py-1" type="date" max={ymd()} value={on} onChange={(e) => setOn(e.target.value)} aria-label="Date" />
+          <DateInput className="w-40 py-1" max={ymd()} clearable={false} value={on} onChange={setOn} ariaLabel="Date" />
           <input className="input flex-1 py-1" placeholder="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
           <button className="btn-primary py-1" disabled={add.isPending || !parseDuration(mins)}>Add</button>
         </form>
@@ -128,7 +129,7 @@ export function TimePanel({ type, id }: { type: 'ticket' | 'issue'; id: number }
           {list.data!.items.slice(0, 8).map((e) => (
             <li key={e.id} className="group flex items-center gap-2">
               <span className="w-14 font-mono tabular-nums">{e.ended_at ? minutes(e.minutes) : 'running'}</span>
-              <span>{new Date(e.started_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</span>
+              <span>{fmtDate(e.started_at, { day: 'numeric', month: 'short' })}</span>
               <span className="truncate text-zinc-400">{e.note}</span>
               {e.ended_at && (
                 <button className="ml-auto hidden text-zinc-400 hover:text-red-600 group-hover:block" aria-label="Delete entry" onClick={() => remove.mutate(e.id)}>

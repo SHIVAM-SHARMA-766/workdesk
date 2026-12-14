@@ -5,6 +5,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-do
 import { useMe } from '../auth/useMe'
 import { RunningTimer } from '../components/Timer'
 import { get, post } from '../lib/api'
+import { getLocale, setLocale } from '../lib/format'
 import { TopBar } from './TopBar'
 import { useNav } from './nav'
 import { useUnreadNotifications } from '../pages/Notifications'
@@ -15,9 +16,20 @@ const COLLAPSE_KEY = 'wd.sidebar.collapsed'
 
 // Badges shown on nav items: a count when the sidebar is open, a dot when it is collapsed.
 // The workspace's name for the sidebar and the phone header.
-function useOrgName() {
-  const org = useQuery({ queryKey: ['settings'], queryFn: () => get<{ org_name: string }>('/api/settings'), staleTime: 300_000 })
+function useOrgName(): string {
+  const org = useQuery({ queryKey: ['settings'], queryFn: () => get<{ org_name: string; locale?: string }>('/api/settings'), staleTime: 300_000 })
   return org.data?.org_name?.trim() || 'workdesk'
+}
+
+// The workspace's date format. When it differs from the cached one, the page
+// re-renders (the Outlet is keyed by it) so every date follows it. Only the
+// Shell calls this.
+function useWorkspaceLocale(): string {
+  const org = useQuery({ queryKey: ['settings'], queryFn: () => get<{ org_name: string; locale?: string }>('/api/settings'), staleTime: 300_000 })
+  const [key, setKey] = useState(getLocale())
+  const wanted = org.data?.locale
+  useEffect(() => { if (wanted !== undefined && setLocale(wanted)) setKey(wanted) }, [wanted])
+  return key
 }
 
 function useNavBadges(): Record<string, { count: number; urgent: boolean }> {
@@ -139,6 +151,7 @@ export function Shell() {
   const { mobile } = useNav()
   const unread = useUnreadNotifications().data ?? 0
   const orgName = useOrgName()
+  const localeKey = useWorkspaceLocale()
   const qc = useQueryClient()
   const location = useLocation()
   const [menuOpen, setMenuOpen] = useState(false)
@@ -207,7 +220,7 @@ export function Shell() {
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <TopBar searchRef={headerSearch} />
         <main className="min-h-0 min-w-0 flex-1 overflow-y-auto">
-          <Outlet />
+          <Outlet key={localeKey} />
         </main>
       </div>
 

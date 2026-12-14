@@ -8,7 +8,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { FormError } from '../../auth/AuthLayout'
 import { ConfirmButton } from '../../components/ConfirmButton'
 import { ApiError, del, get, patch, post, put } from '../../lib/api'
-import { ago, fullTime } from '../../lib/format'
+import { ago, fmtDateTime, fullTime, ymd } from '../../lib/format'
 import { SlaBlock } from '../../components/Sla'
 import type { KBSpace, Priority, Project, Scenario, Tag, Teammate, Ticket, TicketDetail, TicketField, Watcher } from '../../lib/types'
 import { Composer, loadDraft, type ComposeMode } from './Composer'
@@ -24,6 +24,7 @@ import { optionLabel, personName, useTeam, useTeams } from '../../lib/team'
 import { useAccess } from '../../lib/access'
 import { TicketListPane } from './TicketListPane'
 import { ScenarioMenu } from './Scenarios'
+import { DateTimeInput } from '../../components/DateInput'
 
 const TAB_LABEL: Record<string, string> = { updates: 'Updates', promotions: 'Promotions', social: 'Social', forums: 'Forums' }
 
@@ -747,13 +748,13 @@ function SnoozeMenu({ onPick }: { onPick: (at: Date) => void }) {
     <div role="menu">
       {snoozeOptions().map((o) => (
         <button key={o.label} role="menuitem" className="flex w-full items-center justify-between rounded px-2 py-1.5 text-left text-sm hover:bg-zinc-100" onClick={() => onPick(o.at)}>
-          {o.label}<span className="text-xs text-zinc-400">{o.at.toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</span>
+          {o.label}<span className="text-xs text-zinc-400">{fmtDateTime(o.at, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</span>
         </button>
       ))}
       <div className="mt-1 border-t border-zinc-100 px-2 pb-1 pt-2">
         <label htmlFor="snooze-custom" className="label">Pick a date and time</label>
         <div className="flex gap-1.5">
-          <input id="snooze-custom" type="datetime-local" className="input py-1 text-xs" value={custom} onChange={(e) => setCustom(e.target.value)} />
+          <DateTimeInput id="snooze-custom" ariaLabel="Snooze until" min={ymd()} value={custom} onChange={setCustom} />
           <button className="btn-primary px-2 py-1 text-xs" disabled={!valid} onClick={() => at && onPick(at)}>Snooze</button>
         </div>
         {custom && !valid && <p className="mt-1 text-xs text-red-600">Pick a time in the future.</p>}

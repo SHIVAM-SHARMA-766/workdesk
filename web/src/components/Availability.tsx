@@ -4,7 +4,8 @@ import { useState } from 'react'
 import { FormError } from '../auth/AuthLayout'
 import { useRefreshMe } from '../auth/useMe'
 import { put } from '../lib/api'
-import { fullTime } from '../lib/format'
+import { fullTime, ymd } from '../lib/format'
+import { DateTimeInput } from './DateInput'
 
 export interface AwayChoice { label: string; until: Date | null }
 
@@ -68,7 +69,7 @@ export function AvailabilityPanel({ away, until, note, agentId, who = 'you', nar
         <div className="min-w-0">
           <label className="label" htmlFor={`aw-until-${agentId ?? 'me'}`}>Or until</label>
           <div className="flex gap-2">
-            <input id={`aw-until-${agentId ?? 'me'}`} type="datetime-local" className="input min-w-0 py-1.5" value={custom} onChange={(e) => setCustom(e.target.value)} />
+            <div className="min-w-0 flex-1"><DateTimeInput id={`aw-until-${agentId ?? 'me'}`} ariaLabel="Away until" min={ymd()} value={custom} onChange={setCustom} /></div>
             <button type="button" className="btn-ghost border border-zinc-200" disabled={!custom || set.isPending} onClick={() => set.mutate({ away: true, until: new Date(custom), note: text })}>Set</button>
           </div>
         </div>

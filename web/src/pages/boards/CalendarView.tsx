@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useState } from 'react'
 import { IssueTypeIcon } from '../../components/IssueTypeIcon'
 import { get } from '../../lib/api'
-import { ymd } from '../../lib/format'
+import { fmtDate, ymd } from '../../lib/format'
 import type { Issue } from '../../lib/types'
 
 // Month grid of issues by due date (subtasks included). Weeks start on Monday.
@@ -26,7 +26,7 @@ export function CalendarView({ projectId, onOpen }: { projectId?: number; onOpen
     <div className="overflow-x-auto p-3 md:p-6">
       <div className="mb-3 flex items-center gap-2">
         <button className="btn-ghost p-1.5" onClick={() => shift(-1)} aria-label="Previous month"><ChevronLeft size={16} /></button>
-        <h2 className="w-40 text-center font-semibold">{month.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</h2>
+        <h2 className="w-40 text-center font-semibold">{fmtDate(month, { month: 'long', year: 'numeric' })}</h2>
         <button className="btn-ghost p-1.5" onClick={() => shift(1)} aria-label="Next month"><ChevronRight size={16} /></button>
         <button className="btn-ghost py-1 text-sm" onClick={() => { const d = new Date(); setMonth(new Date(d.getFullYear(), d.getMonth(), 1)) }}>Today</button>
       </div>

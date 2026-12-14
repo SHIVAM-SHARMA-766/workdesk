@@ -2,6 +2,7 @@ import { ArrowDownRight, ArrowUpRight, Download, Info, Minus, Table2 } from 'luc
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { downloadCSV, num } from './format'
+import { fmtNum, fmtTime } from '../../lib/format'
 
 export const C = {
   brand: '#4f46e5', resolved: '#10b981', amber: '#f59e0b', red: '#dc2626', sky: '#0ea5e9', zinc: '#a1a1aa', violet: '#8b5cf6',
@@ -54,7 +55,7 @@ export function DataTable({ head, rows }: { head: string[]; rows: (string | numb
           <tr>{head.map((h, i) => <th key={i} className={`px-2.5 py-1.5 font-medium ${i ? 'text-right' : ''}`}>{h}</th>)}</tr>
         </thead>
         <tbody className="divide-y divide-zinc-100 tabular-nums">
-          {rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j} className={`px-2.5 py-1.5 ${j ? 'text-right' : ''}`}>{typeof c === 'number' ? c.toLocaleString() : c}</td>)}</tr>)}
+          {rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j} className={`px-2.5 py-1.5 ${j ? 'text-right' : ''}`}>{typeof c === 'number' ? fmtNum(c) : c}</td>)}</tr>)}
           {rows.length === 0 && <tr><td className="px-2.5 py-3 text-zinc-500" colSpan={head.length}>No data</td></tr>}
         </tbody>
       </table>
@@ -286,7 +287,7 @@ export function BarList({ items, total, empty = 'Nothing in this period', limit 
                 <span className={`truncate ${it.italic ? 'italic text-zinc-500' : 'text-zinc-800'}`}>{it.label}</span>
                 {it.sub && <span className="shrink-0 text-[11px] text-zinc-400">{it.sub}</span>}
               </span>
-              <span className="relative shrink-0 tabular-nums font-medium text-zinc-900">{it.count.toLocaleString()}</span>
+              <span className="relative shrink-0 tabular-nums font-medium text-zinc-900">{fmtNum(it.count)}</span>
               <span className="relative w-10 shrink-0 text-right tabular-nums text-[11px] text-zinc-400">{sum ? `${Math.round((it.count / sum) * 100)}%` : ''}</span>
             </>
           )
@@ -315,7 +316,7 @@ const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 
 export function Heatmap({ data, unit = 'tickets' }: { data: number[][]; unit?: string }) {
   const max = Math.max(1, ...data.flat())
-  const hour = (h: number) => new Date(2000, 0, 1, h).toLocaleTimeString(undefined, { hour: 'numeric' })
+  const hour = (h: number) => fmtTime(new Date(2000, 0, 1, h), { hour: 'numeric' })
   const shade = (v: number) => (v === 0 ? '#f4f4f5' : `color-mix(in srgb, ${C.brand} ${Math.round(15 + (v / max) * 85)}%, white)`)
   return (
     <div className="overflow-x-auto">
@@ -356,7 +357,7 @@ export function Meter({ parts, total }: { parts: { label: string; value: number;
       </div>
       <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-zinc-600">
         {parts.map((p) => {
-          const inner = <><span className="h-2 w-2 rounded-sm" style={{ background: p.color }} />{p.label} <b className="font-medium tabular-nums text-zinc-900">{p.value.toLocaleString()}</b></>
+          const inner = <><span className="h-2 w-2 rounded-sm" style={{ background: p.color }} />{p.label} <b className="font-medium tabular-nums text-zinc-900">{fmtNum(p.value)}</b></>
           return <li key={p.label}>{p.to ? <Link to={p.to} className="inline-flex items-center gap-1.5 hover:underline">{inner}</Link> : <span className="inline-flex items-center gap-1.5">{inner}</span>}</li>
         })}
       </ul>

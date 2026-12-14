@@ -16,6 +16,7 @@ import { optionLabel, useTeam } from '../../lib/team'
 import type { IssueDetail, Tag } from '../../lib/types'
 import { TaskActivity } from './TaskActivity'
 import { Attachments, Checklist, Description, EpicIssues, fmtPoints, Subtasks } from './TaskSections'
+import { DateInput } from '../../components/DateInput'
 
 export const PRIORITIES = ['low', 'normal', 'high', 'urgent'] as const
 export const POINTS = [0, 0.5, 1, 2, 3, 5, 8, 13, 20, 40, 100]
@@ -248,7 +249,7 @@ function Task({ id, d }: { id: number; d: IssueDetail }) {
                 </Prop>
               </div>
               <Prop label="Due" htmlFor="f-due">
-                <input id="f-due" className="input py-1" type="date" value={is.due_date ?? ''} disabled={ro} onChange={(e) => set({ due_date: e.target.value })} />
+                <DateInput id="f-due" className="py-1" value={is.due_date ?? ''} disabled={ro} onChange={(v) => set({ due_date: v })} placeholder="No due date" />
               </Prop>
               <Prop label="Sprint" htmlFor="f-sprint">
                 <select id="f-sprint" className="input py-1" value={is.sprint_id ?? 0} disabled={ro} onChange={(e) => set({ sprint_id: Number(e.target.value) })}>

@@ -1,3 +1,46 @@
+// Every date, time and number shown in the app goes through these helpers, in
+// the workspace's locale (Settings › Organisation › Date format; "" follows
+// each person's browser). The choice is cached so the first paint already uses it.
+let LOCALE: string | undefined = (() => { try { return localStorage.getItem('wd.locale') || undefined } catch { return undefined } })()
+
+export const LOCALES: [string, string][] = [
+  ['', 'Browser default'], ['en-IN', 'English (India)'], ['en-GB', 'English (UK)'], ['en-US', 'English (US)'],
+  ['en-AU', 'English (Australia)'], ['de-DE', 'Deutsch'], ['fr-FR', 'Français'], ['es-ES', 'Español'], ['pt-BR', 'Português (Brasil)'], ['ja-JP', '日本語'],
+]
+
+export function getLocale(): string { return LOCALE ?? '' }
+
+// setLocale returns true when it changed (the caller re-renders the app).
+export function setLocale(l: string): boolean {
+  const next = l || undefined
+  if (next === LOCALE) return false
+  LOCALE = next
+  try { if (l) localStorage.setItem('wd.locale', l); else localStorage.removeItem('wd.locale') } catch { /* private mode */ }
+  return true
+}
+
+// A Date from an ISO timestamp, a Date, or a plain YYYY-MM-DD (read as local, never UTC).
+export function toDate(v: string | Date): Date {
+  if (v instanceof Date) return v
+  return /^\d{4}-\d{2}-\d{2}$/.test(v) ? new Date(`${v}T00:00:00`) : new Date(v)
+}
+
+export function fmtDate(v: string | Date, o: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', year: 'numeric' }): string {
+  return toDate(v).toLocaleDateString(LOCALE, o)
+}
+export function fmtTime(v: string | Date, o: Intl.DateTimeFormatOptions = { hour: 'numeric', minute: '2-digit' }): string {
+  return toDate(v).toLocaleTimeString(LOCALE, o)
+}
+export function fmtDateTime(v: string | Date, o: Intl.DateTimeFormatOptions = { dateStyle: 'medium', timeStyle: 'short' }): string {
+  return toDate(v).toLocaleString(LOCALE, o)
+}
+// "14 Dec", with the year only when it is not this year.
+export function shortDate(v: string | Date): string {
+  const d = toDate(v)
+  return fmtDate(d, { day: 'numeric', month: 'short', ...(d.getFullYear() !== new Date().getFullYear() && { year: 'numeric' }) })
+}
+export function fmtNum(n: number): string { return n.toLocaleString(LOCALE) }
+
 export function relTime(iso: string): string {
   const d = new Date(iso)
   const diff = (Date.now() - d.getTime()) / 1000
@@ -5,7 +48,7 @@ export function relTime(iso: string): string {
   if (diff < 3600) return `${Math.floor(diff / 60)}m`
   if (diff < 86400) return `${Math.floor(diff / 3600)}h`
   if (diff < 7 * 86400) return `${Math.floor(diff / 86400)}d`
-  return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
+  return shortDate(d)
 }
 
 // "5m ago", "3d ago", or "on 1 Dec" once it is older than a week.
@@ -16,7 +59,7 @@ export function ago(iso: string): string {
 }
 
 export function fullTime(iso: string): string {
-  return new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+  return fmtDateTime(iso)
 }
 
 export function bytes(n: number): string {
@@ -62,7 +105,7 @@ export function ymd(d: Date = new Date()): string {
 export function dueLabel(due: string, done: boolean): { text: string; cls: string } {
   const today = ymd()
   const d = new Date(due + 'T00:00:00')
-  const text = d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
+  const text = shortDate(d)
   if (done) return { text, cls: 'text-zinc-400' }
   if (due < today) return { text, cls: 'bg-red-100 text-red-700' }
   if (due === today) return { text: 'Today', cls: 'bg-amber-100 text-amber-800' }

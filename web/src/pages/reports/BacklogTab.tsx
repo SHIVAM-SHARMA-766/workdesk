@@ -1,4 +1,4 @@
-import { ago } from '../../lib/format'
+import { ago, fullTime } from '../../lib/format'
 import { PRIORITY_LABEL, StatusPill } from '../tickets/shared'
 import { BarList, C, Card, Chart, Kpi, PRIORITY_COLOR, type BarItem } from './charts'
 import { bucketLabel, num, pct } from './format'
@@ -65,7 +65,7 @@ export function BacklogTab({ data }: { data: BacklogReport }) {
       <Grid>
         <Card title="Oldest unresolved" hint="Waiting the longest" csvName={`oldest-${fileStem}`}
           table={{ head: ['Ticket', 'Subject', 'Requester', 'Status', 'Priority', 'Agent', 'Created'], rows: data.oldest.map((t) => [`#${t.id}`, t.subject, t.requester, t.status, t.priority, t.assignee, t.created_at]) }}>
-          <TicketList items={data.oldest} empty="No unresolved tickets" right={(t) => <span title={new Date(t.created_at).toLocaleString()}>{ago(t.created_at)}</span>} />
+          <TicketList items={data.oldest} empty="No unresolved tickets" right={(t) => <span title={fullTime(t.created_at)}>{ago(t.created_at)}</span>} />
         </Card>
         <Card title="Reopened most" hint="In this period" csvName={`reopened-${fileStem}`}
           table={{ head: ['Ticket', 'Subject', 'Requester', 'Times reopened', 'Last reopened', 'Status', 'Agent'], rows: data.most_reopened.map((t) => [`#${t.id}`, t.subject, t.requester, t.reopens ?? 0, t.last_reopen ?? '', t.status, t.assignee]) }}>

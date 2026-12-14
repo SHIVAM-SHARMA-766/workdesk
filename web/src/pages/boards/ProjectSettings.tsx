@@ -5,6 +5,7 @@ import { useState, type FormEvent } from 'react'
 import { FormError } from '../../auth/AuthLayout'
 import { del, get, patch, post } from '../../lib/api'
 import type { Board, BoardColumn, Sprint } from '../../lib/types'
+import { DateInput } from '../../components/DateInput'
 
 export function ProjectSettings({ board, onClose }: { board: Board; onClose: () => void }) {
   const qc = useQueryClient()
@@ -89,8 +90,8 @@ export function ProjectSettings({ board, onClose }: { board: Board; onClose: () 
             </div>
             <form onSubmit={addSprint} className="mt-3 grid gap-2 sm:grid-cols-[1fr_9rem_9rem_auto]">
               <input className="input py-1" placeholder="Sprint name" required value={sp.name} onChange={(e) => setSp({ ...sp, name: e.target.value })} />
-              <input className="input py-1" type="date" value={sp.starts_on} onChange={(e) => setSp({ ...sp, starts_on: e.target.value })} aria-label="Start" />
-              <input className="input py-1" type="date" value={sp.ends_on} onChange={(e) => setSp({ ...sp, ends_on: e.target.value })} aria-label="End" />
+              <DateInput className="py-1" value={sp.starts_on} onChange={(v) => setSp({ ...sp, starts_on: v })} ariaLabel="Start" />
+              <DateInput className="py-1" value={sp.ends_on} min={sp.starts_on || undefined} onChange={(v) => setSp({ ...sp, ends_on: v })} ariaLabel="End" />
               <button className="btn-primary py-1"><Plus size={14} />Add</button>
               <input className="input py-1 sm:col-span-4" placeholder="Goal (optional)" value={sp.goal} onChange={(e) => setSp({ ...sp, goal: e.target.value })} />
             </form>

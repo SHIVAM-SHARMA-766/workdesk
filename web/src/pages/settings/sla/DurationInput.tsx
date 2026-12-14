@@ -28,7 +28,7 @@ export function DurationInput({ value, onChange, label, allowNone = true, invali
     <div className={`flex overflow-hidden rounded-md border bg-white focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-500/20 ${invalid ? 'border-red-400' : 'border-zinc-300'}`}>
       <input type="number" min={0} step="any" inputMode="decimal" className="w-full min-w-0 px-2 py-1.5 text-sm outline-none" aria-label={label}
         placeholder={allowNone ? 'None' : '0'} value={text} onChange={(e) => { setText(e.target.value); push(e.target.value, unit) }} />
-      <select className="border-l border-zinc-200 bg-zinc-50 px-1.5 text-xs text-zinc-600 outline-none" aria-label={`${label} unit`} value={unit}
+      <select className="select-bare border-l border-zinc-200 bg-zinc-50 pl-2 text-xs text-zinc-600 outline-none" aria-label={`${label} unit`} value={unit}
         onChange={(e) => { const u = e.target.value as Unit; setUnit(u); push(text, u) }}>
         {UNITS.map((u) => <option key={u.key} value={u.key}>{u.label}</option>)}
       </select>

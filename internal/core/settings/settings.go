@@ -30,7 +30,13 @@ type Settings struct {
 	JournalEnabled bool `json:"journal_enabled"` // the private daily log in Knowledge
 	CanvasEnabled  bool `json:"canvas_enabled"`  // drawings
 	ClipperEnabled bool `json:"clipper_enabled"` // save web pages into Knowledge
+	// Locale formats dates, times and numbers for everyone (a BCP 47 tag from
+	// Locales); "" follows each person's browser.
+	Locale string `json:"locale"`
 }
+
+// Locales are the date formats offered in Settings (the web app lists the same).
+var Locales = map[string]bool{"": true, "en-IN": true, "en-GB": true, "en-US": true, "en-AU": true, "de-DE": true, "fr-FR": true, "es-ES": true, "pt-BR": true, "ja-JP": true}
 
 func Defaults() Settings { return Settings{LoadRemoteImages: true} }
 
@@ -106,7 +112,7 @@ func (s *Store) handlePatch(w http.ResponseWriter, r *http.Request) {
 		httpx.Fail(w, r, err)
 		return
 	}
-	known := map[string]bool{"load_remote_images": true, "org_name": true, "system_mailbox_id": true, "journal_enabled": true, "canvas_enabled": true, "clipper_enabled": true}
+	known := map[string]bool{"load_remote_images": true, "org_name": true, "system_mailbox_id": true, "journal_enabled": true, "canvas_enabled": true, "clipper_enabled": true, "locale": true}
 	for k, v := range in {
 		if !known[k] {
 			httpx.Fail(w, r, httpx.NewError(http.StatusBadRequest, "unknown_setting", "Unknown setting "+k+"."))
@@ -120,6 +126,10 @@ func (s *Store) handlePatch(w http.ResponseWriter, r *http.Request) {
 		}
 		if k == "org_name" && len([]rune(strings.TrimSpace(probe.OrgName))) > 80 {
 			httpx.Fail(w, r, httpx.NewError(http.StatusBadRequest, "invalid_setting", "Company name must be at most 80 characters."))
+			return
+		}
+		if k == "locale" && !Locales[probe.Locale] {
+			httpx.Fail(w, r, httpx.NewError(http.StatusBadRequest, "invalid_setting", "Pick a date format from the list."))
 			return
 		}
 		if k == "system_mailbox_id" && probe.SystemMailboxID != 0 {

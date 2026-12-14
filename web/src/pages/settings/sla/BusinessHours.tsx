@@ -6,11 +6,12 @@ import { EditorHeader, SaveBar } from '../../../components/EditorPage'
 import { del, patch, post } from '../../../lib/api'
 import type { BusinessCalendar, DaySpan } from '../../../lib/types'
 import { useCalendars } from './PoliciesList'
+import { fmtDate } from '../../../lib/format'
+import { DateInput, TimeSelect } from '../../../components/DateInput'
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 const ORDER = [1, 2, 3, 4, 5, 6, 0] // show Monday first
 const hhmm = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
-const toMin = (s: string) => { const [h, m] = s.split(':').map(Number); return h * 60 + m }
 
 // "Mon–Fri 09:00–18:00", "Mon–Sat …", or a list.
 export function weekText(c: BusinessCalendar) {
@@ -146,10 +147,10 @@ export function BusinessHoursEditor() {
                     <label className="flex w-32 cursor-pointer items-center gap-2 text-sm"><input type="checkbox" checked={dd.open} onChange={(e) => setDay(i, { open: e.target.checked })} aria-label={`${DAYS[i]} open`} />{DAYS[i]}</label>
                     {dd.open ? (
                       <>
-                        <input type="time" className={`input w-28 py-1 text-sm ${bad ? 'border-red-400' : ''}`} value={hhmm(dd.start)} onChange={(e) => setDay(i, { start: toMin(e.target.value) })} aria-label={`${DAYS[i]} from`} />
+                        <TimeSelect className={`w-32 py-1 text-sm ${bad ? 'border-red-400' : ''}`} value={dd.start} onChange={(m) => setDay(i, { start: m })} ariaLabel={`${DAYS[i]} from`} />
                         <span className="text-sm text-zinc-400">to</span>
-                        <input type="time" className={`input w-28 py-1 text-sm ${bad ? 'border-red-400' : ''}`} value={dd.end === 1440 ? '23:59' : hhmm(dd.end)}
-                          onChange={(e) => { const m = toMin(e.target.value); setDay(i, { end: m === 1439 ? 1440 : m }) }} aria-label={`${DAYS[i]} to`} />
+                        <TimeSelect className={`w-32 py-1 text-sm ${bad ? 'border-red-400' : ''}`} value={dd.end} endOfDay
+                          onChange={(m) => setDay(i, { end: m })} ariaLabel={`${DAYS[i]} to`} />
                         <button type="button" className="ml-auto flex items-center gap-1 text-xs text-zinc-500 hover:text-brand-600" onClick={() => copyToWeekdays(i)} title="Use these hours Monday to Friday"><Copy size={12} />Copy to weekdays</button>
                       </>
                     ) : <span className="text-sm text-zinc-400">Closed</span>}
@@ -165,7 +166,7 @@ export function BusinessHoursEditor() {
             <p className="label">Holidays</p>
             <p className="mb-2 text-xs text-zinc-500">Clocks stop on these dates (in this time zone).</p>
             <div className="flex flex-wrap items-end gap-2">
-              <input type="date" className="input w-44 py-1.5 text-sm" value={newDate} onChange={(e) => setNewDate(e.target.value)} aria-label="Holiday date" />
+              <DateInput className="w-48 py-1.5 text-sm" value={newDate} onChange={setNewDate} ariaLabel="Holiday date" />
               <input className="input w-56 py-1.5 text-sm" maxLength={80} value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="Name (optional)" aria-label="Holiday name"
                 onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addHoliday() } }} />
               <button type="button" className="btn-ghost border border-zinc-200 py-1.5" onClick={addHoliday} disabled={!newDate || holidays.some((h) => h.date === newDate)}><Plus size={14} />Add holiday</button>
@@ -176,7 +177,7 @@ export function BusinessHoursEditor() {
                 {sortedHolidays.map((h) => (
                   <li key={h.date} className="flex items-center gap-3 px-3 py-1.5 text-sm" data-holiday={h.date}>
                     <CalendarDays size={14} className="text-zinc-400" />
-                    <span className="w-40 tabular-nums">{new Date(`${h.date}T00:00:00`).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</span>
+                    <span className="w-40 tabular-nums">{fmtDate(`${h.date}T00:00:00`, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</span>
                     <span className="min-w-0 flex-1 truncate text-zinc-600">{h.name || <span className="text-zinc-400">—</span>}</span>
                     <button type="button" className="rounded p-1 text-zinc-400 hover:bg-red-50 hover:text-red-600" onClick={() => setHolidays(holidays.filter((x) => x.date !== h.date))} aria-label={`Remove holiday ${h.date}`}><X size={14} /></button>
                   </li>

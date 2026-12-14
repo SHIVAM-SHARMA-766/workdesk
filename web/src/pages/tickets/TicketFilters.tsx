@@ -7,6 +7,7 @@ import { useFields } from '../../lib/fields'
 import { personName, useTeam, useTeams } from '../../lib/team'
 import { useAccess } from '../../lib/access'
 import { Popover, PRIORITIES, PRIORITY_DOT, PRIORITY_LABEL, STATUS_LABEL, STATUSES, statusChoices, useCompanies, useCustomStatuses, useGroups, useProjectCounts, useSingleProject } from './shared'
+import { DateInput } from '../../components/DateInput'
 
 // URL params that make up a filter (and a saved view).
 export const FILTER_KEYS = ['view', 'projects', 'groups', 'status', 'priority', 'category', 'mailbox', 'tag', 'q', 'from', 'to', 'due', 'unread', 'auto', 'sort', 'assignee', 'team', 'company'] as const
@@ -145,8 +146,8 @@ export function FilterPanel({ f, set, onClose, mailboxes, tags, fieldKeys = [] }
             }} />
           {custom && (
             <div className="mt-2 grid grid-cols-2 gap-2">
-              <label className="text-[11px] text-zinc-500">From<input type="date" className="input mt-0.5 py-1 text-sm" aria-label="Created from" value={d.from ?? ''} max={d.to || undefined} onChange={(e) => put('from')(e.target.value)} /></label>
-              <label className="text-[11px] text-zinc-500">To<input type="date" className="input mt-0.5 py-1 text-sm" aria-label="Created to" value={d.to ?? ''} min={d.from || undefined} onChange={(e) => put('to')(e.target.value)} /></label>
+              <div className="text-[11px] text-zinc-500">From<DateInput className="mt-0.5 py-1 text-sm" ariaLabel="Created from" placeholder="Any" value={d.from ?? ''} max={d.to || undefined} onChange={(v) => put('from')(v)} /></div>
+              <div className="text-[11px] text-zinc-500">To<DateInput className="mt-0.5 py-1 text-sm" ariaLabel="Created to" placeholder="Any" value={d.to ?? ''} min={d.from || undefined} onChange={(v) => put('to')(v)} /></div>
             </div>
           )}
         </div>

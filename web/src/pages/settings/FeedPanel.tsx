@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { FormError } from '../../auth/AuthLayout'
 import { ConfirmButton } from '../../components/ConfirmButton'
 import { del, get, post } from '../../lib/api'
-import { ago } from '../../lib/format'
+import { ago, fmtDate } from '../../lib/format'
 
 // A private ICS link with task due dates.
 export function FeedPanel({ bare = false }: { bare?: boolean }) {
@@ -21,7 +21,7 @@ export function FeedPanel({ bare = false }: { bare?: boolean }) {
         <h3 className="flex items-center gap-2 font-semibold"><Rss size={15} />Calendar feed</h3>
         <p className="mt-1 text-xs text-zinc-500">Subscribe in Google Calendar (Other calendars → From URL). Google refreshes every few hours.</p>
       </>}
-      {s?.active && !url && <p className="mt-3 text-xs">Active since {new Date(s.created_at!).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}{s.last_used_at ? `, last fetched ${ago(s.last_used_at)}` : ', not fetched yet'}.</p>}
+      {s?.active && !url && <p className="mt-3 text-xs">Active since {fmtDate(s.created_at!, { day: 'numeric', month: 'short', year: 'numeric' })}{s.last_used_at ? `, last fetched ${ago(s.last_used_at)}` : ', not fetched yet'}.</p>}
       {url && (
         <div className="mt-3 rounded-lg bg-emerald-50 p-2">
           <p className="mb-1 text-xs text-emerald-800">Copy it now; it won't be shown again. Anyone with it can read your schedule.</p>

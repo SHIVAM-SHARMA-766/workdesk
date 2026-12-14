@@ -79,7 +79,7 @@ export const GROUPS: SettingGroup[] = [
         element: () => <DataExport />,
       },
       {
-        key: 'organisation', title: 'Organisation', icon: Building2, keywords: 'company name primary mailbox system email invitations modules canvas journal clipper features',
+        key: 'organisation', title: 'Organisation', icon: Building2, keywords: 'company name primary mailbox system email invitations modules canvas journal clipper features date format locale time numbers',
         desc: 'Company name, primary mailbox and workspace features',
         element: () => <OrganisationSection />,
       },

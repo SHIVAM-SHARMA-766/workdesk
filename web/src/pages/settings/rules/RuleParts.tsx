@@ -56,7 +56,7 @@ export function ValueChips({ options, value, onChange, label, invalid }: { optio
         </span>
       ))}
       {rest.length > 0 && (
-        <select className="min-w-24 flex-1 border-0 bg-transparent py-0.5 text-xs text-zinc-600 outline-none" value="" aria-label={`Add to ${label}`}
+        <select className="select-bare min-w-24 flex-1 border-0 bg-transparent py-0.5 pl-0 text-xs text-zinc-600 outline-none" value="" aria-label={`Add to ${label}`}
           onChange={(e) => e.target.value && onChange([...picked, e.target.value].join(','))}>
           <option value="">{picked.length ? '+ or…' : 'Choose…'}</option>
           {rest.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
