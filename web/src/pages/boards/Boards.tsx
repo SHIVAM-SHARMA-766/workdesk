@@ -13,7 +13,6 @@ import { BoardView } from './BoardView'
 import { CalendarView } from './CalendarView'
 import { EpicsView } from './EpicsView'
 import { ListView } from './ListView'
-import { ProjectSettings } from './ProjectSettings'
 
 const COLORS = ['#6366f1', '#0ea5e9', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899']
 
@@ -88,7 +87,6 @@ export function ProjectPage() {
   const legacyIssue = params.get('issue')
   useEffect(() => { if (legacyIssue) nav(`/tasks/${legacyIssue}`, { replace: true }) }, [legacyIssue, nav])
   const [search, setSearch] = useState(q)
-  const [settings, setSettings] = useState(false)
   // Phones fold the filters away behind one button that counts the ones on.
   const [filtersOpen, setFiltersOpen] = useState(false)
   const set = (patch: Record<string, string | null>) => {
@@ -130,7 +128,7 @@ export function ProjectPage() {
         <h1 className="min-w-0 flex-1 truncate font-semibold md:flex-none">{p?.name ?? '…'}</h1>
         {/* Two rows at every width: title and actions, then views and filters */}
         <div className="ml-auto flex shrink-0 items-center gap-2">
-          <button className="btn-ghost py-1" onClick={() => setSettings(true)} aria-label="Board settings" title="Board settings"><Settings2 size={14} /><span className="hidden sm:inline">Settings</span></button>
+          <Link className="btn-ghost py-1" to={`/boards/${projectId}/settings`} aria-label="Board settings" title="Board settings"><Settings2 size={14} /><span className="hidden sm:inline">Settings</span></Link>
           {!readOnly && (
             <Link to={view === 'epics' ? `/boards/${projectId}/new?type=epic` : newHref} className="btn-primary py-1"><Plus size={14} />
               <span className="sm:hidden">New</span><span className="hidden sm:inline">{view === 'epics' ? 'New epic' : 'New task'}</span></Link>
@@ -185,7 +183,6 @@ export function ProjectPage() {
         {board.data && view === 'epics' && <EpicsView board={board.data} onFilter={(id) => set({ view: null, epic: String(id), sprint: 'all' })} />}
         {board.data && view === 'calendar' && <CalendarView projectId={projectId} onOpen={open} />}
       </div>
-      {settings && board.data && <ProjectSettings board={board.data} onClose={() => setSettings(false)} />}
     </div>
   )
 }

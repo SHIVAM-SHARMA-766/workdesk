@@ -81,7 +81,7 @@ export function BoardView({ board, queryKey, onOpen, epic }: { board: Board; que
       <div className="flex min-h-0 flex-1 snap-x snap-mandatory gap-3 overflow-x-auto p-3 md:snap-none md:gap-4 md:p-6">
         {board.columns.map((col) => {
           const cards = byCol.get(col.id) ?? []
-          const over = col.wip_limit != null && cards.length > col.wip_limit
+          const over = !!col.wip_limit && cards.length > col.wip_limit
           const points = cards.reduce((n, c) => n + (c.story_points ?? 0), 0)
           return (
             <div key={col.id} className="flex w-[82vw] shrink-0 snap-start flex-col rounded-xl bg-zinc-100/80 md:w-72"
@@ -90,7 +90,7 @@ export function BoardView({ board, queryKey, onOpen, epic }: { board: Board; que
               }}>
               <div className={`flex items-center gap-2 rounded-t-xl px-3 py-2.5 text-sm ${over ? 'bg-red-100 text-red-800' : ''}`}>
                 <span className="font-medium">{col.name}</span>
-                <span className="text-xs text-zinc-500">{cards.length}{col.wip_limit != null && ` / ${col.wip_limit}`}</span>
+                <span className="text-xs text-zinc-500" title={col.wip_limit ? `${cards.length} task${cards.length === 1 ? '' : 's'}; WIP limit ${col.wip_limit} (the most this column should hold)` : `${cards.length} task${cards.length === 1 ? '' : 's'}`}>{cards.length}{!!col.wip_limit && ` / ${col.wip_limit}`}</span>
                 {points > 0 && <span className="rounded-full bg-white/70 px-1.5 text-[11px] text-zinc-600" title={`${points} story points in ${col.name}`}>{fmtPoints(points)} pts</span>}
                 {col.category === 'done' && <span className="ml-auto text-[10px] uppercase tracking-wide text-zinc-400">done</span>}
               </div>

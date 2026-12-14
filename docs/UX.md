@@ -88,15 +88,15 @@ Open (next passes, one at a time):
 
 ## Batch 3: consistency
 
-- [ ] Settings pages change width (max-w-6xl vs 4xl) and lay out lists/actions differently
+- [x] Settings pages change width (max-w-6xl vs 4xl) and lay out lists/actions differently (one width on every settings page)
 - [ ] Settings explanations repeated 2–3 times (Teams, customer notifications, calendar feed, tags, templates); two "New team" buttons
 - [ ] Empty states uneven (plain grey text vs the Teams/Scenarios pattern)
 - [ ] "Project" means board and ticket project; tasks called issues/cards/tasks
-- [ ] Settings nav: "Shortcuts" group holds Scenarios; "Board settings ↗" leaves Settings; breadcrumb names the group, not the page
+- [x] Settings nav: "Shortcuts" group holds Scenarios; "Board settings ↗" leaves Settings; breadcrumb names the group, not the page (P12 areas; board settings are a page per board)
 - [x] Desktop vs phone labels (My Day/Today, Knowledge/Notes, Contacts/People); phone header says "workdesk", desktop the org
 - [ ] Page headers follow different patterns (new ticket, merge, reports, home)
 - [ ] Notifications toggle uses black; "your profile" not a link; no active nav item
-- [ ] Modal overlays left: board settings, KB share/move/new dialogs, Contacts "New application" (move to pages or inline)
+- [ ] Modal overlays left: ~~board settings~~ (own page at /boards/:id/settings), ~~KB share/move/new dialogs~~, ~~Contacts "New application"~~ (gone); contact and company details still open in an overlay drawer
 - [ ] Search page drops the top bar; results thin (no #id, status, date, highlights; markdown in snippets)
 
 ## Batch 4: pages
@@ -107,7 +107,7 @@ Open (next passes, one at a time):
 - [x] Mailbox rows on phone: tiny checkboxes, trash beside AI, " · project" wraps
 - [ ] Rules list on phone: tabs wrap, five icon buttons squeeze the title
 - [ ] Projects & groups: faint tiny icons, crowded project header
-- [ ] Board: phone shows no tasks on the first screen; desktop hides columns without a hint; WIP "1 / 3" unexplained
+- [ ] Board: phone shows no tasks on the first screen; desktop hides columns without a hint; ~~WIP "1 / 3" unexplained~~ (tooltip, and explained in board settings)
 - [ ] Contacts calendar: unbounded day cells, "Due:" prefix repeats, no Today, US dates
 - [x] Contacts on phone: tabs overflow, "— ·" when no domain, "1 contacts"
 - [ ] Security: promises a device list it does not show; recovery-code button enabled while empty; solid red button
