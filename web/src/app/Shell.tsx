@@ -1,6 +1,6 @@
 import { BrandMark } from '../components/Brand'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bell, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Plus, Search, X } from 'lucide-react'
+import { Bell, ChevronRight, ChevronsUpDown, CircleUser, Keyboard, LogOut, Menu, ShieldCheck, PanelLeftClose, PanelLeftOpen, Plus, Search, X } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useMe } from '../auth/useMe'
@@ -12,6 +12,7 @@ import { useNav } from './nav'
 import { useUnreadNotifications } from '../pages/Notifications'
 import { ROLE_LABEL, useAccess } from '../lib/access'
 import { StatusChooser, StatusDot } from '../components/Availability'
+import { Popover } from '../pages/tickets/shared'
 
 const COLLAPSE_KEY = 'wd.sidebar.collapsed'
 
@@ -62,16 +63,75 @@ function Tip({ show, children }: { show: boolean; children: ReactNode }) {
   )
 }
 
+// Your own things live under your name: availability, profile, security,
+// shortcuts and signing out. Workspace settings stay in Settings. Signing out
+// is never one click away from a misclick (the collapsed rail used to do it).
+function AccountMenu({ collapsed: c, onLogout, onNavigate }: { collapsed: boolean; onLogout: () => void; onNavigate?: () => void }) {
+  const { data: me } = useMe()
+  const [statusOpen, setStatusOpen] = useState(false)
+  const email = me?.user?.email ?? ''
+  const name = me?.user?.name || email
+  const away = !!me?.user?.away
+  const avatar = (
+    <span className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-600 text-xs font-semibold uppercase text-white">
+      {(name || email).charAt(0) || '?'}<StatusDot away={away} />
+    </span>
+  )
+  const row = 'flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-sm text-zinc-700 hover:bg-zinc-100'
+  const go = (close: () => void) => () => { close(); setStatusOpen(false); onNavigate?.() }
+  return (
+    <Popover width="w-64" button={(open, toggle) => (
+      <button onClick={() => { setStatusOpen(false); toggle() }} aria-haspopup="menu" aria-expanded={open} aria-label={`Your account: ${name}`} data-testid="account-menu"
+        className={`group relative flex items-center rounded-lg transition-colors hover:bg-zinc-200/70 ${open ? 'bg-zinc-200/70' : ''} ${c ? 'h-10 w-10 justify-center' : 'w-full gap-2 px-1.5 py-1.5 text-left'}`}>
+        {avatar}
+        {!c && (
+          <span className="min-w-0 flex-1 leading-tight">
+            <span className="block truncate text-xs font-medium text-zinc-800">{name}</span>
+            <span className="block truncate text-[11px] text-zinc-500">{away ? <span className="text-amber-700">Away</span> : 'Available'} · {me?.user ? ROLE_LABEL[me.user.role] : ''}</span>
+          </span>
+        )}
+        {!c && <ChevronsUpDown size={14} className="shrink-0 text-zinc-400" />}
+        <Tip show={c && !open}>{name}</Tip>
+      </button>
+    )}>
+      {(close) => (
+        <div role="menu" aria-label="Your account">
+          <div className="flex items-center gap-2.5 border-b border-zinc-100 px-2.5 pb-2.5 pt-2">
+            {avatar}
+            <div className="min-w-0 leading-tight">
+              <p className="truncate text-sm font-medium">{name}</p>
+              <p className="truncate text-xs text-zinc-500" title={email}>{email}</p>
+            </div>
+          </div>
+          <div className="py-1">
+            <button role="menuitem" className={row} onClick={() => setStatusOpen(!statusOpen)} aria-expanded={statusOpen}>
+              <span className={`mx-1 h-2 w-2 rounded-full ${away ? 'bg-amber-400' : 'bg-emerald-500'}`} />
+              <span className="flex-1">{away ? 'Away' : 'Available'}</span>
+              <span className="text-xs text-zinc-400">Change</span>
+              <ChevronRight size={14} className={`text-zinc-400 transition-transform ${statusOpen ? 'rotate-90' : ''}`} />
+            </button>
+            {statusOpen && me?.user && <div className="px-1"><StatusChooser away={me.user.away} until={me.user.away_until} onDone={() => setStatusOpen(false)} /></div>}
+          </div>
+          <div className="border-t border-zinc-100 py-1">
+            <Link role="menuitem" to="/settings/profile" className={row} onClick={go(close)}><CircleUser size={16} className="text-zinc-500" />Profile</Link>
+            <Link role="menuitem" to="/settings/security" className={row} onClick={go(close)}><ShieldCheck size={16} className="text-zinc-500" />Security</Link>
+            <Link role="menuitem" to="/settings/shortcuts" className={row} onClick={go(close)}><Keyboard size={16} className="text-zinc-500" />Keyboard shortcuts</Link>
+          </div>
+          <div className="border-t border-zinc-100 pt-1">
+            <button role="menuitem" className={row} onClick={() => { close(); onLogout() }}><LogOut size={16} className="text-zinc-500" />Sign out</button>
+          </div>
+        </div>
+      )}
+    </Popover>
+  )
+}
+
 function Sidebar({ collapsed, mobile, onToggle, onClose, onLogout }: {
   collapsed: boolean; mobile?: boolean
   onToggle?: () => void; onClose?: () => void; onLogout: () => void
 }) {
-  const { data: me } = useMe()
   const badges = useNavBadges()
   const c = collapsed && !mobile
-  const email = me?.user?.email ?? ''
-  const [statusOpen, setStatusOpen] = useState(false)
-  const name = me?.user?.name || email
   const { nav } = useNav()
   const orgName = useOrgName()
   const item = 'group relative flex items-center rounded-lg text-sm transition-colors'
@@ -112,28 +172,7 @@ function Sidebar({ collapsed, mobile, onToggle, onClose, onLogout }: {
       <RunningTimer mini={c} />
 
       <div className={`shrink-0 space-y-1 border-t border-zinc-200 py-2 ${c ? 'flex flex-col items-center' : 'px-3'} ${mobile ? 'pb-[max(0.5rem,env(safe-area-inset-bottom))]' : ''}`}>
-        {c ? (
-          <>
-            <button className={`${item} ${idle} h-10 w-10 justify-center`} onClick={onLogout} aria-label="Sign out">
-              <span className="relative flex h-7 w-7 items-center justify-center rounded-full bg-brand-600 text-xs font-semibold uppercase text-white">{email.charAt(0) || '?'}<StatusDot away={!!me?.user?.away} /></span>
-              <Tip show>{name} · Sign out</Tip>
-            </button>
-          </>
-        ) : (
-          <>
-            {statusOpen && me?.user && <StatusChooser away={me.user.away} until={me.user.away_until} onDone={() => setStatusOpen(false)} />}
-            <div className="flex items-center gap-2 px-1 py-1">
-              <span className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-600 text-xs font-semibold uppercase text-white">{email.charAt(0) || '?'}<StatusDot away={!!me?.user?.away} /></span>
-              <div className="min-w-0 flex-1 leading-tight">
-                <Link to="/settings/profile" className="block truncate text-xs font-medium text-zinc-800 hover:text-brand-700" title={`${email} · your profile`}>{name}</Link>
-                <button className="block max-w-full truncate text-left text-[11px] text-zinc-500 hover:text-zinc-800" onClick={() => setStatusOpen(!statusOpen)} aria-expanded={statusOpen} aria-label="Change availability">
-                  {me?.user?.away ? <span className="text-amber-700">Away</span> : 'Available'} · {me?.user ? ROLE_LABEL[me.user.role] : ''}
-                </button>
-              </div>
-              <button className="btn-ghost p-1.5" onClick={onLogout} aria-label="Sign out" title="Sign out"><LogOut size={15} /></button>
-            </div>
-          </>
-        )}
+        <AccountMenu collapsed={c} onLogout={onLogout} onNavigate={onClose} />
         {!mobile && (
           <button onClick={onToggle} aria-label={c ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!c}
             className={`${item} ${idle} ${c ? 'h-10 w-10 justify-center' : 'w-full gap-3 px-2.5 py-2'}`}>

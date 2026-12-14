@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import {
-  Archive, Building2, CalendarClock, CircleUser, ClipboardList, Clock, Gauge, FolderKanban, Info, Keyboard, KanbanSquare, Mail, MailCheck, MessageSquareText, Rss, Scissors, ScrollText, ShieldCheck, Tags, UsersRound, Wand2, Workflow,
+  Archive, Building2, CalendarClock, CircleUser, ClipboardList, Clock, Gauge, FolderKanban, Info, Keyboard, KanbanSquare, Mail, MailCheck, MessageSquareText, Scissors, ScrollText, ShieldCheck, Tags, UsersRound, Wand2, Workflow,
   type LucideIcon,
 } from 'lucide-react'
 import type { ReactNode } from 'react'
@@ -44,49 +44,19 @@ export interface SettingItem {
   keywords?: string
   element?: () => ReactNode
   href?: string // lives elsewhere in the app
+  admin?: boolean // overrides the group's flag (agents run scenarios, read About)
 }
 
-export interface SettingGroup { key: string; title: string; desc: string; icon: LucideIcon; items: SettingItem[]; admin?: boolean }
+// personal groups are reached from the account menu under your name, not the
+// hub; their pages still open, search and link like any other setting.
+export interface SettingGroup { key: string; title: string; desc: string; icon: LucideIcon; items: SettingItem[]; admin?: boolean; personal?: boolean }
 
+// Four areas, in the order a new workspace is set up: how mail comes in,
+// how tickets are worked, who works them, and the workspace itself. Your own
+// account lives in the menu under your name (personal: not on the hub).
 export const GROUPS: SettingGroup[] = [
   {
-    key: 'team', title: 'Team', desc: 'Agents, roles and your organisation', icon: UsersRound, admin: true,
-    items: [
-      {
-        key: 'agents', title: 'Agents', icon: UsersRound, keywords: 'users team people invite roles permissions access admin viewer deactivate members staff',
-        desc: 'Invite people, set their role and the modules they can open',
-        about: 'Everyone who signs in to this workdesk. Invite by email; each person gets a role (admin, agent or viewer) and access to the modules you pick. Two-factor sign-in is required for everyone.',
-        help: { title: 'Roles at a glance', points: [<><b>Owner</b>: you. Everything, including other admins.</>, <><b>Admin</b>: agents, mailboxes, rules and every module.</>, <><b>Agent</b>: works in the modules you pick; no workspace settings.</>, <><b>Viewer</b>: read-only in the modules you pick — clients, auditors.</>, <>Deactivate someone who leaves: sign-in stops at once and their history stays.</>] },
-        element: () => <AgentsList />,
-      },
-      {
-        key: 'teams', title: 'Teams', icon: UsersRound, keywords: 'agent groups l1 l2 soc devops queue round robin members lead cover availability',
-        desc: 'Groups of agents, what they cover and who leads them',
-        about: 'A team covers clients or groups. Members are told about new tickets there, replies on unowned tickets go to them, and rules can share tickets among those who are available.',
-        help: { title: 'Setting up teams', points: [<>One team per kind of work: L1 support, SOC, DevOps.</>, <>Cover a whole client or only some groups inside it.</>, <>Use the rule action <b>Share among a team</b> to hand out tickets in turn; away members are skipped.</>, <>People can be on several teams.</>] },
-        element: () => <TeamsList />,
-      },
-      {
-        key: 'audit-log', title: 'Audit log', icon: ScrollText, keywords: 'audit trail history who changed deleted security compliance sign-ins login ip export csv',
-        desc: 'Who did what and when, across the whole workspace',
-        about: 'Every recorded change: sign-ins, people and access, tickets, settings, rules, boards and pages, with who did it, when and from which IP address. Filter it, open the item, or export it as CSV. Private journal pages stay private.',
-        element: () => <AuditLog />,
-      },
-      {
-        key: 'data-export', title: 'Data export', icon: Archive, keywords: 'export download backup zip json csv markdown all data leave migrate gdpr portability copy',
-        desc: 'Download a copy of everything in the workspace',
-        about: 'One zip with every ticket and email, contact, board, page, drawing, setting and the activity log, as JSON, CSV and Markdown, with files if you want them. Made in the background, kept for a week; only the owner can start and download one.',
-        element: () => <DataExport />,
-      },
-      {
-        key: 'organisation', title: 'Organisation', icon: Building2, keywords: 'company name logo brand primary mailbox system email invitations sender from name modules canvas journal clipper features date format locale time zone timezone numbers',
-        desc: 'Company name, primary mailbox and workspace features',
-        element: () => <OrganisationSection />,
-      },
-    ],
-  },
-  {
-    key: 'channels', title: 'Tickets', desc: 'Mailboxes, clients and groups', icon: Mail, admin: true,
+    key: 'channels', title: 'Channels', desc: 'Where tickets come from and what customers receive', icon: Mail, admin: true,
     items: [
       {
         key: 'mailboxes', help: { title: 'Connecting Gmail', points: [<>Turn on 2-Step Verification for the Google account.</>, <>Google Account → Security → App passwords → create one named “workdesk”.</>, <>Paste the 16-letter password here. Mail stays in Gmail; workdesk keeps a copy for search.</>, <>Each mailbox feeds a default client. Change it any time; untransferred tickets move along.</>] }, title: 'Mailboxes', icon: Mail, keywords: 'gmail imap smtp app password sla signature sync email account',
@@ -101,6 +71,11 @@ export const GROUPS: SettingGroup[] = [
         help: { title: 'Good automatic emails', points: [<>Keep them short: say you received it, give the ticket number, set expectations.</>, <>Give a client’s mailbox its own wording when they expect their name or terms.</>, <>Bounced addresses, spam and automated mail never get these emails.</>, <>They do not stop the SLA clock: only a real reply counts.</>] },
         element: () => <NoticesList />,
       },
+    ],
+  },
+  {
+    key: 'workflow', title: 'Ticket workflow', desc: 'How tickets are sorted, tracked, timed and answered', icon: Workflow, admin: true,
+    items: [
       {
         key: 'projects', help: { title: 'How routing works', points: [<>A new mail becomes a ticket in its mailbox's default client.</>, <>Rules can move it into a group (or another client) as it arrives.</>, <>Anything no rule matched stays “Ungrouped”: sort those by hand or add a rule.</>, <>Boards are separate. Any ticket can still become a board issue from its page.</>] }, title: 'Clients & groups', icon: FolderKanban, keywords: 'client project group queue routing github security team',
         desc: 'Where tickets live: clients, and groups inside each one',
@@ -121,11 +96,6 @@ export const GROUPS: SettingGroup[] = [
         help: { title: 'Good fields', points: [<>Prefer dropdowns: they filter and report cleanly; free text does not.</>, <>Mark a field <b>Required when resolving</b> when a ticket is not done without it.</>, <>Limit a field to some clients when only one needs it.</>, <>Renaming a choice keeps it on tickets; removing one clears it.</>, <>Archive a field you no longer use: its values stay and it can come back.</>] },
         element: () => <FieldsList />,
       },
-    ],
-  },
-  {
-    key: 'workflows', title: 'Workflows', desc: 'Automate triage and reply faster', icon: Workflow, admin: true,
-    items: [
       {
         key: 'rules', help: { title: 'Writing good rules', points: [<>Order matters: rules run top to bottom. Put specific rules above broad ones.</>, <>Tick “Stop” on routing rules so a later, broader rule cannot override them.</>, <>Use “contains any of” with commas: github.com, gitlab.com.</>, <>Click Preview before saving to see which tickets match.</>, <>Scheduled rules act once per ticket, and again only after the ticket stopped matching.</>, <>Check the preview of a scheduled rule that emails customers: it acts on every match within 5 minutes.</>] }, title: 'Automation rules', icon: Workflow, keywords: 'automation filter triage priority status tag condition action trigger update scheduled time reminder escalate chase close',
         desc: 'On new email, on ticket updates and on a schedule',
@@ -150,37 +120,59 @@ export const GROUPS: SettingGroup[] = [
         about: 'Pick a template from the reply box in any conversation. Variables are filled from the ticket and contact.',
         element: () => <TemplatesSection />,
       },
-    ],
-  },
-  {
-    key: 'shortcuts', title: 'Quick actions', desc: 'Several ticket changes in one click', icon: Wand2,
-    items: [
       {
-        key: 'scenarios', title: 'Scenarios', icon: Wand2, keywords: 'scenario macro one click bulk actions escalate close shortcut',
+        key: 'scenarios', admin: false, title: 'Scenarios', icon: Wand2, keywords: 'scenario macro one click bulk actions escalate close shortcut',
         desc: 'Several ticket changes in one click',
         about: 'A scenario sets status, priority, group, agent, fields and tags, adds a note or notifies people, all in one click from a ticket or from the ticket list. Admins share scenarios with everyone; anyone can keep their own.',
         help: { title: 'Good scenarios', points: [<>Name it for the situation: “Escalate to L2”, not “Priority urgent + team”.</>, <>Use “Assign to: Me” so a shared scenario works for whoever runs it.</>, <>Placeholders like {'{{requester.first_name}}'} work in notes.</>, <>Select tickets in the list to run a scenario on all of them.</>] },
         element: () => <ScenariosList />,
       },
-    ],
-  },
-  {
-    key: 'organize', title: 'Organise', desc: 'Labels and per-board setup', icon: Tags, admin: true,
-    items: [
       {
         key: 'tags', help: { title: 'Tags vs groups', points: [<>A ticket lives in one group; it can carry many tags.</>, <>Use groups for where work belongs (GitHub, Security) and tags for cross-cutting labels (invoice, follow-up).</>, <>Tags are shared with issues, pages, boards and contacts.</>] }, title: 'Tags', icon: Tags, keywords: 'labels colors categories',
         desc: 'Shared tags for tickets, tasks, pages, boards and contacts',
         element: () => <TagsSection />,
       },
+    ],
+  },
+  {
+    key: 'team', title: 'Team', desc: 'Who works here, in which teams, and what they did', icon: UsersRound, admin: true,
+    items: [
       {
-        key: 'boards', title: 'Board settings', icon: KanbanSquare, keywords: 'columns wip sprint workflow project',
-        desc: 'Columns, WIP limits and sprints live on each board', href: '/boards',
+        key: 'agents', title: 'Agents', icon: UsersRound, keywords: 'users team people invite roles permissions access admin viewer deactivate members staff',
+        desc: 'Invite people, set their role and the modules they can open',
+        about: 'Everyone who signs in to this workdesk. Invite by email; each person gets a role (admin, agent or viewer) and access to the modules you pick. Two-factor sign-in is required for everyone.',
+        help: { title: 'Roles at a glance', points: [<><b>Owner</b>: you. Everything, including other admins.</>, <><b>Admin</b>: agents, mailboxes, rules and every module.</>, <><b>Agent</b>: works in the modules you pick; no workspace settings.</>, <><b>Viewer</b>: read-only in the modules you pick — clients, auditors.</>, <>Deactivate someone who leaves: sign-in stops at once and their history stays.</>] },
+        element: () => <AgentsList />,
+      },
+      {
+        key: 'teams', title: 'Teams', icon: UsersRound, keywords: 'agent groups l1 l2 soc devops queue round robin members lead cover availability',
+        desc: 'Groups of agents, what they cover and who leads them',
+        about: 'A team covers clients or groups. Members are told about new tickets there, replies on unowned tickets go to them, and rules can share tickets among those who are available.',
+        help: { title: 'Setting up teams', points: [<>One team per kind of work: L1 support, SOC, DevOps.</>, <>Cover a whole client or only some groups inside it.</>, <>Use the rule action <b>Share among a team</b> to hand out tickets in turn; away members are skipped.</>, <>People can be on several teams.</>] },
+        element: () => <TeamsList />,
+      },
+      {
+        key: 'audit-log', title: 'Audit log', icon: ScrollText, keywords: 'audit trail history who changed deleted security compliance sign-ins login ip export csv',
+        desc: 'Who did what and when, across the whole workspace',
+        about: 'Every recorded change: sign-ins, people and access, tickets, settings, rules, boards and pages, with who did it, when and from which IP address. Filter it, open the item, or export it as CSV. Private journal pages stay private.',
+        element: () => <AuditLog />,
       },
     ],
   },
   {
-    key: 'integrations', title: 'Integrations', desc: 'Connect workdesk to your browser and calendar', icon: Rss, admin: true,
+    key: 'workspace', title: 'Workspace', desc: 'Company details, extras and your data', icon: Building2, admin: true,
     items: [
+      {
+        key: 'organisation', title: 'Organisation', icon: Building2, keywords: 'company name logo brand primary mailbox system email invitations sender from name modules canvas journal clipper features date format locale time zone timezone numbers',
+        desc: 'Company name, primary mailbox and workspace features',
+        element: () => <OrganisationSection />,
+      },
+      {
+        key: 'data-export', title: 'Data export', icon: Archive, keywords: 'export download backup zip json csv markdown all data leave migrate gdpr portability copy',
+        desc: 'Download a copy of everything in the workspace',
+        about: 'One zip with every ticket and email, contact, board, page, drawing, setting and the activity log, as JSON, CSV and Markdown, with files if you want them. Made in the background, kept for a week; only the owner can start and download one.',
+        element: () => <DataExport />,
+      },
       {
         key: 'calendar-feed', help: { title: 'Subscribing', points: [<>Create the link and copy it once; it is not shown again.</>, <>Google Calendar → Other calendars → From URL → paste.</>, <>Google refreshes subscribed calendars every few hours.</>, <>Anyone with the link can read the schedule: turn it off or make a new one if it leaks.</>] }, title: 'Calendar feed', icon: CalendarClock, keywords: 'ics google calendar due dates tasks subscribe url',
         desc: 'Subscribe to task due dates in Google Calendar',
@@ -192,10 +184,19 @@ export const GROUPS: SettingGroup[] = [
         desc: 'Save any web page and selection to Knowledge',
         element: () => <ClipperSection />,
       },
+      {
+        key: 'boards', title: 'Board settings', icon: KanbanSquare, keywords: 'columns wip sprint workflow project',
+        desc: 'Columns, WIP limits and sprints live on each board', href: '/boards',
+      },
+      {
+        key: 'about', admin: false, title: 'About', icon: Info, keywords: 'version backups health system',
+        desc: 'Version, server health and backups',
+        element: () => <AboutSection />,
+      },
     ],
   },
   {
-    key: 'account', title: 'Your account', desc: 'Profile, security, shortcuts and system info', icon: ShieldCheck,
+    key: 'account', title: 'Your account', desc: 'Profile, security and shortcuts', icon: CircleUser, personal: true,
     items: [
       {
         key: 'profile', title: 'Profile', icon: CircleUser, keywords: 'name me my account role access',
@@ -212,11 +213,6 @@ export const GROUPS: SettingGroup[] = [
         desc: 'Every shortcut in one place',
         element: () => <ShortcutsSection />,
       },
-      {
-        key: 'about', title: 'About', icon: Info, keywords: 'version backups health system',
-        desc: 'Version, server health and backups',
-        element: () => <AboutSection />,
-      },
     ],
   },
 ]
@@ -227,9 +223,15 @@ export const ITEMS = GROUPS.flatMap((g) => g.items.map((i) => ({ ...i, group: g 
 // agents and viewers (the API refuses them anyway).
 export function useSettings() {
   const { isAdmin } = useAccess()
-  const groups = GROUPS.filter((g) => isAdmin || !g.admin)
-  const items = ITEMS.filter((i) => isAdmin || !i.group.admin)
-  return { groups, items, find: (key: string | undefined) => items.find((i) => i.key === key) }
+  const items = ITEMS.filter((i) => isAdmin || !(i.admin ?? i.group.admin))
+  const groups = GROUPS
+    .map((g) => ({ ...g, items: g.items.filter((i) => items.some((v) => v.key === i.key)) }))
+    .filter((g) => g.items.length > 0)
+  return {
+    groups, items,
+    hub: groups.filter((g) => !g.personal), // what the hub and its left nav list
+    find: (key: string | undefined) => items.find((i) => i.key === key),
+  }
 }
 export const findItem = (key: string | undefined) => ITEMS.find((i) => i.key === key)
 

@@ -55,10 +55,11 @@ run('teams', async ({ browser, errs, step }) => {
 
     // Away from the sidebar, then back.
     await page.goto(`${BASE}/tickets`)
-    await page.click('button[aria-label="Change availability"]')
+    await page.click('[data-testid=account-menu]')
+    await page.click('[role=menu] button:has-text("Available")')
     await page.click('[role=group][aria-label=Availability] button:has-text("For 1 hour")')
     await until(page, () => fetch('/api/auth/me').then((r) => r.json()).then((j) => j.user.away))
-    await page.click('button[aria-label="Change availability"]')
+    await page.click('[role=menu] button:has-text("Away")')
     await page.waitForSelector('[role=group][aria-label=Availability] >> text=Away until')
     await page.screenshot({ path: path.join(STATE, 'teams-away.png') })
     await page.click('[role=group][aria-label=Availability] button:has-text("Available")')

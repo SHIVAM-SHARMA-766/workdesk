@@ -24,7 +24,7 @@ Work list:
 - [x] P9 Phone conversation shows messages only; system events collapsed
 - [x] P10 Owner shown as its own role (Transfer ownership), not a greyed-out Agent
 - [x] P11 Organisation basics: logo (saved on pick; sidebar, phone header, sign-in page), workspace time zone (report days, created-date filters, audit log, time entries, dates in workspace mail, new business hours), date format (R20), sender name for workspace mail with a live From preview
-- [ ] P12 Settings regrouped: Channels, Ticket workflow, Team, Workspace; personal settings to the avatar menu
+- [x] P12 Settings regrouped in setup order: Channels, Ticket workflow, Team, Workspace (agents see only Scenarios and About; empty areas hide). Your own profile, security, shortcuts, availability and sign out live in the account menu under your name; the collapsed rail opens that menu instead of signing out on one click
 - [x] P13 Insert a knowledge article from the reply box (Insert menu), with articles matching the ticket subject suggested first
 - [x] P14 Contacts made from requesters automatically: every new customer ticket files its requester (company only for business domains); People offers to add earlier requesters in one click; Tickets column and last touch from mail
 - [x] P15 New-install defaults: acknowledgement email on for new workspaces (never for mail sent before the mailbox was connected); teams can “Share new tickets in turn”

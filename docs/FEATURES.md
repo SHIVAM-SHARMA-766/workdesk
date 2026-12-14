@@ -378,7 +378,7 @@ Email is the product; other channels later.
 
 | ID | Feature | Status | Notes |
 |---|---|---|---|
-| AD-01 | Admin console | Done | Settings hub |
+| AD-01 | Admin console | Done | Settings hub in four areas (Channels, Ticket workflow, Team, Workspace); your own settings in the account menu |
 | AD-02 | Agent management | Done | Invite, edit, deactivate, history |
 | AD-03 | Roles | Partial | Owner/Admin/Agent/Viewer; no custom roles |
 | AD-04 | RBAC | Done | One server-side gate |

@@ -11,7 +11,11 @@ export function SettingsLayout() {
   const key = parts[2] || undefined
   // Editors (e.g. /settings/rules/new) get the full width to work in.
   const focus = parts.length > 3
-  const { groups: GROUPS } = useSettings()
+  const { groups, hub } = useSettings()
+  // Your own pages (profile, security…) list only themselves: the admin
+  // areas are noise there.
+  const mine = groups.find((g) => g.personal && g.items.some((i) => i.key === key))
+  const GROUPS = mine ? [mine] : hub
   return (
     <div className="flex min-h-full">
       <aside className={`sticky top-0 hidden ${focus ? '' : 'lg:block'} h-[100dvh] w-72 shrink-0 overflow-y-auto border-r border-zinc-200 bg-white px-3 py-6`}>
@@ -89,7 +93,8 @@ function Card({ item, status }: { item: SettingItem; status?: Status }) {
 export function SettingsHome() {
   const location = useLocation()
   const statuses = useStatuses()
-  const { groups: GROUPS, items: ITEMS, find: findItem } = useSettings()
+  const { hub: GROUPS, groups, items: ITEMS, find: findItem } = useSettings()
+  const personal = groups.filter((g) => g.personal).flatMap((g) => g.items)
   const [q, setQ] = useState('')
   const input = useRef<HTMLInputElement>(null)
   const recent = useMemo(() => recentKeys().map(findItem).filter(Boolean) as SettingItem[], []) // eslint-disable-line react-hooks/exhaustive-deps
@@ -122,7 +127,16 @@ export function SettingsHome() {
   return (
     <div className="mx-auto max-w-6xl px-4 py-5 md:px-8 md:py-8">
       <h1 className="text-xl font-semibold tracking-tight md:text-2xl">Settings</h1>
-      <p className="mt-1 text-sm text-zinc-500">Everything that shapes how workdesk works for you.</p>
+      <p className="mt-1 text-sm text-zinc-500">Everything that shapes how workdesk works for your team.</p>
+      {personal.length > 0 && (
+        <p className="mt-2 flex flex-wrap items-center gap-x-1 text-sm text-zinc-500" data-testid="account-links">
+          Your own:
+          {personal.map((i, n) => (
+            <span key={i.key}><Link to={`/settings/${i.key}`} className="text-brand-700 hover:underline">{i.title.toLowerCase()}</Link>{n < personal.length - 1 ? ',' : ''}</span>
+          ))}
+          <span className="hidden md:inline">· also in the menu under your name</span>
+        </p>
+      )}
 
       <div className="relative mt-5">
         <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
@@ -193,7 +207,8 @@ export function SettingsPage() {
   if (!item || !item.element) return <Navigate to={item?.href ?? '/settings'} replace />
 
   // Neighbours in reading order, for quick stepping through everything.
-  const pages = ITEMS.filter((i) => !i.href)
+  // Your own pages step among themselves, workspace pages among theirs.
+  const pages = ITEMS.filter((i) => !i.href && !!i.group.personal === !!item.group.personal)
   const idx = pages.findIndex((i) => i.key === item.key)
   const prev = pages[idx - 1], next = pages[idx + 1]
   const status = statuses[item.key]
@@ -203,7 +218,9 @@ export function SettingsPage() {
       <nav className="mb-4 flex items-center gap-1 text-sm text-zinc-500" aria-label="Breadcrumb">
         <Link to="/settings" className="flex items-center gap-0.5 hover:text-zinc-900"><ChevronLeft size={15} className="lg:hidden" />Settings</Link>
         <ChevronRight size={14} className="hidden text-zinc-300 lg:block" />
-        <Link to={`/settings#${item.group.key}`} className="hidden hover:text-zinc-900 lg:inline">{item.group.title}</Link>
+        {item.group.personal
+          ? <span className="hidden lg:inline">{item.group.title}</span>
+          : <Link to={`/settings#${item.group.key}`} className="hidden hover:text-zinc-900 lg:inline">{item.group.title}</Link>}
       </nav>
       <header className="mb-6 flex items-start gap-4">
         <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600">
