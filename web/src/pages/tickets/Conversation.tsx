@@ -186,7 +186,7 @@ function MailCard({ m, first, onForward }: { m: Message; first?: boolean; onForw
 
 // Email HTML renders in a sandboxed iframe: no scripts, no access to the app,
 // links open in a new tab. The parent CSP still applies, so remote content stays blocked.
-function MailFrame({ html }: { html: string }) {
+export function MailFrame({ html }: { html: string }) {
   const ref = useRef<HTMLIFrameElement>(null)
   const [height, setHeight] = useState(120)
   const doc = `<!doctype html><html><head><meta charset="utf-8"><base target="_blank"><style>

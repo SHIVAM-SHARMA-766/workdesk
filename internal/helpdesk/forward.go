@@ -127,9 +127,6 @@ func (s *Service) Forward(ctx context.Context, ticketID int64, in ForwardInput) 
 		from = fmt.Sprintf("%s <%s>", src.FromName, src.FromEmail)
 	}
 	var b strings.Builder
-	if words := strings.TrimSpace(in.Body); words != "" {
-		b.WriteString(words + "\n\n")
-	}
 	b.WriteString("---------- Forwarded message ---------\n")
 	fmt.Fprintf(&b, "From: %s\nDate: %s\nSubject: %s\n", from, src.SentAt.UTC().Format("Mon, 2 Jan 2006 at 15:04 MST"), src.Subject)
 	if len(src.To) > 0 {
@@ -146,7 +143,7 @@ func (s *Service) Forward(ctx context.Context, ticketID int64, in ForwardInput) 
 	if len([]rune(subj)) > 300 {
 		return nil, badRequest("The subject is too long.")
 	}
-	sm, err := s.send(ctx, outgoing{mb: mb, to: to, cc: cc, bcc: bcc, subject: subj, body: b.String(),
+	sm, err := s.send(ctx, outgoing{mb: mb, to: to, cc: cc, bcc: bcc, subject: subj, body: in.Body, markdown: true, tail: b.String(),
 		attachmentIDs: in.AttachmentIDs, files: files})
 	if err != nil {
 		return nil, err

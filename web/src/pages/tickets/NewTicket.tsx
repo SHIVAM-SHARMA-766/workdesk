@@ -5,7 +5,9 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { FormError } from '../../auth/AuthLayout'
 import { get, patch, post, upload } from '../../lib/api'
 import { bytes } from '../../lib/format'
-import type { Mailbox, Upload } from '../../lib/types'
+import type { Mailbox, Ticket, Upload } from '../../lib/types'
+import { renderTemplate } from '../../lib/templateVars'
+import { MailEditor } from '../../components/MailEditor'
 import { PRIORITIES, PRIORITY_DOT, PRIORITY_LABEL, useGroups, useProjectCounts, useSingleProject } from './shared'
 
 const split = (s: string) => s.split(/[,;\n]+/).map((x) => x.trim()).filter(Boolean)
@@ -40,7 +42,7 @@ export function NewTicket() {
   useEffect(() => { toRef.current?.focus() }, [])
 
   const addFiles = useMutation({
-    mutationFn: async (list: FileList) => {
+    mutationFn: async (list: FileList | File[]) => {
       const out: Upload[] = []
       for (const f of Array.from(list)) out.push(await upload<Upload>('/api/uploads', f))
       return out
@@ -88,9 +90,14 @@ export function NewTicket() {
             <Row label="Cc"><input className="input py-1.5" value={cc} onChange={(e) => setCc(e.target.value)} /></Row>
             <Row label="Bcc"><input className="input py-1.5" value={bcc} onChange={(e) => setBcc(e.target.value)} placeholder="Copied without the others seeing" aria-label="Bcc" /></Row>
             <Row label="Subject"><input className="input py-1.5" required maxLength={300} value={subject} onChange={(e) => setSubject(e.target.value)} /></Row>
-            <textarea className="input min-h-72 resize-y" required placeholder="Write your email…  (Ctrl+Enter to send)" value={body}
-              onChange={(e) => setBody(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); e.currentTarget.form?.requestSubmit() } }} />
+            <div className="overflow-hidden rounded-lg border border-zinc-200 bg-white focus-within:border-brand-400 focus-within:ring-2 focus-within:ring-brand-100">
+              <MailEditor ariaLabel="Message" minRows="min-h-72" placeholder="Write your email…  (Ctrl+Enter to send)" value={body} onChange={setBody}
+                mailboxId={mailbox === '' ? undefined : mailbox} suggestFor={subject}
+                fillTemplate={(b) => { const first = split(to)[0] ?? ''; const m = /^(.*?)\s*<([^>]+)>$/.exec(first)
+                  return renderTemplate(b, { requester_name: m ? m[1].replace(/"/g, '') : '', requester_email: m ? m[2] : first, subject, mailbox_email: enabled.find((x) => x.id === mailbox)?.email ?? '' } as Ticket) }}
+                onPasteFiles={(f) => addFiles.mutate(f)}
+                onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); e.currentTarget.form?.requestSubmit() } }} />
+            </div>
             {files.length > 0 && (
               <div className="flex flex-wrap gap-2">
                 {files.map((f) => (

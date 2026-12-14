@@ -115,6 +115,8 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 	r("DELETE /api/saved-views/{id}", h.deleteView)
 	r("GET /api/saved-views/{id}", h.getSavedView)
 
+	r("POST /api/tickets/mail-preview", h.mailPreview)
+
 	r("GET /api/reply-templates", h.listTemplates)
 	r("POST /api/reply-templates", h.saveTemplate)
 	r("PATCH /api/reply-templates/{id}", h.saveTemplate)
@@ -353,6 +355,30 @@ func (h *Handler) updateTicket(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.JSON(w, http.StatusOK, t)
+}
+
+// mailPreview shows an email as the customer will get it: the agent's words
+// rendered, and the mailbox signature.
+func (h *Handler) mailPreview(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Body      string `json:"body"`
+		MailboxID int64  `json:"mailbox_id"`
+	}
+	if err := httpx.DecodeLimit(w, r, &in, 1<<20); err != nil {
+		fail(w, r, err)
+		return
+	}
+	sig := ""
+	if in.MailboxID > 0 {
+		mb, err := h.Svc.Mailbox(r.Context(), in.MailboxID)
+		if err != nil {
+			fail(w, r, err)
+			return
+		}
+		sig = mb.Signature
+	}
+	text, html := mailParts(in.Body, true, "", sig)
+	httpx.JSON(w, http.StatusOK, map[string]string{"text": text, "html": html})
 }
 
 func (h *Handler) reply(w http.ResponseWriter, r *http.Request) {

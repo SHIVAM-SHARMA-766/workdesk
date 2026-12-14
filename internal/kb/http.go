@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 
@@ -22,6 +23,7 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 	r("GET /api/kb/spaces/{id}/tree", h.tree)
 	r("GET /api/kb/templates", h.templates)
 	r("POST /api/kb/pages", h.createPage)
+	r("GET /api/kb/articles", h.articles)
 	r("GET /api/kb/pages/{id}", h.page)
 	r("GET /api/kb/pages/by-title", h.byTitle)
 	r("PATCH /api/kb/pages/{id}", h.updatePage)
@@ -135,6 +137,19 @@ func (h *Handler) createPage(w http.ResponseWriter, r *http.Request) {
 		p, err := h.Svc.CreatePage(r.Context(), in)
 		reply(w, r, http.StatusCreated, p, err)
 	}
+}
+
+func (h *Handler) articles(w http.ResponseWriter, r *http.Request) {
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	if len(q) > 300 {
+		q = q[:300]
+	}
+	items, err := h.Svc.Articles(r.Context(), q, r.URL.Query().Get("suggest") == "1", 8)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
 func (h *Handler) page(w http.ResponseWriter, r *http.Request) {

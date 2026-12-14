@@ -25,7 +25,7 @@ Work list:
 - [x] P10 Owner shown as its own role (Transfer ownership), not a greyed-out Agent
 - [ ] P11 Organisation basics: logo, timezone, date format, system mail From
 - [ ] P12 Settings regrouped: Channels, Ticket workflow, Team, Workspace; personal settings to the avatar menu
-- [ ] P13 Insert KB article from the composer; related articles on the ticket
+- [x] P13 Insert a knowledge article from the reply box (Insert menu), with articles matching the ticket subject suggested first
 - [x] P14 Contacts made from requesters automatically: every new customer ticket files its requester (company only for business domains); People offers to add earlier requesters in one click; Tickets column and last touch from mail
 - [x] P15 New-install defaults: acknowledgement email on for new workspaces (never for mail sent before the mailbox was connected); teams can “Share new tickets in turn”
 
@@ -51,7 +51,7 @@ A fresh reviewer went through every screenshot again. Fixed:
 - [x] R15 Phone: Reports tabs fade at the edge; SLA tables fit; long agent names truncate
 
 Open (next passes, one at a time):
-- [ ] R16 Rich reply editor (formatting, links, pasted images) and a searchable template/article picker in the composer (with P13)
+- [x] R16 Reply editor: toolbar and keys (bold, italic, link, lists, quote, code), lists continue on Enter, pasted images attach, Preview rendered by the server with the signature; one searchable Insert menu for templates and articles; same editor on New ticket
 - [ ] R17 Knowledge base reads as a personal wiki: help-centre basics (categories, published state) or rename
 - [ ] R18 Ticket list density: compact rows, properties on hover, full subjects
 - [ ] R19 One page header and one form footer (sticky, actions right) on every create/edit page

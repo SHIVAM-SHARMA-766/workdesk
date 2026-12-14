@@ -3,6 +3,8 @@ package kb
 import (
 	"context"
 	"fmt"
+	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -31,4 +33,60 @@ func (s *Service) Search(ctx context.Context, q string, limit int) ([]search.Res
 		res.Snippet = search.Snippet(res.Snippet, q, 140)
 		return res, err
 	})
+}
+
+// Article is a knowledge page offered in the reply box.
+type Article struct {
+	ID        int64     `json:"id"`
+	Title     string    `json:"title"`
+	Space     string    `json:"space"`
+	Snippet   string    `json:"snippet"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// stopWords are left out of a ticket subject when suggesting articles.
+var stopWords = map[string]bool{"the": true, "and": true, "for": true, "with": true, "your": true, "you": true, "our": true, "are": true,
+	"was": true, "not": true, "can": true, "how": true, "what": true, "this": true, "that": true, "from": true, "have": true, "has": true,
+	"fwd": true, "fw": true, "re": true, "please": true, "help": true, "issue": true, "problem": true, "about": true, "into": true}
+
+// Articles lists pages from shared spaces (never the journal or clippings) for
+// the reply box: matching q, or with suggest, sharing any word with it (a
+// ticket subject); recently edited ones when q is empty.
+func (s *Service) Articles(ctx context.Context, q string, suggest bool, limit int) ([]Article, error) {
+	scope, _ := spaceScope(ctx)
+	tq := search.PrefixQuery(q)
+	if suggest {
+		var words []string
+		for _, w := range strings.Fields(strings.ToLower(tq)) {
+			w = strings.TrimSuffix(w, ":*")
+			if len([]rune(w)) >= 3 && !stopWords[w] && w != "&" {
+				words = append(words, w+":*")
+			}
+		}
+		if len(words) == 0 {
+			return []Article{}, nil
+		}
+		tq = strings.Join(words, " | ")
+	}
+	where, rank := "true", "0::real"
+	if tq != "" {
+		where, rank = "p.search @@ to_tsquery('simple', $3)", "ts_rank(p.search, to_tsquery('simple', $3))"
+	}
+	rows, err := s.DB.Query(ctx, `SELECT p.id, p.title, sp.name, left(p.body, 20000), p.updated_at
+		FROM pages p JOIN spaces sp ON sp.id = p.space_id
+		WHERE sp.kind = 'normal' AND p.owner_id IS NULL AND ($1::bigint[] IS NULL OR sp.id = ANY($1)) AND ($3 = '' OR `+where+`)
+		ORDER BY `+rank+` DESC, p.updated_at DESC LIMIT $2`, scope, limit, tq)
+	if err != nil {
+		return nil, err
+	}
+	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Article, error) {
+		var a Article
+		err := r.Scan(&a.ID, &a.Title, &a.Space, &a.Snippet, &a.UpdatedAt)
+		a.Snippet = search.Snippet(a.Snippet, q, 120)
+		return a, err
+	})
+	if out == nil {
+		out = []Article{}
+	}
+	return out, err
 }

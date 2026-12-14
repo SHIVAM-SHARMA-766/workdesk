@@ -7,9 +7,10 @@ import { ApiError, get, patch, post, upload } from '../../lib/api'
 import { useAccess } from '../../lib/access'
 import { ago, bytes, fullTime } from '../../lib/format'
 import { renderTemplate } from '../../lib/templateVars'
-import type { BouncedAddress, Message, Present, ReplyTemplate, Ticket, Upload } from '../../lib/types'
+import type { BouncedAddress, Message, Present, Ticket, Upload } from '../../lib/types'
 import { BouncedWarning } from './Bounced'
 import { decodeMentions, MentionTextarea } from '../../components/Mentions'
+import { MailEditor } from '../../components/MailEditor'
 
 export type ComposeMode = 'reply' | 'note' | 'forward'
 
@@ -104,7 +105,7 @@ export function Composer({ ticket, messages = [], others = [], forwardOf, bounce
   }, [id, mode, body, cc, files, bcc, to, subject, forward, source?.id, attach, seen])
 
   const addFiles = useMutation({
-    mutationFn: async (list: FileList) => {
+    mutationFn: async (list: FileList | File[]) => {
       const out: Upload[] = []
       for (const f of Array.from(list)) out.push(await upload<Upload>('/api/uploads', f))
       return out
@@ -129,7 +130,6 @@ export function Composer({ ticket, messages = [], others = [], forwardOf, bounce
   const reply = mode === 'reply'
   const collided = reply && newer.length > 0
   const confirmedNew = collided && ackNew === newestId
-  const templates = useQuery({ queryKey: ['reply-templates'], queryFn: () => get<{ items: ReplyTemplate[] }>('/api/reply-templates') })
   const send = useMutation({
     mutationFn: async (andResolve: boolean) => {
       const ccs = showCc ? split(cc) : []
@@ -156,13 +156,6 @@ export function Composer({ ticket, messages = [], others = [], forwardOf, bounce
     },
   })
   const discard = () => { clearDraft(id); setSeen(newestId); setAckNew(0); setBody(''); setCc(''); setBcc(''); setTo(''); setFiles([]); setSubject(defaultSubject); onClose() }
-  const insertTemplate = (tid: string) => {
-    const tpl = templates.data?.items.find((x) => String(x.id) === tid)
-    if (!tpl) return
-    const text = renderTemplate(tpl.body, ticket)
-    setBody((b) => (b.trim() ? `${b.trimEnd()}\n\n${text}` : text))
-    ref.current?.focus()
-  }
   const badTo = forward && split(to).some((x) => !isEmail(x))
   const canSend = (forward ? split(to).length > 0 && !badTo && !!source : !!body.trim()) && !send.isPending && !addFiles.isPending
   // The first press with a flagged recipient only arms "Send anyway".
@@ -174,7 +167,6 @@ export function Composer({ ticket, messages = [], others = [], forwardOf, bounce
   const bouncedError = send.error instanceof ApiError && (send.error.code === 'bounced_recipient' || send.error.code === 'ticket_changed')
   const anyway = confirmed || confirmedNew
   const writers = others.filter((p) => p.state !== 'viewing')
-  const hasTemplates = (templates.data?.items.length ?? 0) > 0
 
   return (
     <section aria-label={note ? 'Add a note' : forward ? 'Forward' : 'Reply'}
@@ -247,11 +239,18 @@ export function Composer({ ticket, messages = [], others = [], forwardOf, bounce
         </div>
       )}
 
-      <MentionTextarea ref={ref} aria-label={note ? 'Note' : forward ? 'Message above the forward' : 'Reply'} mentions={note}
-        className={`block min-h-36 w-full resize-y border-0 bg-transparent px-4 py-3 text-sm outline-none placeholder:text-zinc-400`}
-        placeholder={note ? 'Only your team can see notes. Type @ to mention someone. Ctrl+Enter to add.' : forward ? 'Add a message above the forwarded email (optional). Ctrl+Enter to forward.' : 'Write your reply. Ctrl+Enter to send, Ctrl+Shift+Enter to send and resolve.'}
-        value={body} onChange={setBody}
-        onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && canSend) { e.preventDefault(); trySend(e.shiftKey && !forward) } }} />
+      {note
+        ? <MentionTextarea ref={ref} aria-label="Note" mentions
+          className="block min-h-36 w-full resize-y border-0 bg-transparent px-4 py-3 text-sm outline-none placeholder:text-zinc-400"
+          placeholder="Only your team can see notes. Type @ to mention someone. Ctrl+Enter to add."
+          value={body} onChange={setBody}
+          onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && canSend) { e.preventDefault(); trySend(e.shiftKey) } }} />
+        : <MailEditor ref={ref} ariaLabel={forward ? 'Message above the forward' : 'Reply'} mailboxId={ticket.mailbox_id}
+          placeholder={forward ? 'Add a message above the forwarded email (optional). Ctrl+Enter to forward.' : 'Write your reply. Ctrl+Enter to send, Ctrl+Shift+Enter to send and resolve.'}
+          value={decodeMentions(body).text} onChange={setBody}
+          fillTemplate={(b) => renderTemplate(b, ticket)} suggestFor={ticket.subject}
+          onPasteFiles={(f) => addFiles.mutate(f)}
+          onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && canSend) { e.preventDefault(); trySend(e.shiftKey && !forward) } }} />}
 
       {forward && source && (
         <div className="mx-4 mb-3 rounded-lg border border-violet-200 bg-violet-50/50 px-3 py-2 text-xs" aria-label="Forwarded email">
@@ -302,12 +301,6 @@ export function Composer({ ticket, messages = [], others = [], forwardOf, bounce
             <button className="btn-ghost py-1.5" onClick={() => fileRef.current?.click()} disabled={addFiles.isPending} title="Attach files (max 20 MB total)">
               <Paperclip size={14} />{addFiles.isPending ? 'Uploading…' : 'Attach'}
             </button>
-            {hasTemplates && (
-              <select className="input w-auto py-1.5 text-xs" value="" onChange={(e) => insertTemplate(e.target.value)} aria-label="Insert template">
-                <option value="">Insert template…</option>
-                {templates.data?.items.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
-              </select>
-            )}
             {!forward && <select className="input w-auto py-1.5 text-xs" value={followUp} onChange={(e) => setFollowUp(Number(e.target.value))} aria-label="Follow up"
               title="Reopens the ticket if they have not answered by then">
               <option value={0}>No follow-up</option>

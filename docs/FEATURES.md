@@ -89,12 +89,12 @@ Agreed with the owner on 2026-12-09: these stay out until the core is complete.
 | TC-02 | Private notes | Done | With author |
 | TC-03 | Email threading | Done | Message-ID / In-Reply-To |
 | TC-04 | Reply history | Done |  |
-| TC-05 | Rich-text editor | Partial | Plain text with attachments; no rich formatting |
+| TC-05 | Rich-text editor | Done | Toolbar and keys (bold, italic, links, lists, quotes, code), pasted images attach, preview as sent with signature; HTML + plain-text email |
 | TC-06 | Attachments | Done |  |
 | TC-07 | Inline images | Done | Shown in received mail; not insertable in replies |
 | TC-08 | CC | Done |  |
 | TC-09 | BCC | Done | On replies, forwards and new emails; envelope only, kept on the message for the team |
-| TC-10 | Reply templates | Done | With variables |
+| TC-10 | Reply templates | Done | With variables; own editor page, starter templates; searchable Insert menu in the reply box |
 | TC-11 | Canned responses | Partial | Same as templates; no folders |
 | TC-12 | Signature | Partial | Per mailbox, not per agent |
 | TC-13 | Forward | Done | Any email of the ticket (card button, toolbar or f), with its attachments; not a reply (status/SLA untouched); the answer threads back as “Forward answer” |
@@ -259,7 +259,7 @@ Every customer who writes in is filed as a contact (with a company for business 
 | KB-11 | Approval | Later |  |
 | KB-12 | Publish/unpublish | Partial | Share links |
 | KB-13 | Multilingual | Later |  |
-| KB-14 | Suggested articles | Later |  |
+| KB-14 | Suggested articles | Done | Reply box suggests articles matching the ticket subject; insert in one click |
 | KB-15 | Customer portal | Later |  |
 | KB-16 | Portal branding | Later |  |
 | KB-17 | Portal registration | Later |  |

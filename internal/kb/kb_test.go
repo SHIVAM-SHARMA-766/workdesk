@@ -132,6 +132,23 @@ func TestKB(t *testing.T) {
 	if !strings.Contains(rb.Body, "# Restart API") || !strings.Contains(rb.Body, "2026-12-08") {
 		t.Fatalf("template: %s", rb.Body)
 	}
+	// Reply-box articles: shared spaces only (never the journal), by words or
+	// suggested from a ticket subject.
+	if _, err := svc.CreatePage(ctx, PageInput{SpaceID: &notes, Title: sp("Reset a password"), Body: sp("Open **Settings** and pick Reset.")}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := svc.Articles(ctx, "reset pass", false, 8); err != nil || len(got) != 1 || got[0].Title != "Reset a password" || strings.Contains(got[0].Snippet, "**") {
+		t.Fatalf("articles by words: %+v %v", got, err)
+	}
+	if got, _ := svc.Articles(ctx, "Re: cannot reset my password please", true, 8); len(got) != 1 {
+		t.Fatalf("suggested: %+v", got)
+	}
+	if got, _ := svc.Articles(ctx, "the and", true, 8); len(got) != 0 {
+		t.Fatalf("stop words suggested: %+v", got)
+	}
+	if got, err := svc.Articles(ctx, "", false, 8); err != nil || len(got) == 0 {
+		t.Fatalf("recent articles: %v", err)
+	}
 	d1, _ := svc.Daily(ctx, "")
 	d2, _ := svc.Daily(ctx, "2026-12-08")
 	if d1.ID != d2.ID || d1.Title != "2026-12-08 Tuesday" || d1.DailyDate == nil {

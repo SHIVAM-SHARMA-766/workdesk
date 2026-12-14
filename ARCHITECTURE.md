@@ -150,6 +150,10 @@ lands a box, migrate by restoring the latest backup there.
 
 ### 4.5 Canvas — see §6.
 
+### Outgoing mail formatting
+- What agents write in replies, forwards and new tickets is Markdown entered through `MailEditor` (toolbar, Ctrl+B/I/K, list continuation, paste images as attachments). `helpdesk/markdown.go` `mailParts` builds both parts: `markdownHTML` (goldmark with hard wraps, strikethrough, linkify; `<` always escaped so nothing typed is dropped as raw HTML; bluemonday allow-list; inline styles for mail clients) and `markdownText` (same words, links as "text (url)"). Text the agent did not write (the forwarded email, the signature, customer notices, rule emails) is verbatim, so a customer cannot plant formatting or links in our mail. `POST /api/tickets/mail-preview` returns the HTML with the mailbox signature for the editor's Preview. The stored `html_body` is what was sent.
+- The editor's Insert menu lists reply templates (filled for the ticket) and knowledge articles from `GET /api/kb/articles` (shared spaces only, never the journal; `suggest=1` ORs the words of the ticket subject minus stop words).
+
 ### 4.6 CRM — Contacts & Companies
 - Contacts, companies, interactions timeline (emails auto-attached by address, notes, calls, meetings).
 - **Recruiting pipeline** (applications, interview rounds, résumé upload, question bank, offers): removed 2026-12-14 (product is a helpdesk). The tables (`applications`, `interview_rounds`, `questions`, `offers`) stay with their data and are still in data exports; nothing in the app reads them, except that a company still holding old applications cannot be deleted (they would cascade).

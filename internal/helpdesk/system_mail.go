@@ -44,7 +44,7 @@ func (s *Service) SendSystem(ctx context.Context, to, subject, body string) erro
 		return err
 	}
 	from := Address{Name: mb.DisplayName, Email: mb.Email}
-	raw, err := buildMIME(from, rcpt, nil, subject, newMessageID(mb.Email), "", nil, body, s.now(), nil)
+	raw, err := buildMIME(from, rcpt, nil, subject, newMessageID(mb.Email), "", nil, body, textToHTML(body), s.now(), nil)
 	if err != nil {
 		return err
 	}

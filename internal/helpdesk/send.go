@@ -130,21 +130,12 @@ func replySubject(s string) string {
 	return "Re: " + s
 }
 
-func textToHTML(s string) string {
-	var b strings.Builder
-	b.WriteString(`<div style="font-family:Arial,sans-serif;font-size:14px;line-height:1.5">`)
-	for i, para := range strings.Split(strings.ReplaceAll(s, "\r\n", "\n"), "\n\n") {
-		if i > 0 {
-			b.WriteString("<br><br>")
-		}
-		b.WriteString(strings.ReplaceAll(html.EscapeString(para), "\n", "<br>"))
-	}
-	b.WriteString("</div>")
-	return b.String()
-}
+func textToHTML(s string) string { return mailWrap + textBlock(s) + "</div>" }
+
+func htmlEscape(s string) string { return html.EscapeString(s) }
 
 // buildMIME renders a multipart/alternative message with threading headers.
-func buildMIME(from Address, to []Address, cc []Address, subject, msgID, inReplyTo string, refs []string, text string, date time.Time, atts []outAttachment) ([]byte, error) {
+func buildMIME(from Address, to []Address, cc []Address, subject, msgID, inReplyTo string, refs []string, text, htmlBody string, date time.Time, atts []outAttachment) ([]byte, error) {
 	var h gomail.Header
 	h.SetDate(date)
 	h.SetAddressList("From", []*gomail.Address{{Name: from.Name, Address: from.Email}})
@@ -182,7 +173,7 @@ func buildMIME(from Address, to []Address, cc []Address, subject, msgID, inReply
 	if err != nil {
 		return nil, err
 	}
-	for _, p := range []struct{ ct, body string }{{"text/plain", text}, {"text/html", textToHTML(text)}} {
+	for _, p := range []struct{ ct, body string }{{"text/plain", text}, {"text/html", htmlBody}} {
 		var ph gomail.InlineHeader
 		ph.SetContentType(p.ct, map[string]string{"charset": "utf-8"})
 		pw, err := alt.CreatePart(ph)
@@ -217,6 +208,10 @@ type outgoing struct {
 	mb            *Mailbox
 	to, cc, bcc   []Address
 	subject, body string
+	// markdown: body is the agent's own Markdown; else verbatim text.
+	markdown bool
+	// tail is verbatim text after the body (a forwarded email).
+	tail          string
 	inReplyTo     string
 	refs          []string
 	attachmentIDs []int64
@@ -226,6 +221,7 @@ type outgoing struct {
 // sentMail is what was actually delivered, ready to be recorded.
 type sentMail struct {
 	msgID, subject, text string
+	html                 string // the HTML part, as sent
 	to, cc, bcc          []Address
 	inReplyTo            string
 	refs                 []string
@@ -266,10 +262,7 @@ func (s *Service) send(ctx context.Context, o outgoing) (*sentMail, error) {
 	if err != nil {
 		return nil, err
 	}
-	text := strings.TrimSpace(o.body)
-	if sig := strings.TrimSpace(o.mb.Signature); sig != "" {
-		text += "\n\n-- \n" + sig
-	}
+	text, body := mailParts(o.body, o.markdown, o.tail, o.mb.Signature)
 	uploads, err := s.loadUploads(ctx, o.attachmentIDs)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrInvalidPatch, err)
@@ -300,10 +293,10 @@ func (s *Service) send(ctx context.Context, o outgoing) (*sentMail, error) {
 		}
 		atts = append(atts, outAttachment{Name: u.Filename, ContentType: u.ContentType, Data: data})
 	}
-	sm := &sentMail{msgID: newMessageID(o.mb.Email), subject: o.subject, text: text, to: o.to, cc: o.cc, bcc: o.bcc,
+	sm := &sentMail{msgID: newMessageID(o.mb.Email), subject: o.subject, text: text, html: body, to: o.to, cc: o.cc, bcc: o.bcc,
 		inReplyTo: o.inReplyTo, refs: o.refs, uploads: uploads, at: s.now()}
 	from := Address{Name: o.mb.DisplayName, Email: o.mb.Email}
-	raw, err := buildMIME(from, o.to, o.cc, sm.subject, sm.msgID, o.inReplyTo, o.refs, text, sm.at, atts)
+	raw, err := buildMIME(from, o.to, o.cc, sm.subject, sm.msgID, o.inReplyTo, o.refs, text, body, sm.at, atts)
 	if err != nil {
 		return nil, err
 	}
@@ -336,7 +329,7 @@ func recordOutbound(ctx context.Context, tx pgx.Tx, ticketID int64, mb *Mailbox,
 		from_email, from_name, to_addrs, cc_addrs, bcc_addrs, subject, text_body, html_body, sent_at, author_id)
 		VALUES ($1,$2,'out',$3,$4,$5,$6,$7,$8,$9,$15,$10,$11,$12,$13, nullif($14::bigint, 0)) RETURNING id`,
 		ticketID, mb.ID, sm.msgID, sm.inReplyTo, nonNilS(sm.refs), mb.Email, mb.DisplayName, toJ, ccJ, sm.subject,
-		sm.text, textToHTML(sm.text), sm.at, access.User(ctx), bccJ).Scan(&id); err != nil {
+		sm.text, sm.html, sm.at, access.User(ctx), bccJ).Scan(&id); err != nil {
 		return 0, err
 	}
 	for _, u := range sm.uploads {
@@ -421,7 +414,7 @@ func (s *Service) Reply(ctx context.Context, ticketID int64, in ReplyInput) (*Me
 		return nil, err
 	}
 	sm, err := s.send(ctx, outgoing{mb: mb, to: to, cc: cc, bcc: bcc,
-		subject: replySubject(subject), body: in.Body, inReplyTo: lastID, refs: refs, attachmentIDs: in.AttachmentIDs})
+		subject: replySubject(subject), body: in.Body, markdown: true, inReplyTo: lastID, refs: refs, attachmentIDs: in.AttachmentIDs})
 	if err != nil {
 		return nil, err
 	}
@@ -507,7 +500,7 @@ func (s *Service) Compose(ctx context.Context, in ComposeInput) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	sm, err := s.send(ctx, outgoing{mb: mb, to: to, cc: cc, bcc: bcc, subject: subject, body: in.Body, attachmentIDs: in.AttachmentIDs})
+	sm, err := s.send(ctx, outgoing{mb: mb, to: to, cc: cc, bcc: bcc, subject: subject, body: in.Body, markdown: true, attachmentIDs: in.AttachmentIDs})
 	if err != nil {
 		return 0, err
 	}
