@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  AlertCircle, Bookmark, Building2, BookmarkPlus, Check, CheckCircle2, ChevronDown, Download, Filter, Mail, MailOpen, Merge, PanelLeftOpen, Users, RefreshCw, ShieldOff, X, Wand2,
+  AlertCircle, Bookmark, Rows2, Rows4, Building2, BookmarkPlus, Check, CheckCircle2, ChevronDown, Download, Filter, Mail, MailOpen, Merge, PanelLeftOpen, Users, RefreshCw, ShieldOff, X, Wand2,
 } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
@@ -20,6 +20,7 @@ import {
   MovePicker, Popover, PRIORITIES, PRIORITY_DOT, PRIORITY_LABEL, STATUS_DOT, STATUS_LABEL, STATUSES, statusChoices, statusKeyOf, statusLabelOf, useCompanies, useCustomStatuses, useGroups, useProjectCounts,
 } from './shared'
 import { PresenceDots } from './Presence'
+import { usePhone } from '../../lib/media'
 
 
 const CATEGORY_LABEL: Record<string, string> = { '': 'Primary', updates: 'Updates', promotions: 'Promotions', social: 'Social', forums: 'Forums' }
@@ -66,6 +67,12 @@ export function Tickets() {
     for (const [k, v] of Object.entries(patchF)) v ? next.set(k, v) : next.delete(k)
     setParams(next, { replace: true })
   }
+  const phone = usePhone()
+  // Row density, kept per browser. Compact is desktop-only; phones always get cards.
+  const [density, setDensityRaw] = useState(() => localStorage.getItem('wd.tickets.density') === 'compact' ? 'compact' : 'comfortable')
+  const setDensity = (d: string) => { localStorage.setItem('wd.tickets.density', d); setDensityRaw(d) }
+  const compactPref = density === 'compact'
+  const compact = compactPref && !phone
   const [showFilters, setShowFilters] = useState(() => localStorage.getItem('wd.tickets.filters') === '1' && window.matchMedia('(min-width: 1280px)').matches)
   const toggleFilters = () => setShowFilters((v) => { localStorage.setItem('wd.tickets.filters', v ? '0' : '1'); return !v })
   const [selected, setSelected] = useState<Set<number>>(new Set())
@@ -271,6 +278,10 @@ export function Tickets() {
               </select>
             </label>
             <span className="hidden text-xs tabular-nums text-zinc-500 md:inline">{total > tickets.length ? `${tickets.length} of ${total} shown` : ''}</span>
+            <button className="btn-ghost hidden p-2 md:flex" onClick={() => setDensity(compactPref ? 'comfortable' : 'compact')} aria-pressed={compactPref}
+              title={compactPref ? 'Show roomier rows' : 'Show compact rows (one line per ticket)'} aria-label="Compact rows">
+              {compactPref ? <Rows2 size={15} /> : <Rows4 size={15} />}
+            </button>
             <a className="btn-ghost p-2" href={`/api/tickets/export?${apiQuery}`} download title={`Download ${total > 0 ? `these ${total} tickets` : 'these tickets'} as CSV`} aria-label="Download as CSV">
               <Download size={15} />
             </a>
@@ -362,9 +373,9 @@ export function Tickets() {
               </button>
             </div>
           )}
-          <ul className="@container space-y-1.5 p-2 md:p-3" aria-label="Tickets">
+          <ul className={`@container ${compact ? 'border-t border-zinc-200 md:border-t-0' : 'space-y-1.5 p-2 md:p-3'}`} aria-label="Tickets">
             {tickets.map((t, i) => (
-              <TicketRow key={t.id} t={t} index={i} active={cursor === i} selected={selected.has(t.id)} onToggle={() => toggle(t.id)} onOpen={() => open(t.id)}
+              <TicketRow key={t.id} t={t} index={i} active={cursor === i} selected={selected.has(t.id)} compact={compact} onToggle={() => toggle(t.id)} onOpen={() => open(t.id)}
                 groupsByProject={groupsByProject} projects={projects.data?.items ?? []} people={people} meId={me?.id} typeField={typeField} onQuick={(body) => quick.mutate({ id: t.id, body })} />
             ))}
           </ul>
@@ -381,10 +392,12 @@ export function Tickets() {
   )
 }
 
-// One ticket as a Freshdesk-style card: avatar, state badges, subject and
-// timing on the left; priority, group and status editable on the right.
-function TicketRow({ t, index, active, selected, onToggle, onOpen, groupsByProject, projects, people, meId, typeField, onQuick }: {
-  t: Ticket; index: number; active: boolean; selected: boolean; onToggle: () => void; onOpen: () => void
+// One ticket. Comfortable: a card with avatar, badges, a subject that may wrap
+// to two lines, and timing. Compact (desktop): one line per ticket. Properties
+// are editable in place either way; their chevrons and default values
+// ("Normal") only show when the row is hovered or focused.
+function TicketRow({ t, index, active, selected, compact, onToggle, onOpen, groupsByProject, projects, people, meId, typeField, onQuick }: {
+  t: Ticket; index: number; active: boolean; selected: boolean; compact: boolean; onToggle: () => void; onOpen: () => void
   groupsByProject: Map<number, TicketGroup[]>; projects: { project_id: number; name: string; key: string; color: string }[]
   people: Teammate[]; meId?: number; typeField?: TicketField
   onQuick: (body: Record<string, unknown>) => void
@@ -398,6 +411,88 @@ function TicketRow({ t, index, active, selected, onToggle, onOpen, groupsByProje
   const dueTone = (l?: string) => (l === 'overdue' ? 'font-medium text-red-600' : l === 'soon' ? 'font-medium text-amber-600' : '')
   const groupValue = t.group_id ? `g${t.group_id}` : t.project_id ? `p${t.project_id}` : ''
   const stop = (e: React.SyntheticEvent) => e.stopPropagation()
+  const subject = t.subject || '(no subject)'
+  const typeText = typeField ? fieldText(typeField, t.fields?.[String(typeField.id)]) : ''
+
+  const statusSel = (
+    <RowSelect key="status" label={`Status of ticket ${t.id}`} value={t.status === 'snoozed' ? '' : statusKeyOf(t)} onChange={(v) => onQuick({ status: v })}
+      display={t.status_name
+        ? <><span className="h-2 w-2 shrink-0 rounded-full" style={{ background: t.status_color }} /><span className="truncate">{t.status_name}</span></>
+        : <><span className={`h-2 w-2 shrink-0 rounded-full ${STATUS_DOT[t.status]}`} /><span className="truncate">{STATUS_LABEL[t.status]}</span></>}>
+      {t.status === 'snoozed' && <option value="">Snoozed</option>}
+      {statusChoices(customStatuses.data?.items, STATUSES.filter((s) => s !== 'snoozed')).map(([v, l]) => <option key={v} value={v}>{/^s\d+$/.test(v) ? ` ${l}` : l}</option>)}
+    </RowSelect>
+  )
+  const agentSel = (
+    <RowSelect key="agent" label={`Agent of ticket ${t.id}`} value={String(t.assignee_id ?? 0)} onChange={(v) => onQuick({ assignee_id: Number(v) })}
+      display={t.assignee_id
+        ? <><span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-brand-100 text-[8px] font-semibold text-brand-700">{initials(t.assignee_name, '')}</span><span className="truncate">{t.assignee_id === meId ? 'Me' : t.assignee_name}</span></>
+        : <span className="truncate text-zinc-400">Unassigned</span>}>
+      <option value="0">Unassigned</option>
+      {t.assignee_id && !people.some((p) => p.id === t.assignee_id) && <option value={t.assignee_id}>{t.assignee_name}</option>}
+      {people.map((p) => <option key={p.id} value={p.id}>{optionLabel(p, meId)}</option>)}
+    </RowSelect>
+  )
+  const prioritySel = (cls = '') => (
+    <RowSelect key="priority" className={cls} quiet={t.priority === 'normal'} label={`Priority of ticket ${t.id}`} value={t.priority} onChange={(v) => onQuick({ priority: v })}
+      display={<><span className={`h-2 w-2 shrink-0 rounded-full ${PRIORITY_DOT[t.priority]}`} />{PRIORITY_LABEL[t.priority]}</>}>
+      {PRIORITIES.map((p) => <option key={p} value={p}>{PRIORITY_LABEL[p]}</option>)}
+    </RowSelect>
+  )
+  const groupSel = (cls = '') => (
+    <RowSelect key="group" className={cls} label={`Group of ticket ${t.id}`} value={groupValue}
+      onChange={(v) => onQuick(v.startsWith('g') ? { group_id: Number(v.slice(1)) } : { project_id: Number(v.slice(1)), group_id: 0 })}
+      display={<><span className="h-2 w-2 shrink-0 rounded-sm" style={{ background: t.group_color || t.project_color || '#a1a1aa' }} />
+        <span className="truncate">{!t.project_key ? 'No client' : projects.length === 1 ? (t.group_name || 'Ungrouped') : `${t.project_key} / ${t.group_name || 'Ungrouped'}`}</span></>}>
+      {!groupValue && <option value="">No client</option>}
+      {projects.length === 1 ? [
+        <option key="p" value={`p${projects[0].project_id}`}>Ungrouped</option>,
+        ...(groupsByProject.get(projects[0].project_id) ?? []).map((g) => <option key={g.id} value={`g${g.id}`}>{g.name}</option>),
+      ] : projects.map((p) => (
+        <optgroup key={p.project_id} label={p.name}>
+          <option value={`p${p.project_id}`}>{p.name} / Ungrouped</option>
+          {(groupsByProject.get(p.project_id) ?? []).map((g) => <option key={g.id} value={`g${g.id}`}>{p.name} / {g.name}</option>)}
+        </optgroup>
+      ))}
+    </RowSelect>
+  )
+  const badges = (
+    <>
+      {t.unread && t.status !== 'new' && t.message_count > 1 && <Badge cls="bg-violet-100 text-violet-800">They replied</Badge>}
+      {overdue && <Badge cls="bg-red-100 text-red-700">Overdue</Badge>}
+      {t.sla_paused && (t.status === 'pending' || t.status === 'snoozed') && <Badge cls="bg-violet-50 text-violet-700">SLA paused</Badge>}
+      {t.status === 'snoozed' && <Badge cls="bg-violet-100 text-violet-800">Snoozed</Badge>}
+    </>
+  )
+
+  if (compact) {
+    return (
+      <li data-row={index} data-ticket={t.id} onClick={onOpen}
+        className={`group relative flex cursor-pointer items-center gap-2.5 border-b border-zinc-200 py-1 pl-3 pr-2 text-sm ${selected ? 'bg-brand-50' : t.unread ? 'bg-white' : 'bg-zinc-50/60'} hover:bg-zinc-100/70 ${active ? 'z-10 outline-2 -outline-offset-2 outline-brand-400' : ''}`}>
+        {(t.priority === 'high' || t.priority === 'urgent') && <span className={`absolute inset-y-0 left-0 w-1 ${PRIORITY_DOT[t.priority]}`} aria-hidden />}
+        <input type="checkbox" className="h-4 w-4 shrink-0" aria-label={`Select ticket ${t.id}`} checked={selected} onClick={stop} onChange={onToggle} />
+        <span className={`h-2 w-2 shrink-0 rounded-full ${t.unread ? 'bg-brand-500' : ''}`} title={t.unread ? 'Unread' : undefined} aria-label={t.unread ? 'Unread' : undefined} />
+        <span className={`w-28 shrink-0 truncate @3xl:w-40 ${t.unread ? 'font-semibold text-zinc-900' : 'text-zinc-700'}`} title={`${who} <${t.requester_email}>${t.company_name ? ` · ${t.company_name}` : ''}`}>{who}</span>
+        <span className="flex min-w-0 flex-1 items-center gap-1.5">
+          {badges}
+          <span className={`truncate ${t.unread ? 'font-semibold text-zinc-900' : 'text-zinc-800'}`} title={subject}>{subject}</span>
+          {t.message_count > 1 && <span className="shrink-0 rounded bg-zinc-200/70 px-1 text-[10px] text-zinc-600">{t.message_count}</span>}
+          {typeText && <span className="hidden shrink-0 rounded bg-sky-50 px-1 text-[10px] font-medium text-sky-800 @4xl:inline">{typeText}</span>}
+          {t.tags.slice(0, 2).map((g) => <span key={g.id} className="hidden shrink-0 rounded px-1.5 text-[10px] font-medium leading-4 text-white @4xl:inline" style={{ background: g.color }}>{g.name}</span>)}
+          <span className="shrink-0 font-mono text-[11px] text-zinc-400">#{t.id}</span>
+          <PresenceDots others={t.present} />
+        </span>
+        <div className="grid w-60 shrink-0 grid-cols-2 gap-x-1 @5xl:w-[34rem] @5xl:grid-cols-[1fr_1fr_6rem_1.4fr]" onClick={stop}>
+          {statusSel}{agentSel}{prioritySel('hidden @5xl:flex')}{groupSel('hidden @5xl:flex')}
+        </div>
+        <span className={`w-16 shrink-0 text-right text-xs tabular-nums ${res || resp ? dueTone((res?.level === 'overdue' ? res : resp ?? res)?.level) || 'text-zinc-500' : 'text-zinc-500'}`}
+          title={`Updated ${fullTime(t.last_message_at)}${resp ? ` · ${t.first_response ? 'First response' : 'Response'} ${resp.text}` : ''}${res ? ` · Resolution ${res.text}` : ''}`}>
+          {ago(t.last_message_at).replace(' ago', '').replace(/^on /, '')}
+        </span>
+      </li>
+    )
+  }
+
   return (
     <li data-row={index} data-ticket={t.id} onClick={onOpen}
       className={`group relative flex cursor-pointer items-center gap-3 overflow-hidden rounded-lg border bg-white py-2 pl-4 pr-2 transition-shadow hover:shadow-md ${selected ? 'border-brand-300 bg-brand-50/50' : 'border-zinc-200'} ${active ? 'ring-2 ring-brand-400' : ''}`}>
@@ -408,19 +503,18 @@ function TicketRow({ t, index, active, selected, onToggle, onOpen, groupsByProje
       </span>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-1.5 empty:hidden">
-          {t.unread && t.status !== 'new' && t.message_count > 1 && <Badge cls="bg-violet-100 text-violet-800">They replied</Badge>}
-          {overdue && <Badge cls="bg-red-100 text-red-700">Overdue</Badge>}
-          {t.sla_paused && (t.status === 'pending' || t.status === 'snoozed') && <Badge cls="bg-violet-50 text-violet-700">SLA paused</Badge>}
-          {t.status === 'snoozed' && <Badge cls="bg-violet-100 text-violet-800">Snoozed</Badge>}
-          {typeField && fieldText(typeField, t.fields?.[String(typeField.id)]) && <Badge cls="bg-sky-50 text-sky-800">{fieldText(typeField, t.fields[String(typeField.id)])}</Badge>}
+          {badges}
+          {typeText && <Badge cls="bg-sky-50 text-sky-800">{typeText}</Badge>}
           {t.category && <Badge cls="bg-zinc-100 text-zinc-600">{CATEGORY_LABEL[t.category]}</Badge>}
           {t.tags.slice(0, 3).map((g) => <span key={g.id} className="rounded px-1.5 text-[10px] font-medium leading-4 text-white" style={{ background: g.color }}>{g.name}</span>)}
         </div>
-        <p className="mt-0.5 flex min-w-0 items-baseline gap-1.5">
-          <span className={`truncate text-[15px] ${t.unread ? 'font-semibold text-zinc-900' : 'font-medium text-zinc-800'}`}>{t.subject || '(no subject)'}</span>
-          <span className="shrink-0 font-mono text-xs text-zinc-400">#{t.id}</span>
-          {t.message_count > 1 && <span className="shrink-0 rounded bg-zinc-100 px-1 text-[10px] text-zinc-500">{t.message_count}</span>}
-          {t.merged_into_id != null && <span className="shrink-0 rounded bg-sky-50 px-1.5 text-[10px] font-medium text-sky-700">Merged into #{t.merged_into_id}</span>}
+        <p className="mt-0.5 min-w-0 text-[15px] leading-snug">
+          <span className={`line-clamp-2 break-words ${t.unread ? 'font-semibold text-zinc-900' : 'font-medium text-zinc-800'}`} title={subject}>
+            {subject}
+            <span className="ml-1.5 font-mono text-xs font-normal text-zinc-400">#{t.id}</span>
+            {t.message_count > 1 && <span className="ml-1.5 rounded bg-zinc-100 px-1 align-middle text-[10px] font-normal text-zinc-500">{t.message_count}</span>}
+            {t.merged_into_id != null && <span className="ml-1.5 rounded bg-sky-50 px-1.5 align-middle text-[10px] font-medium text-sky-700">Merged into #{t.merged_into_id}</span>}
+          </span>
           <PresenceDots others={t.present} />
         </p>
         <Meta className="mt-0.5 text-xs text-zinc-500">
@@ -437,56 +531,26 @@ function TicketRow({ t, index, active, selected, onToggle, onOpen, groupsByProje
         </Meta>
       </div>
       {/* Properties, editable in place */}
-      <div className="hidden w-44 shrink-0 grid-cols-1 gap-x-1 md:grid @xl:w-72 @xl:grid-cols-2 @4xl:w-[26rem]" onClick={stop}>
-        <RowSelect label={`Priority of ticket ${t.id}`} value={t.priority} onChange={(v) => onQuick({ priority: v })}
-          display={<><span className={`h-2 w-2 shrink-0 rounded-full ${PRIORITY_DOT[t.priority]}`} />{PRIORITY_LABEL[t.priority]}</>}>
-          {PRIORITIES.map((p) => <option key={p} value={p}>{PRIORITY_LABEL[p]}</option>)}
-        </RowSelect>
-        <RowSelect label={`Group of ticket ${t.id}`} value={groupValue}
-          onChange={(v) => onQuick(v.startsWith('g') ? { group_id: Number(v.slice(1)) } : { project_id: Number(v.slice(1)), group_id: 0 })}
-          display={<><span className="h-2 w-2 shrink-0 rounded-sm" style={{ background: t.group_color || t.project_color || '#a1a1aa' }} />
-            <span className="truncate">{!t.project_key ? 'No client' : projects.length === 1 ? (t.group_name || 'Ungrouped') : `${t.project_key} / ${t.group_name || 'Ungrouped'}`}</span></>}>
-          {!groupValue && <option value="">No client</option>}
-          {projects.length === 1 ? [
-            <option key="p" value={`p${projects[0].project_id}`}>Ungrouped</option>,
-            ...(groupsByProject.get(projects[0].project_id) ?? []).map((g) => <option key={g.id} value={`g${g.id}`}>{g.name}</option>),
-          ] : projects.map((p) => (
-            <optgroup key={p.project_id} label={p.name}>
-              <option value={`p${p.project_id}`}>{p.name} / Ungrouped</option>
-              {(groupsByProject.get(p.project_id) ?? []).map((g) => <option key={g.id} value={`g${g.id}`}>{p.name} / {g.name}</option>)}
-            </optgroup>
-          ))}
-        </RowSelect>
-        <RowSelect label={`Status of ticket ${t.id}`} value={t.status === 'snoozed' ? '' : statusKeyOf(t)} onChange={(v) => onQuick({ status: v })}
-          display={t.status_name
-            ? <><span className="h-2 w-2 shrink-0 rounded-full" style={{ background: t.status_color }} /><span className="truncate">{t.status_name}</span></>
-            : <><span className={`h-2 w-2 shrink-0 rounded-full ${STATUS_DOT[t.status]}`} /><span className="truncate">{STATUS_LABEL[t.status]}</span></>}>
-          {t.status === 'snoozed' && <option value="">Snoozed</option>}
-          {statusChoices(customStatuses.data?.items, STATUSES.filter((s) => s !== 'snoozed')).map(([v, l]) => <option key={v} value={v}>{/^s\d+$/.test(v) ? `\u2003${l}` : l}</option>)}
-        </RowSelect>
-        <RowSelect label={`Agent of ticket ${t.id}`} value={String(t.assignee_id ?? 0)} onChange={(v) => onQuick({ assignee_id: Number(v) })}
-          display={t.assignee_id
-            ? <><span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-brand-100 text-[8px] font-semibold text-brand-700">{initials(t.assignee_name, '')}</span><span className="truncate">{t.assignee_id === meId ? 'Me' : t.assignee_name}</span></>
-            : <span className="truncate text-zinc-400">Unassigned</span>}>
-          <option value="0">Unassigned</option>
-          {t.assignee_id && !people.some((p) => p.id === t.assignee_id) && <option value={t.assignee_id}>{t.assignee_name}</option>}
-          {people.map((p) => <option key={p.id} value={p.id}>{optionLabel(p, meId)}</option>)}
-        </RowSelect>
+      <div className="hidden w-40 shrink-0 grid-cols-1 gap-x-1 md:grid @xl:w-64 @xl:grid-cols-2 @4xl:w-80" onClick={stop}>
+        {statusSel}{agentSel}{prioritySel()}{groupSel()}
       </div>
     </li>
   )
 }
 
 function Badge({ cls, children }: { cls: string; children: ReactNode }) {
-  return <span className={`rounded px-1.5 text-[10px] font-semibold uppercase leading-4 tracking-wide ${cls}`}>{children}</span>
+  return <span className={`shrink-0 rounded px-1.5 text-[10px] font-semibold uppercase leading-4 tracking-wide ${cls}`}>{children}</span>
 }
 
-// A compact property control: shows a label, opens a native select.
-function RowSelect({ label, value, onChange, display, children }: { label: string; value: string; onChange: (v: string) => void; display: ReactNode; children: ReactNode }) {
+// A compact property control: shows a label, opens a native select. The chevron
+// (and a "quiet" default value) only show when the row is hovered or focused.
+function RowSelect({ label, value, onChange, display, children, className = '', quiet }: {
+  label: string; value: string; onChange: (v: string) => void; display: ReactNode; children: ReactNode; className?: string; quiet?: boolean
+}) {
   return (
-    <label className="relative flex h-6 min-w-0 cursor-pointer items-center gap-1.5 rounded px-2 text-xs text-zinc-700 hover:bg-zinc-100" title={label}>
-      {display}
-      <ChevronDown size={12} className="ml-auto shrink-0 text-zinc-300 group-hover:text-zinc-500" />
+    <label className={`relative flex h-6 min-w-0 cursor-pointer items-center gap-1.5 rounded px-2 text-xs text-zinc-700 hover:bg-zinc-200/60 focus-within:ring-2 focus-within:ring-brand-400 ${className}`} title={label}>
+      <span className={`flex min-w-0 items-center gap-1.5 ${quiet ? 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100' : ''}`}>{display}</span>
+      <ChevronDown size={12} className="ml-auto shrink-0 text-zinc-400 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100" />
       <select className="absolute inset-0 cursor-pointer opacity-0" aria-label={label} value={value} onChange={(e) => e.target.value && onChange(e.target.value)}>{children}</select>
     </label>
   )

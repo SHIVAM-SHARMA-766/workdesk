@@ -80,6 +80,7 @@ Agreed with the owner on 2026-12-09: these stay out until the core is complete.
 | TM-23 | Source | Partial | Email only, mailbox shown |
 | TM-24 | Related tickets | Partial | Generic links exist; no ‘link ticket’ picker on the ticket page |
 | TM-25 | Parent-child tickets | Later |  |
+| TM-26 | List density | Done | Comfortable cards (subjects wrap to two lines) or compact one-line rows, remembered per browser; properties edited in place, chevrons and a Normal priority shown on hover; phones always get cards |
 
 ## 2. Conversation and communication
 

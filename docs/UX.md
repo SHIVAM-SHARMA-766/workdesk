@@ -53,7 +53,7 @@ A fresh reviewer went through every screenshot again. Fixed:
 Open (next passes, one at a time):
 - [x] R16 Reply editor: toolbar and keys (bold, italic, link, lists, quote, code), lists continue on Enter, pasted images attach, Preview rendered by the server with the signature; one searchable Insert menu for templates and articles; same editor on New ticket
 - [x] R17 Knowledge base as a help centre: front page (search, categories with descriptions, drafts, recent), category pages, Draft/Published (only published offered in replies), helpdesk templates; New article, History, Share link and Move are pages, not popups
-- [ ] R18 Ticket list density: compact rows, properties on hover, full subjects
+- [x] R18 Ticket list density: Compact/Comfortable switch (remembered; 24 rows a screen instead of 10 at 1440 px), subjects wrap to two lines on cards, property chevrons and Normal priority only on hover
 - [ ] R19 One page header and one form footer (sticky, actions right) on every create/edit page
 - [ ] R20 Dates through one formatter in the workspace locale; one styled date picker; no native selects left
 - [ ] R21 Companies as a table like People (contacts, open tickets, last activity)
