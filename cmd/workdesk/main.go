@@ -20,6 +20,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	_ "time/tzdata" // time zones work on hosts without system zone files
 
 	"golang.org/x/term"
 
@@ -226,7 +227,8 @@ func run(ctx context.Context, cfg *config.Config, args []string) error {
 		// Email copies of notifications, from the primary mailbox.
 		go (&notify.Emailer{DB: pool, Mail: hd, PublicURL: cfg.PublicURL, OrgName: (&settings.Store{DB: pool}).OrgName}).Run(ctx)
 		bd := &boards.Service{DB: pool, Tickets: hd, Files: hd.Files}
-		kbs := &kb.Service{DB: pool, Tickets: hd, IssueIDByKey: bd.IssueIDByKey, PublicURL: cfg.PublicURL, Files: hd.Files}
+		kbs := &kb.Service{DB: pool, Tickets: hd, IssueIDByKey: bd.IssueIDByKey, PublicURL: cfg.PublicURL, Files: hd.Files,
+			Loc: (&settings.Store{DB: pool}).Location}
 		cv := &canvas.Service{DB: pool, Files: hd.Files}
 		cr := &crm.Service{DB: pool, Files: hd.Files, Mail: hd, Due: bd, PublicURL: cfg.PublicURL}
 		hd.OnNewTicket = func(ctx context.Context, id int64) {
@@ -239,7 +241,7 @@ func run(ctx context.Context, cfg *config.Config, args []string) error {
 		exp := &export.Service{DB: pool, Files: hd.Files, Dir: filepath.Join(cfg.DataDir, "exports"), Version: server.Version}
 		go exp.Run(ctx)
 		return serve(ctx, cfg, server.Deps{Cfg: cfg, DB: pool, Auth: authSvc, Helpdesk: hd, Runner: runner, Export: exp,
-			Boards: bd, Time: &timetrack.Service{DB: pool, Entities: ents}, Links: &links.Service{DB: pool, Entities: ents},
+			Boards: bd, Time: &timetrack.Service{DB: pool, Entities: ents, Loc: (&settings.Store{DB: pool}).Location}, Links: &links.Service{DB: pool, Entities: ents},
 			KB: kbs, Canvas: cv, CRM: cr,
 			Search: map[string]search.Searcher{"ticket": hd.Search, "issue": bd.Search, "page": kbs.Search, "drawing": cv.Search, "crm": cr.Search},
 			Web:    web.FS()})

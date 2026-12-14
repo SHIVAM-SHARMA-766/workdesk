@@ -131,7 +131,7 @@ The link works once and expires on %s. After choosing a password you will set up
 
 If you were not expecting this invitation, you can ignore this email.
 
-— %s`, a.Name, inviter, org, roleWithArticle(a.Role), link, time.Now().Add(inviteTTL).Format("Mon, 2 Jan 2006"), org)
+— %s`, a.Name, inviter, org, roleWithArticle(a.Role), link, time.Now().Add(inviteTTL).In(h.loc(ctx)).Format("Mon, 2 Jan 2006"), org)
 	if err := h.Mailer.SendSystem(ctx, a.Email, fmt.Sprintf("%s invited you to %s", inviter, org), body); err != nil {
 		slog.WarnContext(ctx, "invite mail failed", "user", a.ID, "err", err)
 		res.MailError = "The invitation email could not be sent: " + err.Error()
@@ -403,4 +403,12 @@ func (h *Handler) setAvailability(other bool) http.HandlerFunc {
 		}
 		w.WriteHeader(http.StatusNoContent)
 	}
+}
+
+// loc is the workspace's time zone (UTC when not set).
+func (h *Handler) loc(ctx context.Context) *time.Location {
+	if h.Location != nil {
+		return h.Location(ctx)
+	}
+	return time.UTC
 }

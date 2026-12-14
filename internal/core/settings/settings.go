@@ -7,10 +7,12 @@ import (
 	"encoding/json"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/activity"
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/files"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/platform/httpx"
 )
 
@@ -33,6 +35,39 @@ type Settings struct {
 	// Locale formats dates, times and numbers for everyone (a BCP 47 tag from
 	// Locales); "" follows each person's browser.
 	Locale string `json:"locale"`
+	// TimeZone is the workspace's zone (IANA name, e.g. Asia/Kolkata): days in
+	// reports, dates in workspace mail and day-based entries follow it. ""
+	// means UTC on the server and each browser's zone in reports.
+	TimeZone string `json:"timezone"`
+	// SystemFromName is the sender name on invitations, password resets and
+	// notification mail; "" uses the company name, then the mailbox's name.
+	SystemFromName string `json:"system_from_name"`
+	// Logo is the file (sha256) of the company logo; set through /api/settings/logo.
+	Logo string `json:"logo"`
+}
+
+// Location is the workspace's time zone (UTC when unset or unknown).
+func (s *Store) Location(ctx context.Context) *time.Location {
+	st, err := s.Get(ctx)
+	if err != nil || st.TimeZone == "" {
+		return time.UTC
+	}
+	if l, err := time.LoadLocation(st.TimeZone); err == nil {
+		return l
+	}
+	return time.UTC
+}
+
+// SystemFrom is the sender name for workspace mail ("" lets the mailbox decide).
+func (s *Store) SystemFrom(ctx context.Context) string {
+	st, err := s.Get(ctx)
+	if err != nil {
+		return ""
+	}
+	if n := strings.TrimSpace(st.SystemFromName); n != "" {
+		return n
+	}
+	return strings.TrimSpace(st.OrgName)
 }
 
 // Locales are the date formats offered in Settings (the web app lists the same).
@@ -70,7 +105,10 @@ func (s *Store) OrgName(ctx context.Context) string {
 	return st.OrgName
 }
 
-type Store struct{ DB *pgxpool.Pool }
+type Store struct {
+	DB    *pgxpool.Pool
+	Files *files.Store // the logo
+}
 
 func (s *Store) Get(ctx context.Context) (Settings, error) {
 	out := Defaults()
@@ -112,7 +150,8 @@ func (s *Store) handlePatch(w http.ResponseWriter, r *http.Request) {
 		httpx.Fail(w, r, err)
 		return
 	}
-	known := map[string]bool{"load_remote_images": true, "org_name": true, "system_mailbox_id": true, "journal_enabled": true, "canvas_enabled": true, "clipper_enabled": true, "locale": true}
+	known := map[string]bool{"load_remote_images": true, "org_name": true, "system_mailbox_id": true, "journal_enabled": true, "canvas_enabled": true, "clipper_enabled": true, "locale": true,
+		"timezone": true, "system_from_name": true}
 	for k, v := range in {
 		if !known[k] {
 			httpx.Fail(w, r, httpx.NewError(http.StatusBadRequest, "unknown_setting", "Unknown setting "+k+"."))
@@ -127,6 +166,16 @@ func (s *Store) handlePatch(w http.ResponseWriter, r *http.Request) {
 		if k == "org_name" && len([]rune(strings.TrimSpace(probe.OrgName))) > 80 {
 			httpx.Fail(w, r, httpx.NewError(http.StatusBadRequest, "invalid_setting", "Company name must be at most 80 characters."))
 			return
+		}
+		if k == "system_from_name" && (len([]rune(strings.TrimSpace(probe.SystemFromName))) > 80 || strings.ContainsAny(probe.SystemFromName, "\r\n<>\"")) {
+			httpx.Fail(w, r, httpx.NewError(http.StatusBadRequest, "invalid_setting", "Sender name must be at most 80 characters, without quotes or angle brackets."))
+			return
+		}
+		if k == "timezone" && probe.TimeZone != "" {
+			if _, err := time.LoadLocation(probe.TimeZone); err != nil || !strings.Contains(probe.TimeZone, "/") && probe.TimeZone != "UTC" {
+				httpx.Fail(w, r, httpx.NewError(http.StatusBadRequest, "invalid_setting", "Pick a time zone from the list."))
+				return
+			}
 		}
 		if k == "locale" && !Locales[probe.Locale] {
 			httpx.Fail(w, r, httpx.NewError(http.StatusBadRequest, "invalid_setting", "Pick a date format from the list."))
@@ -155,4 +204,9 @@ func (s *Store) handlePatch(w http.ResponseWriter, r *http.Request) {
 func (s *Store) Routes(mux *http.ServeMux, wrap func(http.HandlerFunc) http.HandlerFunc) {
 	mux.HandleFunc("GET /api/settings", wrap(s.handleGet))
 	mux.HandleFunc("PATCH /api/settings", wrap(s.handlePatch))
+	mux.HandleFunc("PUT /api/settings/logo", wrap(s.putLogo))
+	mux.HandleFunc("DELETE /api/settings/logo", wrap(s.deleteLogo))
+	// Public: the sign-in page and shared article pages show the name and logo.
+	mux.HandleFunc("GET /api/branding", s.branding)
+	mux.HandleFunc("GET /api/branding/logo", s.logo)
 }

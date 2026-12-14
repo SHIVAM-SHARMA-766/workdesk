@@ -43,7 +43,13 @@ func (s *Service) SendSystem(ctx context.Context, to, subject, body string) erro
 	if err != nil {
 		return err
 	}
+	// Workspace mail is from the company (Settings: sender name), not a queue.
 	from := Address{Name: mb.DisplayName, Email: mb.Email}
+	if s.Settings != nil {
+		if n := s.Settings.SystemFrom(ctx); n != "" {
+			from.Name = n
+		}
+	}
 	raw, err := buildMIME(from, rcpt, nil, subject, newMessageID(mb.Email), "", nil, body, textToHTML(body), s.now(), nil)
 	if err != nil {
 		return err

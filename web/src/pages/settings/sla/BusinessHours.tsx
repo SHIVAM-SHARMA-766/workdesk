@@ -6,7 +6,7 @@ import { EditorHeader, SaveBar } from '../../../components/EditorPage'
 import { del, patch, post } from '../../../lib/api'
 import type { BusinessCalendar, DaySpan } from '../../../lib/types'
 import { useCalendars } from './PoliciesList'
-import { fmtDate } from '../../../lib/format'
+import { dayZone, fmtDate } from '../../../lib/format'
 import { DateInput, TimeSelect } from '../../../components/DateInput'
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
@@ -72,7 +72,7 @@ export function BusinessHoursEditor() {
   const calendars = useCalendars()
   const existing = isNew ? undefined : calendars.data?.find((c) => String(c.id) === calendarId)
   const [name, setName] = useState('')
-  const [tz, setTz] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Kolkata')
+  const [tz, setTz] = useState(() => dayZone())
   const [allDay, setAllDay] = useState(false)
   const [week, setWeek] = useState<DaySpan[]>(defaultWeek)
   const [holidays, setHolidays] = useState<{ date: string; name: string }[]>([])

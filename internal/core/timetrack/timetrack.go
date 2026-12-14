@@ -23,6 +23,8 @@ type Service struct {
 	DB       *pgxpool.Pool
 	Now      func() time.Time
 	Entities entity.Registry // must contain "ticket" and "issue"
+	// Loc is the workspace's time zone: a date like "2026-12-14" is that day there.
+	Loc func(context.Context) *time.Location
 }
 
 func (s *Service) now() time.Time {
@@ -138,11 +140,15 @@ func (s *Service) AddManual(ctx context.Context, in ManualInput) (*Entry, error)
 	}
 	end := s.now()
 	if in.On != "" {
-		d, err := time.ParseInLocation("2006-01-02", in.On, time.Local)
+		loc := time.UTC
+		if s.Loc != nil {
+			loc = s.Loc(ctx)
+		}
+		d, err := time.ParseInLocation("2006-01-02", in.On, loc)
 		if err != nil {
 			return nil, fmt.Errorf("%w: bad date %q", ErrInvalid, in.On)
 		}
-		if y, m, dd := end.Date(); d.Year() != y || d.Month() != m || d.Day() != dd {
+		if y, m, dd := end.In(loc).Date(); d.Year() != y || d.Month() != m || d.Day() != dd {
 			end = d.Add(18 * time.Hour)
 		}
 	}

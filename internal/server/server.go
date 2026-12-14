@@ -76,8 +76,12 @@ func New(d Deps) http.Handler {
 
 	authH.Routes(mux)
 	settingsStore := &settings.Store{DB: d.DB}
+	if d.Helpdesk != nil {
+		settingsStore.Files = d.Helpdesk.Files
+	}
 	authH.PublicURL = d.Cfg.PublicURL
 	authH.OrgName = settingsStore.OrgName
+	authH.Location = settingsStore.Location
 	switch {
 	case d.Mailer != nil:
 		authH.Mailer = d.Mailer
@@ -130,7 +134,7 @@ func New(d Deps) http.Handler {
 		(&crm.Handler{Svc: d.CRM}).Routes(mux)
 	}
 	httpx.RawUploadAllowed = func(r *http.Request) bool {
-		return (d.Canvas != nil && canvas.IsRawUpload(r)) || (d.KB != nil && kb.IsRawUpload(r)) || (d.Boards != nil && boards.IsRawUpload(r))
+		return settings.IsLogoUpload(r) || (d.Canvas != nil && canvas.IsRawUpload(r)) || (d.KB != nil && kb.IsRawUpload(r)) || (d.Boards != nil && boards.IsRawUpload(r))
 	}
 	if d.Search != nil {
 		module := map[string]string{"ticket": "tickets", "issue": "boards", "page": "kb", "drawing": "canvas", "crm": "contacts"}

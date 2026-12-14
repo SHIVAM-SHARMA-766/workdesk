@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { FormError } from '../../auth/AuthLayout'
 import { get, patch, post } from '../../lib/api'
-import { ago, fullTime, initials } from '../../lib/format'
+import { ago, dayZone, fullTime, initials } from '../../lib/format'
 import { Meta, MetaItem } from '../../components/Meta'
 import { dueState, useNow } from '../../components/Sla'
 import type { Mailbox, SavedView, Scenario, Tag, Teammate, Ticket, TicketField, TicketGroup } from '../../lib/types'
@@ -87,8 +87,8 @@ export function Tickets() {
     const sp = new URLSearchParams()
     for (const k of FILTER_KEYS) if (f[k]) sp.set(k, f[k]!)
     if (!sp.get('view')) sp.set('view', 'inbox')
-    // Created-date filters are days in this browser's time zone.
-    sp.set('tz', Intl.DateTimeFormat().resolvedOptions().timeZone)
+    // Created-date filters are days in the workspace's time zone (else this browser's).
+    sp.set('tz', dayZone())
     return sp.toString()
   }, [params]) // eslint-disable-line react-hooks/exhaustive-deps
   const list = useInfiniteQuery({

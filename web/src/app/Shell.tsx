@@ -1,3 +1,4 @@
+import { BrandMark } from '../components/Brand'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Bell, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Plus, Search, X } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
@@ -5,7 +6,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-do
 import { useMe } from '../auth/useMe'
 import { RunningTimer } from '../components/Timer'
 import { get, post } from '../lib/api'
-import { getLocale, setLocale } from '../lib/format'
+import { cachedZone, getLocale, setLocale, setTimeZone } from '../lib/format'
 import { TopBar } from './TopBar'
 import { useNav } from './nav'
 import { useUnreadNotifications } from '../pages/Notifications'
@@ -21,14 +22,20 @@ function useOrgName(): string {
   return org.data?.org_name?.trim() || 'workdesk'
 }
 
-// The workspace's date format. When it differs from the cached one, the page
-// re-renders (the Outlet is keyed by it) so every date follows it. Only the
-// Shell calls this.
+// The workspace's date format and time zone. When either differs from what
+// the page was drawn with, the page re-renders (the Outlet is keyed by them)
+// so every date and day count follows. Only the Shell calls this.
 function useWorkspaceLocale(): string {
-  const org = useQuery({ queryKey: ['settings'], queryFn: () => get<{ org_name: string; locale?: string }>('/api/settings'), staleTime: 300_000 })
-  const [key, setKey] = useState(getLocale())
+  const org = useQuery({ queryKey: ['settings'], queryFn: () => get<{ org_name: string; locale?: string; timezone?: string }>('/api/settings'), staleTime: 300_000 })
+  const [key, setKey] = useState(() => `${getLocale()}|${cachedZone()}`)
   const wanted = org.data?.locale
-  useEffect(() => { if (wanted !== undefined && setLocale(wanted)) setKey(wanted) }, [wanted])
+  const zone = org.data?.timezone
+  useEffect(() => {
+    if (wanted === undefined) return
+    setLocale(wanted)
+    setTimeZone(zone ?? '')
+    setKey(`${wanted}|${zone ?? ''}`)
+  }, [wanted, zone])
   return key
 }
 
@@ -73,7 +80,7 @@ function Sidebar({ collapsed, mobile, onToggle, onClose, onLogout }: {
   return (
     <>
       <div className={`flex h-14 shrink-0 items-center gap-2.5 ${c ? 'justify-center' : 'px-4'}`}>
-        <img src="/favicon.svg" alt="" className="h-7 w-7 shrink-0" />
+        <BrandMark className="h-7 w-7" />
         {!c && <span className="truncate text-[15px] font-semibold tracking-tight" title={orgName}>{orgName}</span>}
         {mobile && <button className="btn-ghost ml-auto p-1.5" onClick={onClose} aria-label="Close menu"><X size={18} /></button>}
       </div>
@@ -200,7 +207,7 @@ export function Shell() {
 
       {/* Mobile top bar */}
       <header className="flex h-12 shrink-0 items-center gap-1 border-b border-zinc-200 bg-white px-2 pt-[env(safe-area-inset-top)] md:hidden">
-        <img src="/favicon.svg" alt="" className="ml-1.5 h-5 w-5" />
+        <span className="ml-1.5"><BrandMark className="h-5 w-5" /></span>
         <span className="min-w-0 truncate font-semibold tracking-tight">{orgName}</span>
         <div className="ml-auto"><RunningTimer compact /></div>
         <Link to="/search" className="btn-ghost p-2" aria-label="Search"><Search size={20} /></Link>

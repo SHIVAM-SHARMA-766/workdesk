@@ -256,6 +256,22 @@ func TestBoards(t *testing.T) {
 	if tot[ids[0]] != 75 || tot[ids[1]] != 0 {
 		t.Fatalf("totals: %v", tot)
 	}
+
+	// Dates are days in the workspace's time zone: at 20:00 UTC on the 8th it
+	// is already the 9th in India, so "2026-12-09" is today, not the future.
+	clock = time.Date(2026, 12, 8, 20, 0, 0, 0, time.UTC)
+	if _, err := tt.AddManual(ctx, timetrack.ManualInput{EntityType: "issue", EntityID: ids[1], Minutes: 5, On: "2026-12-09"}); !errors.Is(err, timetrack.ErrInvalid) {
+		t.Fatalf("UTC workspace: the 9th should be the future: %v", err)
+	}
+	ist, _ := time.LoadLocation("Asia/Kolkata")
+	tt.Loc = func(context.Context) *time.Location { return ist }
+	if e, err := tt.AddManual(ctx, timetrack.ManualInput{EntityType: "issue", EntityID: ids[1], Minutes: 5, On: "2026-12-09"}); err != nil || !e.EndedAt.Equal(clock) {
+		t.Fatalf("today in India: %+v %v", e, err)
+	}
+	e, err := tt.AddManual(ctx, timetrack.ManualInput{EntityType: "issue", EntityID: ids[1], Minutes: 5, On: "2026-12-07"})
+	if err != nil || e.EndedAt.In(ist).Format("2006-01-02 15:04") != "2026-12-07 18:00" {
+		t.Fatalf("earlier day in India: %+v %v", e, err)
+	}
 }
 
 func f64(f float64) *float64 { return &f }

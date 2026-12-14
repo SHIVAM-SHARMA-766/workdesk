@@ -398,6 +398,7 @@ Email is the product; other channels later.
 | AD-18 | Automation config | Done |  |
 | AD-19 | SLA config | Done |  |
 | AD-20 | Audit log | Done | Settings → Audit log: filter by person, area, action, dates, text or IP; item links; CSV export |
+| AD-21 | Organisation basics | Done | Company name, logo (sidebar, sign-in page), time zone for day counts, date format, sender name for workspace mail |
 | AD-21 | Login history | Done | Per agent, with IP |
 | AD-22 | Session management | Partial | Sign out everywhere; no device list |
 | AD-23 | SSO | Later |  |

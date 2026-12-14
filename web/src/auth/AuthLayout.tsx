@@ -1,12 +1,14 @@
 import type { ReactNode } from 'react'
+import { BrandMark, useBranding } from '../components/Brand'
 
 export function AuthLayout({ title, subtitle, children }: { title: string; subtitle?: string; children: ReactNode }) {
+  const brand = useBranding()
   return (
     <div className="flex min-h-full items-center justify-center p-6">
       <div className="w-full max-w-sm">
         <div className="mb-6 flex items-center gap-2">
-          <img src="/favicon.svg" alt="" className="h-8 w-8" />
-          <span className="text-lg font-semibold tracking-tight">workdesk</span>
+          <BrandMark className="h-8 w-8" />
+          <span className="text-lg font-semibold tracking-tight">{brand.data?.org_name || 'workdesk'}</span>
         </div>
         <div className="card p-6 shadow-sm">
           <h1 className="text-base font-semibold">{title}</h1>

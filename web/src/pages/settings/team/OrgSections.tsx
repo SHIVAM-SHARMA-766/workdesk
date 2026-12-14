@@ -1,16 +1,18 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { Check, ImageUp, Trash2 } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { FormError } from '../../../auth/AuthLayout'
 import { useRefreshMe } from '../../../auth/useMe'
-import { get, patch } from '../../../lib/api'
+import { ApiError, del, get, patch } from '../../../lib/api'
 import { MODULES, ROLE_LABEL, useAccess } from '../../../lib/access'
 import type { Mailbox, NotifyEvent, NotifyPrefs } from '../../../lib/types'
 import { AvailabilityPanel } from '../../../components/Availability'
-import { LOCALES } from '../../../lib/format'
+import { browserZone, LOCALES } from '../../../lib/format'
+import { ConfirmButton } from '../../../components/ConfirmButton'
+import { logoURL } from '../../../components/Brand'
 
-interface AppSettings { org_name: string; system_mailbox_id: number; journal_enabled: boolean; canvas_enabled: boolean; clipper_enabled: boolean; load_remote_images: boolean; locale: string }
+interface AppSettings { org_name: string; system_mailbox_id: number; journal_enabled: boolean; canvas_enabled: boolean; clipper_enabled: boolean; load_remote_images: boolean; locale: string; timezone: string; system_from_name: string; logo: string }
 type ModuleKey = 'canvas_enabled' | 'journal_enabled' | 'clipper_enabled'
 type ModuleSwitches = Record<ModuleKey, boolean>
 const OPTIONAL: { key: ModuleKey; label: string; text: string }[] = [
@@ -24,6 +26,65 @@ function Saved({ show }: { show: boolean }) {
   return show ? <span className="flex items-center gap-1 text-sm text-emerald-700" role="status"><Check size={14} />Saved</span> : null
 }
 
+// Every IANA zone the browser knows, labelled with its current UTC offset.
+const ZONES: [string, string][] = (() => {
+  const all: string[] = (Intl as unknown as { supportedValuesOf?: (k: string) => string[] }).supportedValuesOf?.('timeZone') ?? ['UTC', 'Asia/Kolkata', 'Europe/London', 'America/New_York']
+  const now = new Date()
+  return all.map((z) => {
+    let off = ''
+    try { off = new Intl.DateTimeFormat('en', { timeZone: z, timeZoneName: 'shortOffset' }).formatToParts(now).find((p) => p.type === 'timeZoneName')?.value ?? '' } catch { /* old browser */ }
+    return [z, `${z.replace(/_/g, ' ')}${off ? ` (${off})` : ''}`] as [string, string]
+  })
+})()
+
+// The company logo: saved as soon as it is picked (no Save button), shown in
+// the sidebar, the phone header and on the sign-in page.
+function LogoCard({ current, orgName }: { current: string; orgName: string }) {
+  const qc = useQueryClient()
+  const input = useRef<HTMLInputElement>(null)
+  const [problem, setProblem] = useState('')
+  const done = (d: AppSettings) => { qc.setQueryData(['settings'], d); qc.invalidateQueries({ queryKey: ['branding'] }); setProblem('') }
+  const upload = useMutation({
+    mutationFn: async (f: File) => {
+      const r = await fetch('/api/settings/logo', { method: 'PUT', body: f, credentials: 'same-origin', headers: { 'Content-Type': f.type || 'application/octet-stream', 'X-Workdesk': '1' } })
+      const body = await r.json().catch(() => ({}))
+      if (!r.ok) throw new ApiError(r.status, body?.error?.code ?? 'error', body?.error?.message ?? 'Upload failed.')
+      return body as AppSettings
+    },
+    onSuccess: done,
+  })
+  const remove = useMutation({ mutationFn: () => del<AppSettings>('/api/settings/logo'), onSuccess: done })
+  const pick = (f?: File) => {
+    if (!f) return
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(f.type)) { setProblem('Use a PNG, JPEG or WebP image.'); return }
+    if (f.size > 512 * 1024) { setProblem('The logo must be at most 512 KB.'); return }
+    upload.mutate(f)
+  }
+  return (
+    <section className="card p-5" aria-labelledby="logo-h">
+      <h3 id="logo-h" className="text-sm font-semibold">Logo</h3>
+      <p className="mt-0.5 text-xs text-zinc-500">Shown in the sidebar, the phone header and on the sign-in page. A square PNG, JPEG or WebP works best (at most 512 KB).</p>
+      <div className="mt-3 flex flex-wrap items-center gap-4">
+        <div className="flex items-center gap-2.5 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2" aria-label="Preview">
+          <img src={current ? logoURL(current) : '/favicon.svg'} alt={current ? 'Current logo' : 'No logo yet'} className="h-7 w-7 rounded object-contain" />
+          <span className="max-w-48 truncate text-[15px] font-semibold tracking-tight">{orgName}</span>
+        </div>
+        <input ref={input} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" aria-label="Logo file" onChange={(e) => { pick(e.target.files?.[0]); e.target.value = '' }} />
+        <button type="button" className="btn-ghost border border-zinc-200" disabled={upload.isPending} onClick={() => input.current?.click()}>
+          <ImageUp size={14} />{upload.isPending ? 'Uploading…' : current ? 'Replace logo' : 'Upload logo'}
+        </button>
+        {current && (
+          <ConfirmButton className="btn-ghost text-red-600" disabled={remove.isPending} onConfirm={() => remove.mutate()} confirmLabel="Remove the logo?"><Trash2 size={14} />Remove</ConfirmButton>
+        )}
+      </div>
+      {problem && <p className="mt-2 text-sm text-red-600" role="alert">{problem}</p>}
+      <FormError error={upload.error ?? remove.error} />
+    </section>
+  )
+}
+
+let lastOrgSave = 0
+
 // Settings → Organisation: company name, the mailbox that sends workspace
 // mail, and workspace-wide switches.
 export function OrganisationSection() {
@@ -33,16 +94,20 @@ export function OrganisationSection() {
   const [name, setName] = useState('')
   const [mailbox, setMailbox] = useState(0)
   const [locale, setLoc] = useState('')
+  const [zone, setZone] = useState('')
+  const [fromName, setFromName] = useState('')
   const [mods, setMods] = useState<ModuleSwitches>({ canvas_enabled: false, journal_enabled: false, clipper_enabled: false })
   const refreshMe = useRefreshMe()
-  const [saved, setSaved] = useState(false)
-  useEffect(() => { if (st.data) { setName(st.data.org_name); setMailbox(st.data.system_mailbox_id); setLoc(st.data.locale ?? ''); setMods(switchesOf(st.data)) } }, [st.data])
+  // A new date format or time zone redraws the page; the "Saved" note survives it.
+  const [saved, setSaved] = useState(() => Date.now() - lastOrgSave < 2500)
+  useEffect(() => { if (!saved) return; const t = setTimeout(() => setSaved(false), 2500 - Math.max(0, Date.now() - lastOrgSave)); return () => clearTimeout(t) }, [saved])
+  useEffect(() => { if (st.data) { setName(st.data.org_name); setMailbox(st.data.system_mailbox_id); setLoc(st.data.locale ?? ''); setZone(st.data.timezone ?? ''); setFromName(st.data.system_from_name ?? ''); setMods(switchesOf(st.data)) } }, [st.data])
   const save = useMutation({
-    mutationFn: () => patch<AppSettings>('/api/settings', { org_name: name.trim(), system_mailbox_id: mailbox, locale, ...mods }),
+    mutationFn: () => patch<AppSettings>('/api/settings', { org_name: name.trim(), system_mailbox_id: mailbox, locale, timezone: zone, system_from_name: fromName.trim(), ...mods }),
     // Switching a module changes what everyone can open: reload access and nav.
-    onSuccess: (d) => { qc.setQueryData(['settings'], d); refreshMe(); setSaved(true); setTimeout(() => setSaved(false), 2500) },
+    onSuccess: (d) => { qc.setQueryData(['settings'], d); qc.invalidateQueries({ queryKey: ['branding'] }); refreshMe(); lastOrgSave = Date.now(); setSaved(true) },
   })
-  const dirty = !!st.data && (name.trim() !== st.data.org_name || mailbox !== st.data.system_mailbox_id || locale !== (st.data.locale ?? '') || OPTIONAL.some((m) => mods[m.key] !== st.data[m.key]))
+  const dirty = !!st.data && (name.trim() !== st.data.org_name || mailbox !== st.data.system_mailbox_id || locale !== (st.data.locale ?? '') || zone !== (st.data.timezone ?? '') || fromName.trim() !== (st.data.system_from_name ?? '') || OPTIONAL.some((m) => mods[m.key] !== st.data[m.key]))
   const list = mbs.data?.items ?? []
   const effective = list.find((m) => m.id === mailbox) ?? list[0]
 
@@ -65,6 +130,25 @@ export function OrganisationSection() {
           </p>
         </div>
         <div>
+          <label className="label" htmlFor="org-from">Sender name for workspace mail</label>
+          <input id="org-from" className="input max-w-md" maxLength={80} placeholder={name.trim() || effective?.display_name || 'e.g. dev2ops'} value={fromName}
+            onChange={(e) => setFromName(e.target.value.replace(/["<>\r\n]/g, ''))} />
+          <p className="mt-1 text-xs text-zinc-500">
+            {effective ? <>Invitations, password resets and notification emails arrive as <span className="font-medium text-zinc-700">{fromName.trim() || name.trim() || effective.display_name || effective.email} &lt;{effective.email}&gt;</span>. Empty uses the company name. Replies to customers keep each mailbox's own name.</> : 'Shown as the sender of invitations, password resets and notification emails.'}
+          </p>
+        </div>
+        <div>
+          <label className="label" htmlFor="org-zone">Time zone</label>
+          <div className="flex max-w-md flex-wrap items-center gap-2">
+            <select id="org-zone" className="input min-w-0 flex-1" value={zone} onChange={(e) => setZone(e.target.value)}>
+              <option value="">Not set (each browser's own)</option>
+              {ZONES.map(([z, label]) => <option key={z} value={z}>{label}</option>)}
+            </select>
+            {zone !== browserZone() && <button type="button" className="btn-ghost shrink-0 border border-zinc-200 text-xs" onClick={() => setZone(browserZone())}>Use mine ({browserZone().replace(/_/g, ' ')})</button>}
+          </div>
+          <p className="mt-1 text-xs text-zinc-500">Where a day starts and ends for everyone: report days, created-date filters, the audit log, dates in workspace mail and new business hours. Times still show in each person's own zone.</p>
+        </div>
+        <div>
           <label className="label" htmlFor="org-locale">Date format</label>
           <select id="org-locale" className="input max-w-md" value={locale} onChange={(e) => setLoc(e.target.value)}>
             {LOCALES.map(([v, l]) => <option key={v} value={v}>{l}{v ? ` · ${new Date(2026, 11, 14, 15, 30).toLocaleString(v, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })}` : ''}</option>)}
@@ -72,6 +156,8 @@ export function OrganisationSection() {
           <p className="mt-1 text-xs text-zinc-500">How dates, times and numbers look for everyone, e.g. {new Date(2026, 11, 14, 15, 30).toLocaleString(locale || undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })} and {(1234567.5).toLocaleString(locale || undefined)}. Browser default lets each person's browser decide.</p>
         </div>
       </section>
+
+      <LogoCard current={st.data?.logo ?? ''} orgName={name.trim() || 'workdesk'} />
 
       <section className="card p-5">
         <h3 className="text-sm font-semibold">Modules</h3>

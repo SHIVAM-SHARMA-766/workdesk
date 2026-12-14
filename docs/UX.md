@@ -23,7 +23,7 @@ Work list:
 - [x] P8 Home by role: agent (my queue, at risk, mentions, Next ticket) and lead (queue health, agent load, created vs resolved); activity log to Audit log
 - [x] P9 Phone conversation shows messages only; system events collapsed
 - [x] P10 Owner shown as its own role (Transfer ownership), not a greyed-out Agent
-- [ ] P11 Organisation basics: logo, timezone, date format, system mail From
+- [x] P11 Organisation basics: logo (saved on pick; sidebar, phone header, sign-in page), workspace time zone (report days, created-date filters, audit log, time entries, dates in workspace mail, new business hours), date format (R20), sender name for workspace mail with a live From preview
 - [ ] P12 Settings regrouped: Channels, Ticket workflow, Team, Workspace; personal settings to the avatar menu
 - [x] P13 Insert a knowledge article from the reply box (Insert menu), with articles matching the ticket subject suggested first
 - [x] P14 Contacts made from requesters automatically: every new customer ticket files its requester (company only for business domains); People offers to add earlier requesters in one click; Tickets column and last touch from mail

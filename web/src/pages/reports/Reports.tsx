@@ -11,6 +11,7 @@ import { FormError } from '../../auth/AuthLayout'
 import { Field, type Option } from '../tickets/TicketFilters'
 import { PRIORITIES, PRIORITY_DOT, PRIORITY_LABEL, useGroups, useProjectCounts } from '../tickets/shared'
 import { rangeLabel } from './format'
+import { dayZone, workspaceZoneSet } from '../../lib/format'
 import type { RangeInfo } from './types'
 import { OverviewTab } from './OverviewTab'
 import { VolumeTab } from './VolumeTab'
@@ -49,7 +50,6 @@ export const PERIODS: { key: string; label: string; range?: () => [Date, Date] }
 
 // Filter keys shared with the ticket list (so drill-downs match exactly).
 const LIST_KEYS = ['assignee', 'team', 'projects', 'groups', 'priority', 'mailbox', 'tag'] as const
-const TZ = Intl.DateTimeFormat().resolvedOptions().timeZone
 
 type Ctx = {
   range?: RangeInfo
@@ -86,7 +86,7 @@ export function Reports() {
   const automated = params.get('automated') === '1'
 
   const qs = useMemo(() => {
-    const sp = new URLSearchParams({ from, to, tz: TZ })
+    const sp = new URLSearchParams({ from, to, tz: dayZone() })
     for (const k of filterKeys) { const v = params.get(k); if (v) sp.set(k, v) }
     if (automated) sp.set('automated', '1')
     return sp.toString()
@@ -116,7 +116,7 @@ export function Reports() {
   const [showFilters, setShowFilters] = useState(activeKeys.length > 0)
 
   const exportQs = (() => {
-    const sp = new URLSearchParams({ view: 'all', from, to, tz: TZ })
+    const sp = new URLSearchParams({ view: 'all', from, to, tz: dayZone() })
     for (const k of filterKeys) { const v = params.get(k); if (v) sp.set(k, v) }
     if (!automated) sp.set('auto', 'hide')
     return sp.toString()
@@ -186,7 +186,7 @@ export function Reports() {
           </div>
         )}
         <p className="mt-6 text-xs text-zinc-400">
-          Times are clock time (not business hours) in {TZ.replace(/_/g, ' ')}. Spam is never counted{automated ? '' : '; automated mail is left out'}.
+          Times are clock time (not business hours) in {dayZone().replace(/_/g, ' ')}{workspaceZoneSet() ? ' (the workspace time zone)' : ' (your browser’s time zone; set one for everyone in Settings › Organisation)'}. Spam is never counted{automated ? '' : '; automated mail is left out'}.
         </p>
       </div>
     </ReportCtx.Provider>

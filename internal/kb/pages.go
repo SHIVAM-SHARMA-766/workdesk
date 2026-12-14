@@ -34,6 +34,15 @@ type Service struct {
 	PublicURL    string
 	Files        *files.Store
 	Now          func() time.Time
+	// Loc is the workspace's time zone, for dates written into pages and shares.
+	Loc func(context.Context) *time.Location
+}
+
+func (s *Service) loc(ctx context.Context) *time.Location {
+	if s.Loc != nil {
+		return s.Loc(ctx)
+	}
+	return time.UTC
 }
 
 func (s *Service) now() time.Time {
@@ -268,7 +277,7 @@ func (s *Service) CreatePage(ctx context.Context, in PageInput) (Page, error) {
 		if !ok {
 			return Page{}, invalid("unknown template %q", in.Template)
 		}
-		body = tpl.render(title, s.now())
+		body = tpl.render(title, s.now().In(s.loc(ctx)))
 	}
 	if in.Body != nil {
 		body = *in.Body

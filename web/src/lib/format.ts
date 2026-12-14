@@ -19,6 +19,21 @@ export function setLocale(l: string): boolean {
   return true
 }
 
+// The workspace's time zone (Settings › Organisation), for counting days the
+// same way for everyone: reports, created-date filters, the audit log. Times
+// themselves still show in each person's own zone. "" means not set.
+// Cached like the locale, so the first page already counts days right.
+let ZONE = (() => { try { return localStorage.getItem('wd.zone') || '' } catch { return '' } })()
+export const browserZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+export function cachedZone(): string { return ZONE }
+export function setTimeZone(z: string) {
+  ZONE = z
+  try { if (z) localStorage.setItem('wd.zone', z); else localStorage.removeItem('wd.zone') } catch { /* private mode */ }
+}
+// The zone days are counted in: the workspace's, else this browser's.
+export function dayZone(): string { return ZONE || browserZone() }
+export function workspaceZoneSet(): boolean { return !!ZONE }
+
 // A Date from an ISO timestamp, a Date, or a plain YYYY-MM-DD (read as local, never UTC).
 export function toDate(v: string | Date): Date {
   if (v instanceof Date) return v

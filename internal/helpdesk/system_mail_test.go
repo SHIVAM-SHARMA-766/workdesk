@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/settings"
 	"strings"
 	"testing"
 
@@ -60,4 +61,21 @@ func TestSendSystem(t *testing.T) {
 	if err := svc.SendSystem(ctx, "not an address", "x", "y"); err == nil {
 		t.Fatal("bad recipient accepted")
 	}
+
+	// The sender name: the mailbox's own, then the company name, then the
+	// name chosen for workspace mail.
+	svc.Settings = &settings.Store{DB: pool}
+	name := func(want string) {
+		t.Helper()
+		_ = svc.SendSystem(ctx, "a@example.com", "Invite", "Join us")
+		raw := raws[len(raws)-1]
+		if !strings.Contains(raw, "From: "+want) {
+			t.Fatalf("From, want %q: %s", want, raw[:strings.Index(raw, "\r\n\r\n")])
+		}
+	}
+	name("<support@example.com>")
+	pool.Exec(ctx, `INSERT INTO app_settings (key, value) VALUES ('org_name', '"Acme"')`)
+	name(`"Acme" <support@example.com>`)
+	pool.Exec(ctx, `INSERT INTO app_settings (key, value) VALUES ('system_from_name', '"Acme Team"')`)
+	name(`"Acme Team" <support@example.com>`)
 }

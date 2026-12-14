@@ -4,7 +4,7 @@ import { Fragment, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { FormError } from '../../auth/AuthLayout'
 import { get } from '../../lib/api'
-import { fmtDate, fmtTime, fullTime, initials, ymd } from '../../lib/format'
+import { dayZone, fmtDate, fmtTime, fullTime, initials, ymd } from '../../lib/format'
 import type { ActivityEvent } from '../../lib/types'
 import { DateInput } from '../../components/DateInput'
 
@@ -115,7 +115,7 @@ export function AuditLog() {
     if (from) p.set('from', from)
     if (to) p.set('to', to)
     if (q) p.set('q', q)
-    p.set('tz', Intl.DateTimeFormat().resolvedOptions().timeZone)
+    p.set('tz', dayZone())
     return p.toString()
   }, [actor, area, action, from, to, q])
   const filtered = !!(actor || area || action || from || to || q)

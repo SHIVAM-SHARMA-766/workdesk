@@ -179,8 +179,8 @@ func (s *Service) ServeShare(w http.ResponseWriter, r *http.Request) {
 		"Title":     p.Title,
 		"ShowTitle": !strings.HasPrefix(strings.TrimSpace(p.Body), "# "),
 		"Body":      renderPublic(p.Body, token),
-		"Updated":   p.UpdatedAt.Format("2 Jan 2006"),
-		"Expires":   expires.Format("2 Jan 2006"),
+		"Updated":   p.UpdatedAt.In(s.loc(r.Context())).Format("2 Jan 2006"),
+		"Expires":   expires.In(s.loc(r.Context())).Format("2 Jan 2006"),
 	})
 }
 

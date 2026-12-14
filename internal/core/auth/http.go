@@ -27,6 +27,8 @@ type Handler struct {
 	Mailer    Mailer
 	PublicURL string
 	OrgName   func(context.Context) string
+	// Location is the workspace's time zone, for dates written into mail.
+	Location func(context.Context) *time.Location
 }
 
 func NewHandler(svc *Service, secure bool) *Handler {
