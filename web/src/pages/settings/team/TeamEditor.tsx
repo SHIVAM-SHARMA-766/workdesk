@@ -1,9 +1,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Check, ChevronLeft, ChevronRight, Search, Trash2, UsersRound } from 'lucide-react'
+import { Check, Search, Trash2, UsersRound } from 'lucide-react'
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { FormError } from '../../../auth/AuthLayout'
-import { ConfirmButton } from '../../../components/ConfirmButton'
+import { EditorHeader, SaveBar } from '../../../components/EditorPage'
 import { del, patch, post } from '../../../lib/api'
 import { personName, useTeam, useTeams } from '../../../lib/team'
 import type { Team } from '../../../lib/types'
@@ -63,26 +62,22 @@ export function TeamEditor() {
     !d.name.trim() && 'Give the team a name.',
     d.lead && !d.members.includes(d.lead) && 'The lead must be a member.',
   ].filter(Boolean) as string[]
+  const same = (x: number[], y: number[]) => x.slice().sort().join() === y.slice().sort().join()
+  const dirty = existing
+    ? d.name !== existing.name || d.description !== existing.description || d.color !== existing.color || d.lead !== (existing.lead_id ?? 0) || d.auto !== existing.auto_assign
+      || !same(d.members, existing.members) || !same(d.projects, existing.project_ids) || !same(d.groups, existing.group_ids)
+    : !!d.name.trim() || !!d.description.trim() || d.color !== blank.color || d.members.length > 0 || d.projects.length > 0 || d.groups.length > 0 || d.auto
   const submit = (e: FormEvent) => { e.preventDefault(); if (!problems.length) save.mutate(d) }
   const projectName = (id: number) => projects.data?.items.find((p) => p.project_id === id)?.name ?? '…'
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-5 md:px-8 md:py-8">
-      <nav className="mb-4 flex items-center gap-1 text-sm text-zinc-500" aria-label="Breadcrumb">
-        <Link to="/settings" className="hover:text-zinc-900">Settings</Link><ChevronRight size={14} className="text-zinc-300" />
-        <Link to="/settings/teams" className="flex items-center gap-0.5 hover:text-zinc-900"><ChevronLeft size={14} className="sm:hidden" />Teams</Link>
-        <ChevronRight size={14} className="hidden text-zinc-300 sm:block" /><span className="hidden truncate text-zinc-700 sm:inline">{isNew ? 'New team' : existing?.name}</span>
-      </nav>
-      <header className="mb-6 flex items-start gap-4">
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-white" style={{ background: d.color }}><UsersRound size={22} /></span>
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">{isNew ? 'New team' : existing?.name}</h1>
-          <p className="mt-1 text-sm text-zinc-500">Who is on it, and which tickets it looks after.</p>
-        </div>
-      </header>
+    <div className="mx-auto max-w-5xl px-4 pt-5 md:px-8 md:pt-8">
+      <EditorHeader crumbs={[{ label: 'Settings', to: '/settings' }, { label: 'Teams', to: '/settings/teams' }]} current={isNew ? 'New team' : existing?.name}
+        icon={<span className="flex h-full w-full items-center justify-center rounded-xl" style={{ background: d.color }}><UsersRound size={22} /></span>} iconClass="text-white"
+        title={isNew ? 'New team' : existing?.name} subtitle="Who is on it, and which tickets it looks after." />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_17rem]">
-        <form onSubmit={submit} className="card space-y-8 p-5 md:p-6" aria-label="Team">
+        <form id="team-form" onSubmit={submit} className="card space-y-8 p-5 md:p-6" aria-label="Team">
           <div className="grid gap-4 sm:grid-cols-2">
             <div><label className="label" htmlFor="tm-name">Name</label><input id="tm-name" className="input" maxLength={60} value={d.name} onChange={(e) => set({ name: e.target.value })} autoFocus={isNew} placeholder="e.g. L1 support" /></div>
             <div><label className="label" htmlFor="tm-desc">Description <span className="font-normal text-zinc-400">(optional)</span></label><input id="tm-desc" className="input" maxLength={300} value={d.description} onChange={(e) => set({ description: e.target.value })} /></div>
@@ -169,13 +164,6 @@ export function TeamEditor() {
             </label>
           </Section>
 
-          {problems.length > 0 && d.name && <ul className="space-y-0.5 text-xs text-red-600">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}
-          <FormError error={save.error} />
-          <div className="flex items-center gap-3 border-t border-zinc-100 pt-4">
-            <button className="btn-primary" disabled={problems.length > 0 || save.isPending}>{save.isPending ? 'Saving…' : isNew ? 'Create team' : 'Save changes'}</button>
-            <Link to="/settings/teams" className="btn-ghost">Cancel</Link>
-            {saved && <span className="flex items-center gap-1 text-sm text-emerald-700" role="status"><Check size={14} />Saved</span>}
-          </div>
         </form>
 
         <aside className="space-y-4">
@@ -183,10 +171,6 @@ export function TeamEditor() {
             <section className="card space-y-2 p-4 text-sm">
               <p className="text-xs text-zinc-500">{existing.open_tickets} open ticket{existing.open_tickets === 1 ? '' : 's'}, {existing.unassigned} unassigned. {existing.available} of {existing.members.length} members available.</p>
               <Link to={`/tickets?view=all&team=${existing.id}&status=new,open,pending`} className="block text-xs font-medium text-brand-600 hover:underline">See its open tickets</Link>
-              <ConfirmButton className="btn-ghost w-full justify-start text-red-600" onConfirm={() => remove.mutate()} confirmLabel="Click again: rules sharing tickets through it turn off">
-                <Trash2 size={14} />Delete team
-              </ConfirmButton>
-              <FormError error={remove.error} />
             </section>
           )}
           <section className="rounded-xl bg-zinc-50 p-4 text-xs leading-relaxed text-zinc-600">
@@ -200,6 +184,10 @@ export function TeamEditor() {
           </section>
         </aside>
       </div>
+      <SaveBar form="team-form" label={isNew ? 'Create team' : 'Save changes'} pending={save.isPending} disabled={problems.length > 0}
+        dirty={dirty} isNew={isNew} saved={saved} problem={(d.name || save.isError) && problems.length ? problems[0] : null} cancelTo="/settings/teams"
+        onDelete={existing ? () => remove.mutate() : undefined} deleteLabel={<><Trash2 size={14} />Delete</>} deleteAriaLabel="Delete team" deleteConfirm="Click again: rules sharing tickets through it turn off"
+        error={save.error || remove.error} />
     </div>
   )
 }

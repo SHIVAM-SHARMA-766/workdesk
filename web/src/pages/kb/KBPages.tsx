@@ -1,10 +1,11 @@
 // Knowledge base sub-pages: new article, history, share link and move. Each is
 // a page inside the knowledge layout (no popups), with a way back to the article.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Copy, FolderInput, History, Link2 } from 'lucide-react'
+import { ArrowLeft, Copy, FilePlus, FolderInput, History, Link2 } from 'lucide-react'
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { FormError } from '../../auth/AuthLayout'
+import { EditorHeader, SaveBar } from '../../components/EditorPage'
 import { MarkdownView } from '../../components/MarkdownView'
 import { del, get, patch, post } from '../../lib/api'
 import { ago, fullTime } from '../../lib/format'
@@ -53,9 +54,13 @@ export function NewArticle() {
   })
   const submit = (e: FormEvent) => { e.preventDefault(); if (space) create.mutate() }
   const back = parentId ? `/kb/${parentId}` : '/kb'
+  const dirty = !!title.trim() || template !== '' || picked !== null
+  const heading = article ? 'New article' : 'New page'
   return (
-    <SubPage back={back} backLabel={parent.data ? parent.data.page.title : 'Knowledge base'} title={article ? 'New article' : 'New page'}>
-      <form onSubmit={submit} className="space-y-5">
+    <div className="mx-auto w-full max-w-2xl px-4 pt-5 md:px-8 md:pt-8">
+      <EditorHeader crumbs={[{ label: 'Knowledge base', to: '/kb' }, ...(parent.data ? [{ label: parent.data.page.title, to: back }] : [])]} current={heading}
+        icon={<FilePlus size={22} />} title={heading} />
+      <form id="kb-new-form" onSubmit={submit} className="space-y-5">
         <label className="block">
           <span className="mb-1 block text-sm font-medium">Title</span>
           <input className="input" autoFocus required maxLength={200} placeholder={article ? 'e.g. How to reset your password' : 'Title'} value={title} onChange={(e) => setTitle(e.target.value)} />
@@ -86,13 +91,10 @@ export function NewArticle() {
           </div>
         </fieldset>
         {article && <p className="text-sm text-zinc-500">It starts as a draft. Publish it when it's ready, and it will be offered in replies.</p>}
-        <div className="flex items-center gap-2 border-t border-zinc-200 pt-4">
-          <button className="btn-primary" disabled={create.isPending || !space}>{article ? 'Create draft' : 'Create'}</button>
-          <Link className="btn-ghost" to={back}>Cancel</Link>
-          <FormError error={create.error} />
-        </div>
       </form>
-    </SubPage>
+      <SaveBar form="kb-new-form" label={article ? 'Create draft' : 'Create'} pending={create.isPending} pendingLabel="Creating…" disabled={!space}
+        dirty={dirty} isNew cancelTo={back} error={create.error} />
+    </div>
   )
 }
 
@@ -231,8 +233,11 @@ export function MovePage() {
       nav(`/kb/${pageId}`)
     },
   })
+  const dirty = !!page && (space !== page.space_id || under !== (page.parent_id ?? 0))
   return (
-    <SubPage back={`/kb/${pageId}`} backLabel={page?.title ?? 'Back'} title={<><FolderInput size={18} />Move</>}>
+    <div className="mx-auto w-full max-w-2xl px-4 pt-5 md:px-8 md:pt-8">
+      <EditorHeader crumbs={[{ label: 'Knowledge base', to: '/kb' }, { label: page?.title ?? 'Article', to: `/kb/${pageId}` }]} current="Move"
+        icon={<FolderInput size={22} />} title="Move" />
       {page && (
         <div className="space-y-4">
           <label className="block">
@@ -249,13 +254,10 @@ export function MovePage() {
             </select>
           </label>
           {target && target.kind !== 'normal' && page.published_at && <p className="text-sm text-amber-700">{target.name} is not part of the knowledge base, so the article will be unpublished.</p>}
-          <div className="flex items-center gap-2 border-t border-zinc-200 pt-4">
-            <button className="btn-primary" disabled={move.isPending} onClick={() => move.mutate()}>Move</button>
-            <Link className="btn-ghost" to={`/kb/${pageId}`}>Cancel</Link>
-            <FormError error={move.error} />
-          </div>
         </div>
       )}
-    </SubPage>
+      <SaveBar onSave={() => move.mutate()} label="Move" pending={move.isPending} pendingLabel="Moving…" disabled={!page}
+        dirty={dirty} cancelTo={`/kb/${pageId}`} error={move.error} />
+    </div>
   )
 }

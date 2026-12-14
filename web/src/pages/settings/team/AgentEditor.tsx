@@ -1,10 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, ChevronLeft, ChevronRight, Copy, History, Mail, MailWarning, RotateCcw, ShieldAlert, ShieldCheck, UserMinus, UserPlus, UserX } from 'lucide-react'
+import { Check, Copy, History, Mail, MailWarning, RotateCcw, ShieldAlert, ShieldCheck, UserMinus, UserPlus, UserX } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { AvailabilityPanel } from '../../../components/Availability'
 import { FormError } from '../../../auth/AuthLayout'
 import { ConfirmButton } from '../../../components/ConfirmButton'
+import { EditorHeader, SaveBar } from '../../../components/EditorPage'
 import { del, get, patch, post } from '../../../lib/api'
 import { MODULES, ROLES, useAccess } from '../../../lib/access'
 import { ago, fullTime } from '../../../lib/format'
@@ -92,41 +93,36 @@ export function AgentEditor() {
   const locked = !!a && (a.role === 'owner' || a.id === user?.id || (a.role === 'admin' && !isOwner))
   const lockReason = !a ? '' : a.id === user?.id ? 'This is you. Another admin can change your role and access.' : a.role === 'owner' ? 'The owner’s account cannot be changed by others.' : 'Only the owner can change another admin.'
   const scopeKey = (sc: Scopes) => JSON.stringify(Object.entries(sc).map(([k, v]) => [k, [...(v ?? [])].sort((x, y) => x - y)]).sort())
-  const dirty = !!a && (name !== a.name || role !== a.role || notifyEmail !== a.notify_email || (role !== 'admin' && (modules.slice().sort().join() !== a.modules.slice().sort().join() || scopeKey(sentScopes) !== scopeKey(a.scopes ?? {}))))
+  const dirty = a ? (name !== a.name || role !== a.role || notifyEmail !== a.notify_email || (role !== 'admin' && (modules.slice().sort().join() !== a.modules.slice().sort().join() || scopeKey(sentScopes) !== scopeKey(a.scopes ?? {}))))
+    : isNew && !result && (!!name.trim() || !!email.trim() || role !== 'agent' || !notifyEmail || modules.join() !== 'tickets' || Object.keys(scopes).length > 0)
   const emptyScope = Object.values(sentScopes).some((v) => !v?.length)
-  const valid = name.trim() !== '' && (role === 'admin' || (modules.length > 0 && !emptyScope)) && (!isNew || /\S+@\S+\.\S+/.test(email))
+  const problems: string[] = []
+  if (name.trim() === '') problems.push('Give their full name.')
+  if (isNew && !/\S+@\S+\.\S+/.test(email)) problems.push('Enter a valid work email.')
+  if (role !== 'admin' && a?.role !== 'owner' && modules.length === 0) problems.push('Pick at least one module.')
+  else if (role !== 'admin' && emptyScope) problems.push('Pick at least one item for each limited module, or allow all.')
+  const valid = problems.length === 0
   const submit = (e: FormEvent) => { e.preventDefault(); if (isNew) create.mutate(); else save.mutate() }
   const flip = (m: Module) => setModules((cur) => cur.includes(m) ? cur.filter((x) => x !== m) : [...cur, m])
 
   if (!isNew && agent.isError) return <div className="p-8"><FormError error={agent.error} /><Link to="/settings/agents" className="mt-3 inline-block text-sm text-brand-600">Back to agents</Link></div>
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-5 md:px-8 md:py-8">
-      <nav className="mb-4 flex items-center gap-1 text-sm text-zinc-500" aria-label="Breadcrumb">
-        <Link to="/settings" className="hover:text-zinc-900">Settings</Link><ChevronRight size={14} className="text-zinc-300" />
-        <Link to="/settings/agents" className="flex items-center gap-0.5 hover:text-zinc-900"><ChevronLeft size={14} className="sm:hidden" />Agents</Link>
-        <ChevronRight size={14} className="hidden text-zinc-300 sm:block" /><span className="hidden truncate text-zinc-700 sm:inline">{isNew ? 'New agent' : a?.name || a?.email}</span>
-      </nav>
-
-      <header className="mb-6 flex items-start gap-4">
-        {a ? <Avatar a={a} size="h-11 w-11" /> : <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600"><UserPlus size={22} /></span>}
-        <div className="min-w-0">
-          <h1 className="flex flex-wrap items-center gap-2 text-xl font-semibold tracking-tight">
-            <span className="min-w-0 max-w-full truncate">{isNew ? 'Invite an agent' : a?.name || a?.email || '…'}</span>
-            {a && <RoleBadge role={a.role} />}
-            {a?.status === 'invited' && <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-800">Invitation pending</span>}
-            {a?.status === 'deactivated' && <span className="rounded bg-red-100 px-1.5 py-0.5 text-[11px] font-medium text-red-800">Deactivated</span>}
-          </h1>
-          <p className="mt-1 text-sm text-zinc-500">
-            {isNew ? 'They get an email with a link to choose a password and set up two-factor sign-in.' : a?.email}
-          </p>
-        </div>
-      </header>
+    <div className="mx-auto max-w-5xl px-4 pt-5 md:px-8 md:pt-8">
+      <EditorHeader crumbs={[{ label: 'Settings', to: '/settings' }, { label: 'Agents', to: '/settings/agents' }]} current={isNew ? 'New agent' : a?.name || a?.email}
+        icon={a ? <Avatar a={a} size="h-11 w-11" /> : <UserPlus size={22} />} iconClass={a ? '' : undefined}
+        title={<span className="min-w-0 max-w-full truncate">{isNew ? 'Invite an agent' : a?.name || a?.email || '…'}</span>}
+        badges={<>
+          {a && <RoleBadge role={a.role} />}
+          {a?.status === 'invited' && <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-800">Invitation pending</span>}
+          {a?.status === 'deactivated' && <span className="rounded bg-red-100 px-1.5 py-0.5 text-[11px] font-medium text-red-800">Deactivated</span>}
+        </>}
+        subtitle={isNew ? 'They get an email with a link to choose a password and set up two-factor sign-in.' : a?.email} />
 
       {result && <div className="mb-6"><InviteOutcome res={result} onDone={() => { setResult(null); if (isNew) nav(`/settings/agents/${result.agent.id}`) }} /></div>}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
-        <form onSubmit={submit} className="card space-y-6 p-5 md:p-6" aria-label="Agent details">
+        <form id="agent-form" onSubmit={submit} className="card space-y-6 p-5 md:p-6" aria-label="Agent details">
           {locked && <p className="rounded-lg bg-zinc-50 px-3 py-2 text-sm text-zinc-600">{lockReason}</p>}
           <fieldset disabled={locked || (isNew && !!result)} className="space-y-6">
             <div className="grid gap-4 sm:grid-cols-2">
@@ -205,16 +201,6 @@ export function AgentEditor() {
             </label>
           </fieldset>
 
-          <FormError error={create.error ?? save.error} />
-          {!locked && !(isNew && result) && (
-            <div className="flex items-center gap-3 border-t border-zinc-100 pt-4">
-              <button className="btn-primary" disabled={!valid || create.isPending || save.isPending || (!isNew && !dirty)}>
-                {isNew ? (create.isPending ? 'Sending…' : <><Mail size={14} />Send invitation</>) : save.isPending ? 'Saving…' : 'Save changes'}
-              </button>
-              <Link to="/settings/agents" className="btn-ghost">Cancel</Link>
-              {saved && <span className="flex items-center gap-1 text-sm text-emerald-700" role="status"><Check size={14} />Saved</span>}
-            </div>
-          )}
         </form>
 
         <aside className="space-y-4">
@@ -240,7 +226,6 @@ export function AgentEditor() {
                 <div className="mt-4 space-y-2 border-t border-zinc-100 pt-3">
                   {a.status === 'invited' && <>
                     <button className="btn-ghost w-full justify-start border border-zinc-200" disabled={resend.isPending} onClick={() => resend.mutate()}><RotateCcw size={14} />{resend.isPending ? 'Sending…' : 'Send the invitation again'}</button>
-                    <ConfirmButton className="btn-ghost w-full justify-start text-red-600" onConfirm={() => cancel.mutate()} confirmLabel="Click again to cancel it"><UserX size={14} />Cancel invitation</ConfirmButton>
                   </>}
                   {a.status === 'active' && (
                     <ConfirmButton className="btn-ghost w-full justify-start text-red-600" onConfirm={() => setActive.mutate(false)} confirmLabel="Click again: signs them out now">
@@ -249,7 +234,7 @@ export function AgentEditor() {
                   )}
                   {a.status === 'deactivated' && <button className="btn-ghost w-full justify-start border border-zinc-200" onClick={() => setActive.mutate(true)}><RotateCcw size={14} />Reactivate</button>}
                   {a.status === 'active' && <p className="text-[11px] leading-snug text-zinc-500">Deactivating signs them out everywhere and blocks sign-in. Their tickets, notes and history stay.</p>}
-                  <FormError error={resend.error ?? setActive.error ?? cancel.error} />
+                  <FormError error={resend.error ?? setActive.error} />
                 </div>
               )}
             </section>
@@ -283,6 +268,11 @@ export function AgentEditor() {
           )}
         </aside>
       </div>
+      <SaveBar form="agent-form" label={isNew ? <><Mail size={14} />Send invitation</> : 'Save changes'} pending={create.isPending || save.isPending} pendingLabel={isNew ? 'Sending…' : 'Saving…'}
+        disabled={!valid || locked || (isNew && !!result) || (!isNew && !dirty)} dirty={dirty} isNew={isNew} saved={saved}
+        problem={!locked && !(isNew && result) && (dirty || create.isError || save.isError) && problems.length ? problems[0] : null} cancelTo="/settings/agents"
+        onDelete={a && !locked && a.status === 'invited' ? () => cancel.mutate() : undefined} deleteLabel={<><UserX size={14} />Cancel invitation</>} deleteConfirm="Click again to cancel it"
+        error={create.error ?? save.error ?? cancel.error} />
     </div>
   )
 }

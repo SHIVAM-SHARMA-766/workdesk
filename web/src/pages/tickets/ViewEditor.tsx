@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Bookmark, Globe, Lock, Trash2, Users } from 'lucide-react'
+import { Bookmark, Globe, Lock, Trash2, Users } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { FormError } from '../../auth/AuthLayout'
-import { ConfirmButton } from '../../components/ConfirmButton'
+import { EditorHeader, SaveBar } from '../../components/EditorPage'
 import { del, get, patch } from '../../lib/api'
 import { useAccess } from '../../lib/access'
 import { useTeams } from '../../lib/team'
@@ -58,15 +58,13 @@ export function ViewEditor() {
 
   return (
     <div className="h-full overflow-y-auto bg-zinc-50">
-      <div className="mx-auto max-w-2xl px-4 py-6 md:py-8">
-        <Link to={`/tickets?sv=${v.id}`} className="mb-4 inline-flex items-center gap-1 text-sm text-zinc-500 hover:text-brand-600"><ArrowLeft size={14} />Back to the view</Link>
-        <h1 className="flex items-center gap-2 text-xl font-semibold"><Bookmark size={19} className="text-brand-600" />{locked ? v.name : 'Edit view'}</h1>
-        <p className="mt-1 text-sm text-zinc-600">
-          {v.mine ? 'Your view.' : `Shared by ${v.owner_name}.`} It shows {v.count} ticket{v.count === 1 ? '' : 's'} for you now; everyone sees the tickets they can open, and “me” means them.
-        </p>
-        {locked && <p className="mt-3 rounded-md bg-zinc-100 px-3 py-2 text-sm text-zinc-600">Only {v.owner_name} or an admin can change this view.</p>}
+      <div className="mx-auto max-w-2xl px-4 pt-6 md:px-8 md:pt-8">
+        <EditorHeader crumbs={[{ label: 'Tickets', to: '/tickets' }, { label: v.name, to: `/tickets?sv=${v.id}` }]} current={locked ? undefined : 'Edit view'}
+          icon={<Bookmark size={22} />} title={locked ? v.name : 'Edit view'}
+          subtitle={<>{v.mine ? 'Your view.' : `Shared by ${v.owner_name}.`} It shows {v.count} ticket{v.count === 1 ? '' : 's'} for you now; everyone sees the tickets they can open, and “me” means them.</>} />
+        {locked && <p className="-mt-3 mb-6 rounded-md bg-zinc-100 px-3 py-2 text-sm text-zinc-600">Only {v.owner_name} or an admin can change this view.</p>}
 
-        <form className="card mt-6 space-y-6 p-5" onSubmit={(e) => { e.preventDefault(); if (valid && dirty) save.mutate() }}>
+        <form id="view-form" className="card space-y-6 p-5" onSubmit={(e) => { e.preventDefault(); if (valid && dirty) save.mutate() }}>
           <fieldset disabled={locked} className="space-y-6">
             <div>
               <label htmlFor="view-name" className="label">Name</label>
@@ -117,18 +115,12 @@ export function ViewEditor() {
               )}
             {!locked && <p className="mt-2 text-xs text-zinc-500">To change them, open the view, adjust the filters in the list and press ✓ beside its name.</p>}
           </div>
-
-          {!locked && (
-            <div className="flex flex-wrap items-center gap-2 border-t border-zinc-100 pt-4">
-              <button className="btn-primary" disabled={!valid || !dirty || save.isPending}>{save.isPending ? 'Saving…' : 'Save'}</button>
-              <Link to={`/tickets?sv=${v.id}`} className="btn-ghost border border-zinc-200">Cancel</Link>
-              <span className="flex-1" />
-              <ConfirmButton className="btn-ghost text-red-600" onConfirm={() => remove.mutate()} disabled={remove.isPending}
-                confirmLabel={v.visibility === 'me' ? 'Delete view?' : 'Delete for everyone?'} ariaLabel="Delete view"><Trash2 size={14} />Delete</ConfirmButton>
-            </div>
-          )}
-          <FormError error={save.error || remove.error} />
         </form>
+        {!locked && (
+          <SaveBar form="view-form" label="Save" pending={save.isPending} disabled={!valid || !dirty} dirty={dirty} cancelTo={`/tickets?sv=${v.id}`}
+            onDelete={() => remove.mutate()} deleteLabel={<><Trash2 size={14} />Delete</>}
+            deleteAriaLabel="Delete view" deleteConfirm={v.visibility === 'me' ? 'Delete view?' : 'Delete for everyone?'} error={save.error || remove.error} />
+        )}
       </div>
     </div>
   )

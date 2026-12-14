@@ -1,8 +1,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Check, ChevronLeft, ChevronRight, MailCheck, RotateCcw } from 'lucide-react'
+import { MailCheck, RotateCcw } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { FormError } from '../../../auth/AuthLayout'
+import { EditorHeader, SaveBar } from '../../../components/EditorPage'
 import { patch } from '../../../lib/api'
 import type { MailboxNotice } from '../../../lib/types'
 import { NOTICE_WHEN, useNotices } from './NoticesList'
@@ -91,23 +91,14 @@ export function NoticeEditor() {
   const sample = { ...SAMPLE, '{{mailbox.name}}': pmb?.name || pmb?.email || 'Support', '{{mailbox.email}}': pmb?.email ?? 'support@example.com' }
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-5 md:px-8 md:py-8">
-      <nav className="mb-4 flex items-center gap-1 text-sm text-zinc-500" aria-label="Breadcrumb">
-        <Link to="/settings" className="hover:text-zinc-900">Settings</Link><ChevronRight size={14} className="text-zinc-300" />
-        <Link to="/settings/customer-notifications" className="flex items-center gap-0.5 hover:text-zinc-900"><ChevronLeft size={14} className="sm:hidden" />Customer notifications</Link>
-        <ChevronRight size={14} className="hidden text-zinc-300 sm:block" /><span className="hidden truncate text-zinc-700 sm:inline">{existing.label}</span>
-      </nav>
-      <header className="mb-6 flex items-start gap-4">
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600"><MailCheck size={22} /></span>
-        <div className="min-w-0">
-          <h1 className="flex flex-wrap items-center gap-2 text-xl font-semibold tracking-tight">{existing.label}
-            <span className={`rounded px-1.5 py-0.5 text-[11px] font-medium ${existing.enabled ? 'bg-emerald-50 text-emerald-700' : 'bg-zinc-100 text-zinc-500'}`}>{existing.enabled ? 'On' : 'Off'}</span></h1>
-          <p className="mt-1 text-sm text-zinc-500">{NOTICE_WHEN[event]}. Sent from the ticket’s mailbox, in the same email thread, so the customer’s reply lands on the ticket.</p>
-        </div>
-      </header>
+    <div className="mx-auto max-w-5xl px-4 pt-5 md:px-8 md:pt-8">
+      <EditorHeader crumbs={[{ label: 'Settings', to: '/settings' }, { label: 'Customer notifications', to: '/settings/customer-notifications' }]} current={existing.label}
+        icon={<MailCheck size={22} />} title={existing.label}
+        badges={<span className={`rounded px-1.5 py-0.5 text-[11px] font-medium ${existing.enabled ? 'bg-emerald-50 text-emerald-700' : 'bg-zinc-100 text-zinc-500'}`}>{existing.enabled ? 'On' : 'Off'}</span>}
+        subtitle={<>{NOTICE_WHEN[event]}. Sent from the ticket’s mailbox, in the same email thread, so the customer’s reply lands on the ticket.</>} />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_19rem]">
-        <form onSubmit={submit} className="card space-y-8 p-5 md:p-6" aria-label="Notification">
+        <form id="notice-form" onSubmit={submit} className="card space-y-8 p-5 md:p-6" aria-label="Notification">
           <Section title="Default email" hint="Every mailbox sends this unless you give it its own below.">
             <div>
               <label className="label" htmlFor="nt-subject">Subject</label>
@@ -173,15 +164,6 @@ export function NoticeEditor() {
               {d.mailboxes.length === 0 && <li className="p-3 text-sm text-zinc-500">No mailbox connected yet.</li>}
             </ul>
           </Section>
-
-          {problems.length > 0 && <ul className="space-y-0.5 text-xs text-red-600" aria-label="Problems">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}
-          <FormError error={save.error} />
-          <div className="flex flex-wrap items-center gap-3 border-t border-zinc-100 pt-4">
-            <button className="btn-primary" disabled={problems.length > 0 || save.isPending || !dirty}>{save.isPending ? 'Saving…' : 'Save changes'}</button>
-            <Link to="/settings/customer-notifications" className="btn-ghost">{dirty ? 'Cancel' : 'Back'}</Link>
-            {saved && <span className="flex items-center gap-1 text-sm text-emerald-700" role="status"><Check size={14} />Saved</span>}
-            {dirty && !saved && <span className="text-xs text-zinc-500">Unsaved changes</span>}
-          </div>
         </form>
 
         <aside className="space-y-4">
@@ -231,6 +213,9 @@ export function NoticeEditor() {
           </section>
         </aside>
       </div>
+      <SaveBar form="notice-form" label="Save changes" pending={save.isPending} disabled={problems.length > 0 || !dirty}
+        dirty={dirty} saved={saved} problem={(dirty || save.isError) && problems.length ? problems[0] : null} cancelTo="/settings/customer-notifications"
+        error={save.error} />
     </div>
   )
 }

@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, CalendarClock, ChevronLeft, ChevronRight, Eye, Mail, Plus, RefreshCw, RefreshCcwDot, Trash2, X, Zap } from 'lucide-react'
+import { AlertTriangle, CalendarClock, Eye, Mail, Plus, RefreshCw, RefreshCcwDot, Trash2, X, Zap } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { FormError } from '../../../auth/AuthLayout'
-import { ConfirmButton } from '../../../components/ConfirmButton'
+import { EditorHeader, SaveBar } from '../../../components/EditorPage'
 import { del, get, patch, post } from '../../../lib/api'
 import type { Mailbox, Rule, RuleCondition, RuleTrigger } from '../../../lib/types'
 import {
@@ -131,18 +131,9 @@ export function RuleEditor() {
 
   return (
     <div className="mx-auto max-w-6xl px-4 pt-5 md:px-8 md:pt-8">
-      <nav className="mb-4 flex items-center gap-1 text-sm text-zinc-500" aria-label="Breadcrumb">
-        <Link to="/settings" className="hover:text-zinc-900">Settings</Link><ChevronRight size={14} className="text-zinc-300" />
-        <Link to={backTo} className="flex items-center gap-0.5 hover:text-zinc-900"><ChevronLeft size={14} className="sm:hidden" />Automation rules</Link>
-        <ChevronRight size={14} className="hidden text-zinc-300 sm:block" /><span className="hidden truncate text-zinc-700 sm:inline">{isNew ? 'New rule' : existing?.name}</span>
-      </nav>
-      <header className="mb-6 flex items-start gap-4">
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-600"><Zap size={22} /></span>
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight md:text-2xl">{isNew ? 'New rule' : 'Edit rule'}</h1>
-          <p className="mt-1 text-sm text-zinc-500">{meta.label}. {meta.about}</p>
-        </div>
-      </header>
+      <EditorHeader crumbs={[{ label: 'Settings', to: '/settings' }, { label: 'Automation rules', to: backTo }]} current={isNew ? 'New rule' : existing?.name}
+        icon={<Zap size={22} />} iconClass="bg-amber-50 text-amber-600" title={isNew ? 'New rule' : 'Edit rule'}
+        subtitle={`${meta.label}. ${meta.about}`} />
 
       {isNew && !params.get('template') && (
         <div className="mb-6 space-y-5">
@@ -347,18 +338,10 @@ export function RuleEditor() {
         </aside>
       </div>
 
-      {/* Sticky action bar */}
-      <div className="sticky bottom-0 z-30 -mx-4 mt-6 border-t border-zinc-200 bg-white/95 backdrop-blur md:-mx-8">
-        <div className="flex flex-wrap items-center gap-2 px-4 py-3 md:px-8">
-          {showErrors && problems.length > 0 && <p className="mr-auto text-sm text-red-600" role="alert">{problems[0]}{problems.length > 1 ? ` (+${problems.length - 1} more)` : ''}</p>}
-          {!(showErrors && problems.length > 0) && <p className="mr-auto text-xs text-zinc-500">{dirty ? 'Unsaved changes' : isNew ? '' : 'No changes'}</p>}
-          {!isNew && <ConfirmButton className="btn-ghost text-red-600" onConfirm={() => remove.mutate()} confirmLabel="Delete this rule?"><Trash2 size={14} />Delete</ConfirmButton>}
-          {dirty ? <ConfirmButton className="btn-ghost" onConfirm={() => nav(backTo)} confirmLabel="Discard changes?">Cancel</ConfirmButton>
-            : <Link to={backTo} className="btn-ghost">Cancel</Link>}
-          <button type="button" className="btn-primary" onClick={trySave} disabled={save.isPending}>{save.isPending ? 'Saving…' : isNew ? 'Create rule' : 'Save changes'}</button>
-        </div>
-        <div className="px-4 pb-2 md:px-8"><FormError error={save.error || remove.error} /></div>
-      </div>
+      <SaveBar onSave={trySave} label={isNew ? 'Create rule' : 'Save changes'} pending={save.isPending}
+        dirty={dirty} isNew={isNew} problem={showErrors && problems.length > 0 ? `${problems[0]}${problems.length > 1 ? ` (+${problems.length - 1} more)` : ''}` : null} cancelTo={backTo}
+        onDelete={!isNew ? () => remove.mutate() : undefined} deleteLabel={<><Trash2 size={14} />Delete</>} deleteConfirm="Delete this rule?"
+        error={save.error || remove.error} />
     </div>
   )
 }

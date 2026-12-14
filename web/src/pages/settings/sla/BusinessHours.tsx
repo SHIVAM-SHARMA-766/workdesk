@@ -1,9 +1,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { CalendarDays, Check, ChevronLeft, ChevronRight, Clock, Copy, Plus, Trash2, X } from 'lucide-react'
+import { CalendarDays, ChevronRight, Clock, Copy, Plus, Trash2, X } from 'lucide-react'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { FormError } from '../../../auth/AuthLayout'
-import { ConfirmButton } from '../../../components/ConfirmButton'
+import { EditorHeader, SaveBar } from '../../../components/EditorPage'
 import { del, patch, post } from '../../../lib/api'
 import type { BusinessCalendar, DaySpan } from '../../../lib/types'
 import { useCalendars } from './PoliciesList'
@@ -93,6 +92,12 @@ export function BusinessHoursEditor() {
   if (!allDay && !week.some((d) => d.open)) problems.push('Open at least one day.')
   week.forEach((d, i) => { if (!allDay && d.open && d.end <= d.start) problems.push(`${DAYS[i]}: the end must be after the start.`) })
 
+  const dirty = existing
+    ? name.trim() !== existing.name || tz !== existing.time_zone || allDay !== existing.all_day
+      || JSON.stringify(week) !== JSON.stringify(existing.week.length === 7 ? existing.week : defaultWeek())
+      || JSON.stringify(sortedHolidays) !== JSON.stringify([...existing.holidays].sort((a, b) => a.date.localeCompare(b.date)))
+    : !!name.trim() || allDay || holidays.length > 0 || JSON.stringify(week) !== JSON.stringify(defaultWeek())
+
   const refresh = () => { qc.invalidateQueries({ queryKey: ['business-hours'] }); qc.invalidateQueries({ queryKey: ['tickets'] }) }
   const body = () => ({ name: name.trim(), time_zone: tz, all_day: allDay, week, holidays: sortedHolidays })
   const save = useMutation({
@@ -109,20 +114,12 @@ export function BusinessHoursEditor() {
   if (!isNew && calendars.data && !existing) return <div className="p-8 text-sm">These hours no longer exist. <Link to="/settings/business-hours" className="text-brand-600">Back</Link></div>
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-5 md:px-8 md:py-8">
-      <nav className="mb-4 flex items-center gap-1 text-sm text-zinc-500" aria-label="Breadcrumb">
-        <Link to="/settings" className="hover:text-zinc-900">Settings</Link><ChevronRight size={14} className="text-zinc-300" />
-        <Link to="/settings/business-hours" className="flex items-center gap-0.5 hover:text-zinc-900"><ChevronLeft size={14} className="sm:hidden" />Business hours</Link>
-        <ChevronRight size={14} className="hidden text-zinc-300 sm:block" /><span className="hidden truncate text-zinc-700 sm:inline">{isNew ? 'New' : existing?.name}</span>
-      </nav>
-      <header className="mb-6 flex items-start gap-4">
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600"><Clock size={22} /></span>
-        <div>
-          <h1 className="flex items-center gap-2 text-xl font-semibold tracking-tight">{isNew ? 'New business hours' : existing?.name ?? '…'}{existing?.is_default && <span className="rounded bg-zinc-100 px-1.5 py-0.5 text-[11px] font-medium text-zinc-500">Default</span>}</h1>
-          <p className="mt-1 text-sm text-zinc-500">{existing ? `${existing.policies} SLA polic${existing.policies === 1 ? 'y uses' : 'ies use'} these hours.` : 'Pick them in an SLA policy afterwards.'}</p>
-        </div>
-      </header>
-      <form onSubmit={submit} className="card space-y-7 p-5 md:p-6" aria-label="Business hours">
+    <div className="mx-auto max-w-4xl px-4 pt-5 md:px-8 md:pt-8">
+      <EditorHeader crumbs={[{ label: 'Settings', to: '/settings' }, { label: 'Business hours', to: '/settings/business-hours' }]} current={isNew ? 'New' : existing?.name}
+        icon={<Clock size={22} />} title={isNew ? 'New business hours' : existing?.name ?? '…'}
+        badges={existing?.is_default && <span className="rounded bg-zinc-100 px-1.5 py-0.5 text-[11px] font-medium text-zinc-500">Default</span>}
+        subtitle={existing ? `${existing.policies} SLA polic${existing.policies === 1 ? 'y uses' : 'ies use'} these hours.` : 'Pick them in an SLA policy afterwards.'} />
+      <form id="business-hours-form" onSubmit={submit} className="card space-y-7 p-5 md:p-6" aria-label="Business hours">
         <div className="grid gap-4 sm:grid-cols-2">
           <div><label className="label" htmlFor="bh-name">Name</label><input id="bh-name" className="input" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. India office" autoFocus={isNew} /></div>
           <div>
@@ -188,22 +185,13 @@ export function BusinessHoursEditor() {
             )}
           </div>
         )}
-
-        {problems.length > 0 && (save.isError || name) && <ul className="space-y-0.5 text-xs text-red-600">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}
-        <FormError error={save.error ?? remove.error} />
-        <div className="flex flex-wrap items-center gap-3 border-t border-zinc-100 pt-4">
-          <button className="btn-primary" disabled={problems.length > 0 || save.isPending}>{save.isPending ? 'Saving…' : isNew ? 'Create' : 'Save changes'}</button>
-          <Link to="/settings/business-hours" className="btn-ghost">Cancel</Link>
-          {saved && <span className="flex items-center gap-1 text-sm text-emerald-700" role="status"><Check size={14} />Saved{existing?.policies ? ' — open tickets re-timed' : ''}</span>}
-          {existing && !existing.is_default && (
-            <span className="ml-auto">
-              {existing.policies > 0
-                ? <span className="text-xs text-zinc-500">In use by {existing.policies} polic{existing.policies === 1 ? 'y' : 'ies'}: move them first to delete.</span>
-                : <ConfirmButton className="btn-ghost text-red-600" onConfirm={() => remove.mutate()} confirmLabel="Click again to delete"><Trash2 size={14} />Delete</ConfirmButton>}
-            </span>
-          )}
-        </div>
       </form>
+      <SaveBar form="business-hours-form" label={isNew ? 'Create' : 'Save changes'} pending={save.isPending} disabled={problems.length > 0}
+        dirty={dirty} isNew={isNew} saved={saved} problem={(name || save.isError) && problems.length ? problems[0] : null} cancelTo="/settings/business-hours"
+        onDelete={existing && !existing.is_default && existing.policies === 0 ? () => remove.mutate() : undefined} deleteLabel={<><Trash2 size={14} />Delete</>}
+        deleteConfirm="Click again to delete" error={save.error ?? remove.error}
+        extra={saved && !dirty && existing?.policies ? <span className="text-xs text-zinc-500">Open tickets re-timed</span>
+          : existing && !existing.is_default && existing.policies > 0 ? <span className="text-xs text-zinc-500">In use by {existing.policies} polic{existing.policies === 1 ? 'y' : 'ies'}: move them first to delete.</span> : null} />
     </div>
   )
 }

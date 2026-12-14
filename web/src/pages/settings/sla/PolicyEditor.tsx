@@ -1,9 +1,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Check, ChevronLeft, ChevronRight, Gauge, Plus, Trash2, X } from 'lucide-react'
+import { Check, Gauge, Plus, Trash2, X } from 'lucide-react'
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { FormError } from '../../../auth/AuthLayout'
-import { ConfirmButton } from '../../../components/ConfirmButton'
+import { EditorHeader, SaveBar } from '../../../components/EditorPage'
 import { del, patch, post } from '../../../lib/api'
 import { useFields } from '../../../lib/fields'
 import { personName, useTeam } from '../../../lib/team'
@@ -26,6 +25,12 @@ const blank: Draft = {
   pause: true, remind: 30, escResponse: [], escResolution: [],
 }
 const REMIND = [0, 15, 30, 60, 120, 240, 1440]
+const fromPolicy = (p: SlaPolicy): Draft => ({
+  name: p.name, description: p.description, active: p.active, calendarId: p.calendar_id,
+  projects: p.project_ids ?? [], groups: p.group_ids ?? [], types: p.type_ids ?? [],
+  targets: p.targets, pause: p.pause_on_waiting, remind: p.remind_before,
+  escResponse: p.escalations.response, escResolution: p.escalations.resolution,
+})
 
 function Section({ title, hint, children }: { title: string; hint?: ReactNode; children: ReactNode }) {
   return (
@@ -112,12 +117,7 @@ export function PolicyEditor() {
   const [saved, setSaved] = useState(false)
   useEffect(() => {
     if (!existing) return
-    setD({
-      name: existing.name, description: existing.description, active: existing.active, calendarId: existing.calendar_id,
-      projects: existing.project_ids ?? [], groups: existing.group_ids ?? [], types: existing.type_ids ?? [],
-      targets: existing.targets, pause: existing.pause_on_waiting, remind: existing.remind_before,
-      escResponse: existing.escalations.response, escResolution: existing.escalations.resolution,
-    })
+    setD(fromPolicy(existing))
   }, [existing?.id, existing?.updated_at]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (isNew && !d.calendarId && calendars.data?.length) setD((x) => ({ ...x, calendarId: calendars.data!.find((c) => c.is_default)?.id ?? calendars.data![0].id })) }, [calendars.data]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -132,6 +132,8 @@ export function PolicyEditor() {
   if (!d.name.trim()) problems.push('Give the policy a name.')
   if (!isDefault && !d.projects.length && !d.groups.length && !d.types.length) problems.push('Pick at least one condition: clients, groups or types.')
   if (badEsc(d.escResponse) || badEsc(d.escResolution)) problems.push('Fix the escalation levels marked in red.')
+  const defaultCal = calendars.data?.find((c) => c.is_default)?.id ?? calendars.data?.[0]?.id ?? 0
+  const dirty = existing ? JSON.stringify(d) !== JSON.stringify(fromPolicy(existing)) : JSON.stringify(d) !== JSON.stringify({ ...blank, calendarId: d.calendarId === 0 ? 0 : defaultCal })
 
   const body = () => ({
     name: d.name.trim(), description: d.description.trim(), calendar_id: d.calendarId, targets: d.targets,
@@ -149,23 +151,14 @@ export function PolicyEditor() {
   if (!isNew && policies.data && !existing) return <div className="p-8 text-sm">This policy no longer exists. <Link to="/settings/sla-policies" className="text-brand-600">Back to SLA policies</Link></div>
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-5 md:px-8 md:py-8">
-      <nav className="mb-4 flex items-center gap-1 text-sm text-zinc-500" aria-label="Breadcrumb">
-        <Link to="/settings" className="hover:text-zinc-900">Settings</Link><ChevronRight size={14} className="text-zinc-300" />
-        <Link to="/settings/sla-policies" className="flex items-center gap-0.5 hover:text-zinc-900"><ChevronLeft size={14} className="sm:hidden" />SLA policies</Link>
-        <ChevronRight size={14} className="hidden text-zinc-300 sm:block" /><span className="hidden truncate text-zinc-700 sm:inline">{isNew ? 'New policy' : existing?.name}</span>
-      </nav>
-      <header className="mb-6 flex items-start gap-4">
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600"><Gauge size={22} /></span>
-        <div>
-          <h1 className="flex flex-wrap items-center gap-2 text-xl font-semibold tracking-tight">{isNew ? 'New SLA policy' : existing?.name ?? '…'}
-            {isDefault && <span className="rounded bg-zinc-100 px-1.5 py-0.5 text-[11px] font-medium text-zinc-500">Default</span>}</h1>
-          <p className="mt-1 text-sm text-zinc-500">{isDefault ? 'Covers every ticket no other policy matches. It is always on.' : 'Targets for the tickets this policy matches. Saving re-times their open tickets right away.'}</p>
-        </div>
-      </header>
+    <div className="mx-auto max-w-5xl px-4 pt-5 md:px-8 md:pt-8">
+      <EditorHeader crumbs={[{ label: 'Settings', to: '/settings' }, { label: 'SLA policies', to: '/settings/sla-policies' }]} current={isNew ? 'New policy' : existing?.name}
+        icon={<Gauge size={22} />} title={isNew ? 'New SLA policy' : existing?.name ?? '…'}
+        badges={isDefault && <span className="rounded bg-zinc-100 px-1.5 py-0.5 text-[11px] font-medium text-zinc-500">Default</span>}
+        subtitle={isDefault ? 'Covers every ticket no other policy matches. It is always on.' : 'Targets for the tickets this policy matches. Saving re-times their open tickets right away.'} />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_17rem]">
-        <form onSubmit={submit} className="card space-y-8 p-5 md:p-6" aria-label="Policy">
+        <form id="policy-form" onSubmit={submit} className="card space-y-8 p-5 md:p-6" aria-label="Policy">
           <div className="grid gap-4 sm:grid-cols-2">
             <div><label className="label" htmlFor="sp-name">Name</label><input id="sp-name" className="input" maxLength={80} value={d.name} onChange={(e) => set({ name: e.target.value })} autoFocus={isNew} placeholder="e.g. Acme — business hours" /></div>
             <div><label className="label" htmlFor="sp-desc">Description <span className="font-normal text-zinc-400">(optional)</span></label><input id="sp-desc" className="input" maxLength={300} value={d.description} onChange={(e) => set({ description: e.target.value })} /></div>
@@ -237,14 +230,6 @@ export function PolicyEditor() {
               <EscalationLevels title="Resolution missed" levels={d.escResolution} onChange={(v) => set({ escResolution: v })} people={people} />
             </div>
           </Section>
-
-          {problems.length > 0 && (save.isError || d.name) && <ul className="space-y-0.5 text-xs text-red-600">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}
-          <FormError error={save.error} />
-          <div className="flex items-center gap-3 border-t border-zinc-100 pt-4">
-            <button className="btn-primary" disabled={problems.length > 0 || save.isPending}>{save.isPending ? 'Saving…' : isNew ? 'Create policy' : 'Save changes'}</button>
-            <Link to="/settings/sla-policies" className="btn-ghost">Cancel</Link>
-            {saved && <span className="flex items-center gap-1 text-sm text-emerald-700" role="status"><Check size={14} />Saved — open tickets re-timed</span>}
-          </div>
         </form>
 
         <aside className="space-y-4">
@@ -256,17 +241,7 @@ export function PolicyEditor() {
               </label>
             </section>
           )}
-          {existing && (
-            <section className="card space-y-2 p-4 text-sm">
-              <p className="text-xs text-zinc-500">{existing.open_tickets} open ticket{existing.open_tickets === 1 ? '' : 's'} use this policy.</p>
-              {!isDefault && (
-                <ConfirmButton className="btn-ghost w-full justify-start text-red-600" onConfirm={() => remove.mutate()} confirmLabel="Click again: tickets move to the next policy">
-                  <Trash2 size={14} />Delete policy
-                </ConfirmButton>
-              )}
-              <FormError error={remove.error} />
-            </section>
-          )}
+          {existing && <p className="px-1 text-xs text-zinc-500">{existing.open_tickets} open ticket{existing.open_tickets === 1 ? '' : 's'} use this policy.</p>}
           <section className="rounded-xl bg-zinc-50 p-4 text-xs leading-relaxed text-zinc-600">
             <h2 className="mb-1.5 text-sm font-semibold text-zinc-800">How the clocks run</h2>
             <ul className="list-disc space-y-1 pl-4">
@@ -278,6 +253,10 @@ export function PolicyEditor() {
           </section>
         </aside>
       </div>
+      <SaveBar form="policy-form" label={isNew ? 'Create policy' : 'Save changes'} pending={save.isPending} disabled={problems.length > 0}
+        dirty={dirty} isNew={isNew} saved={saved} problem={(d.name || save.isError) && problems.length ? problems[0] : null} cancelTo="/settings/sla-policies"
+        onDelete={existing && !isDefault ? () => remove.mutate() : undefined} deleteLabel={<><Trash2 size={14} />Delete</>}
+        deleteConfirm="Click again: tickets move to the next policy" error={save.error || remove.error} />
     </div>
   )
 }

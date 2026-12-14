@@ -1,9 +1,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { ChevronLeft, ChevronRight, Plus, Trash2, Wand2 } from 'lucide-react'
+import { Plus, Trash2, Wand2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { FormError } from '../../../auth/AuthLayout'
-import { ConfirmButton } from '../../../components/ConfirmButton'
+import { EditorHeader, SaveBar } from '../../../components/EditorPage'
 import { useAccess } from '../../../lib/access'
 import { del, patch, post } from '../../../lib/api'
 import type { RuleAction, Scenario } from '../../../lib/types'
@@ -68,18 +67,9 @@ export function ScenarioEditor() {
 
   return (
     <div className="mx-auto max-w-5xl px-4 pt-5 md:px-8 md:pt-8">
-      <nav className="mb-4 flex items-center gap-1 text-sm text-zinc-500" aria-label="Breadcrumb">
-        <Link to="/settings" className="hover:text-zinc-900">Settings</Link><ChevronRight size={14} className="text-zinc-300" />
-        <Link to="/settings/scenarios" className="flex items-center gap-0.5 hover:text-zinc-900"><ChevronLeft size={14} className="sm:hidden" />Scenarios</Link>
-        <ChevronRight size={14} className="hidden text-zinc-300 sm:block" /><span className="hidden truncate text-zinc-700 sm:inline">{isNew ? 'New scenario' : existing?.name}</span>
-      </nav>
-      <header className="mb-6 flex items-start gap-4">
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-violet-50 text-violet-600"><Wand2 size={22} /></span>
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight md:text-2xl">{isNew ? 'New scenario' : 'Edit scenario'}</h1>
-          <p className="mt-1 text-sm text-zinc-500">Several changes to a ticket in one click, done as the person who runs it.</p>
-        </div>
-      </header>
+      <EditorHeader crumbs={[{ label: 'Settings', to: '/settings' }, { label: 'Scenarios', to: '/settings/scenarios' }]} current={isNew ? 'New scenario' : existing?.name}
+        icon={<Wand2 size={22} />} iconClass="bg-violet-50 text-violet-600" title={isNew ? 'New scenario' : 'Edit scenario'}
+        subtitle="Several changes to a ticket in one click, done as the person who runs it." />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
         <form className="min-w-0 space-y-5" onSubmit={(e) => { e.preventDefault(); trySave() }}>
@@ -136,17 +126,10 @@ export function ScenarioEditor() {
         </aside>
       </div>
 
-      <div className="sticky bottom-0 z-30 -mx-4 mt-6 border-t border-zinc-200 bg-white/95 backdrop-blur md:-mx-8">
-        <div className="flex flex-wrap items-center gap-2 px-4 py-3 md:px-8">
-          {showErrors && problems.length > 0 ? <p className="mr-auto text-sm text-red-600" role="alert">{problems[0]}{problems.length > 1 ? ` (+${problems.length - 1} more)` : ''}</p>
-            : <p className="mr-auto text-xs text-zinc-500">{dirty ? 'Unsaved changes' : isNew ? '' : 'No changes'}</p>}
-          {!isNew && <ConfirmButton className="btn-ghost text-red-600" onConfirm={() => remove.mutate()} confirmLabel="Delete this scenario?"><Trash2 size={14} />Delete</ConfirmButton>}
-          {dirty ? <ConfirmButton className="btn-ghost" onConfirm={() => nav('/settings/scenarios')} confirmLabel="Discard changes?">Cancel</ConfirmButton>
-            : <Link to="/settings/scenarios" className="btn-ghost">Cancel</Link>}
-          <button type="button" className="btn-primary" onClick={trySave} disabled={save.isPending}>{save.isPending ? 'Saving…' : isNew ? 'Create scenario' : 'Save changes'}</button>
-        </div>
-        <div className="px-4 pb-2 md:px-8"><FormError error={save.error || remove.error} /></div>
-      </div>
+      <SaveBar onSave={trySave} label={isNew ? 'Create scenario' : 'Save changes'} pending={save.isPending}
+        dirty={dirty} isNew={isNew} problem={showErrors && problems.length > 0 ? `${problems[0]}${problems.length > 1 ? ` (+${problems.length - 1} more)` : ''}` : null} cancelTo="/settings/scenarios"
+        onDelete={!isNew ? () => remove.mutate() : undefined} deleteLabel={<><Trash2 size={14} />Delete</>} deleteConfirm="Delete this scenario?"
+        error={save.error || remove.error} />
     </div>
   )
 }

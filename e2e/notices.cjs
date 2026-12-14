@@ -62,7 +62,7 @@ run('notices', async ({ browser, errs, step }) => {
     // A bad placeholder blocks saving.
     const subj = await page.inputValue('#nt-subject')
     await page.fill('#nt-subject', subj + ' {{oops}}')
-    await page.waitForSelector('[aria-label=Problems] >> text=Unknown placeholder {{oops}}')
+    await page.waitForSelector('[aria-label=Save] [role=alert] >> text=Unknown placeholder {{oops}}')
     if (!(await page.locator('button:has-text("Save changes")').isDisabled())) throw new Error('save enabled with a bad placeholder')
     await page.fill('#nt-subject', subj)
     await page.screenshot({ path: path.join(STATE, 'notices-editor.png'), fullPage: true })

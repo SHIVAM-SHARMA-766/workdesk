@@ -1,9 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, ChevronLeft, ChevronRight, MessageSquareText, Trash2 } from 'lucide-react'
+import { MessageSquareText, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
-import { FormError } from '../../auth/AuthLayout'
-import { ConfirmButton } from '../../components/ConfirmButton'
+import { EditorHeader, SaveBar } from '../../components/EditorPage'
 import { del, get, patch, post } from '../../lib/api'
 import { useAutoGrow } from '../../lib/autogrow'
 import { TEMPLATE_VARS } from '../../lib/templateVars'
@@ -51,23 +50,15 @@ export function TemplateEditor() {
     requestAnimationFrame(() => { if (el) { el.focus(); el.setSelectionRange(at + v.length, at + v.length); caret.current = at + v.length } })
   }
   const problems = [!name.trim() && 'Give the template a name.', !body.trim() && 'Write the reply.'].filter(Boolean) as string[]
+  const dirty = existing ? name !== existing.name || body !== existing.body : !!name.trim() || !!body.trim()
   const submit = (e: FormEvent) => { e.preventDefault(); if (!problems.length) save.mutate() }
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-5 md:px-8 md:py-8">
-      <nav className="mb-4 flex items-center gap-1 text-sm text-zinc-500" aria-label="Breadcrumb">
-        <Link to="/settings" className="hover:text-zinc-900">Settings</Link><ChevronRight size={14} className="text-zinc-300" />
-        <Link to="/settings/templates" className="flex items-center gap-0.5 hover:text-zinc-900"><ChevronLeft size={14} className="sm:hidden" />Reply templates</Link>
-        <ChevronRight size={14} className="hidden text-zinc-300 sm:block" /><span className="hidden truncate text-zinc-700 sm:inline">{isNew ? 'New template' : existing?.name}</span>
-      </nav>
-      <header className="mb-6 flex items-start gap-4">
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600"><MessageSquareText size={22} /></span>
-        <div className="min-w-0">
-          <h1 className="truncate text-xl font-semibold tracking-tight md:text-2xl">{isNew ? 'New template' : existing?.name}</h1>
-          <p className="mt-1 text-sm text-zinc-500">Insert it from the reply box on any ticket. Variables such as First name are filled in for each customer.</p>
-        </div>
-      </header>
-      <form onSubmit={submit} className="max-w-3xl space-y-5">
+    <div className="mx-auto max-w-6xl px-4 pt-5 md:px-8 md:pt-8">
+      <EditorHeader crumbs={[{ label: 'Settings', to: '/settings' }, { label: 'Reply templates', to: '/settings/templates' }]} current={isNew ? 'New template' : existing?.name}
+        icon={<MessageSquareText size={22} />} title={<span className="min-w-0 max-w-full truncate">{isNew ? 'New template' : existing?.name}</span>}
+        subtitle="Insert it from the reply box on any ticket. Variables such as First name are filled in for each customer." />
+      <form id="template-form" onSubmit={submit} className="max-w-3xl space-y-5">
         <div>
           <label className="label" htmlFor="tpl-name">Name</label>
           <input id="tpl-name" className="input" maxLength={100} placeholder="e.g. Refund: confirm details" value={name} onChange={(e) => setName(e.target.value)} />
@@ -87,19 +78,11 @@ export function TemplateEditor() {
             ))}
           </div>
         </div>
-        {problems.length > 0 && (name || body) && <ul className="space-y-0.5 text-xs text-red-600">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}
-        <FormError error={save.error || remove.error} />
-        <div className="flex flex-wrap items-center gap-3 border-t border-zinc-100 pt-4">
-          <button className="btn-primary" disabled={problems.length > 0 || save.isPending}>{save.isPending ? 'Saving…' : isNew ? 'Create template' : 'Save changes'}</button>
-          <Link to="/settings/templates" className="btn-ghost">Cancel</Link>
-          {saved && <span className="flex items-center gap-1 text-sm text-emerald-700" role="status"><Check size={14} />Saved</span>}
-          {!isNew && (
-            <ConfirmButton className="btn-ghost ml-auto text-red-600" onConfirm={() => remove.mutate()} confirmLabel="Click again to delete">
-              <Trash2 size={14} />Delete
-            </ConfirmButton>
-          )}
-        </div>
       </form>
+      <SaveBar form="template-form" label={isNew ? 'Create template' : 'Save changes'} pending={save.isPending} disabled={problems.length > 0}
+        dirty={dirty} isNew={isNew} saved={saved} problem={(name || body || save.isError) && problems.length ? problems[0] : null} cancelTo="/settings/templates"
+        onDelete={!isNew ? () => remove.mutate() : undefined} deleteLabel={<><Trash2 size={14} />Delete</>} deleteConfirm="Click again to delete"
+        error={save.error || remove.error} />
     </div>
   )
 }

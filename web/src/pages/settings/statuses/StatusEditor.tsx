@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, ChevronLeft, ChevronRight, Pause, Play, Tags, Trash2 } from 'lucide-react'
+import { Check, Pause, Play, Tags, Trash2 } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { FormError } from '../../../auth/AuthLayout'
-import { ConfirmButton } from '../../../components/ConfirmButton'
+import { EditorHeader, SaveBar } from '../../../components/EditorPage'
 import { del, get, patch, post } from '../../../lib/api'
 import type { CustomStatus } from '../../../lib/types'
 import { STATUS_LABEL } from '../../tickets/shared'
@@ -31,6 +31,7 @@ export function StatusEditor() {
   if (!name) problems.push('Give the status a name.')
   else if (BUILT_IN.includes(name.toLowerCase())) problems.push(`“${name}” is a built-in status. Pick another name.`)
   if (!d.base) problems.push('Pick how it behaves.')
+  const dirty = cur ? (name !== cur.name || d.base !== cur.base || d.color !== cur.color || d.sla !== cur.sla) : !!d.name.trim() || !!d.base
   const moving = !!cur && d.base !== '' && d.base !== cur.base && cur.tickets > 0
 
   const refresh = () => { qc.invalidateQueries({ queryKey: ['ticket-statuses'] }); qc.invalidateQueries({ queryKey: ['ticket-status'] }); qc.invalidateQueries({ queryKey: ['tickets'] }) }
@@ -48,22 +49,13 @@ export function StatusEditor() {
   const like = d.base ? STATUS_LABEL[d.base] : 'its type'
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-5 md:px-8 md:py-8">
-      <nav className="mb-4 flex items-center gap-1 text-sm text-zinc-500" aria-label="Breadcrumb">
-        <Link to="/settings" className="hover:text-zinc-900">Settings</Link><ChevronRight size={14} className="text-zinc-300" />
-        <Link to="/settings/ticket-statuses" className="flex items-center gap-0.5 hover:text-zinc-900"><ChevronLeft size={14} className="sm:hidden" />Statuses</Link>
-        <ChevronRight size={14} className="hidden text-zinc-300 sm:block" /><span className="hidden truncate text-zinc-700 sm:inline">{isNew ? 'New status' : cur?.name}</span>
-      </nav>
-      <header className="mb-6 flex items-start gap-4">
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600"><Tags size={22} /></span>
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight">{isNew ? 'New status' : cur?.name ?? '…'}</h1>
-          <p className="mt-1 text-sm text-zinc-500">{isNew ? 'Name a step of your work that the built-in statuses do not cover.' : `On ${cur?.tickets ?? 0} ticket${cur?.tickets === 1 ? '' : 's'} now`}</p>
-        </div>
-      </header>
+    <div className="mx-auto max-w-5xl px-4 pt-5 md:px-8 md:pt-8">
+      <EditorHeader crumbs={[{ label: 'Settings', to: '/settings' }, { label: 'Statuses', to: '/settings/ticket-statuses' }]} current={isNew ? 'New status' : cur?.name}
+        icon={<Tags size={22} />} title={isNew ? 'New status' : cur?.name ?? '…'}
+        subtitle={isNew ? 'Name a step of your work that the built-in statuses do not cover.' : `On ${cur?.tickets ?? 0} ticket${cur?.tickets === 1 ? '' : 's'} now`} />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
-        <form onSubmit={submit} className="card space-y-6 p-5 md:p-6" aria-label="Status details">
+        <form id="status-form" onSubmit={submit} className="card space-y-6 p-5 md:p-6" aria-label="Status details">
           <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto]">
             <div>
               <label className="label" htmlFor="st-name">Name</label>
@@ -111,13 +103,6 @@ export function StatusEditor() {
             </div>
           </fieldset>
 
-          {problems.length > 0 && (save.isError || d.name) && <ul className="space-y-0.5 text-xs text-red-600">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}
-          <FormError error={save.error} />
-          <div className="flex items-center gap-3 border-t border-zinc-100 pt-4">
-            <button className="btn-primary" disabled={problems.length > 0 || save.isPending}>{save.isPending ? 'Saving…' : isNew ? 'Create status' : 'Save changes'}</button>
-            <Link to="/settings/ticket-statuses" className="btn-ghost">Cancel</Link>
-            {saved && <span className="flex items-center gap-1 text-sm text-emerald-700" role="status"><Check size={14} />Saved</span>}
-          </div>
         </form>
 
         <aside className="space-y-4">
@@ -130,18 +115,14 @@ export function StatusEditor() {
               {d.base && <span className="text-xs text-zinc-500">counts as {STATUS_LABEL[d.base]}</span>}
             </p>
           </section>
-          {cur && (
-            <section className="card space-y-2 p-4 text-sm" aria-label="Status actions">
-              <ConfirmButton className="btn-ghost w-full justify-start text-red-600" onConfirm={() => remove.mutate()} ariaLabel="Delete status"
-                confirmLabel={cur.tickets ? `Delete? ${cur.tickets} ticket${cur.tickets === 1 ? '' : 's'} go back to ${STATUS_LABEL[cur.base]}` : 'Delete this status?'}>
-                <Trash2 size={14} />Delete status
-              </ConfirmButton>
-              <p className="text-[11px] leading-snug text-zinc-500">Its tickets keep the built-in status it behaved like. Rules that set it skip that step; rules that test for it stop matching.</p>
-              <FormError error={remove.error} />
-            </section>
-          )}
+          {cur && <p className="px-1 text-[11px] leading-snug text-zinc-500">If you delete it, its tickets keep the built-in status it behaved like. Rules that set it skip that step; rules that test for it stop matching.</p>}
         </aside>
       </div>
+      <SaveBar form="status-form" label={isNew ? 'Create status' : 'Save changes'} pending={save.isPending} disabled={problems.length > 0}
+        dirty={dirty} isNew={isNew} saved={saved} problem={(d.name || save.isError) && problems.length ? problems[0] : null} cancelTo="/settings/ticket-statuses"
+        onDelete={cur ? () => remove.mutate() : undefined} deleteAriaLabel="Delete status" deleteLabel={<><Trash2 size={14} />Delete</>}
+        deleteConfirm={cur?.tickets ? `Delete? ${cur.tickets} ticket${cur.tickets === 1 ? '' : 's'} go back to ${STATUS_LABEL[cur.base]}` : 'Delete this status?'}
+        error={save.error || remove.error} />
     </div>
   )
 }

@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertCircle, Check, CheckCircle2, ChevronLeft, ChevronRight, Mail, RefreshCw, Trash2 } from 'lucide-react'
+import { AlertCircle, Check, CheckCircle2, Mail, RefreshCw, Trash2 } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { FormError } from '../../auth/AuthLayout'
-import { ConfirmButton } from '../../components/ConfirmButton'
+import { EditorHeader, SaveBar } from '../../components/EditorPage'
 import { del, get, patch, post } from '../../lib/api'
 import { ago, fullTime } from '../../lib/format'
 import type { Mailbox } from '../../lib/types'
@@ -47,29 +47,20 @@ export function MailboxEditor() {
   const submit = (e: FormEvent) => { e.preventDefault(); save.mutate() }
   const moving = !isNew && cur && d.project_id && d.project_id !== (cur.project_id ?? 0)
   const moveName = projects.data?.items.find((p) => p.project_id === d.project_id)?.name
-  const dirty = isNew || (cur && (d.display_name !== cur.display_name || d.color !== cur.color || d.signature !== cur.signature || d.enabled !== cur.enabled ||
-    d.ai_enabled !== cur.ai_enabled || d.project_id !== (cur.project_id ?? 0) || d.password !== ''))
+  const dirty = isNew
+    ? !!(d.email.trim() || d.display_name.trim() || d.signature.trim() || d.password || d.project_id || d.ai_enabled || d.import_days !== blank.import_days || d.color !== blank.color)
+    : !!cur && (d.display_name !== cur.display_name || d.color !== cur.color || d.signature !== cur.signature || d.enabled !== cur.enabled ||
+      d.ai_enabled !== cur.ai_enabled || d.project_id !== (cur.project_id ?? 0) || d.password !== '')
 
   if (!isNew && list.data && !cur) {
     return <div className="mx-auto max-w-5xl px-4 py-8 md:px-8"><p className="text-sm text-zinc-500">That mailbox does not exist. <Link className="text-brand-700 hover:underline" to="/settings/mailboxes">Back to mailboxes</Link></p></div>
   }
   return (
-    <div className="mx-auto max-w-5xl px-4 py-5 md:px-8 md:py-8">
-      <nav className="mb-4 flex items-center gap-1 text-sm text-zinc-500" aria-label="Breadcrumb">
-        <Link to="/settings" className="hover:text-zinc-900">Settings</Link><ChevronRight size={14} className="text-zinc-300" />
-        <Link to="/settings/mailboxes" className="flex items-center gap-0.5 hover:text-zinc-900"><ChevronLeft size={14} className="sm:hidden" />Mailboxes</Link>
-        <ChevronRight size={14} className="hidden text-zinc-300 sm:block" /><span className="hidden truncate text-zinc-700 sm:inline">{isNew ? 'Connect mailbox' : cur?.email}</span>
-      </nav>
-      <header className="mb-6 flex items-start gap-4">
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-white" style={{ background: d.color }}><Mail size={22} /></span>
-        <div className="min-w-0">
-          <h1 className="break-words text-xl font-semibold tracking-tight">{isNew ? 'Connect a mailbox' : cur?.email ?? '…'}</h1>
-          <p className="mt-1 text-sm text-zinc-500">
-            {isNew ? 'Mail to this Gmail address becomes tickets; replies go out from it.'
-              : cur?.last_error ? 'Sync is failing: see below.' : cur?.last_sync_at ? <>Synced <span title={fullTime(cur.last_sync_at)}>{ago(cur.last_sync_at)}</span>{cur.enabled ? '' : ' · paused'}</> : 'Not synced yet'}
-          </p>
-        </div>
-      </header>
+    <div className="mx-auto max-w-5xl px-4 pt-5 md:px-8 md:pt-8">
+      <EditorHeader crumbs={[{ label: 'Settings', to: '/settings' }, { label: 'Mailboxes', to: '/settings/mailboxes' }]} current={isNew ? 'Connect mailbox' : cur?.email}
+        icon={<span className="flex h-full w-full items-center justify-center rounded-xl" style={{ background: d.color }}><Mail size={22} /></span>} iconClass="text-white" title={isNew ? 'Connect a mailbox' : cur?.email ?? '…'}
+        subtitle={isNew ? 'Mail to this Gmail address becomes tickets; replies go out from it.'
+          : cur?.last_error ? 'Sync is failing: see below.' : cur?.last_sync_at ? <>Synced <span title={fullTime(cur.last_sync_at)}>{ago(cur.last_sync_at)}</span>{cur.enabled ? '' : ' · paused'}</> : 'Not synced yet'} />
 
       {cur?.last_error && (
         <div className="mb-6 flex gap-3 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800" role="alert">
@@ -79,7 +70,7 @@ export function MailboxEditor() {
       )}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
-        <form onSubmit={submit} className="card space-y-6 p-5 md:p-6" aria-label="Mailbox">
+        <form id="mailbox-form" onSubmit={submit} className="card space-y-6 p-5 md:p-6" aria-label="Mailbox">
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="sm:col-span-2">
               <label className="label" htmlFor="mb-email">Gmail address</label>
@@ -147,13 +138,6 @@ export function MailboxEditor() {
             <Toggle checked={d.ai_enabled} onChange={(v) => set({ ai_enabled: v })} label="AI features"
               hint="Uses the Gemini free tier, which may use content to improve Google's products." />
           </fieldset>
-
-          <div className="flex flex-wrap items-center gap-3 border-t border-zinc-100 pt-5">
-            <button className="btn-primary" disabled={!dirty || save.isPending}>{save.isPending ? (isNew ? 'Connecting…' : 'Saving…') : isNew ? 'Connect mailbox' : 'Save changes'}</button>
-            <Link to="/settings/mailboxes" className="btn-ghost">{isNew ? 'Cancel' : 'Back'}</Link>
-            {saved && !dirty && <span className="flex items-center gap-1 text-sm text-emerald-700" role="status"><CheckCircle2 size={15} />Saved</span>}
-          </div>
-          <FormError error={save.error} />
         </form>
 
         {!isNew && cur && (
@@ -173,18 +157,14 @@ export function MailboxEditor() {
               {sync.isSuccess && <p className="mt-2 text-xs text-zinc-500" role="status">Sync started.</p>}
               <FormError error={doTest.error || sync.error} />
             </div>
-            <div className="card p-4">
-              <h2 className="text-sm font-semibold text-red-700">Disconnect</h2>
-              <p className="mt-1 text-xs text-zinc-500">Deletes this mailbox's tickets and messages from workdesk. Gmail is untouched.</p>
-              <ConfirmButton className="btn-ghost mt-3 w-full justify-start border border-red-200 text-red-700 hover:bg-red-50" onConfirm={() => remove.mutate()}
-                confirmLabel="Disconnect and delete its tickets?" ariaLabel="Disconnect mailbox">
-                <Trash2 size={14} />Disconnect mailbox
-              </ConfirmButton>
-              <FormError error={remove.error} />
-            </div>
+            <p className="px-1 text-[11px] leading-snug text-zinc-500">Disconnecting deletes this mailbox's tickets and messages from workdesk. Gmail is untouched.</p>
           </aside>
         )}
       </div>
+      <SaveBar form="mailbox-form" label={isNew ? 'Connect mailbox' : 'Save changes'} pending={save.isPending} pendingLabel={isNew ? 'Connecting…' : 'Saving…'} disabled={!dirty}
+        dirty={dirty} isNew={isNew} saved={saved} cancelTo="/settings/mailboxes"
+        onDelete={!isNew && cur ? () => remove.mutate() : undefined} deleteLabel={<><Trash2 size={14} />Disconnect</>} deleteConfirm="Disconnect and delete its tickets?" deleteAriaLabel="Disconnect mailbox"
+        error={save.error || remove.error} />
     </div>
   )
 }

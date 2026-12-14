@@ -1,9 +1,10 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { ArrowDown, ArrowUp, Archive, Check, ChevronLeft, ChevronRight, ClipboardList, Plus, RotateCcw, Trash2, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, Archive, ClipboardList, Plus, RotateCcw, Trash2, X } from 'lucide-react'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { FormError } from '../../../auth/AuthLayout'
 import { ConfirmButton } from '../../../components/ConfirmButton'
+import { EditorHeader, SaveBar } from '../../../components/EditorPage'
 import { del, patch, post } from '../../../lib/api'
 import { KINDS, KIND_LABEL, useFields } from '../../../lib/fields'
 import type { FieldChoice, FieldKind, TicketField } from '../../../lib/types'
@@ -49,6 +50,12 @@ export function FieldEditor() {
   if (hasChoices(d.kind) && cleanChoices.length === 0) problems.push('Add at least one choice.')
   if (dupes.length) problems.push(`“${dupes[0].label}” appears twice.`)
   if (!d.allProjects && d.projects.length === 0) problems.push('Pick at least one client, or use all clients.')
+  const choiceKey = (cs: FieldChoice[]) => cs.map((c) => `${c.id}:${c.label}`).join('|')
+  const dirty = existing
+    ? d.label.trim() !== existing.label || d.help.trim() !== existing.help || d.required !== existing.required_on_resolve || d.filters !== existing.in_filters
+      || d.allProjects !== (existing.project_ids === null) || (!d.allProjects && d.projects.slice().sort().join() !== (existing.project_ids ?? []).slice().sort().join())
+      || (hasChoices(d.kind) && choiceKey(cleanChoices) !== choiceKey(existing.choices))
+    : !!d.label.trim() || !!d.help.trim() || d.kind !== blank.kind || cleanChoices.length > 0 || d.required !== blank.required || d.filters !== blank.filters || !d.allProjects
 
   const body = () => ({
     label: d.label.trim(), help: d.help.trim(), required_on_resolve: d.required, in_filters: d.filters,
@@ -85,26 +92,17 @@ export function FieldEditor() {
   if (!isNew && all.data && !existing) return <div className="p-8"><p className="text-sm">This field no longer exists.</p><Link to="/settings/ticket-fields" className="text-sm text-brand-600">Back to ticket fields</Link></div>
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-5 md:px-8 md:py-8">
-      <nav className="mb-4 flex items-center gap-1 text-sm text-zinc-500" aria-label="Breadcrumb">
-        <Link to="/settings" className="hover:text-zinc-900">Settings</Link><ChevronRight size={14} className="text-zinc-300" />
-        <Link to="/settings/ticket-fields" className="flex items-center gap-0.5 hover:text-zinc-900"><ChevronLeft size={14} className="sm:hidden" />Ticket fields</Link>
-        <ChevronRight size={14} className="hidden text-zinc-300 sm:block" /><span className="hidden truncate text-zinc-700 sm:inline">{isNew ? 'New field' : existing?.label}</span>
-      </nav>
-      <header className="mb-6 flex items-start gap-4">
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600"><ClipboardList size={22} /></span>
-        <div>
-          <h1 className="flex flex-wrap items-center gap-2 text-xl font-semibold tracking-tight">
-            {isNew ? 'New ticket field' : existing?.label ?? '…'}
-            {existing?.system_key && <span className="rounded bg-zinc-100 px-1.5 py-0.5 text-[11px] font-medium text-zinc-500">Built in</span>}
-            {existing?.archived && <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-800">Archived</span>}
-          </h1>
-          <p className="mt-1 text-sm text-zinc-500">{isNew ? 'It appears in every ticket’s fields panel, after the built-in fields.' : `${KIND_LABEL[existing?.kind ?? 'text']} · on ${existing?.used ?? 0} ticket${existing?.used === 1 ? '' : 's'}`}</p>
-        </div>
-      </header>
+    <div className="mx-auto max-w-5xl px-4 pt-5 md:px-8 md:pt-8">
+      <EditorHeader crumbs={[{ label: 'Settings', to: '/settings' }, { label: 'Ticket fields', to: '/settings/ticket-fields' }]} current={isNew ? 'New field' : existing?.label}
+        icon={<ClipboardList size={22} />} title={isNew ? 'New ticket field' : existing?.label ?? '…'}
+        badges={<>
+          {existing?.system_key && <span className="rounded bg-zinc-100 px-1.5 py-0.5 text-[11px] font-medium text-zinc-500">Built in</span>}
+          {existing?.archived && <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-800">Archived</span>}
+        </>}
+        subtitle={isNew ? 'It appears in every ticket’s fields panel, after the built-in fields.' : `${KIND_LABEL[existing?.kind ?? 'text']} · on ${existing?.used ?? 0} ticket${existing?.used === 1 ? '' : 's'}`} />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_18rem]">
-        <form onSubmit={submit} className="card space-y-6 p-5 md:p-6" aria-label="Field details">
+        <form id="field-form" onSubmit={submit} className="card space-y-6 p-5 md:p-6" aria-label="Field details">
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label className="label" htmlFor="fd-label">Name</label>
@@ -208,13 +206,6 @@ export function FieldEditor() {
             )}
           </div>
 
-          {problems.length > 0 && (save.isError || d.label) && <ul className="space-y-0.5 text-xs text-red-600">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}
-          <FormError error={save.error} />
-          <div className="flex items-center gap-3 border-t border-zinc-100 pt-4">
-            <button className="btn-primary" disabled={problems.length > 0 || save.isPending}>{save.isPending ? 'Saving…' : isNew ? 'Create field' : 'Save changes'}</button>
-            <Link to="/settings/ticket-fields" className="btn-ghost">Cancel</Link>
-            {saved && <span className="flex items-center gap-1 text-sm text-emerald-700" role="status"><Check size={14} />Saved</span>}
-          </div>
         </form>
 
         <aside className="space-y-4">
@@ -233,18 +224,18 @@ export function FieldEditor() {
                 : <ConfirmButton className="btn-ghost w-full justify-start" onConfirm={() => archive.mutate(true)} confirmLabel="Click again to archive"><Archive size={14} />Archive field</ConfirmButton>}
               <p className="text-[11px] leading-snug text-zinc-500">Archiving hides it from tickets and filters but keeps its values; restore brings it back.</p>
               {!existing.system_key && (
-                <>
-                  <ConfirmButton className="btn-ghost w-full justify-start text-red-600" onConfirm={() => remove.mutate()} confirmLabel={`Click again: deletes it from ${existing.used} ticket${existing.used === 1 ? '' : 's'}`}>
-                    <Trash2 size={14} />Delete field
-                  </ConfirmButton>
-                  <p className="text-[11px] leading-snug text-zinc-500">Deleting removes the field and its values for good.</p>
-                </>
+                <p className="text-[11px] leading-snug text-zinc-500">Deleting removes the field and its values for good.</p>
               )}
-              <FormError error={archive.error ?? remove.error} />
+              <FormError error={archive.error} />
             </section>
           )}
         </aside>
       </div>
+      <SaveBar form="field-form" label={isNew ? 'Create field' : 'Save changes'} pending={save.isPending} disabled={problems.length > 0}
+        dirty={dirty} isNew={isNew} saved={saved} problem={(d.label || save.isError) && problems.length ? problems[0] : null} cancelTo="/settings/ticket-fields"
+        onDelete={existing && !existing.system_key ? () => remove.mutate() : undefined} deleteLabel={<><Trash2 size={14} />Delete</>} deleteAriaLabel="Delete field"
+        deleteConfirm={existing ? `Click again: deletes it from ${existing.used} ticket${existing.used === 1 ? '' : 's'}` : undefined}
+        error={save.error || remove.error} />
     </div>
   )
 }
