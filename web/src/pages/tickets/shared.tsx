@@ -130,6 +130,16 @@ export function Popover({ button, children, align = 'left', width = 'w-64', fit 
     setPos(style)
   }
   useLayoutEffect(() => { if (open) place() }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Keep the panel on screen: a left-aligned menu near the right edge (phones)
+  // slides left instead of running off it, and never wider than the screen.
+  useLayoutEffect(() => {
+    const el = panel.current
+    if (!open || !el) return
+    const r = el.getBoundingClientRect()
+    const room = window.innerWidth - 16
+    if (r.width > room && el.style.maxWidth !== `${room}px`) el.style.maxWidth = `${room}px`
+    if (r.right > window.innerWidth - 8 && pos.left !== undefined) setPos((p) => ({ ...p, left: Math.max(8, window.innerWidth - 8 - Math.min(r.width, room)) }))
+  }, [open, pos])
   useEffect(() => {
     if (!open) return
     const onDown = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false) }

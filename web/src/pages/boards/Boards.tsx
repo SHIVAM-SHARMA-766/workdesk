@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CalendarDays, Columns3, Layers, List, Plus, Search, Settings2 } from 'lucide-react'
+import { CalendarDays, Columns3, Layers, List, Plus, Search, Settings2, Filter } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { personName, useTeam } from '../../lib/team'
 import { useAccess } from '../../lib/access'
@@ -89,6 +89,8 @@ export function ProjectPage() {
   useEffect(() => { if (legacyIssue) nav(`/tasks/${legacyIssue}`, { replace: true }) }, [legacyIssue, nav])
   const [search, setSearch] = useState(q)
   const [settings, setSettings] = useState(false)
+  // Phones fold the filters away behind one button that counts the ones on.
+  const [filtersOpen, setFiltersOpen] = useState(false)
   const set = (patch: Record<string, string | null>) => {
     const next = new URLSearchParams(params)
     for (const [k, v] of Object.entries(patch)) v ? next.set(k, v) : next.delete(k)
@@ -111,10 +113,11 @@ export function ProjectPage() {
   if (/^\d+$/.test(epic)) newParams.set('epic', epic)
   const newHref = `/boards/${projectId}/new${newParams.size ? `?${newParams}` : ''}`
   const p = board.data?.project
+  const activeFilters = view === 'calendar' ? 0 : [epic, assignee, q].filter(Boolean).length + (sprint && sprint !== (board.data?.sprint || 'all') ? 1 : 0)
   const tab = (key: string, label: string, Icon: typeof List) => (
     <button role="tab" aria-selected={view === key} onClick={() => set({ view: key === 'board' ? null : key })}
       className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-sm ${view === key ? 'bg-zinc-200/70 font-medium' : 'text-zinc-600 hover:bg-zinc-100'}`}>
-      <Icon size={14} />{label}
+      <Icon size={14} className="hidden sm:block" />{label}
     </button>
   )
 
@@ -124,18 +127,36 @@ export function ProjectPage() {
         <Link to="/boards" className="text-sm text-zinc-500 hover:underline">Boards</Link>
         <span className="text-zinc-300">/</span>
         {p && <span className="rounded px-1.5 py-0.5 font-mono text-xs font-semibold text-white" style={{ background: p.color }}>{p.key}</span>}
-        <h1 className="font-semibold">{p?.name ?? '…'}</h1>
-        <div className="flex gap-1 md:ml-4" role="tablist" aria-label="Views">{tab('board', 'Board', Columns3)}{tab('list', 'List', List)}{tab('epics', 'Epics', Layers)}{tab('calendar', 'Calendar', CalendarDays)}</div>
-        <div className="flex w-full flex-wrap items-center gap-2 md:ml-auto md:w-auto">
+        <h1 className="min-w-0 flex-1 truncate font-semibold md:flex-none">{p?.name ?? '…'}</h1>
+        {/* Two rows at every width: title and actions, then views and filters */}
+        <div className="ml-auto flex shrink-0 items-center gap-2">
+          <button className="btn-ghost py-1" onClick={() => setSettings(true)} aria-label="Board settings" title="Board settings"><Settings2 size={14} /><span className="hidden sm:inline">Settings</span></button>
+          {!readOnly && (
+            <Link to={view === 'epics' ? `/boards/${projectId}/new?type=epic` : newHref} className="btn-primary py-1"><Plus size={14} />
+              <span className="sm:hidden">New</span><span className="hidden sm:inline">{view === 'epics' ? 'New epic' : 'New task'}</span></Link>
+          )}
+        </div>
+        <div className="h-0 basis-full" aria-hidden />
+        <div className="flex w-full items-center gap-1 md:w-auto">
+          <div className="flex gap-0.5 sm:gap-1" role="tablist" aria-label="Views">{tab('board', 'Board', Columns3)}{tab('list', 'List', List)}{tab('epics', 'Epics', Layers)}{tab('calendar', 'Calendar', CalendarDays)}</div>
+          {view !== 'epics' && (
+            <button className={`btn-ghost ml-auto border py-1 md:hidden ${filtersOpen || activeFilters ? 'border-brand-200 bg-brand-50 text-brand-700' : 'border-zinc-200'}`}
+              onClick={() => setFiltersOpen(!filtersOpen)} aria-expanded={filtersOpen} aria-controls="board-filters"
+              aria-label={activeFilters ? `Filters, ${activeFilters} on` : 'Filters'}>
+              <Filter size={14} />Filters{activeFilters > 0 && <span className="rounded-full bg-brand-600 px-1.5 text-[11px] font-semibold tabular-nums text-white">{activeFilters}</span>}
+            </button>
+          )}
+        </div>
+        <div id="board-filters" className={`${filtersOpen ? 'grid' : 'hidden'} w-full grid-cols-2 gap-2 md:ml-auto md:flex md:w-auto md:flex-wrap md:items-center [&>*]:min-w-0`}>
           {(view === 'board' || view === 'list') && (board.data?.epics.length ?? 0) > 0 && (
-            <select className="input w-auto max-w-48 py-1 text-sm" value={epic} onChange={(e) => set({ epic: e.target.value || null })} aria-label="Epic">
+            <select className="input py-1 text-sm md:w-auto md:max-w-48" value={epic} onChange={(e) => set({ epic: e.target.value || null })} aria-label="Epic">
               <option value="">All epics</option>
               <option value="none">No epic</option>
               {board.data?.epics.filter((x) => !x.done || String(x.id) === epic).map((x) => <option key={x.id} value={x.id}>{x.key} {x.title}</option>)}
             </select>
           )}
           {view !== 'calendar' && view !== 'epics' && (
-            <select className="input w-auto py-1 text-sm" value={sprint || board.data?.sprint || 'all'} onChange={(e) => set({ sprint: e.target.value })} aria-label="Sprint">
+            <select className="input py-1 text-sm md:w-auto" value={sprint || board.data?.sprint || 'all'} onChange={(e) => set({ sprint: e.target.value })} aria-label="Sprint">
               <option value="all">All tasks</option>
               <option value="backlog">Backlog (no sprint)</option>
               {board.data?.sprints.filter((s) => s.state !== 'closed').map((s) => (
@@ -144,21 +165,17 @@ export function ProjectPage() {
             </select>
           )}
           {view !== 'calendar' && view !== 'epics' && (
-            <select className="input w-auto py-1 text-sm" value={assignee} onChange={(e) => set({ assignee: e.target.value || null })} aria-label="Assignee">
+            <select className="input py-1 text-sm md:w-auto" value={assignee} onChange={(e) => set({ assignee: e.target.value || null })} aria-label="Assignee">
               <option value="">Everyone</option>
               <option value="me">My tasks</option>
               <option value="none">Unassigned</option>
               {people.filter((x) => x.id !== me?.id).map((x) => <option key={x.id} value={x.id}>{personName(x)}</option>)}
             </select>
           )}
-          {view !== 'epics' && <form onSubmit={(e) => { e.preventDefault(); set({ q: search || null }) }} className="relative">
+          {view !== 'epics' && <form onSubmit={(e) => { e.preventDefault(); set({ q: search || null }) }} className="relative col-span-2">
             <Search size={14} className="absolute left-2.5 top-2 text-zinc-400" />
-            <input className="input w-40 py-1 pl-8 text-sm md:w-48" placeholder="Filter tasks" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Filter tasks" />
+            <input className="input py-1 pl-8 text-sm md:w-48" placeholder="Filter tasks" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Filter tasks" />
           </form>}
-          <button className="btn-ghost py-1" onClick={() => setSettings(true)}><Settings2 size={14} />Settings</button>
-          {!readOnly && (
-            <Link to={view === 'epics' ? `/boards/${projectId}/new?type=epic` : newHref} className="btn-primary py-1"><Plus size={14} />{view === 'epics' ? 'New epic' : 'New task'}</Link>
-          )}
         </div>
       </div>
       <div className="min-h-0 flex-1 overflow-auto">

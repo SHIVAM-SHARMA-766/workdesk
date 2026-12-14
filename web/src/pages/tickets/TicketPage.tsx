@@ -506,6 +506,7 @@ export function TicketPage() {
   }
 
   const barBtn = 'btn-ghost shrink-0 border border-zinc-200 bg-white py-1.5'
+  const scenarioBlocked = dirty ? (save.isError ? 'Fix or undo the property change that did not save first.' : 'Saving your property change…') : undefined
   // Secondary labels give way to icons as the toolbar narrows (container
   // widths), so nothing is ever cut off at the right edge.
   const lbl1 = 'hidden @5xl:inline'
@@ -529,15 +530,15 @@ export function TicketPage() {
             <span className="mx-0.5 h-5 w-px shrink-0 bg-zinc-200" />
             {mergedInto == null && <>
             <button className={barBtn} onClick={() => startCompose('reply')} title="Reply (r)"><CornerUpLeft size={14} />Reply</button>
-            <button className={barBtn} onClick={() => startCompose('note')} title="Add an internal note (n)" aria-label="Note"><StickyNote size={14} /><span className="hidden @md:inline">Note</span></button>
+            <button className={`${barBtn} hidden md:flex`} onClick={() => startCompose('note')} title="Add an internal note (n)" aria-label="Note"><StickyNote size={14} /><span className="hidden @md:inline">Note</span></button>
             <button className={`${barBtn} hidden md:flex`} onClick={() => startCompose('forward')} title="Forward an email of this ticket to someone else (f)" aria-label="Forward"><Forward size={14} /><span className={lbl1}>Forward</span></button>
             {done
               ? <button className={barBtn} onClick={() => update.mutate({ status: 'open' })} disabled={update.isPending}><RotateCcw size={14} />Reopen</button>
               : <button className={`${barBtn} text-emerald-700`} onClick={() => closeOut.mutate({ status: 'resolved', tid: id })} disabled={closeOut.isPending}
                 title={dirty ? 'Save your changes, resolve and open the next ticket (e)' : nextId ? 'Resolve and open the next ticket (e)' : 'Resolve (e)'}><CheckCircle2 size={14} />Resolve</button>}
-            <Popover width="w-64" button={(open, toggle) => <button className={`${barBtn} ${open ? 'bg-zinc-100' : ''}`} onClick={toggle} aria-haspopup="menu" aria-expanded={open} aria-label="Snooze" title="Snooze until later"><Bell size={14} /><span className={lbl1}>Snooze</span><ChevronDown size={12} className="hidden text-zinc-400 @xl:block" /></button>}>
+            <div className="hidden md:block"><Popover width="w-64" button={(open, toggle) => <button className={`${barBtn} ${open ? 'bg-zinc-100' : ''}`} onClick={toggle} aria-haspopup="menu" aria-expanded={open} aria-label="Snooze" title="Snooze until later"><Bell size={14} /><span className={lbl1}>Snooze</span><ChevronDown size={12} className="hidden text-zinc-400 @xl:block" /></button>}>
               {(close) => <SnoozeMenu onPick={(at) => { close(); update.mutate({ status: 'snoozed', snoozed_until: at.toISOString() }) }} />}
-            </Popover>
+            </Popover></div>
             <button className={`${barBtn} hidden md:flex ${watching ? 'border-brand-300 bg-brand-50 text-brand-700' : ''}`} aria-pressed={watching} disabled={setWatch.isPending} aria-label={watching ? 'Watching' : 'Watch'}
               onClick={() => setWatch.mutate({ on: !watching })}
               title={watching ? 'Stop getting notified about this ticket (w)' : 'Get notified of replies, notes, status and owner changes (w)'}>
@@ -545,9 +546,9 @@ export function TicketPage() {
               {watchers.length > 0 && <span className="rounded-full bg-zinc-100 px-1.5 text-[11px] tabular-nums text-zinc-600" aria-label={`${watchers.length} watching`}>{watchers.length}</span>}
             </button>
             {!readOnly && (
-              <Popover width="w-72" button={(open, toggle) => <button className={`${barBtn} ${open ? 'bg-zinc-100' : ''}`} onClick={toggle} aria-haspopup="menu" aria-expanded={open} disabled={runScenario.isPending} aria-label="Scenarios" title="Run a scenario"><Wand2 size={14} /><span className={lbl1}>{runScenario.isPending ? 'Running…' : 'Scenarios'}</span><ChevronDown size={12} className="hidden text-zinc-400 @xl:block" /></button>}>
-                {(close) => <ScenarioMenu blocked={dirty ? (save.isError ? 'Fix or undo the property change that did not save first.' : 'Saving your property change…') : undefined} onPick={(s) => { close(); setRan(null); runScenario.mutate(s) }} />}
-              </Popover>
+              <div className="hidden md:block"><Popover width="w-72" button={(open, toggle) => <button className={`${barBtn} ${open ? 'bg-zinc-100' : ''}`} onClick={toggle} aria-haspopup="menu" aria-expanded={open} disabled={runScenario.isPending} aria-label="Scenarios" title="Run a scenario"><Wand2 size={14} /><span className={lbl1}>{runScenario.isPending ? 'Running…' : 'Scenarios'}</span><ChevronDown size={12} className="hidden text-zinc-400 @xl:block" /></button>}>
+                {(close) => <ScenarioMenu blocked={scenarioBlocked} onPick={(s) => { close(); setRan(null); runScenario.mutate(s) }} />}
+              </Popover></div>
             )}
             {unsubKind && (lastUnsub && lastUnsub.data?.method !== 'link'
               ? <span className="hidden shrink-0 items-center gap-1 rounded-md bg-emerald-50 px-2 py-1.5 text-xs text-emerald-800 md:flex" title={`Unsubscribed ${fullTime(lastUnsub.at)}`}><MailMinus size={13} /><span className={lbl2}>Unsubscribed {ago(lastUnsub.at)}</span></span>
@@ -557,10 +558,23 @@ export function TicketPage() {
                 ariaLabel="Unsubscribe from this sender"><MailMinus size={14} /><span className={lbl2}>{unsubscribe.isPending ? 'Unsubscribing…' : 'Unsubscribe'}</span></ConfirmButton>)}
             </>}
             <Popover width="w-64" button={(open, toggle) => <button className={`${barBtn} px-2 ${open ? 'bg-zinc-100' : ''}`} onClick={toggle} aria-label="More actions" title="More actions" aria-haspopup="menu" aria-expanded={open}><MoreVertical size={14} /></button>}>
-              {(close) => (
+              {(close) => <Stepped>{(view, go) => view === 'snooze' ? (
+                <div className="text-sm">
+                  <button className="mb-1 flex items-center gap-1 px-1 py-1 text-xs font-medium text-zinc-500 hover:text-zinc-900" onClick={() => go(null)}><ChevronLeft size={13} />Snooze until</button>
+                  <SnoozeMenu onPick={(at) => { close(); update.mutate({ status: 'snoozed', snoozed_until: at.toISOString() }) }} />
+                </div>
+              ) : view === 'scenarios' ? (
+                <div className="text-sm">
+                  <button className="mb-1 flex items-center gap-1 px-1 py-1 text-xs font-medium text-zinc-500 hover:text-zinc-900" onClick={() => go(null)}><ChevronLeft size={13} />Scenarios</button>
+                  <ScenarioMenu blocked={scenarioBlocked} onPick={(s) => { close(); setRan(null); runScenario.mutate(s) }} />
+                </div>
+              ) : (
                 <div className="max-h-[70vh] overflow-y-auto text-sm" role="menu">
                   {mergedInto == null && (
                     <div className="border-b border-zinc-100 pb-1 md:hidden">
+                      <MenuItem icon={<StickyNote size={14} />} onClick={() => { close(); startCompose('note') }}>Add a note</MenuItem>
+                      <MenuItem icon={<Bell size={14} />} onClick={() => go('snooze')}>Snooze…</MenuItem>
+                      {!readOnly && <MenuItem icon={<Wand2 size={14} />} disabled={runScenario.isPending} onClick={() => go('scenarios')}>{runScenario.isPending ? 'Running scenario…' : 'Run a scenario…'}</MenuItem>}
                       <MenuItem icon={<Forward size={14} />} onClick={() => { close(); startCompose('forward') }}>Forward</MenuItem>
                       <MenuItem icon={<Eye size={14} />} disabled={setWatch.isPending} onClick={() => { close(); setWatch.mutate({ on: !watching }) }}>{watching ? 'Stop watching' : 'Watch'}{watchers.length > 0 && <span className="ml-auto text-xs text-zinc-400">{watchers.length} watching</span>}</MenuItem>
                       {unsubKind && !(lastUnsub && lastUnsub.data?.method !== 'link') && (
@@ -587,7 +601,7 @@ export function TicketPage() {
                     </MenuItem>
                   ))}
                 </div>
-              )}
+              )}</Stepped>}
             </Popover>
 
             <div className="ml-auto flex shrink-0 items-center gap-1.5 pl-2">
@@ -884,4 +898,11 @@ function WatchersField({ watchers, meId, locked, busy, onSet, error }: {
       {error ? <FormError error={error} /> : null}
     </div>
   )
+}
+
+// A menu with sub-steps (phones: Snooze and Scenarios open inside "More").
+// Popover content unmounts on close, so each opening starts at the top.
+function Stepped({ children }: { children: (view: string | null, go: (v: string | null) => void) => ReactNode }) {
+  const [view, setView] = useState<string | null>(null)
+  return <>{children(view, setView)}</>
 }
