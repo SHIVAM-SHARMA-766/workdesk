@@ -43,11 +43,11 @@ export function DueTag({ due, done, className = '' }: { due: string; done: boole
 }
 
 // A select wearing the colour of its value.
-const toned = 'select-bare w-full min-w-0 rounded-md border py-1 pl-2 text-sm font-medium outline-none focus:ring-2 focus:ring-brand-500/30 disabled:opacity-100 [&>option]:bg-white [&>option]:font-normal [&>option]:text-zinc-900'
+const toned = 'select-bare w-full min-w-0 rounded-md border bg-[position:right_0.625rem_center] bg-[length:14px] py-1 pl-3 pr-8 text-sm group-data-[rows]/props:pl-2 font-medium outline-none focus:ring-2 focus:ring-brand-500/30 disabled:opacity-100 [&>option]:bg-white [&>option]:font-normal [&>option]:text-zinc-900'
 
-export function StatusSelect({ id, is, columns, disabled, onChange }: { id: string; is: Issue; columns: BoardColumn[]; disabled?: boolean; onChange: (column: number) => void }) {
+export function StatusSelect({ id, value, columns, disabled, onChange }: { id: string; value: number; columns: BoardColumn[]; disabled?: boolean; onChange: (column: number) => void }) {
   return (
-    <select id={id} className={`${toned} ${taskTone(is).field}`} value={is.column_id} disabled={disabled} onChange={(e) => onChange(Number(e.target.value))}>
+    <select id={id} className={`${toned} ${(columnTones(columns).get(value) ?? GREY).field}`} value={value} disabled={disabled} onChange={(e) => onChange(Number(e.target.value))}>
       {columns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
     </select>
   )
@@ -66,9 +66,9 @@ export function PrioritySelect({ id, value, disabled, onChange }: { id: string; 
 
 export function TypeSelect({ id, value, subtask, disabled, onChange }: { id: string; value: IssueType; subtask: boolean; disabled?: boolean; onChange: (t: IssueType) => void }) {
   return (
-    <div className="flex items-center gap-1.5">
-      <IssueTypeIcon type={value} badge />
-      <select id={id} className="input py-1 capitalize" value={value} disabled={disabled} onChange={(e) => onChange(e.target.value as IssueType)}>
+    <div className="relative">
+      <span className="pointer-events-none absolute inset-y-0 left-3 flex group-data-[rows]/props:left-2 items-center"><IssueTypeIcon type={value} /></span>
+      <select id={id} className="input py-1 pl-8! capitalize group-data-[rows]/props:pl-7!" value={value} disabled={disabled} onChange={(e) => onChange(e.target.value as IssueType)}>
         {ISSUE_TYPES.filter((t) => t !== 'epic' || !subtask).map((t) => <option key={t} value={t}>{t}</option>)}
       </select>
     </div>

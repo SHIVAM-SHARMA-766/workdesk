@@ -150,13 +150,14 @@ function Drawer({ id, d, mode, order, onOpen, onClose, ticket }: { id: number; d
             )}
             <TaskTitle d={d} edit={edit} small />
             <div className="mt-3 space-y-4">
-              <TaskTickets id={id} except={ticket} />
+              {mode !== 'cover' && <TaskTickets id={id} except={ticket} />}
               <div>
                 <h2 className="mb-1 text-xs font-semibold uppercase tracking-wide text-zinc-500">{is.type === 'epic' ? 'Epic' : 'Task'}</h2>
-                <TaskProps d={d} edit={edit} rows />
+                <TaskProps d={d} edit={edit} rows={mode !== 'cover'} brief={mode === 'cover'} />
               </div>
             </div>
             <TaskWork d={d} edit={edit} />
+            {mode === 'cover' && <div className="mt-6"><TaskTickets id={id} except={ticket} /></div>}
             <div className="mt-8 space-y-4">
               <TaskExtras d={d} />
               <FormError error={edit.remove.error} />

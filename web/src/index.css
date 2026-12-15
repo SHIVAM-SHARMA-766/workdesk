@@ -31,6 +31,7 @@ body { @apply bg-zinc-50 text-zinc-900 antialiased; }
       background-position: right 0.625rem center;
       background-size: 14px;
       padding-right: 2rem;
+      text-overflow: ellipsis;
     }
   }
 

@@ -117,6 +117,6 @@ Open (next passes, one at a time):
 - [x] Data export: Start export below the explainer (starting one and the list come first, what it holds after; the intro is one line)
 - [x] Audit log filters fill the phone screen; area badge moves with the IP (phones fold them behind one button with a count; area and IP keep their own columns)
 - [x] SLA list says "Calendar" where the editor says "Business" (24×7) (R12)
-- [ ] Task forms: Type icon outside the box, reporter email cut, phone puts details before description
+- [x] Task forms: Type icon outside the box, reporter email cut, phone puts details before description. Now the icon is inside, someone without a name goes by the part of their email before the @ (full on hover), and a phone shows status and assignee, then the description, with "All details" folded; the new task form has the status and priority colours
 - [ ] Sign-in: "Sign in" title vs "Continue" button, no show-password
 - [ ] Low: KB has no page search and an empty landing pane; canvas toolbar cryptic; clipper looks like a button; ticket fields lists built-in Type under "Your fields"; statuses filler rows; tag colour picker squashed on phone; shortcuts show Ctrl on Mac; profile chips small; business hours subtitle repeats

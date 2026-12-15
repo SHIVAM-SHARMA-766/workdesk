@@ -90,7 +90,7 @@ export function DateInput({ value, onChange, min, max, id, ariaLabel, placeholde
 }) {
   return (
     <Popover width="w-auto" button={(open, toggle) => (
-      <span className={`relative flex ${className}`}>
+      <span className={`relative flex ${className.replace(/\bpy-\S+/, '')}`}>
         <button type="button" id={id} disabled={disabled} onClick={toggle} aria-haspopup="dialog" aria-expanded={open} aria-label={ariaLabel ? `${ariaLabel}: ${value ? fmtDate(value) : 'not set'}` : undefined}
           data-value={value}
           className={`input flex items-center gap-2 text-left font-normal normal-case tracking-normal text-zinc-900 disabled:bg-zinc-50 disabled:text-zinc-500 ${clearable && value ? 'pr-8' : ''} ${className.match(/\bpy-\S+/)?.[0] ?? ''}`}>

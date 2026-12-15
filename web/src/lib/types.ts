@@ -138,7 +138,7 @@ export interface CustomStatus { id: number; name: string; base: 'open' | 'pendin
 export interface Present { user_id: number; name: string; state: 'viewing' | 'replying' | 'noting' | 'forwarding'; since: string }
 
 // Someone work can be assigned to (GET /api/agents, as any signed-in person sees it).
-export interface Teammate { id: number; name: string; email: string; role: Role; status?: string; away?: boolean; away_until?: string | null; away_note?: string }
+export interface Teammate { id: number; name: string; email: string; label?: string; role: Role; status?: string; away?: boolean; away_until?: string | null; away_note?: string }
 
 export interface Team {
   id: number; name: string; description: string; color: string; lead_id: number | null

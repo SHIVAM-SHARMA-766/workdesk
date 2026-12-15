@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowUpRight, Tag as TagIcon, Ticket as TicketIcon } from 'lucide-react'
+import { ArrowUpRight, ChevronDown, ChevronUp, Tag as TagIcon, Ticket as TicketIcon } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { FormError } from '../../auth/AuthLayout'
@@ -12,16 +12,15 @@ import { useAccess } from '../../lib/access'
 import { del, get, patch, put } from '../../lib/api'
 import { useAutoGrow } from '../../lib/autogrow'
 import { ago, dueLabel, fullTime } from '../../lib/format'
-import { optionLabel, useTeam } from '../../lib/team'
+import { optionLabel, personTitle, useTeam } from '../../lib/team'
 import type { IssueDetail, Tag, TaskThread, Ticket } from '../../lib/types'
 import { ProjectChip, StatusPill } from '../tickets/shared'
-import { PrioritySelect, PriorityTag, StatusSelect, TypeSelect } from './colors'
+import { DueTag, PrioritySelect, PriorityTag, StatusSelect, TypeSelect } from './colors'
 import { Attachments, Checklist, Description, EpicIssues, fmtPoints, Subtasks } from './TaskSections'
 
 // The pieces of a task, used by its own page (/tasks/WD-12) and by the
 // panels beside a board (TaskDrawers).
 
-export const PRIORITIES = ['low', 'normal', 'high', 'urgent'] as const
 export const POINTS = [0, 0.5, 1, 2, 3, 5, 8, 13, 20, 40, 100]
 
 // Query keys that show tasks; every change to a task refreshes them.
@@ -105,8 +104,10 @@ export function TaskTitle({ d, edit, small }: { d: IssueDetail; edit: TaskEdit; 
 }
 
 // Every property of a task. `rows` puts each label beside its value and
-// keeps the boxes quiet until pointed at (the side panel).
-export function TaskProps({ d, edit, rows }: { d: IssueDetail; edit: TaskEdit; rows?: boolean }) {
+// keeps the boxes quiet until pointed at (the side panel). `brief` (phones)
+// starts with status and assignee, so the description is on the first screen;
+// the rest opens in place.
+export function TaskProps({ d, edit, rows, brief }: { d: IssueDetail; edit: TaskEdit; rows?: boolean; brief?: boolean }) {
   const { people } = useTeam()
   const { user: me, readOnly: ro } = useAccess()
   const { issue: is, columns, sprints, epics } = d
@@ -114,23 +115,44 @@ export function TaskProps({ d, edit, rows }: { d: IssueDetail; edit: TaskEdit; r
   const isEpic = is.type === 'epic'
   const due = is.due_date && !is.completed_at ? dueLabel(is.due_date, false) : null
   const set = (b: Record<string, unknown>) => update.mutate(b)
+  const [all, setAll] = useState(false)
+  const status = (
+    <Prop label="Status" htmlFor="f-status">
+      <StatusSelect id="f-status" value={is.column_id} columns={columns} disabled={ro} onChange={(c) => set({ column_id: c })} />
+    </Prop>
+  )
+  const assignee = (
+    <Prop label="Assignee" htmlFor="f-assignee">
+      <select id="f-assignee" title={personTitle(people, is.assignee_id)} className="input py-1" value={is.assignee_id ?? 0} disabled={ro} onChange={(e) => set({ assignee_id: Number(e.target.value) })}>
+        <option value={0}>Unassigned</option>
+        {is.assignee_id && !people.some((x) => x.id === is.assignee_id) && <option value={is.assignee_id}>{is.assignee_name}</option>}
+        {people.map((x) => <option key={x.id} value={x.id}>{optionLabel(x, me?.id)}</option>)}
+      </select>
+      {!ro && me && is.assignee_id !== me.id && <button className="mt-1 text-xs text-brand-600 hover:underline group-data-[rows]/props:mb-1 group-data-[rows]/props:mt-0 group-data-[rows]/props:ml-2" onClick={() => set({ assignee_id: me.id })}>Assign to me</button>}
+    </Prop>
+  )
+  if (brief && !all) {
+    return (
+      <div className="space-y-3">
+        <FormError error={update.error} />
+        <div className="grid grid-cols-2 gap-3">{status}{assignee}</div>
+        <button type="button" className="-mx-1 flex min-h-9 w-[calc(100%+0.5rem)] flex-wrap items-center gap-1.5 rounded-md px-1 text-left text-xs text-zinc-600 hover:bg-zinc-50" aria-expanded={false} onClick={() => setAll(true)}>
+          <PriorityTag p={is.priority} />
+          {is.due_date && <DueTag due={is.due_date} done={!!is.completed_at} />}
+          {!isEpic && is.story_points != null && <span>{fmtPoints(is.story_points)} pts</span>}
+          <span className="ml-auto flex items-center gap-1 font-medium text-brand-600">All details <ChevronDown size={14} /></span>
+        </button>
+      </div>
+    )
+  }
   return (
     <div data-rows={rows ? '' : undefined} className={`group/props flex flex-col ${rows
       ? 'gap-1 [&_.input]:border-transparent [&_.input]:bg-transparent [&_.input]:pl-2 [&_.input:enabled:hover]:border-zinc-300 [&_.input:focus]:border-brand-500' : 'gap-3'}`}>
       <FormError error={update.error} />
-      <Prop label="Status" htmlFor="f-status">
-        <StatusSelect id="f-status" is={is} columns={columns} disabled={ro} onChange={(c) => set({ column_id: c })} />
-      </Prop>
-      <Prop label="Assignee" htmlFor="f-assignee">
-        <select id="f-assignee" className="input py-1" value={is.assignee_id ?? 0} disabled={ro} onChange={(e) => set({ assignee_id: Number(e.target.value) })}>
-          <option value={0}>Unassigned</option>
-          {is.assignee_id && !people.some((x) => x.id === is.assignee_id) && <option value={is.assignee_id}>{is.assignee_name}</option>}
-          {people.map((x) => <option key={x.id} value={x.id}>{optionLabel(x, me?.id)}</option>)}
-        </select>
-        {!ro && me && is.assignee_id !== me.id && <button className="mt-1 text-xs text-brand-600 hover:underline group-data-[rows]/props:mb-1 group-data-[rows]/props:mt-0 group-data-[rows]/props:ml-2" onClick={() => set({ assignee_id: me.id })}>Assign to me</button>}
-      </Prop>
+      {status}
+      {assignee}
       <Prop label="Reporter" htmlFor="f-reporter">
-        <select id="f-reporter" className="input py-1" value={is.reporter_id ?? 0} disabled={ro} onChange={(e) => set({ reporter_id: Number(e.target.value) })}>
+        <select id="f-reporter" title={personTitle(people, is.reporter_id)} className="input py-1" value={is.reporter_id ?? 0} disabled={ro} onChange={(e) => set({ reporter_id: Number(e.target.value) })}>
           <option value={0}>Nobody</option>
           {is.reporter_id && !people.some((x) => x.id === is.reporter_id) && <option value={is.reporter_id}>{is.reporter_name}</option>}
           {people.map((x) => <option key={x.id} value={x.id}>{optionLabel(x, me?.id)}</option>)}
@@ -183,6 +205,7 @@ export function TaskProps({ d, edit, rows }: { d: IssueDetail; edit: TaskEdit; r
         </Prop>
       )}
       <TagsProp issueId={is.id} tags={is.tags} readOnly={ro} onChange={refresh} />
+      {brief && <button type="button" className="flex min-h-9 items-center justify-center gap-1 text-xs font-medium text-brand-600" aria-expanded onClick={() => setAll(false)}>Fewer details <ChevronUp size={14} /></button>}
     </div>
   )
 }

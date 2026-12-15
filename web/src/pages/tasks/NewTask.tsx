@@ -4,14 +4,15 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { FormError } from '../../auth/AuthLayout'
 import { EditorHeader, SaveBar } from '../../components/EditorPage'
-import { ISSUE_TYPES, IssueTypeIcon } from '../../components/IssueTypeIcon'
+import { ISSUE_TYPES } from '../../components/IssueTypeIcon'
 import { useAccess } from '../../lib/access'
 import { get, post, upload } from '../../lib/api'
 import { bytes } from '../../lib/format'
-import { optionLabel, useTeam } from '../../lib/team'
-import type { BoardColumn, EpicRef, Issue, IssueType, Project, Sprint } from '../../lib/types'
+import { optionLabel, personTitle, useTeam } from '../../lib/team'
+import type { BoardColumn, EpicRef, Issue, IssueType, Priority, Project, Sprint } from '../../lib/types'
 import { MarkdownField } from './MarkdownField'
-import { PRIORITIES, POINTS } from './TaskParts'
+import { PrioritySelect, StatusSelect, TypeSelect } from './colors'
+import { POINTS } from './TaskParts'
 import { DateInput } from '../../components/DateInput'
 
 interface Meta { project: Project; columns: BoardColumn[]; sprints: Sprint[]; epics: EpicRef[] }
@@ -34,7 +35,7 @@ export function NewTask() {
 
   const initialType = (ISSUE_TYPES as string[]).includes(params.get('type') ?? '') ? (params.get('type') as IssueType) : 'task'
   const [f, setF] = useState({
-    title: '', type: initialType, description: '', column_id: Number(params.get('column')) || 0, priority: 'normal',
+    title: '', type: initialType, description: '', column_id: Number(params.get('column')) || 0, priority: 'normal' as Priority,
     assignee_id: 0, reporter_id: -1, story_points: '', estimate_hours: '', due_date: due,
     sprint_id: Number(params.get('sprint')) || 0, epic_id: Number(params.get('epic')) || 0,
   })
@@ -109,7 +110,7 @@ export function NewTask() {
         )}
 
         <form id="new-task-form" onSubmit={(e) => submit(e)}>
-          <div className="grid grid-cols-1 gap-6 md:grid-cols-[minmax(0,1fr)_16rem]">
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-[minmax(0,1fr)_18rem]">
             <div className="min-w-0 space-y-4">
               <div>
                 <label htmlFor="nt-title" className="label">Title</label>
@@ -146,35 +147,26 @@ export function NewTask() {
             <div className="space-y-3">
               <div>
                 <label htmlFor="nt-type" className="label">Type</label>
-                <div className="flex items-center gap-2">
-                  <IssueTypeIcon type={f.type} />
-                  <select id="nt-type" className="input py-1 capitalize" value={f.type} onChange={(e) => set({ type: e.target.value as IssueType })}>
-                    {ISSUE_TYPES.filter((t) => t !== 'epic' || !parentId).map((t) => <option key={t} value={t}>{t}</option>)}
-                  </select>
-                </div>
+                <TypeSelect id="nt-type" value={f.type} subtask={!!parentId} onChange={(type) => set({ type })} />
               </div>
               <div>
                 <label htmlFor="nt-status" className="label">Status</label>
-                <select id="nt-status" className="input py-1" value={f.column_id} onChange={(e) => set({ column_id: Number(e.target.value) })}>
-                  {columns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                </select>
+                <StatusSelect id="nt-status" value={f.column_id} columns={columns} onChange={(column_id) => set({ column_id })} />
               </div>
               <div>
                 <label htmlFor="nt-priority" className="label">Priority</label>
-                <select id="nt-priority" className="input py-1 capitalize" value={f.priority} onChange={(e) => set({ priority: e.target.value })}>
-                  {PRIORITIES.map((p) => <option key={p} value={p}>{p}</option>)}
-                </select>
+                <PrioritySelect id="nt-priority" value={f.priority} onChange={(priority) => set({ priority })} />
               </div>
               <div>
                 <label htmlFor="nt-assignee" className="label">Assignee</label>
-                <select id="nt-assignee" className="input py-1" value={f.assignee_id} onChange={(e) => set({ assignee_id: Number(e.target.value) })}>
+                <select id="nt-assignee" title={personTitle(people, f.assignee_id)} className="input py-1" value={f.assignee_id} onChange={(e) => set({ assignee_id: Number(e.target.value) })}>
                   <option value={0}>Unassigned</option>
                   {people.map((x) => <option key={x.id} value={x.id}>{optionLabel(x, me?.id)}</option>)}
                 </select>
               </div>
               <div>
                 <label htmlFor="nt-reporter" className="label">Reporter</label>
-                <select id="nt-reporter" className="input py-1" value={Math.max(0, f.reporter_id)} onChange={(e) => set({ reporter_id: Number(e.target.value) })}>
+                <select id="nt-reporter" title={personTitle(people, f.reporter_id)} className="input py-1" value={Math.max(0, f.reporter_id)} onChange={(e) => set({ reporter_id: Number(e.target.value) })}>
                   <option value={0}>Nobody</option>
                   {people.map((x) => <option key={x.id} value={x.id}>{optionLabel(x, me?.id)}</option>)}
                 </select>

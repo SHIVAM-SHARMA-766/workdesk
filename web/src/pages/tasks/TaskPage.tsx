@@ -89,8 +89,9 @@ function Task({ id, d }: { id: number; d: IssueDetail }) {
         </nav>
         <FormError error={edit.remove.error} />
 
-        {/* Title, then details, then the work: on a phone the details come
-            right after the title; on a wide screen they sit on the right. */}
+        {/* Title, then details, then the work: on a phone status and assignee
+            come right after the title, with the rest folded; on a wide screen
+            they all sit on the right. */}
         <div className="grid gap-x-8 gap-y-2 lg:grid-cols-[minmax(0,1fr)_18rem] lg:grid-rows-[auto_1fr]">
           <div className="order-1 min-w-0 lg:col-start-1 lg:row-start-1">
             <TaskTitle d={d} edit={edit} />
@@ -98,6 +99,7 @@ function Task({ id, d }: { id: number; d: IssueDetail }) {
 
           <main className="order-3 min-w-0 lg:col-start-1 lg:row-start-2">
             <TaskWork d={d} edit={edit} />
+            {!wide && <div className="mt-6"><TaskTickets id={id} /></div>}
             <TaskActivity id={id} comments={d.comments} readOnly={ro} onChange={edit.refresh} />
             {!wide && <div className="mt-8 space-y-4"><TaskExtras d={d} /></div>}
           </main>
@@ -108,10 +110,9 @@ function Task({ id, d }: { id: number; d: IssueDetail }) {
                 <h2 className="text-xs font-semibold uppercase tracking-wide text-zinc-500">Details</h2>
                 <span className="text-[11px] text-emerald-700" role="status">{edit.state}</span>
               </div>
-              <TaskProps d={d} edit={edit} />
+              <TaskProps d={d} edit={edit} brief={!wide} />
             </div>
-            <TaskTickets id={id} />
-
+            {wide && <TaskTickets id={id} />}
             {wide && <TaskExtras d={d} />}
           </aside>
         </div>
