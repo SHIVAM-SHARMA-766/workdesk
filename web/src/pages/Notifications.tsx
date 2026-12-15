@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AtSign, Bell, CheckCheck, Inbox, KanbanSquare, MessageSquareReply, Ticket, Timer, Zap } from 'lucide-react'
-import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { Segmented } from '../components/Segmented'
 import { get, post } from '../lib/api'
 import { ago, fullTime } from '../lib/format'
 import type { AppNotification } from '../lib/types'
@@ -27,8 +27,10 @@ export function useUnreadNotifications() {
 // The bell in the top bar: a link to the notifications page with the unread count.
 export function NotificationBell() {
   const unread = useUnreadNotifications().data ?? 0
+  const here = useLocation().pathname === '/notifications'
   return (
-    <Link to="/notifications" className="relative rounded-md p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900"
+    <Link to="/notifications" aria-current={here ? 'page' : undefined}
+      className={`relative rounded-md p-1.5 ${here ? 'bg-brand-50 text-brand-700' : 'text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900'}`}
       aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'} title="Notifications">
       <Bell size={18} />
       {unread > 0 && <span className="absolute -right-0.5 -top-0.5 min-w-4 rounded-full bg-red-500 px-1 text-center text-[10px] font-semibold leading-4 text-white">{unread > 99 ? '99+' : unread}</span>}
@@ -40,7 +42,8 @@ export function NotificationBell() {
 export function Notifications() {
   const qc = useQueryClient()
   const nav = useNavigate()
-  const [onlyUnread, setOnlyUnread] = useState(false)
+  const [params, setParams] = useSearchParams()
+  const onlyUnread = params.get('show') === 'unread'
   const list = useQuery({
     queryKey: ['notifications', 'list', onlyUnread],
     queryFn: () => get<{ items: AppNotification[] }>(`/api/notifications${onlyUnread ? '?unread=1' : ''}`),
@@ -57,12 +60,8 @@ export function Notifications() {
   return (
     <Page title="Notifications" actions={
       <div className="flex items-center gap-2">
-        <div className="flex rounded-lg border border-zinc-200 bg-white p-0.5 text-sm" role="tablist" aria-label="Show">
-          {[['All', false], ['Unread', true]].map(([label, v]) => (
-            <button key={String(label)} role="tab" aria-selected={onlyUnread === v} onClick={() => setOnlyUnread(v as boolean)}
-              className={`rounded-md px-3 py-1 ${onlyUnread === v ? 'bg-zinc-900 text-white' : 'text-zinc-600 hover:bg-zinc-100'}`}>{label as string}</button>
-          ))}
-        </div>
+        <Segmented label="Show" value={onlyUnread ? 'unread' : 'all'} onChange={(v) => setParams(v === 'unread' ? { show: 'unread' } : {}, { replace: true })}
+          options={[{ key: 'all', label: 'All' }, { key: 'unread', label: 'Unread' }]} />
         <button className="btn-ghost border border-zinc-200" onClick={() => readAll.mutate()} disabled={readAll.isPending || unread === 0}><CheckCheck size={15} />Mark all read</button>
       </div>
     }>
@@ -72,7 +71,7 @@ export function Notifications() {
           <div className="flex flex-col items-center px-6 py-14 text-center">
             <Bell size={28} className="text-zinc-300" />
             <p className="mt-3 font-medium">{onlyUnread ? 'No unread notifications' : 'Nothing yet'}</p>
-            <p className="mt-1 text-sm text-zinc-500">Assignments, customer replies, new tickets for your teams and @mentions show up here. Choose which ones in your profile.</p>
+            <p className="mt-1 text-sm text-zinc-500">Assignments, customer replies, new tickets for your teams and @mentions show up here. Choose which ones in <Link to="/settings/profile#notifications" className="text-brand-600 hover:underline">your profile</Link>.</p>
           </div>
         )}
         <ul>

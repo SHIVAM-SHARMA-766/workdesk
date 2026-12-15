@@ -101,7 +101,15 @@ export function OrganisationSection() {
   // A new date format or time zone redraws the page; the "Saved" note survives it.
   const [saved, setSaved] = useState(() => Date.now() - lastOrgSave < 2500)
   useEffect(() => { if (!saved) return; const t = setTimeout(() => setSaved(false), 2500 - Math.max(0, Date.now() - lastOrgSave)); return () => clearTimeout(t) }, [saved])
-  useEffect(() => { if (st.data) { setName(st.data.org_name); setMailbox(st.data.system_mailbox_id); setLoc(st.data.locale ?? ''); setZone(st.data.timezone ?? ''); setFromName(st.data.system_from_name ?? ''); setMods(switchesOf(st.data)) } }, [st.data])
+  // Fill the fields once, when the settings first arrive. A later refetch
+  // (window focus, another tab saving) must not wipe what is being typed;
+  // after a save the fields already match what was saved.
+  const filled = useRef(false)
+  useEffect(() => {
+    if (!st.data || filled.current) return
+    filled.current = true
+    setName(st.data.org_name); setMailbox(st.data.system_mailbox_id); setLoc(st.data.locale ?? ''); setZone(st.data.timezone ?? ''); setFromName(st.data.system_from_name ?? ''); setMods(switchesOf(st.data))
+  }, [st.data])
   const save = useMutation({
     mutationFn: () => patch<AppSettings>('/api/settings', { org_name: name.trim(), system_mailbox_id: mailbox, locale, timezone: zone, system_from_name: fromName.trim(), ...mods }),
     // Switching a module changes what everyone can open: reload access and nav.
@@ -112,7 +120,8 @@ export function OrganisationSection() {
   const effective = list.find((m) => m.id === mailbox) ?? list[0]
 
   return (
-    <form className="space-y-5" onSubmit={(e) => { e.preventDefault(); save.mutate() }}>
+    <form onSubmit={(e) => { e.preventDefault(); save.mutate() }}>
+      <fieldset disabled={!st.data} className="min-w-0 space-y-5">
       <section className="card space-y-4 p-5">
         <div>
           <label className="label" htmlFor="org-name">Company name</label>
@@ -181,6 +190,7 @@ export function OrganisationSection() {
         <button className="btn-primary" disabled={!dirty || save.isPending}>{save.isPending ? 'Saving…' : 'Save changes'}</button>
         <Saved show={saved} />
       </div>
+      </fieldset>
     </form>
   )
 }
@@ -267,11 +277,15 @@ function NotifyPrefsCard() {
     onMutate: (prefs) => { qc.setQueryData(['notify-events'], (old: { items: NotifyEvent[]; prefs: NotifyPrefs } | undefined) => old && { ...old, prefs }) },
     onSettled: () => qc.invalidateQueries({ queryKey: ['notify-events'] }),
   })
+  // /settings/profile#notifications (linked from the Notifications page)
+  // scrolls here once the table has loaded.
+  const loaded = !!q.data
+  useEffect(() => { if (loaded && window.location.hash === '#notifications') document.getElementById('notifications')?.scrollIntoView({ block: 'start' }) }, [loaded])
   if (!user || !q.data) return null
   const prefs = q.data.prefs
   const flip = (key: string, ch: 'app' | 'email') => save.mutate({ ...prefs, [key]: { ...prefs[key], [ch]: !prefs[key][ch] } })
   return (
-    <section className="card overflow-hidden" aria-label="Notification preferences">
+    <section id="notifications" className="card scroll-mt-4 overflow-hidden" aria-label="Notification preferences">
       <div className="p-5 pb-3">
         <h3 className="text-sm font-semibold">What to tell me about</h3>
         <p className="mt-0.5 text-xs text-zinc-500">Turn both off to hear nothing about an event.{!user.notify_email && ' Email is off above, so no event emails you.'}</p>

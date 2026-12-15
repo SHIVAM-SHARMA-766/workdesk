@@ -1,3 +1,4 @@
+import { Segmented } from '../../../components/Segmented'
 import { useQuery } from '@tanstack/react-query'
 import { ChevronRight, Search, ShieldAlert, ShieldCheck, UserPlus } from 'lucide-react'
 import { useState } from 'react'
@@ -58,14 +59,7 @@ export function AgentsList() {
   return (
     <div>
       <div className="flex flex-wrap items-center gap-3">
-        <div className="flex rounded-lg border border-zinc-200 bg-white p-0.5" role="tablist" aria-label="Agent status">
-          {TABS.map((t) => (
-            <button key={t.key} role="tab" aria-selected={tab === t.key} onClick={() => setTab(t.key)}
-              className={`rounded-md px-3 py-1.5 text-sm ${tab === t.key ? 'bg-zinc-900 text-white' : 'text-zinc-600 hover:bg-zinc-100'}`}>
-              {t.label}<span className={`ml-1.5 text-xs ${tab === t.key ? 'text-zinc-300' : 'text-zinc-400'}`}>{count(t.key)}</span>
-            </button>
-          ))}
-        </div>
+        <Segmented label="Agent status" value={tab} onChange={setTab} options={TABS.map((t) => ({ key: t.key, label: t.label, count: count(t.key) }))} />
         <div className="relative min-w-48 flex-1">
           <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400" />
           <input className="input py-1.5 pl-8" placeholder="Search by name or email" aria-label="Search agents" value={q} onChange={(e) => setQ(e.target.value)} />

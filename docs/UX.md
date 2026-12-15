@@ -95,7 +95,7 @@ Open (next passes, one at a time):
 - [x] Settings nav: "Shortcuts" group holds Scenarios; "Board settings ↗" leaves Settings; breadcrumb names the group, not the page (P12 areas; board settings are a page per board)
 - [x] Desktop vs phone labels (My Day/Today, Knowledge/Notes, Contacts/People); phone header says "workdesk", desktop the org
 - [ ] Page headers follow different patterns (new ticket, merge, reports, home)
-- [ ] Notifications toggle uses black; "your profile" not a link; no active nav item
+- [x] Notifications toggle uses black; "your profile" not a link; no active nav item (shared brand-coloured `Segmented` filter, also on Agents; filter in the URL; link lands on profile#notifications; bell marked current)
 - [x] Modal overlays left: board settings (own page at /boards/:id/settings), KB share/move/new dialogs and Contacts "New application" (gone), contact and company details (pages at /contacts/people/:id and /contacts/companies/:id; new contact at /contacts/people/new)
 - [x] Search page drops the top bar; results thin (no #id, status, date, highlights; markdown in snippets) (top bar kept; every result has its ref, context line, status and date; snippets plain text from the matching mail or body; type tabs; arrow keys)
 
