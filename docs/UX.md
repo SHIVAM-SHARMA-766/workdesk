@@ -105,7 +105,7 @@ Open (next passes, one at a time):
 - [x] Reports: thin chart bars, noisy "no earlier data" footers, phone tabs clipped, one KPI per row on phone (also: the arrival heatmap drew only every third hour; legend covered the tallest bars; first table column stays put when scrolling)
 - [x] New ticket: Cc/Bcc always open, missing agent/tags, keyboard hint on phone (also: draft kept, plain Enter no longer sends, bounce warning with "Send anyway")
 - [x] Mailbox rows on phone: tiny checkboxes, trash beside AI, " · project" wraps
-- [ ] Rules list on phone: tabs wrap, five icon buttons squeeze the title
+- [x] Rules list on phone: tabs wrapped, five icon buttons squeezed the title. Now one trigger list, text at the card's full width, and a More button that opens labelled actions inside the card (by the card's width, so tablets too)
 - [ ] Projects & groups: faint tiny icons, crowded project header
 - [x] Board: a card opened a whole new page. Now the task opens beside the board (`?task=WD-12`) in two panels, Details (title, the linked ticket with status, group and SLA, properties, description, subtasks, files) and Activity (comments, history, ticket emails). The board stays usable; next/previous, Esc and Back, Activity folds away, unfinished comments are kept. One panel with a switch when there is less room, over the board on phones. `/tasks/WD-12` stays as the full page
 - [x] Board: phone showed no tasks on the first screen (now a strip of columns with counts, opening at the first with work); desktop hid columns without a hint (columns shrink so five fit at 1440 px, and a button names the ones still out of sight); WIP "1 / 3" unexplained (tooltip, and explained in board settings)

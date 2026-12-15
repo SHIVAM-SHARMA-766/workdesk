@@ -60,6 +60,9 @@ run('newticket', async ({ browser, errs, step }) => {
     await page.waitForURL(`${BASE}/`)
     await page.goto(`${BASE}/tickets/new`)
     await page.waitForSelector('text=Draft restored')
+    // The agent and tag names load after the text.
+    await page.waitForFunction((id) => Number(document.querySelector('#nt-agent')?.value) === id, me)
+    await page.waitForSelector(`button[aria-label="Remove tag ${tag}"]`)
     if (await field('To').inputValue() !== to || await field('Cc').inputValue() !== 'boss@example.invalid' || await page.inputValue('textarea[aria-label="Message"]') !== 'Hello there'
       || Number(await page.inputValue('#nt-agent')) !== me || !(await page.locator(`button[aria-label="Remove tag ${tag}"]`).count())) throw new Error('draft not fully restored')
     step('leaving keeps the draft, properties included')
