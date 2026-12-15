@@ -56,6 +56,8 @@ run('taskdrawer', async ({ browser, errs, step }) => {
     if (!(await card(first).isVisible())) throw new Error('board hidden')
     if ((await card(first).getAttribute('aria-current')) !== 'true') throw new Error('open card not marked')
     if (await page.locator('[aria-modal=true]').count()) throw new Error('opened as a dialog')
+    // Measure once the panels have finished sliding in.
+    await drawer.evaluate((el) => Promise.all(el.getAnimations().map((x) => x.finished)))
     const boxes = [await details.boundingBox(), await page.locator('#task-activity').boundingBox()]
     if (boxes[1].x < boxes[0].x + boxes[0].width - 1) throw new Error('panels are not side by side')
     const c = await card(first).boundingBox()

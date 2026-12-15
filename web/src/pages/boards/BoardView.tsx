@@ -1,9 +1,10 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { CheckSquare, Layers, ListTree, Plus } from 'lucide-react'
-import { useEffect, useRef, useState, type DragEvent, type FormEvent } from 'react'
+import { CheckSquare, ChevronLeft, ChevronRight, Layers, ListTree, Plus } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type FormEvent } from 'react'
 import { IssueTypeIcon, PRIORITY_DOT } from '../../components/IssueTypeIcon'
 import { post } from '../../lib/api'
 import { initials, dueLabel } from '../../lib/format'
+import { usePhone } from '../../lib/media'
 import type { Board, BoardColumn, Issue } from '../../lib/types'
 import { fmtPoints, PointsBadge } from '../tasks/TaskSections'
 
@@ -82,46 +83,125 @@ export function BoardView({ board, queryKey, onOpen, epic, selected }: { board: 
     return () => ro.disconnect()
   }, [selected])
 
+  // Which columns are out of sight, and (phones) which one is in front.
+  const scroller = useRef<HTMLDivElement>(null)
+  const phone = usePhone()
+  const [view, setView] = useState<{ left: string[]; right: string[]; front: number }>({ left: [], right: [], front: 0 })
+  const look = () => {
+    const el = scroller.current
+    if (!el) return
+    const box = el.getBoundingClientRect()
+    const left: string[] = [], right: string[] = []
+    let front = 0, best = Infinity
+    for (const c of el.querySelectorAll<HTMLElement>('[data-column]')) {
+      const r = c.getBoundingClientRect()
+      const mid = r.left + r.width / 2
+      if (mid < box.left) left.push(c.dataset.name ?? '')
+      else if (mid > box.right) right.push(c.dataset.name ?? '')
+      const off = Math.abs(mid - (box.left + box.width / 2))
+      if (off < best) { best = off; front = Number(c.dataset.column) }
+    }
+    setView((v) => (v.front === front && v.left.join('\n') === left.join('\n') && v.right.join('\n') === right.join('\n') ? v : { left, right, front }))
+  }
+  const columnsKey = board.columns.map((c) => `${c.id}:${c.name}`).join('|')
+  useLayoutEffect(() => {
+    const el = scroller.current
+    if (!el) return
+    look()
+    const ro = new ResizeObserver(look)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [columnsKey])
+  const showColumn = (id: number, behavior: ScrollBehavior = 'smooth') =>
+    scroller.current?.querySelector(`[data-column="${id}"]`)?.scrollIntoView({ behavior, inline: 'center', block: 'nearest' })
+  // A phone shows one column at a time: start at the first with work in it,
+  // not at an empty one.
+  useLayoutEffect(() => {
+    if (!phone || selected) return
+    const has = (c: BoardColumn) => board.issues.some((i) => i.column_id === c.id)
+    const first = board.columns.find((c) => c.category !== 'done' && has(c)) ?? board.columns.find(has)
+    if (first) showColumn(first.id, 'auto')
+  }, [phone]) // eslint-disable-line react-hooks/exhaustive-deps
+  // The strip keeps the column in front in sight, without moving the page.
+  const strip = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = strip.current, b = el?.querySelector<HTMLElement>('[aria-current=true]')
+    if (el && b) el.scrollTo({ left: b.offsetLeft - (el.clientWidth - b.offsetWidth) / 2, behavior: 'smooth' })
+  }, [view.front])
+
   return (
     <div ref={root} className="flex h-full flex-col">
-      {wipWarn && (
-        <div className="mx-6 mt-3 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
-          {wipWarn} <button className="ml-2 underline" onClick={() => setWipWarn(null)}>Dismiss</button>
-        </div>
-      )}
-      <div className="flex min-h-0 flex-1 snap-x snap-mandatory gap-3 overflow-x-auto p-3 md:snap-none md:gap-4 md:p-6">
-        {board.columns.map((col) => {
-          const cards = byCol.get(col.id) ?? []
-          const over = !!col.wip_limit && cards.length > col.wip_limit
-          const points = cards.reduce((n, c) => n + (c.story_points ?? 0), 0)
+      <div ref={strip} className="relative flex shrink-0 gap-1 overflow-x-auto border-b border-zinc-200 px-3 py-2 [scrollbar-width:none] md:hidden" role="group" aria-label="Columns">
+        {board.columns.map((c) => {
+          const n = byCol.get(c.id)?.length ?? 0
+          const on = view.front === c.id
+          const over = !!c.wip_limit && n > c.wip_limit
           return (
-            <div key={col.id} className="flex w-[82vw] shrink-0 snap-start flex-col rounded-xl bg-zinc-100/80 md:w-72"
-              onDragOver={(e) => onDragOver(e, col)} onDrop={(e) => onDrop(e, col)} onDragLeave={(e) => {
-                if (!e.currentTarget.contains(e.relatedTarget as Node)) setDrop(null)
-              }}>
-              <div className={`flex items-center gap-2 rounded-t-xl px-3 py-2.5 text-sm ${over ? 'bg-red-100 text-red-800' : ''}`}>
-                <span className="font-medium">{col.name}</span>
-                <span className="text-xs text-zinc-500" title={col.wip_limit ? `${cards.length} task${cards.length === 1 ? '' : 's'}; WIP limit ${col.wip_limit} (the most this column should hold)` : `${cards.length} task${cards.length === 1 ? '' : 's'}`}>{cards.length}{!!col.wip_limit && ` / ${col.wip_limit}`}</span>
-                {points > 0 && <span className="rounded-full bg-white/70 px-1.5 text-[11px] text-zinc-600" title={`${points} story points in ${col.name}`}>{fmtPoints(points)} pts</span>}
-                {col.category === 'done' && <span className="ml-auto text-[10px] uppercase tracking-wide text-zinc-400">done</span>}
-              </div>
-              <div className="flex min-h-16 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-2">
-                {cards.map((is, i) => (
-                  <div key={is.id}>
-                    {drop?.col === col.id && drop.index === i && <DropLine />}
-                    <Card issue={is} selected={selected === is.key} dragging={dragId === is.id} onOpen={(e) => onOpen(is, e)}
-                      onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(is.id)); setDragId(is.id) }}
-                      onDragEnd={() => { setDragId(null); setDrop(null) }} />
-                  </div>
-                ))}
-                {drop?.col === col.id && drop.index === cards.length && <DropLine />}
-                <QuickAdd projectId={board.project.id} columnId={col.id} sprint={board.sprint} epic={epic} />
-              </div>
-            </div>
+            <button key={c.id} onClick={() => showColumn(c.id)} aria-current={on} aria-label={`${c.name}, ${n} task${n === 1 ? '' : 's'}${over ? ', over its limit' : ''}`}
+              className={`flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-sm ${on ? 'bg-brand-50 font-medium text-brand-700' : 'text-zinc-600'}`}>
+              {c.name}<span className={`text-xs tabular-nums ${over ? 'font-semibold text-red-700' : on ? 'text-brand-600' : 'text-zinc-500'}`}>{n}</span>
+            </button>
           )
         })}
       </div>
+      {wipWarn && (
+        <div className="mx-3 mt-3 rounded-md bg-amber-50 md:mx-4 px-3 py-2 text-sm text-amber-900">
+          {wipWarn} <button className="ml-2 underline" onClick={() => setWipWarn(null)}>Dismiss</button>
+        </div>
+      )}
+      <div className="relative flex min-h-0 flex-1">
+        <div ref={scroller} onScroll={look} className="flex min-w-0 flex-1 snap-x snap-mandatory gap-3 overflow-x-auto p-3 md:snap-none md:p-4">
+          {board.columns.map((col) => {
+            const cards = byCol.get(col.id) ?? []
+            const over = !!col.wip_limit && cards.length > col.wip_limit
+            const points = cards.reduce((n, c) => n + (c.story_points ?? 0), 0)
+            return (
+              <div key={col.id} data-column={col.id} data-name={col.name} className="flex w-[86vw] shrink-0 snap-center flex-col rounded-xl bg-zinc-100/80 md:w-auto md:min-w-56 md:max-w-80 md:flex-1"
+                onDragOver={(e) => onDragOver(e, col)} onDrop={(e) => onDrop(e, col)} onDragLeave={(e) => {
+                  if (!e.currentTarget.contains(e.relatedTarget as Node)) setDrop(null)
+                }}>
+                <div className={`flex items-center gap-2 rounded-t-xl px-3 py-2.5 text-sm ${over ? 'bg-red-100 text-red-800' : ''}`}>
+                  <span className="font-medium">{col.name}</span>
+                  <span className="text-xs text-zinc-500" title={col.wip_limit ? `${cards.length} task${cards.length === 1 ? '' : 's'}; WIP limit ${col.wip_limit} (the most this column should hold)` : `${cards.length} task${cards.length === 1 ? '' : 's'}`}>{cards.length}{!!col.wip_limit && ` / ${col.wip_limit}`}</span>
+                  {points > 0 && <span className="rounded-full bg-white/70 px-1.5 text-[11px] text-zinc-600" title={`${points} story points in ${col.name}`}>{fmtPoints(points)} pts</span>}
+                  {col.category === 'done' && <span className="ml-auto text-[10px] uppercase tracking-wide text-zinc-400">done</span>}
+                </div>
+                <div className="flex min-h-16 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-2">
+                  {cards.map((is, i) => (
+                    <div key={is.id}>
+                      {drop?.col === col.id && drop.index === i && <DropLine />}
+                      <Card issue={is} selected={selected === is.key} dragging={dragId === is.id} onOpen={(e) => onOpen(is, e)}
+                        onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(is.id)); setDragId(is.id) }}
+                        onDragEnd={() => { setDragId(null); setDrop(null) }} />
+                    </div>
+                  ))}
+                  {drop?.col === col.id && drop.index === cards.length && <DropLine />}
+                  <QuickAdd projectId={board.project.id} columnId={col.id} sprint={board.sprint} epic={epic} />
+                </div>
+              </div>
+            )
+          })}
+        </div>
+        {!phone && dragId === null && (
+          <>
+            <MoreColumns side="left" names={view.left} onClick={() => scroller.current?.scrollBy({ left: -scroller.current.clientWidth * 0.8, behavior: 'smooth' })} />
+            <MoreColumns side="right" names={view.right} onClick={() => scroller.current?.scrollBy({ left: scroller.current.clientWidth * 0.8, behavior: 'smooth' })} />
+          </>
+        )}
+      </div>
     </div>
+  )
+}
+
+// Says which columns are past the edge of the board, and goes there.
+function MoreColumns({ side, names, onClick }: { side: 'left' | 'right'; names: string[]; onClick: () => void }) {
+  if (names.length === 0) return null
+  const text = names.length <= 2 ? names.join(', ') : `${names.length} more columns`
+  return (
+    <button onClick={onClick} title={names.join(', ')} aria-label={`Show ${names.join(', ')}`} data-more={side}
+      className={`absolute bottom-7 z-10 flex max-w-56 items-center gap-1 rounded-full border border-zinc-200 bg-white px-3 py-1.5 text-xs font-medium text-zinc-700 shadow-md hover:border-brand-400 hover:text-brand-700 ${side === 'left' ? 'left-3' : 'right-3'}`}>
+      {side === 'left' && <ChevronLeft size={14} className="shrink-0" />}<span className="truncate">{text}</span>{side === 'right' && <ChevronRight size={14} className="shrink-0" />}
+    </button>
   )
 }
 

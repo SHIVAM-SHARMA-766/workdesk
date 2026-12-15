@@ -49,7 +49,7 @@ Agreed with the owner on 2026-12-09: these stay out until the core is complete.
 | JR-02 | Create / edit / archive project | Done | Admin work |
 | JR-03 | Board columns (workflow states) | Done | Custom columns per board, each in todo / doing / done |
 | JR-04 | WIP limits | Done | Soft limits with a warning |
-| JR-05 | Kanban board with drag & drop | Done |  |
+| JR-05 | Kanban board with drag & drop | Done | Phones: a strip of columns with counts; move a task with Status in its panel |
 | JR-06 | List view | Done |  |
 | JR-07 | Calendar view | Done | By due date |
 | JR-08 | Backlog view | Partial | Sprint filter ‘Backlog’; no dedicated backlog planning screen |
