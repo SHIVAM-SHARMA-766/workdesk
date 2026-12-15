@@ -55,7 +55,7 @@ Agreed with the owner on 2026-12-09: these stay out until the core is complete.
 
 | ID | Feature | Status | Notes |
 |---|---|---|---|
-| TM-01 | Create ticket | Done | New ticket page sends an email and opens the ticket |
+| TM-01 | Create ticket | Done | New ticket page sends an email and opens the ticket with its client/group, agent, tags and priority; Cc/Bcc on demand; draft kept in the browser; bounced addresses ask first |
 | TM-02 | Automatic ticket creation | Done | Every mail to a connected mailbox becomes a ticket |
 | TM-03 | Unique ticket ID | Done | #123 |
 | TM-04 | Subject | Done |  |

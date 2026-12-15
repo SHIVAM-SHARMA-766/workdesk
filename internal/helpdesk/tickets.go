@@ -868,7 +868,7 @@ func transfer(ctx context.Context, tx pgx.Tx, id int64, projectID, groupID *int6
 		} else {
 			var gp int64
 			var name string
-			if err := tx.QueryRow(ctx, `SELECT project_id, name FROM ticket_groups WHERE id=$1`, *groupID).Scan(&gp, &name); err != nil {
+			if err := tx.QueryRow(ctx, `SELECT project_id, name FROM ticket_groups WHERE id=$1`, *groupID).Scan(&gp, &name); err != nil || !access.AllowsIn(ctx, access.Tickets, gp) {
 				return fmt.Errorf("%w: unknown group", ErrInvalidPatch)
 			}
 			if projectID != nil && gp != *projectID {

@@ -103,7 +103,7 @@ Open (next passes, one at a time):
 
 - [x] Home: recent activity is a raw log (login ok, entity · action, full timestamps); "Upcoming interviews" card on a helpdesk; due tasks show keys only
 - [ ] Reports: thin chart bars, noisy "no earlier data" footers, phone tabs clipped, one KPI per row on phone
-- [ ] New ticket: Cc/Bcc always open, missing agent/tags, keyboard hint on phone
+- [x] New ticket: Cc/Bcc always open, missing agent/tags, keyboard hint on phone (also: draft kept, plain Enter no longer sends, bounce warning with "Send anyway")
 - [x] Mailbox rows on phone: tiny checkboxes, trash beside AI, " · project" wraps
 - [ ] Rules list on phone: tabs wrap, five icon buttons squeeze the title
 - [ ] Projects & groups: faint tiny icons, crowded project header

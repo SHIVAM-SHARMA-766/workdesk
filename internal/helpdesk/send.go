@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"html"
 	"io"
+	"log/slog"
 	"net"
 	netmail "net/mail"
 	"slices"
@@ -24,6 +25,7 @@ import (
 
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/access"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/activity"
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/auth"
 )
 
 // SMTPSender delivers a finished RFC 5322 message.
@@ -465,10 +467,107 @@ type ComposeInput struct {
 	AttachmentIDs []int64  `json:"attachment_ids"`
 	FollowUpDays  int      `json:"follow_up_days"`
 	SendToBounced bool     `json:"send_to_bounced"`
+
+	// The ticket's properties. They are checked before anything is sent, so
+	// a bad value never leaves an email out with no way to fix the form.
+	Priority   string  `json:"priority"`   // "" = normal
+	ProjectID  *int64  `json:"project_id"` // nil = the mailbox's project
+	GroupID    *int64  `json:"group_id"`   // implies its project
+	AssigneeID int64   `json:"assignee_id"`
+	TagIDs     []int64 `json:"tag_ids"`
+}
+
+// ErrPropertiesUnsaved: the email went out and its ticket exists, but its
+// properties could not be applied (someone removed the group or the agent in
+// between). Not a failed send: sending again would mail the customer twice.
+type ErrPropertiesUnsaved struct{ Err error }
+
+func (e *ErrPropertiesUnsaved) Error() string {
+	return "the email was sent, but the ticket's properties were not saved: " + e.Err.Error()
+}
+func (e *ErrPropertiesUnsaved) Unwrap() error { return e.Err }
+
+// checkProperties refuses what updateTicketTx and setTagTx would refuse.
+func (in ComposeInput) checkProperties(ctx context.Context, s *Service, mb *Mailbox) error {
+	if in.Priority != "" && !validPriority[in.Priority] {
+		return fmt.Errorf("%w: unknown priority %q", ErrInvalidPatch, in.Priority)
+	}
+	project := mb.ProjectID
+	if in.ProjectID != nil {
+		var ok bool
+		if err := s.DB.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM ticket_projects WHERE id=$1)`, *in.ProjectID).Scan(&ok); err != nil {
+			return err
+		}
+		if !ok || !access.AllowsIn(ctx, access.Tickets, *in.ProjectID) {
+			return fmt.Errorf("%w: unknown project", ErrInvalidPatch)
+		}
+		project = in.ProjectID
+	}
+	if in.GroupID != nil && *in.GroupID != 0 {
+		var gp int64
+		err := s.DB.QueryRow(ctx, `SELECT project_id FROM ticket_groups WHERE id=$1`, *in.GroupID).Scan(&gp)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		if err != nil || !access.AllowsIn(ctx, access.Tickets, gp) {
+			return fmt.Errorf("%w: unknown group", ErrInvalidPatch)
+		}
+		if in.ProjectID != nil && gp != *in.ProjectID {
+			return fmt.Errorf("%w: that group belongs to another project", ErrInvalidPatch)
+		}
+		project = &gp
+	}
+	if in.AssigneeID < 0 {
+		return fmt.Errorf("%w: unknown person", ErrInvalidPatch)
+	}
+	if in.AssigneeID > 0 {
+		if _, err := auth.Assignee(ctx, s.DB, in.AssigneeID, access.Tickets, project); err != nil {
+			return err
+		}
+	}
+	if len(in.TagIDs) > 0 {
+		var missing int
+		if err := s.DB.QueryRow(ctx, `SELECT count(*) FROM unnest($1::bigint[]) x WHERE NOT EXISTS (SELECT 1 FROM tags WHERE id = x)`, in.TagIDs).Scan(&missing); err != nil {
+			return err
+		}
+		if missing > 0 {
+			return fmt.Errorf("%w: a tag no longer exists", ErrInvalidPatch)
+		}
+	}
+	return nil
+}
+
+// applyProperties sets them on the new ticket in one go, as the sender's own
+// change: history, update rules and the assignee's notification all follow.
+func (in ComposeInput) applyProperties(ctx context.Context, s *Service, id int64) error {
+	p := TicketPatch{ProjectID: in.ProjectID, GroupID: in.GroupID}
+	if in.Priority != "" && in.Priority != "normal" {
+		p.Priority = &in.Priority
+	}
+	if in.AssigneeID > 0 {
+		p.AssigneeID = &in.AssigneeID
+	}
+	if p.ProjectID == nil && p.GroupID == nil && p.Priority == nil && p.AssigneeID == nil && len(in.TagIDs) == 0 {
+		return nil
+	}
+	return pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+		return withEvents(ctx, tx, id, performerOf(ctx), nil, func() error {
+			if err := s.updateTicketTx(ctx, tx, id, p); err != nil {
+				return err
+			}
+			for _, tag := range in.TagIDs {
+				if err := setTagTx(ctx, tx, id, tag, true); err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+	})
 }
 
 // Compose sends a brand-new email and opens a ticket for the conversation
-// (status pending: waiting on them). Their reply threads back into it.
+// (status pending: waiting on them). Their reply threads back into it. With
+// an ErrPropertiesUnsaved error the returned ticket id is valid.
 func (s *Service) Compose(ctx context.Context, in ComposeInput) (int64, error) {
 	if in.FollowUpDays < 0 || in.FollowUpDays > 90 {
 		return 0, fmt.Errorf("%w: follow-up must be 0-90 days", ErrInvalidPatch)
@@ -494,6 +593,9 @@ func (s *Service) Compose(ctx context.Context, in ComposeInput) (int64, error) {
 	}
 	bcc, err := parseAddrs(in.Bcc)
 	if err != nil {
+		return 0, err
+	}
+	if err := in.checkProperties(ctx, s, mb); err != nil {
 		return 0, err
 	}
 	flagged, err := s.checkBounced(ctx, in.SendToBounced, to, cc, bcc)
@@ -526,6 +628,10 @@ func (s *Service) Compose(ctx context.Context, in ComposeInput) (int64, error) {
 	})
 	if err != nil {
 		return 0, fmt.Errorf("email was sent but could not be saved: %w", err)
+	}
+	if err := in.applyProperties(ctx, s, ticketID); err != nil {
+		slog.Error("new ticket sent but its properties were not saved", "ticket", ticketID, "err", err)
+		return ticketID, &ErrPropertiesUnsaved{Err: err}
 	}
 	return ticketID, nil
 }

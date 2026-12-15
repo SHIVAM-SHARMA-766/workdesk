@@ -1,16 +1,33 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { ArrowLeft, Paperclip, Send, X } from 'lucide-react'
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { ArrowLeft, CheckCircle2, Paperclip, Send, X } from 'lucide-react'
+import { useDeferredValue, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { FormError } from '../../auth/AuthLayout'
-import { get, patch, post, upload } from '../../lib/api'
+import { ConfirmButton } from '../../components/ConfirmButton'
+import { useAccess } from '../../lib/access'
+import { ApiError, get, post, upload } from '../../lib/api'
 import { bytes } from '../../lib/format'
-import type { Mailbox, Ticket, Upload } from '../../lib/types'
+import { optionLabel, personName, useTeam } from '../../lib/team'
+import type { BouncedAddress, Mailbox, Tag, Ticket, Upload } from '../../lib/types'
 import { renderTemplate } from '../../lib/templateVars'
 import { MailEditor } from '../../components/MailEditor'
+import { BouncedWarning } from './Bounced'
+import { TagPicker } from './TagPicker'
 import { PRIORITIES, PRIORITY_DOT, PRIORITY_LABEL, useGroups, useProjectCounts, useSingleProject } from './shared'
 
 const split = (s: string) => s.split(/[,;\n]+/).map((x) => x.trim()).filter(Boolean)
+// "Asha <asha@x.com>" or "asha@x.com" -> asha@x.com
+const addressOf = (s: string) => (/<([^>]+)>\s*$/.exec(s)?.[1] ?? s).trim().toLowerCase()
+const isEmail = (x: string) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x)
+
+// What is written so far is kept in this browser, like a reply's draft, so
+// leaving the page or reloading never loses an email.
+interface Draft { to: string; cc: string; bcc: string; subject: string; body: string; files: Upload[]; where: string; priority: string; agent: number; tags: number[]; followUp: number; mailbox: number | '' }
+const draftKey = (me: number) => `wd.draft.new-ticket.${me}`
+const worthKeeping = (d: Draft) => !!(d.to.trim() || d.cc.trim() || d.bcc.trim() || d.subject.trim() || d.body.trim() || d.files.length)
+function loadDraft(me: number): Draft | null {
+  try { const d = JSON.parse(localStorage.getItem(draftKey(me)) ?? 'null') as Draft | null; return d && worthKeeping(d) ? d : null } catch { return null }
+}
 
 // New outbound ticket, on its own page (no popup). Freshdesk-style: the
 // message on the left, the ticket's properties on the right.
@@ -21,25 +38,44 @@ export function NewTicket() {
   const projects = useProjectCounts()
   const groups = useGroups()
   const single = useSingleProject()
-  const [where, setWhere] = useState('') // "" = mailbox default, p<id> or g<id>
-  const [priority, setPriority] = useState('normal')
+  const { user: me } = useAccess()
+  const { people } = useTeam()
+  const tagsQ = useQuery({ queryKey: ['tags'], queryFn: () => get<{ items: Tag[] }>('/api/tags') })
+  const allTags = tagsQ.data?.items ?? []
+  const [restored] = useState(() => loadDraft(me?.id ?? 0))
+  const [where, setWhere] = useState(restored?.where ?? '') // "" = mailbox default, p<id> or g<id>
+  const [priority, setPriority] = useState(restored?.priority ?? 'normal')
+  const [agent, setAgent] = useState(restored?.agent ?? 0)
+  const [tags, setTags] = useState<number[]>(restored?.tags ?? [])
   const mbs = useQuery({ queryKey: ['mailboxes'], queryFn: () => get<{ items: Mailbox[] }>('/api/mailboxes') })
   const enabled = mbs.data?.items.filter((m) => m.enabled) ?? []
-  const [mailbox, setMailbox] = useState<number | ''>(defaultMailbox ?? '')
-  const [to, setTo] = useState('')
-  const [cc, setCc] = useState('')
-  const [bcc, setBcc] = useState('')
-  const [subject, setSubject] = useState('')
-  const [body, setBody] = useState('')
-  const [followUp, setFollowUp] = useState(0)
-  const [files, setFiles] = useState<Upload[]>([])
+  const [mailbox, setMailbox] = useState<number | ''>(defaultMailbox ?? restored?.mailbox ?? '')
+  const [to, setTo] = useState(restored?.to ?? '')
+  const [cc, setCc] = useState(restored?.cc ?? '')
+  const [bcc, setBcc] = useState(restored?.bcc ?? '')
+  const [showCc, setShowCc] = useState(!!restored?.cc)
+  const [showBcc, setShowBcc] = useState(!!restored?.bcc)
+  const [subject, setSubject] = useState(restored?.subject ?? '')
+  const [body, setBody] = useState(restored?.body ?? '')
+  const [followUp, setFollowUp] = useState(restored?.followUp ?? 0)
+  const [files, setFiles] = useState<Upload[]>(restored?.files ?? [])
+  const [note, setNote] = useState(restored ? 'Draft restored' : '')
+  const [halfSaved, setHalfSaved] = useState(0) // sent, but its properties were not saved
   const fileRef = useRef<HTMLInputElement>(null)
   const toRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
-    if (mailbox === '' && enabled.length > 0) setMailbox(enabled[0].id)
+    if (enabled.length > 0 && !enabled.some((m) => m.id === mailbox)) setMailbox(enabled[0].id)
   }, [mailbox, enabled])
   useEffect(() => { toRef.current?.focus() }, [])
+  // A restored draft may name a tag, agent or group that is gone by now.
+  useEffect(() => { if (tagsQ.data) setTags((cur) => cur.every((id) => tagsQ.data.items.some((g) => g.id === id)) ? cur : cur.filter((id) => tagsQ.data.items.some((g) => g.id === id))) }, [tagsQ.data])
+  useEffect(() => { if (agent && people.length > 0 && !people.some((p) => p.id === agent)) setAgent(0) }, [agent, people])
+  useEffect(() => {
+    if (!where || !projects.data || !groups.data) return
+    const id = Number(where.slice(1))
+    if (!(where[0] === 'g' ? groups.data.items.some((g) => g.id === id) : projects.data.items.some((p) => p.project_id === id))) setWhere('')
+  }, [where, projects.data, groups.data])
 
   const addFiles = useMutation({
     mutationFn: async (list: FileList | File[]) => {
@@ -49,32 +85,96 @@ export function NewTicket() {
     },
     onSuccess: (u) => setFiles((cur) => [...cur, ...u]),
   })
-  const send = useMutation({
-    mutationFn: async () => {
-      const r = await post<{ ticket_id: number }>('/api/tickets', {
-        mailbox_id: mailbox, to: split(to), cc: split(cc), bcc: split(bcc), subject, body,
-        attachment_ids: files.map((f) => f.id), follow_up_days: followUp,
-      })
-      const props: Record<string, unknown> = {}
-      if (where.startsWith('g')) props.group_id = Number(where.slice(1))
-      if (where.startsWith('p')) { props.project_id = Number(where.slice(1)); props.group_id = 0 }
-      if (priority !== 'normal') props.priority = priority
-      if (Object.keys(props).length) await patch(`/api/tickets/${r.ticket_id}`, props)
-      return r.ticket_id
-    },
-    onSuccess: (id) => nav(`/tickets/${id}`, { replace: true }),
+  const draft: Draft = { to, cc, bcc, subject, body, files, where, priority, agent, tags, followUp, mailbox }
+  const draftText = JSON.stringify(draft)
+  const keep = worthKeeping(draft)
+  const draftNow = useRef({ text: draftText, keep, off: false })
+  draftNow.current.text = draftText
+  draftNow.current.keep = keep
+  const store = () => {
+    const d = draftNow.current
+    if (d.off) return
+    if (d.keep) localStorage.setItem(draftKey(me?.id ?? 0), d.text); else localStorage.removeItem(draftKey(me?.id ?? 0))
+  }
+  const first = useRef(draftText)
+  useEffect(() => {
+    if (draftText === first.current) return
+    first.current = ''
+    const t = setTimeout(() => { store(); setNote(draftNow.current.keep ? 'Draft saved' : '') }, 400)
+    return () => clearTimeout(t)
+  }, [draftText]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Leaving within those 400 ms keeps the last words too.
+  useEffect(() => () => store(), []) // eslint-disable-line react-hooks/exhaustive-deps
+  const dropDraft = () => { draftNow.current.off = true; localStorage.removeItem(draftKey(me?.id ?? 0)) }
+
+  // Addresses that bounced before: warn, and ask once more before sending.
+  const typed = useDeferredValue([to, cc, bcc].flatMap(split).map(addressOf).filter(isEmail).join(','))
+  const bounced = useQuery({
+    queryKey: ['bounces', typed],
+    queryFn: () => get<{ items: BouncedAddress[] }>(`/api/bounces?emails=${encodeURIComponent(typed)}`).then((r) => r.items),
+    enabled: typed !== '', staleTime: 30_000,
   })
-  const submit = (e: FormEvent) => { e.preventDefault(); send.mutate() }
+  const flagged = typed ? bounced.data ?? [] : []
+  const flaggedKey = flagged.map((b) => b.email).join(',')
+  const [armed, setArmed] = useState('')
+  const confirmed = flagged.length > 0 && armed === flaggedKey
+
+  const send = useMutation({
+    mutationFn: () => post<{ ticket_id: number; properties_saved: boolean }>('/api/tickets', {
+      mailbox_id: mailbox, to: split(to), cc: split(cc), bcc: split(bcc), subject, body,
+      attachment_ids: files.map((f) => f.id), follow_up_days: followUp, send_to_bounced: confirmed,
+      priority, assignee_id: agent, tag_ids: tags,
+      ...(where.startsWith('g') ? { group_id: Number(where.slice(1)) } : where.startsWith('p') ? { project_id: Number(where.slice(1)), group_id: 0 } : {}),
+    }),
+    onError: (e) => {
+      sending.current = false
+      if (e instanceof ApiError && e.code === 'bounced_recipient') { setArmed(''); bounced.refetch() }
+    },
+    onSuccess: (r) => {
+      dropDraft()
+      if (r.properties_saved) nav(`/tickets/${r.ticket_id}`, { replace: true }); else setHalfSaved(r.ticket_id)
+    },
+  })
+  const bouncedError = send.error instanceof ApiError && send.error.code === 'bounced_recipient'
+  // A ref, not isPending: two quick Ctrl+Enters land before the next render.
+  const sending = useRef(false)
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    if (sending.current || addFiles.isPending || enabled.length === 0) return
+    if (flagged.length > 0 && !confirmed) { send.reset(); setArmed(flaggedKey); return }
+    sending.current = true
+    send.mutate()
+  }
+  const formRef = useRef<HTMLFormElement>(null)
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key !== 'Enter' || e.defaultPrevented) return
+    if (e.ctrlKey || e.metaKey) { e.preventDefault(); formRef.current?.requestSubmit() }
+    // Plain Enter in To or Subject would send a half-written email.
+    else if (e.target instanceof HTMLInputElement) e.preventDefault()
+  }
+  const assignee = people.find((p) => p.id === agent)
+
+  if (halfSaved) return (
+    <div className="mx-auto max-w-xl px-4 py-16 text-center" role="status">
+      <CheckCircle2 size={28} className="mx-auto text-emerald-600" />
+      <h1 className="mt-3 text-lg font-semibold">Your email was sent</h1>
+      <p className="mt-1 text-sm text-zinc-600">The ticket is open, but its agent, group, priority or tags could not be saved. Set them on the ticket; there is no need to send again.</p>
+      <Link to={`/tickets/${halfSaved}`} replace className="btn-primary mt-4 inline-flex">Open ticket #{halfSaved}</Link>
+    </div>
+  )
 
   return (
-    <form onSubmit={submit} className="flex h-full min-h-0 flex-col">
+    <form ref={formRef} onSubmit={submit} onKeyDown={onKeyDown} className="flex h-full min-h-0 flex-col">
       <div className="flex items-center gap-2 border-b border-zinc-200 bg-white px-3 py-2.5 md:px-5">
         <Link to="/tickets" className="btn-ghost -ml-1 p-1.5" aria-label="Back to tickets"><ArrowLeft size={18} /></Link>
         <h1 className="text-lg font-semibold tracking-tight">New ticket</h1>
         <span className="hidden text-sm text-zinc-500 sm:inline">· sends an email and opens a ticket for the conversation</span>
         <div className="ml-auto flex items-center gap-2">
-          <Link to="/tickets" className="btn-ghost">Cancel</Link>
-          <button className="btn-primary" disabled={send.isPending || enabled.length === 0}><Send size={14} />{send.isPending ? 'Sending…' : 'Send'}</button>
+          {keep && note && <span className="hidden text-xs text-zinc-500 sm:inline" role="status">{note}</span>}
+          {keep
+            ? <ConfirmButton className="btn-ghost" disabled={send.isPending} confirmLabel="Discard draft?" onConfirm={() => { dropDraft(); nav('/tickets') }}>Discard</ConfirmButton>
+            : <Link to="/tickets" className="btn-ghost">Cancel</Link>}
+          <button className={confirmed ? 'btn-danger' : 'btn-primary'} disabled={send.isPending || addFiles.isPending || enabled.length === 0} title="Ctrl+Enter"><Send size={14} />{send.isPending ? 'Sending…' : confirmed ? 'Send anyway' : 'Send'}</button>
         </div>
       </div>
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row">
@@ -86,17 +186,21 @@ export function NewTicket() {
                 {enabled.map((m) => <option key={m.id} value={m.id}>{m.display_name ? `${m.display_name} <${m.email}>` : m.email}</option>)}
               </select>
             </Row>
-            <Row label="To"><input ref={toRef} className="input py-1.5" required placeholder="name@company.com, Name <x@y.com>" value={to} onChange={(e) => setTo(e.target.value)} /></Row>
-            <Row label="Cc"><input className="input py-1.5" value={cc} onChange={(e) => setCc(e.target.value)} /></Row>
-            <Row label="Bcc"><input className="input py-1.5" value={bcc} onChange={(e) => setBcc(e.target.value)} placeholder="Copied without the others seeing" aria-label="Bcc" /></Row>
+            <div className="flex items-center gap-2">
+              <div className="min-w-0 flex-1"><Row label="To"><input ref={toRef} className="input py-1.5" required placeholder="name@company.com, Name <x@y.com>" value={to} onChange={(e) => setTo(e.target.value)} /></Row></div>
+              {!showCc && <button type="button" className="btn-ghost px-2 py-1 text-xs" onClick={() => setShowCc(true)}>Cc</button>}
+              {!showBcc && <button type="button" className="btn-ghost px-2 py-1 text-xs" onClick={() => setShowBcc(true)}>Bcc</button>}
+            </div>
+            {showCc && <Row label="Cc"><input autoFocus={!restored?.cc} className="input py-1.5" value={cc} onChange={(e) => setCc(e.target.value)} placeholder="Comma separated addresses" /></Row>}
+            {showBcc && <Row label="Bcc"><input autoFocus={!restored?.bcc} className="input py-1.5" value={bcc} onChange={(e) => setBcc(e.target.value)} placeholder="Copied without the others seeing" /></Row>}
+            {flagged.length > 0 && <div className="overflow-hidden rounded-lg"><BouncedWarning list={flagged} armed={confirmed} /></div>}
             <Row label="Subject"><input className="input py-1.5" required maxLength={300} value={subject} onChange={(e) => setSubject(e.target.value)} /></Row>
             <div className="overflow-hidden rounded-lg border border-zinc-200 bg-white focus-within:border-brand-400 focus-within:ring-2 focus-within:ring-brand-100">
-              <MailEditor ariaLabel="Message" minRows="min-h-72" placeholder="Write your email…  (Ctrl+Enter to send)" value={body} onChange={setBody}
+              <MailEditor ariaLabel="Message" minRows="min-h-72" placeholder="Write your email…" value={body} onChange={setBody}
                 mailboxId={mailbox === '' ? undefined : mailbox} suggestFor={subject}
                 fillTemplate={(b) => { const first = split(to)[0] ?? ''; const m = /^(.*?)\s*<([^>]+)>$/.exec(first)
                   return renderTemplate(b, { requester_name: m ? m[1].replace(/"/g, '') : '', requester_email: m ? m[2] : first, subject, mailbox_email: enabled.find((x) => x.id === mailbox)?.email ?? '' } as Ticket) }}
-                onPasteFiles={(f) => addFiles.mutate(f)}
-                onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); e.currentTarget.form?.requestSubmit() } }} />
+                onPasteFiles={(f) => addFiles.mutate(f)} />
             </div>
             {files.length > 0 && (
               <div className="flex flex-wrap gap-2">
@@ -113,9 +217,9 @@ export function NewTicket() {
               <button type="button" className="btn-ghost" onClick={() => fileRef.current?.click()} disabled={addFiles.isPending}>
                 <Paperclip size={14} />{addFiles.isPending ? 'Uploading…' : 'Attach files'}
               </button>
-              <span className="text-xs text-zinc-500">The mailbox signature is added automatically. Their reply lands in this ticket.</span>
+              <span className="text-xs text-zinc-500">The mailbox signature is added automatically. Their reply lands in this ticket.<span className="hidden lg:inline"> <kbd className="kbd">Ctrl</kbd> <kbd className="kbd">Enter</kbd> sends.</span></span>
             </div>
-            <FormError error={send.error || addFiles.error} />
+            <FormError error={(bouncedError ? null : send.error) || addFiles.error} />
           </div>
         </div>
         <aside className="w-full shrink-0 border-t border-zinc-200 bg-white p-4 text-sm lg:w-80 lg:border-l lg:border-t-0" aria-label="Ticket properties">
@@ -133,6 +237,26 @@ export function NewTicket() {
                   </optgroup>
                 ))}
               </select>
+            </div>
+            <div>
+              <label className="label" htmlFor="nt-agent">Agent</label>
+              <select id="nt-agent" className="input py-1.5" value={agent} onChange={(e) => setAgent(Number(e.target.value))}>
+                <option value={0}>Unassigned</option>
+                {people.map((p) => <option key={p.id} value={p.id}>{optionLabel(p, me?.id)}</option>)}
+              </select>
+              {assignee?.away && <p className="mt-1 text-xs text-amber-700">{personName(assignee)} is away{assignee.away_note ? ` · ${assignee.away_note}` : ''}.</p>}
+              {me && agent !== me.id && people.some((p) => p.id === me.id) && <button type="button" className="mt-1 text-xs text-brand-600 hover:underline" onClick={() => setAgent(me.id)}>Assign to me</button>}
+            </div>
+            <div>
+              <p className="label">Tags</p>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {allTags.filter((g) => tags.includes(g.id)).map((g) => (
+                  <span key={g.id} className="inline-flex items-center gap-1 rounded-full py-0.5 pl-2 pr-1 text-xs text-white" style={{ background: g.color }}>
+                    {g.name}<button type="button" className="rounded-full px-1 hover:bg-black/20" onClick={() => setTags(tags.filter((x) => x !== g.id))} aria-label={`Remove tag ${g.name}`}>×</button>
+                  </span>
+                ))}
+                <TagPicker all={allTags} picked={tags} onChange={setTags} />
+              </div>
             </div>
             <div>
               <p className="label">Priority</p>

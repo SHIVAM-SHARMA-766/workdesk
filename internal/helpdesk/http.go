@@ -417,15 +417,19 @@ func (h *Handler) compose(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 90*time.Second)
 	defer cancel()
 	id, err := h.Svc.Compose(ctx, in)
+	if errors.As(err, new(*ErrPropertiesUnsaved)) {
+		httpx.JSON(w, http.StatusCreated, map[string]any{"ticket_id": id, "properties_saved": false})
+		return
+	}
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) || errors.Is(err, ErrEmptyBody) || errors.Is(err, ErrInvalidPatch) || errors.As(err, new(*ErrBouncedRecipient)) {
+		if errors.As(err, new(*httpx.Error)) || errors.Is(err, pgx.ErrNoRows) || errors.Is(err, ErrEmptyBody) || errors.Is(err, ErrInvalidPatch) || errors.As(err, new(*ErrBouncedRecipient)) {
 			fail(w, r, err)
 		} else {
 			fail(w, r, httpx.NewError(http.StatusBadGateway, "send_failed", err.Error()))
 		}
 		return
 	}
-	httpx.JSON(w, http.StatusCreated, map[string]int64{"ticket_id": id})
+	httpx.JSON(w, http.StatusCreated, map[string]any{"ticket_id": id, "properties_saved": true})
 }
 
 func (h *Handler) note(w http.ResponseWriter, r *http.Request) {
