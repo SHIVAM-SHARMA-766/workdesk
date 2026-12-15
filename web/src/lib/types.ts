@@ -428,7 +428,7 @@ export interface KBPageDetail {
 export interface KBTemplate { key: string; name: string; description: string; body: string; group: 'help' | 'team' }
 export interface KBVersion { id: number; version: number; title: string; body?: string; created_at: string; updated_at: string }
 export interface ShareLink { id: number; page_id: number; url?: string; expires_at: string; revoked_at: string | null; views: number; last_viewed_at: string | null; created_at: string }
-export interface SearchResult { type: 'ticket' | 'issue' | 'page' | 'drawing' | 'contact' | 'company'; id: number; title: string; snippet: string; href: string; status?: TicketStatus; status_name?: string; at?: string }
+export interface SearchResult { type: 'ticket' | 'issue' | 'page' | 'drawing' | 'contact' | 'company'; id: number; title: string; snippet: string; href: string; ref?: string; meta?: string; done?: boolean; status?: string; status_name?: string; at?: string }
 
 export interface DrawingPageMeta { id: number; name: string; position: number; version: number; updated_at: string }
 export interface Drawing {

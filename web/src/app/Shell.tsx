@@ -229,6 +229,7 @@ export function Shell() {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
+        if (window.location.pathname === '/search') return // the page focuses its own box
         if (headerSearch.current && headerSearch.current.offsetParent) headerSearch.current.focus()
         else navigate('/search')
       }

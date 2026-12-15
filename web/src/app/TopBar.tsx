@@ -15,15 +15,16 @@ export function TopBar({ searchRef }: { searchRef: RefObject<HTMLInputElement | 
   const navigate = useNavigate()
   const location = useLocation()
   const [q, setQ] = useState('')
-  if (location.pathname === '/search') return null // the page has its own big box
+  // The search page has its own big box; the bar stays for the bell and New.
+  const onSearch = location.pathname === '/search'
   return (
     <header className="hidden h-12 shrink-0 items-center gap-3 border-b border-zinc-200 bg-white px-4 md:flex">
-      <form className="relative w-full max-w-md" role="search" onSubmit={(e) => { e.preventDefault(); navigate(q.trim() ? `/search?q=${encodeURIComponent(q.trim())}` : '/search'); setQ('') }}>
+      {!onSearch && <form className="relative w-full max-w-md" role="search" onSubmit={(e) => { e.preventDefault(); navigate(q.trim() ? `/search?q=${encodeURIComponent(q.trim())}` : '/search'); setQ('') }}>
         <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
         <input ref={searchRef} className="input h-8 bg-zinc-50 py-1 pl-9 pr-16 text-sm" placeholder="Search tickets, tasks, pages, contacts…"
           aria-label="Search everything" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') { setQ(''); e.currentTarget.blur() } }} />
         <span className="pointer-events-none absolute right-2 top-1/2 flex -translate-y-1/2 gap-0.5"><kbd className="kbd">Ctrl</kbd><kbd className="kbd">K</kbd></span>
-      </form>
+      </form>}
       <div className="ml-auto flex items-center gap-2"><NotificationBell /><NewMenuIfAllowed /></div>
     </header>
   )

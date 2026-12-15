@@ -208,7 +208,7 @@ Agreed with the owner on 2026-12-09: these stay out until the core is complete.
 | VW-08 | Custom views | Done | Personal ‘My views’ |
 | VW-09 | Shared views | Done | Views shared with your teams or (admins) everyone; own page to edit and share |
 | VW-10 | Advanced search | Done | Filters panel |
-| VW-11 | Global search | Done | Tickets, tasks, pages, contacts |
+| VW-11 | Global search | Done | Own page with the top bar kept: tickets (matched mail as the snippet), board tasks (key, column), pages (space), drawings, contacts, companies, settings; each with its date and status; type tabs in the URL; arrow keys through results |
 | VW-12 | By ticket ID | Done |  |
 | VW-13 | By email | Done |  |
 | VW-14 | By subject | Done |  |

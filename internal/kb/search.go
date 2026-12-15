@@ -18,19 +18,27 @@ func (s *Service) Search(ctx context.Context, q string, limit int) ([]search.Res
 		return nil, nil
 	}
 	scope, journal := spaceScope(ctx)
-	rows, err := s.DB.Query(ctx, `SELECT 'page', id, title, left(body, 20000), '',
-		ts_rank(search, to_tsquery('simple', $1)) + CASE WHEN lower(title) LIKE lower($2) || '%' THEN 1 ELSE 0 END
-		FROM pages WHERE search @@ to_tsquery('simple', $1) AND (owner_id IS NULL OR owner_id = $6)
-		  AND space_id IN (SELECT s.id FROM spaces s WHERE `+spaceVisible("s", "$4", "$5")+`)
-		ORDER BY 6 DESC LIMIT $3`, tq, q, limit, scope, journal, access.User(ctx))
+	rows, err := s.DB.Query(ctx, `SELECT p.id, p.title, left(p.body, 20000), sp.name, sp.kind, p.updated_at,
+		ts_rank(p.search, to_tsquery('simple', $1)) + CASE WHEN lower(p.title) LIKE lower($2) || '%' THEN 1 ELSE 0 END
+		FROM pages p JOIN spaces sp ON sp.id = p.space_id
+		WHERE p.search @@ to_tsquery('simple', $1) AND (p.owner_id IS NULL OR p.owner_id = $6)
+		  AND p.space_id IN (SELECT s.id FROM spaces s WHERE `+spaceVisible("s", "$4", "$5")+`)
+		ORDER BY 7 DESC, p.updated_at DESC LIMIT $3`, tq, q, limit, scope, journal, access.User(ctx))
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (search.Result, error) {
 		var res search.Result
-		err := r.Scan(&res.Type, &res.ID, &res.Title, &res.Snippet, &res.Href, &res.Rank)
+		var kind string
+		var at time.Time
+		err := r.Scan(&res.ID, &res.Title, &res.Snippet, &res.Meta, &kind, &at, &res.Rank)
+		res.Type = "page"
+		res.At = &at
+		if kind == "journal" {
+			res.Meta = "Journal"
+		}
 		res.Href = fmt.Sprintf("/kb/%d", res.ID)
-		res.Snippet = search.Snippet(res.Snippet, q, 140)
+		res.Snippet = search.Snippet(res.Snippet, q, 160)
 		return res, err
 	})
 }

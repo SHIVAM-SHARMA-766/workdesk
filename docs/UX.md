@@ -97,7 +97,7 @@ Open (next passes, one at a time):
 - [ ] Page headers follow different patterns (new ticket, merge, reports, home)
 - [ ] Notifications toggle uses black; "your profile" not a link; no active nav item
 - [x] Modal overlays left: board settings (own page at /boards/:id/settings), KB share/move/new dialogs and Contacts "New application" (gone), contact and company details (pages at /contacts/people/:id and /contacts/companies/:id; new contact at /contacts/people/new)
-- [ ] Search page drops the top bar; results thin (no #id, status, date, highlights; markdown in snippets)
+- [x] Search page drops the top bar; results thin (no #id, status, date, highlights; markdown in snippets) (top bar kept; every result has its ref, context line, status and date; snippets plain text from the matching mail or body; type tabs; arrow keys)
 
 ## Batch 4: pages
 

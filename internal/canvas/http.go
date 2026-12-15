@@ -8,6 +8,7 @@ import (
 	"mime"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -297,18 +298,26 @@ func (h *Handler) getThumb(w http.ResponseWriter, r *http.Request) {
 // Search implements search.Searcher over titles and element text.
 func (s *Service) Search(ctx context.Context, q string, limit int) ([]search.Result, error) {
 	rows, err := s.DB.Query(ctx, `SELECT d.id, d.title,
-		coalesce((SELECT left(regexp_replace(p.text, '\s+', ' ', 'g'), 140) FROM drawing_pages p WHERE p.drawing_id = d.id AND p.text ILIKE '%' || $1 || '%' LIMIT 1), ''),
+		coalesce((SELECT left(p.text, 20000) FROM drawing_pages p WHERE p.drawing_id = d.id AND p.text ILIKE '%' || $1 || '%' ORDER BY p.position LIMIT 1), ''),
+		d.updated_at, (SELECT count(*) FROM drawing_pages p WHERE p.drawing_id = d.id),
 		CASE WHEN d.title ILIKE $1 || '%' THEN 1.0 WHEN d.title ILIKE '%' || $1 || '%' THEN 0.6 ELSE 0.3 END
 		FROM drawings d WHERE d.title ILIKE '%' || $1 || '%'
 		   OR EXISTS (SELECT 1 FROM drawing_pages p WHERE p.drawing_id = d.id AND p.text ILIKE '%' || $1 || '%')
-		ORDER BY 4 DESC, d.updated_at DESC LIMIT $2`, q, limit)
+		ORDER BY 6 DESC, d.updated_at DESC LIMIT $2`, q, limit)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (search.Result, error) {
 		var res search.Result
-		err := r.Scan(&res.ID, &res.Title, &res.Snippet, &res.Rank)
+		var at time.Time
+		var pages int
+		err := r.Scan(&res.ID, &res.Title, &res.Snippet, &at, &pages, &res.Rank)
 		res.Type = "drawing"
+		res.At = &at
+		if pages > 1 {
+			res.Meta = fmt.Sprintf("%d pages", pages)
+		}
+		res.Snippet = search.Snippet(res.Snippet, q, 160)
 		res.Href = fmt.Sprintf("/canvas/%d", res.ID)
 		return res, err
 	})

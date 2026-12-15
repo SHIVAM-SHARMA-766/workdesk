@@ -198,20 +198,23 @@ func (s *Service) Search(ctx context.Context, q string, limit int) ([]search.Res
 		return nil, nil
 	}
 	rows, err := s.DB.Query(ctx, `
-		SELECT 'contact', x.id, x.name, coalesce(c.name, '') || CASE WHEN x.title <> '' THEN ' · ' || x.title ELSE '' END,
+		SELECT 'contact', x.id, x.name, coalesce(c.name, '') || CASE WHEN x.title <> '' THEN CASE WHEN c.name IS NULL THEN '' ELSE ' · ' END || x.title ELSE '' END,
+		       coalesce((SELECT string_agg(e.email, ', ' ORDER BY e.email ILIKE $2 || '%' DESC, e.email) FROM contact_emails e WHERE e.contact_id = x.id), ''),
 		       '/contacts/people/' || x.id, ts_rank(x.search, to_tsquery('simple', $1)) + 0.3
 		FROM contacts x LEFT JOIN companies c ON c.id = x.company_id
 		WHERE x.search @@ to_tsquery('simple', $1) OR EXISTS (SELECT 1 FROM contact_emails e WHERE e.contact_id = x.id AND e.email ILIKE $2 || '%')
 		UNION ALL
-		SELECT 'company', id, name, domain, '/contacts/companies/' || id, ts_rank(search, to_tsquery('simple', $1)) + 0.3
-		FROM companies WHERE search @@ to_tsquery('simple', $1)
-		ORDER BY 6 DESC LIMIT $3`, tq, strings.TrimSpace(q), limit)
+		SELECT 'company', co.id, co.name, co.domain,
+		       CASE (SELECT count(*) FROM contacts x WHERE x.company_id = co.id) WHEN 0 THEN '' WHEN 1 THEN '1 person' ELSE (SELECT count(*) FROM contacts x WHERE x.company_id = co.id) || ' people' END,
+		       '/contacts/companies/' || co.id, ts_rank(co.search, to_tsquery('simple', $1)) + 0.3
+		FROM companies co WHERE co.search @@ to_tsquery('simple', $1)
+		ORDER BY 7 DESC LIMIT $3`, tq, strings.TrimSpace(q), limit)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (search.Result, error) {
 		var res search.Result
-		err := r.Scan(&res.Type, &res.ID, &res.Title, &res.Snippet, &res.Href, &res.Rank)
+		err := r.Scan(&res.Type, &res.ID, &res.Title, &res.Meta, &res.Snippet, &res.Href, &res.Rank)
 		return res, err
 	})
 }
