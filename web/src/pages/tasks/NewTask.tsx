@@ -16,7 +16,7 @@ import { DateInput } from '../../components/DateInput'
 
 interface Meta { project: Project; columns: BoardColumn[]; sprints: Sprint[]; epics: EpicRef[] }
 
-// /boards/:id/new?type=&epic=&parent=&column=&sprint= — a new task on its
+// /boards/:id/new?type=&epic=&parent=&column=&sprint=&due= — a new task on its
 // own page. The board's quick add stays for one-line tasks.
 export function NewTask() {
   const projectId = Number(useParams().id)
@@ -27,12 +27,15 @@ export function NewTask() {
   const { user: me } = useAccess()
   const meta = useQuery({ queryKey: ['project-meta', projectId], queryFn: () => get<Meta>(`/api/projects/${projectId}/meta`) })
   const parentId = Number(params.get('parent')) || 0
+  // Started from a day of the board's calendar: go back there after.
+  const due = /^\d{4}-\d{2}-\d{2}$/.test(params.get('due') ?? '') ? params.get('due')! : ''
+  const calendar = (day: string) => `/boards/${projectId}?view=calendar&month=${day.slice(0, 7)}`
   const parent = useQuery({ queryKey: ['issue', parentId], queryFn: () => get<{ issue: Issue }>(`/api/issues/${parentId}`), enabled: parentId > 0 })
 
   const initialType = (ISSUE_TYPES as string[]).includes(params.get('type') ?? '') ? (params.get('type') as IssueType) : 'task'
   const [f, setF] = useState({
     title: '', type: initialType, description: '', column_id: Number(params.get('column')) || 0, priority: 'normal',
-    assignee_id: 0, reporter_id: -1, story_points: '', estimate_hours: '', due_date: '',
+    assignee_id: 0, reporter_id: -1, story_points: '', estimate_hours: '', due_date: due,
     sprint_id: Number(params.get('sprint')) || 0, epic_id: Number(params.get('epic')) || 0,
   })
   const [files, setFiles] = useState<File[]>([])
@@ -72,11 +75,11 @@ export function NewTask() {
       for (const k of ['board', 'issues', 'issues-cal', 'issue', 'epics', 'project-meta']) qc.invalidateQueries({ queryKey: [k] })
       if (another) {
         setMade(is)
-        setF((x) => ({ ...x, title: '', description: '', story_points: '', estimate_hours: '', due_date: '' }))
+        setF((x) => ({ ...x, title: '', description: '', story_points: '', estimate_hours: '', due_date: due }))
         setFiles([])
         document.getElementById('nt-title')?.focus()
       } else {
-        nav(`/tasks/${is.key}`)
+        nav(due ? `${calendar(f.due_date || due)}&task=${is.key}` : `/tasks/${is.key}`)
       }
     } catch (x) {
       setErr(x)
@@ -90,8 +93,8 @@ export function NewTask() {
   const { project, columns, sprints, epics } = meta.data
   const what = isEpic ? 'epic' : parentId ? 'subtask' : 'task'
 
-  const cancelTo = parent.data ? `/tasks/${parent.data.issue.key}` : `/boards/${projectId}`
-  const dirty = !!(f.title.trim() || f.description.trim() || files.length || f.story_points.trim() || f.estimate_hours.trim() || f.due_date)
+  const cancelTo = parent.data ? `/tasks/${parent.data.issue.key}` : due ? calendar(due) : `/boards/${projectId}`
+  const dirty = !!(f.title.trim() || f.description.trim() || files.length || f.story_points.trim() || f.estimate_hours.trim() || f.due_date !== due)
 
   return (
     <div className="h-full overflow-y-auto">

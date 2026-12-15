@@ -132,16 +132,20 @@ export function ProjectPage() {
   const [root, width] = useWidth()
   const mode = drawerMode(width)
   const covered = !!task && mode === 'cover'
+  const [calOrder, setCalOrder] = useState<string[]>([])
   const order = !board.data ? [] : view === 'list' ? listOrder(board.data).map((i) => i.key)
-    : view === 'board' ? board.data.columns.flatMap((c) => board.data.issues.filter((i) => i.column_id === c.id)).map((i) => i.key) : []
+    : view === 'board' ? board.data.columns.flatMap((c) => board.data.issues.filter((i) => i.column_id === c.id)).map((i) => i.key) : view === 'calendar' ? calOrder : []
   // New task starts in the sprint and epic being looked at.
   const effSprint = sprint || board.data?.sprint || ''
   const newParams = new URLSearchParams()
   if (/^\d+$/.test(effSprint)) newParams.set('sprint', effSprint)
   if (/^\d+$/.test(epic)) newParams.set('epic', epic)
   const newHref = `/boards/${projectId}/new${newParams.size ? `?${newParams}` : ''}`
+  // From a day of the calendar: that due date. The calendar shows every
+  // sprint, so none is filled in.
+  const newOn = (due: string) => `/boards/${projectId}/new?${new URLSearchParams({ due, ...(/^\d+$/.test(epic) ? { epic } : {}) })}`
   const p = board.data?.project
-  const activeFilters = view === 'calendar' ? 0 : [epic, assignee, q].filter(Boolean).length + (sprint && sprint !== (board.data?.sprint || 'all') ? 1 : 0)
+  const activeFilters = [epic, assignee, q].filter(Boolean).length + (view !== 'calendar' && sprint && sprint !== (board.data?.sprint || 'all') ? 1 : 0)
   const tab = (key: string, label: string, Icon: typeof List) => (
     <button role="tab" aria-selected={view === key} onClick={() => set({ view: key === 'board' ? null : key })}
       className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 text-sm ${view === key ? 'bg-zinc-200/70 font-medium' : 'text-zinc-600 hover:bg-zinc-100'}`}>
@@ -176,7 +180,7 @@ export function ProjectPage() {
           )}
         </div>
         <div id="board-filters" className={`${filtersOpen ? 'grid' : 'hidden'} w-full grid-cols-2 gap-2 md:ml-auto md:flex md:w-auto md:flex-wrap md:items-center [&>*]:min-w-0`}>
-          {(view === 'board' || view === 'list') && (board.data?.epics.length ?? 0) > 0 && (
+          {view !== 'epics' && (board.data?.epics.length ?? 0) > 0 && (
             <select className="input py-1 text-sm md:w-auto md:max-w-48" value={epic} onChange={(e) => set({ epic: e.target.value || null })} aria-label="Epic">
               <option value="">All epics</option>
               <option value="none">No epic</option>
@@ -192,7 +196,7 @@ export function ProjectPage() {
               ))}
             </select>
           )}
-          {view !== 'calendar' && view !== 'epics' && (
+          {view !== 'epics' && (
             <select className="input py-1 text-sm md:w-auto" value={assignee} onChange={(e) => set({ assignee: e.target.value || null })} aria-label="Assignee">
               <option value="">Everyone</option>
               <option value="me">My tasks</option>
@@ -212,7 +216,7 @@ export function ProjectPage() {
           {board.data && view === 'board' && <BoardView board={board.data} queryKey={boardKey} onOpen={open} epic={epic} selected={task} />}
           {board.data && view === 'list' && <ListView board={board.data} selected={task} />}
           {board.data && view === 'epics' && <EpicsView board={board.data} onFilter={(id) => set({ view: null, epic: String(id), sprint: 'all' })} />}
-          {board.data && view === 'calendar' && <CalendarView projectId={projectId} onOpen={open} />}
+          {board.data && view === 'calendar' && <CalendarView projectId={projectId} filters={{ q, assignee, epic }} month={params.get('month') ?? ''} selected={task} newHref={newOn} onMonth={(v) => set({ month: v })} onOpen={open} onOrder={setCalOrder} />}
         </div>
         {task && width > 0 && <TaskDrawers taskKey={task} mode={mode} order={order} onOpen={openTask} onClose={closeTask} />}
       </div>

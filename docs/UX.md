@@ -111,12 +111,12 @@ Open (next passes, one at a time):
 - [x] Ticket: a board task opened a whole new page. Now it opens in the same two panels beside the conversation (`/tickets/7?task=WD-12`), in the place of the ticket fields; "Full page" is in the panel header and on the corner of each task card. The cards show status, priority, due date and assignee
 - [x] Colour: one scale for task status (grey and blue before work, indigo, violet and pink during, green done), priority (only high and urgent are tinted) and due date (red overdue, amber today, yellow within two days), the same on boards, lists, panels, tickets and Home. Every colour comes with its name
 - [x] Board: phone showed no tasks on the first screen (now a strip of columns with counts, opening at the first with work); desktop hid columns without a hint (columns shrink so five fit at 1440 px, and a button names the ones still out of sight); WIP "1 / 3" unexplained (tooltip, and explained in board settings)
-- [ ] Contacts calendar: unbounded day cells, "Due:" prefix repeats, no Today, US dates
+- [x] Calendar (the Contacts one is gone, R11; this is the one on each board): unbounded day cells, search box did nothing, sideways scrolling on a phone. Now a day shows three tasks and "+N more", in the status colours with overdue in red; drag a task to move its due date; + on a day starts a task due then; epic, assignee and search filter it; the month is in the address. Narrow spaces get dots and a list of the chosen day
 - [x] Contacts on phone: tabs overflow, "— ·" when no domain, "1 contacts"
 - [x] Security: promises a device list it does not show; recovery-code button enabled while empty; solid red button. Now lists every signed-in browser (this one first) with Sign out on each, "Sign out all others", and new recovery codes only once 6 digits are in
 - [ ] Data export: Start export below the explainer
 - [ ] Audit log filters fill the phone screen; area badge moves with the IP
-- [ ] SLA list says "Calendar" where the editor says "Business" (24×7)
+- [x] SLA list says "Calendar" where the editor says "Business" (24×7) (R12)
 - [ ] Task forms: Type icon outside the box, reporter email cut, phone puts details before description
 - [ ] Sign-in: "Sign in" title vs "Continue" button, no show-password
 - [ ] Low: KB has no page search and an empty landing pane; canvas toolbar cryptic; clipper looks like a button; ticket fields lists built-in Type under "Your fields"; statuses filler rows; tag colour picker squashed on phone; shortcuts show Ctrl on Mac; profile chips small; business hours subtitle repeats

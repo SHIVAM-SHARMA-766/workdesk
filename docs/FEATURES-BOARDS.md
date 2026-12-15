@@ -51,7 +51,7 @@ Agreed with the owner on 2026-12-09: these stay out until the core is complete.
 | JR-04 | WIP limits | Done | Soft limits with a warning |
 | JR-05 | Kanban board with drag & drop | Done | Phones: a strip of columns with counts; move a task with Status in its panel |
 | JR-06 | List view | Done |  |
-| JR-07 | Calendar view | Done | By due date |
+| JR-07 | Calendar view | Done | By due date; drag to another day to reschedule, add a task on a day, filter by epic, person or words; a day list on phones |
 | JR-08 | Backlog view | Partial | Sprint filter ‘Backlog’; no dedicated backlog planning screen |
 | JR-09 | Roadmap / timeline (Gantt) | Next |  |
 | JR-10 | Board templates (Scrum, Kanban, bug tracking) | Later |  |
