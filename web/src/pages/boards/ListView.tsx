@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
-import { IssueTypeIcon, PRIORITY_DOT } from '../../components/IssueTypeIcon'
-import { dueLabel } from '../../lib/format'
+import { IssueTypeIcon } from '../../components/IssueTypeIcon'
 import type { Board } from '../../lib/types'
+import { DueTag, PriorityTag, TaskStatus } from '../tasks/colors'
 import { Avatar, fmtPoints } from '../tasks/TaskSections'
 
 // Open tasks first, by due date, then the newest.
@@ -9,7 +9,6 @@ export const listOrder = (board: Board) => [...board.issues].sort((a, b) =>
   Number(!!a.completed_at) - Number(!!b.completed_at) || (a.due_date ?? '9999').localeCompare(b.due_date ?? '9999') || b.id - a.id)
 
 export function ListView({ board, selected }: { board: Board; selected?: string }) {
-  const colName = new Map(board.columns.map((c) => [c.id, c.name]))
   const sprintName = new Map(board.sprints.map((s) => [s.id, s.name]))
   const rows = listOrder(board)
   if (rows.length === 0) return <p className="p-6 text-sm text-zinc-500">No tasks match.</p>
@@ -31,14 +30,14 @@ export function ListView({ board, selected }: { board: Board; selected?: string 
                 <Link to={`/tasks/${is.key}`} className={`hover:underline ${is.completed_at ? 'text-zinc-400 line-through' : ''}`}>{is.title}</Link>
                 {is.subtask_count > 0 && <span className="ml-2 text-xs text-zinc-400">{is.subtasks_done}/{is.subtask_count} subtasks</span>}
               </td>
-              <td className="whitespace-nowrap px-3 py-2 text-zinc-600">{colName.get(is.column_id)}</td>
-              <td className="px-3 py-2"><span className="flex items-center gap-1.5 capitalize"><span className={`h-2 w-2 rounded-full ${PRIORITY_DOT[is.priority]}`} />{is.priority}</span></td>
+              <td className="whitespace-nowrap px-3 py-2 text-zinc-600"><TaskStatus is={is} /></td>
+              <td className="px-3 py-2"><PriorityTag p={is.priority} /></td>
               <td className="px-3 py-2">{is.assignee_id ? <span className="flex items-center gap-1.5"><Avatar name={is.assignee_name} /><span className="truncate text-zinc-600">{is.assignee_name}</span></span> : <span className="text-zinc-400">—</span>}</td>
               <td className="px-3 py-2 text-zinc-600">{is.story_points != null ? fmtPoints(is.story_points) : <span className="text-zinc-400">—</span>}</td>
               <td className="max-w-40 px-3 py-2">
                 {is.epic_key ? <Link to={`/tasks/${is.epic_key}`} className="block truncate text-xs text-violet-700 hover:underline" title={`${is.epic_key} ${is.epic_title}`}>{is.epic_title}</Link> : <span className="text-zinc-400">—</span>}
               </td>
-              <td className="whitespace-nowrap px-3 py-2">{is.due_date && (() => { const d = dueLabel(is.due_date, !!is.completed_at); return <span className={`rounded px-1.5 text-xs ${d.cls}`}>{d.text}</span> })()}</td>
+              <td className="whitespace-nowrap px-3 py-2">{is.due_date && <DueTag due={is.due_date} done={!!is.completed_at} />}</td>
               <td className="whitespace-nowrap px-3 py-2 text-xs text-zinc-500">{is.sprint_id ? sprintName.get(is.sprint_id) : '—'}</td>
             </tr>
           ))}

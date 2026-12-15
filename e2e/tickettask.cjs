@@ -1,0 +1,141 @@
+// A task opened from its ticket: it comes up in panels beside the
+// conversation (where the ticket's fields were), not on a page of its own.
+// Checks the coloured task cards, the status colours, saving from the panel,
+// next/previous between the ticket's tasks, shortcuts staying off the ticket,
+// Esc, Back, full page (button, card corner, Ctrl-click), a narrow window and
+// a phone. Uses its own ticket and tasks on the first board and deletes them.
+const { execFileSync } = require('child_process')
+const path = require('path')
+const { BASE, STATE, signIn, api, run } = require('./lib.cjs')
+
+const DB = process.env.WORKDESK_DATABASE_URL || 'postgres://workdesk:workdesk@127.0.0.1:55432/workdesk?sslmode=disable'
+const sql = (q) => execFileSync('psql', [DB, '-Atqc', q], { encoding: 'utf8' }).trim()
+const day = (n) => { const d = new Date(Date.now() + n * 864e5); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
+
+run('tickettask', async ({ browser, errs, step }) => {
+  const ctx = await browser.newContext({ viewport: { width: 1500, height: 950 } })
+  const page = await ctx.newPage()
+  page.on('pageerror', (e) => errs.push(e.message))
+  await signIn(page)
+  await page.evaluate(() => { localStorage.setItem('wd.ticket.list', '0'); localStorage.setItem('wd.ticket.panel', '1') })
+  const board = (await api(page, 'GET', '/api/projects')).body.items.find((b) => !b.archived)
+  const issues = []
+  let ticket
+  const drawer = page.locator('section[data-drawer]')
+  const fields = page.locator('section[aria-label=Properties]')
+  const row = (key) => page.locator(`[data-ticket-task="${key}"]`)
+  const at = (key) => page.waitForURL((u) => u.pathname === `/tickets/${ticket}` && (u.searchParams.get('task') ?? '') === key)
+  try {
+    const [mb, proj] = sql('SELECT id, coalesce(project_id, 0) FROM mailboxes ORDER BY id LIMIT 1').split('|').map(Number)
+    ticket = Number(sql(`INSERT INTO tickets (mailbox_id, subject, requester_email, requester_name, status, project_id, last_message_at, message_count)
+      VALUES (${mb}, 'E2E task beside ticket', 'meera@example.invalid', 'Meera Iyer', 'open', nullif(${proj}, 0), now(), 1) RETURNING id`).split('\n')[0])
+    sql(`INSERT INTO messages (ticket_id, mailbox_id, direction, from_email, from_name, text_body, sent_at) VALUES (${ticket}, ${mb}, 'in', 'meera@example.invalid', 'Meera Iyer', 'The export button does nothing.', now())`)
+    const keys = []
+    for (let i = 0; i < 3; i++) {
+      const r = await api(page, 'POST', `/api/tickets/${ticket}/issue`, { project_id: board.id })
+      if (r.status !== 201) throw new Error('task from ticket: ' + r.status)
+      issues.push(r.body.id)
+    }
+    const detail = (await api(page, 'GET', `/api/issues/${issues[0]}`)).body
+    const doing = detail.columns.find((c) => c.category === 'doing')
+    const finished = detail.columns.find((c) => c.category === 'done')
+    await api(page, 'PATCH', `/api/issues/${issues[0]}`, { title: 'E2E fix the export button', priority: 'urgent', type: 'bug', due_date: day(-2), column_id: doing.id })
+    await api(page, 'PATCH', `/api/issues/${issues[1]}`, { title: 'E2E tell the customer', due_date: day(1) })
+    await api(page, 'PATCH', `/api/issues/${issues[2]}`, { title: 'E2E find the cause', column_id: finished.id })
+    for (const id of issues) keys.push((await api(page, 'GET', `/api/issues/${id}`)).body.issue.key)
+    const [bug, tell, cause] = keys
+
+    await page.goto(`${BASE}/tickets/${ticket}`)
+    await row(bug).waitFor()
+    const text = await row(bug).innerText()
+    for (const want of [bug, 'E2E fix the export button', doing.name, 'Urgent']) if (!text.includes(want)) throw new Error(`card misses ${want}: ${text}`)
+    await row(bug).locator('[title="2 days overdue"]').waitFor()
+    await row(tell).locator('[title="Due in 1 day"]').waitFor()
+    const colour = (key) => row(key).locator('[data-status]').evaluate((el) => getComputedStyle(el).backgroundColor)
+    if (new Set([await colour(bug), await colour(tell), await colour(cause)]).size !== 3) throw new Error('three stages share a colour')
+    await row(bug).scrollIntoViewIfNeeded()
+    await page.screenshot({ path: path.join(STATE, 'tickettask-cards.png') })
+    step('the ticket lists its tasks with status, priority and due date in colour')
+
+    await row(bug).locator('a').first().click()
+    await at(bug)
+    await drawer.locator('[role=region][aria-label=Details]').waitFor()
+    await drawer.evaluate((el) => Promise.all(el.getAnimations().map((x) => x.finished)))
+    if ((await drawer.getAttribute('data-drawer')) !== 'double') throw new Error('not two panels')
+    const talk = page.locator('text=The export button does nothing.').first()
+    const box = await talk.boundingBox()
+    if (!box || box.x + 100 > (await drawer.boundingBox()).x) throw new Error('the conversation is covered')
+    if (await fields.isVisible()) throw new Error('ticket fields still take room')
+    if (await drawer.locator(`[data-ticket="${ticket}"]`).count()) throw new Error('the panel repeats the ticket it sits beside')
+    await page.screenshot({ path: path.join(STATE, 'tickettask-double.png') })
+    step('a task opens in two panels beside the conversation')
+
+    await drawer.locator('#f-priority').selectOption('low')
+    await drawer.locator('[role=status]:has-text("Saved")').waitFor()
+    await drawer.focus()
+    await page.keyboard.press('e')
+    await page.keyboard.press('r')
+    if (await page.locator('section[aria-label=Reply]').count()) throw new Error('r opened a reply from the task')
+    await drawer.locator('button[aria-label="Next task"]').click()
+    await page.waitForURL((u) => ![bug, ''].includes(u.searchParams.get('task') ?? ''))
+    if ((await api(page, 'GET', `/api/tickets/${ticket}?peek=1`)).body.ticket.status !== 'open') throw new Error('e resolved the ticket from the task')
+    step('the panel saves, walks the ticket’s tasks, and keeps ticket shortcuts off')
+
+    await page.goBack()
+    await at('')
+    await fields.waitFor()
+    if (await row(bug).locator('text=Urgent').count()) throw new Error('card kept the old priority')
+    await row(tell).locator('a').first().focus()
+    await page.keyboard.press('Enter')
+    await at(tell)
+    await drawer.locator('textarea[aria-label=Title]').waitFor()
+    await drawer.focus()
+    await page.keyboard.press('Escape')
+    await at('')
+    await page.waitForFunction((k) => document.activeElement?.closest('[data-ticket-task]')?.getAttribute('data-ticket-task') === k, tell)
+    step('Back and Esc close it and stay on the ticket, back on the same card')
+
+    await row(bug).locator('a').first().click()
+    await at(bug)
+    await page.click('a[aria-label="Open as a full page"]')
+    await page.waitForURL(new RegExp(`/tasks/${bug}$`))
+    await page.waitForSelector('aside[aria-label=Details]')
+    await page.screenshot({ path: path.join(STATE, 'tickettask-full.png') })
+    await page.goBack()
+    await at(bug)
+    await drawer.waitFor()
+    await page.click('button[aria-label="Close task"]')
+    await at('')
+    await page.click(`a[aria-label="Open ${tell} as a full page"]`)
+    await page.waitForURL(new RegExp(`/tasks/${tell}$`))
+    await page.goBack()
+    await at('')
+    const [tab] = await Promise.all([ctx.waitForEvent('page'), row(bug).locator('a').first().click({ modifiers: ['Control'] })])
+    await tab.waitForURL(new RegExp(`/tasks/${bug}$`))
+    await tab.close()
+    step('full page from the panel, the card and Ctrl-click; Back returns to the ticket')
+
+    await page.setViewportSize({ width: 1150, height: 800 })
+    await page.goto(`${BASE}/tickets/${ticket}?task=${bug}`)
+    await page.waitForSelector('section[data-drawer=single]')
+    if (!(await talk.isVisible())) throw new Error('conversation hidden in a narrow window')
+    await page.screenshot({ path: path.join(STATE, 'tickettask-single.png') })
+    const phone = await (await browser.newContext({ viewport: { width: 390, height: 844 }, storageState: await ctx.storageState() })).newPage()
+    phone.on('pageerror', (e) => errs.push(e.message))
+    await phone.goto(`${BASE}/tickets/${ticket}`)
+    await phone.click('[role=tab]:has-text("Properties")')
+    await phone.locator(`[data-ticket-task="${bug}"] a`).first().click()
+    await phone.waitForSelector('section[data-drawer=cover] textarea[aria-label=Title]')
+    const over = await phone.evaluate(() => { const d = document.querySelector('section[data-drawer] [role=region]'); return Math.max(document.documentElement.scrollWidth - innerWidth, d.scrollWidth - d.clientWidth) })
+    if (over > 1) throw new Error(`phone scrolls sideways by ${over}px`)
+    await phone.screenshot({ path: path.join(STATE, 'tickettask-phone.png') })
+    await phone.click('button[aria-label="Close task"]')
+    await phone.locator(`[data-ticket-task="${bug}"]`).waitFor()
+    await phone.locator(`[data-ticket-task="${bug}"]`).scrollIntoViewIfNeeded()
+    await phone.screenshot({ path: path.join(STATE, 'tickettask-phone-cards.png') })
+    step('one panel in a narrow window; a phone shows it over the ticket and comes back')
+  } finally {
+    for (const id of issues) await api(page, 'DELETE', `/api/issues/${id}`)
+    if (ticket) sql(`DELETE FROM activity WHERE entity_type='ticket' AND entity_id = ${ticket}; DELETE FROM tickets WHERE id = ${ticket}`)
+  }
+})

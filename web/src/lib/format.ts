@@ -117,14 +117,17 @@ export function ymd(d: Date = new Date()): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
 }
 
-export function dueLabel(due: string, done: boolean): { text: string; cls: string } {
+export function dueLabel(due: string, done: boolean): { text: string; cls: string; hint: string } {
   const today = ymd()
   const d = new Date(due + 'T00:00:00')
   const text = shortDate(d)
-  if (done) return { text, cls: 'text-zinc-400' }
-  if (due < today) return { text, cls: 'bg-red-100 text-red-700' }
-  if (due === today) return { text: 'Today', cls: 'bg-amber-100 text-amber-800' }
-  return { text, cls: 'bg-zinc-100 text-zinc-600' }
+  if (done) return { text, cls: 'text-zinc-400', hint: `Was due ${text}` }
+  const days = Math.round((d.getTime() - new Date(today + 'T00:00:00').getTime()) / 86_400_000)
+  const n = `${Math.abs(days)} day${Math.abs(days) === 1 ? '' : 's'}`
+  if (days < 0) return { text, cls: 'bg-red-100 text-red-700', hint: `${n} overdue` }
+  if (days === 0) return { text: 'Today', cls: 'bg-amber-100 text-amber-800', hint: 'Due today' }
+  if (days <= 2) return { text, cls: 'bg-yellow-100 text-yellow-800', hint: `Due in ${n}` }
+  return { text, cls: 'bg-zinc-100 text-zinc-600', hint: `Due in ${n}` }
 }
 
 // Decode a data: URL without fetch() (the CSP's connect-src does not allow data:).

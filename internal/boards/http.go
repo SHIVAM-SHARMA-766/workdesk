@@ -208,8 +208,13 @@ func (h *Handler) listIssues(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	pid, _ := strconv.ParseInt(q.Get("project"), 10, 64)
 	limit, _ := strconv.Atoi(q.Get("limit"))
+	ticket, err := strconv.ParseInt(q.Get("ticket"), 10, 64)
+	if q.Has("ticket") && (err != nil || ticket <= 0) {
+		fail(w, r, invalid("ticket must be a ticket number"))
+		return
+	}
 	items, err := h.Svc.ListIssues(r.Context(), IssueListFilter{ProjectID: pid, DueFrom: q.Get("due_from"), DueTo: q.Get("due_to"),
-		Open: q.Get("open") == "1", Query: q.Get("q"), Limit: limit, Assignee: q.Get("assignee"), Type: q.Get("type"), Epic: q.Get("epic")})
+		Open: q.Get("open") == "1", Query: q.Get("q"), Limit: limit, Assignee: q.Get("assignee"), Type: q.Get("type"), Epic: q.Get("epic"), TicketID: ticket})
 	if err != nil {
 		fail(w, r, err)
 		return

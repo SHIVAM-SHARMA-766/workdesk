@@ -311,6 +311,8 @@ export interface Issue {
   description: string
   column_id: number
   column_category: ColumnCategory
+  column_name: string
+  column_step: number // place among the columns of its category, from 0
   position: number
   priority: Priority
   due_date: string | null

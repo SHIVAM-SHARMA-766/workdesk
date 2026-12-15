@@ -30,16 +30,20 @@ type TagRef struct {
 }
 
 type Issue struct {
-	ID             int64      `json:"id"`
-	ProjectID      int64      `json:"project_id"`
-	Key            string     `json:"key"` // e.g. WD-12
-	Number         int        `json:"number"`
-	ParentID       *int64     `json:"parent_id"`
-	Type           string     `json:"type"`
-	Title          string     `json:"title"`
-	Description    string     `json:"description"`
-	ColumnID       int64      `json:"column_id"`
-	ColumnCategory string     `json:"column_category"`
+	ID             int64  `json:"id"`
+	ProjectID      int64  `json:"project_id"`
+	Key            string `json:"key"` // e.g. WD-12
+	Number         int    `json:"number"`
+	ParentID       *int64 `json:"parent_id"`
+	Type           string `json:"type"`
+	Title          string `json:"title"`
+	Description    string `json:"description"`
+	ColumnID       int64  `json:"column_id"`
+	ColumnCategory string `json:"column_category"`
+	ColumnName     string `json:"column_name"`
+	// ColumnStep is the column's place among those of its category (0 = first),
+	// so a status gets the same colour wherever the task shows.
+	ColumnStep     int        `json:"column_step"`
 	Position       float64    `json:"position"`
 	Priority       string     `json:"priority"`
 	DueDate        *string    `json:"due_date"`
@@ -75,7 +79,9 @@ var (
 )
 
 const issueSelect = `SELECT i.id, i.project_id, p.key || '-' || i.number, i.number, i.parent_id, i.type, i.title, i.description,
-	i.column_id, c.category, i.position, i.priority, to_char(i.due_date, 'YYYY-MM-DD'), i.estimate_hours::float8, i.sprint_id,
+	i.column_id, c.category, c.name,
+	(SELECT count(*) FROM board_columns bc WHERE bc.project_id = c.project_id AND bc.category = c.category AND (bc.position, bc.id) < (c.position, c.id)),
+	i.position, i.priority, to_char(i.due_date, 'YYYY-MM-DD'), i.estimate_hours::float8, i.sprint_id,
 	i.completed_at, i.created_at, i.updated_at,
 	(SELECT count(*) FROM issues st WHERE st.parent_id = i.id),
 	(SELECT count(*) FROM issues st WHERE st.parent_id = i.id AND st.completed_at IS NOT NULL),
@@ -102,7 +108,7 @@ func scanIssue(row pgx.Row) (Issue, error) {
 	var is Issue
 	var tags []byte
 	err := row.Scan(&is.ID, &is.ProjectID, &is.Key, &is.Number, &is.ParentID, &is.Type, &is.Title, &is.Description,
-		&is.ColumnID, &is.ColumnCategory, &is.Position, &is.Priority, &is.DueDate, &is.EstimateHours, &is.SprintID,
+		&is.ColumnID, &is.ColumnCategory, &is.ColumnName, &is.ColumnStep, &is.Position, &is.Priority, &is.DueDate, &is.EstimateHours, &is.SprintID,
 		&is.CompletedAt, &is.CreatedAt, &is.UpdatedAt, &is.SubtaskCount, &is.SubtasksDone, &is.ChecklistTotal, &is.ChecklistDone, &tags,
 		&is.AssigneeID, &is.AssigneeName, &is.StoryPoints, &is.ReporterID, &is.ReporterName,
 		&is.EpicID, &is.EpicKey, &is.EpicTitle, &is.EpicTotal, &is.EpicDone, &is.EpicPoints, &is.EpicPointsDone)
@@ -291,14 +297,31 @@ type IssueListFilter struct {
 	Type string
 	// Epic: "none" or an epic id; "" = any.
 	Epic string
+	// TicketID: only tasks linked to this ticket, on archived boards too.
+	TicketID int64
 }
 
 func (s *Service) ListIssues(ctx context.Context, f IssueListFilter) ([]Issue, error) {
-	conds := []string{"NOT p.archived"}
+	conds := []string{}
 	args := []any{}
 	arg := func(v any) string { args = append(args, v); return "$" + strconv.Itoa(len(args)) }
 	if ids, limited := access.LimitFor(ctx, access.Boards); limited {
 		conds = append(conds, "i.project_id = ANY("+arg(ids)+")")
+	}
+	if f.TicketID != 0 {
+		// Which tasks a ticket has is the ticket's business: nothing shows
+		// for a ticket the person cannot open.
+		if sc := access.From(ctx); sc != nil && !sc.Can(access.Tickets) {
+			return []Issue{}, nil
+		}
+		t := arg(f.TicketID)
+		conds = append(conds, `i.id IN (SELECT dst_id FROM links WHERE src_type='ticket' AND src_id=`+t+` AND dst_type='issue'
+			UNION SELECT src_id FROM links WHERE dst_type='ticket' AND dst_id=`+t+` AND src_type='issue')`)
+		if ids, limited := access.LimitFor(ctx, access.Tickets); limited {
+			conds = append(conds, "EXISTS (SELECT 1 FROM tickets t WHERE t.id = "+t+" AND coalesce(t.project_id, 0) = ANY("+arg(ids)+"))")
+		}
+	} else {
+		conds = append(conds, "NOT p.archived")
 	}
 	if f.ProjectID != 0 {
 		conds = append(conds, "i.project_id = "+arg(f.ProjectID))

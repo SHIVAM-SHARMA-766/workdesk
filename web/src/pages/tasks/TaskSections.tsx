@@ -10,7 +10,8 @@ import { del, get, patch, post, upload } from '../../lib/api'
 import { ago, bytes, fullTime, initials } from '../../lib/format'
 import { useDraft } from '../../lib/draft'
 import { toggleTask } from '../../lib/markdown'
-import type { BoardColumn, ChecklistItem, Issue, IssueAttachment } from '../../lib/types'
+import type { ChecklistItem, Issue, IssueAttachment } from '../../lib/types'
+import { TaskStatus } from './colors'
 import { MarkdownField } from './MarkdownField'
 
 export function Section({ title, icon: Icon, count, actions, children, id }: {
@@ -79,10 +80,9 @@ export function Description({ issue, readOnly, onSave, onAttached }: {
 
 // ---- Issues in an epic ----
 
-export function EpicIssues({ epic, items, columns, readOnly, onChange }: {
-  epic: Issue; items: Issue[]; columns: BoardColumn[]; readOnly: boolean; onChange: () => void
+export function EpicIssues({ epic, items, readOnly, onChange }: {
+  epic: Issue; items: Issue[]; readOnly: boolean; onChange: () => void
 }) {
-  const colName = new Map(columns.map((c) => [c.id, c.name]))
   const [adding, setAdding] = useState<'new' | 'existing' | null>(null)
   const removeFrom = useMutation({ mutationFn: (iid: number) => patch(`/api/issues/${iid}`, { epic_id: 0 }), onSuccess: onChange })
   const pct = epic.epic_total ? Math.round((epic.epic_done / epic.epic_total) * 100) : 0
@@ -116,7 +116,7 @@ export function EpicIssues({ epic, items, columns, readOnly, onChange }: {
               <Link to={`/tasks/${s.key}`} className="font-mono text-xs text-zinc-500 hover:underline">{s.key}</Link>
               <Link to={`/tasks/${s.key}`} className={`min-w-0 flex-1 truncate hover:underline ${s.completed_at ? 'text-zinc-400 line-through' : ''}`}>{s.title}</Link>
               {s.story_points != null && <PointsBadge points={s.story_points} />}
-              <span className="hidden shrink-0 rounded bg-zinc-100 px-1.5 py-0.5 text-[11px] text-zinc-600 sm:inline">{colName.get(s.column_id)}</span>
+              <TaskStatus is={s} className="max-w-28 shrink-0" />
               {s.assignee_id ? <Avatar name={s.assignee_name} /> : <span className="w-5" />}
               {!readOnly && (
                 <button className="rounded p-0.5 text-zinc-400 opacity-0 hover:text-red-600 focus:opacity-100 group-hover:opacity-100" aria-label={`Take ${s.key} out of this epic`}
@@ -176,6 +176,7 @@ export function Subtasks({ issue, items, readOnly, onChange }: { issue: Issue; i
               <Link to={`/tasks/${s.key}`} className="font-mono text-xs text-zinc-500 hover:underline">{s.key}</Link>
               <Link to={`/tasks/${s.key}`} className={`min-w-0 flex-1 truncate hover:underline ${s.completed_at ? 'text-zinc-400 line-through' : ''}`}>{s.title}</Link>
               {s.story_points != null && <PointsBadge points={s.story_points} />}
+              <TaskStatus is={s} className="max-w-28 shrink-0" />
               {s.assignee_id && <Avatar name={s.assignee_name} />}
             </li>
           ))}

@@ -4,8 +4,8 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { FormError } from '../../auth/AuthLayout'
 import { get } from '../../lib/api'
-import { dueLabel } from '../../lib/format'
 import type { Board, Issue } from '../../lib/types'
+import { DueTag, TaskStatus } from '../tasks/colors'
 import { Avatar, fmtPoints } from '../tasks/TaskSections'
 
 // Epics of a board with their progress. Opening one shows its issues; "Show
@@ -16,7 +16,6 @@ export function EpicsView({ board, onFilter }: { board: Board; onFilter: (id: nu
     queryKey: ['epics', board.project.id],
     queryFn: () => get<{ items: Issue[] }>(`/api/issues?${new URLSearchParams({ project: String(board.project.id), type: 'epic' })}`),
   })
-  const colName = new Map(board.columns.map((c) => [c.id, c.name]))
   if (q.isError) return <div className="p-6"><FormError error={q.error} /></div>
   if (!q.data) return <p className="p-6 text-sm text-zinc-500">Loading…</p>
   const all = [...q.data.items].sort((a, b) => Number(!!a.completed_at) - Number(!!b.completed_at) || a.number - b.number)
@@ -45,7 +44,6 @@ export function EpicsView({ board, onFilter }: { board: Board; onFilter: (id: nu
       <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
         {items.map((e) => {
           const pct = e.epic_total ? Math.round((e.epic_done / e.epic_total) * 100) : 0
-          const due = e.due_date ? dueLabel(e.due_date, !!e.completed_at) : null
           return (
             <li key={e.id} className="card flex flex-col p-4">
               <div className="flex items-start gap-2">
@@ -53,8 +51,8 @@ export function EpicsView({ board, onFilter }: { board: Board; onFilter: (id: nu
                 <div className="min-w-0 flex-1">
                   <Link to={`/tasks/${e.key}`} className={`font-medium leading-snug hover:underline ${e.completed_at ? 'text-zinc-400 line-through' : ''}`}>{e.title}</Link>
                   <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-zinc-500">
-                    <span className="font-mono">{e.key}</span><span>{colName.get(e.column_id)}</span>
-                    {due && <span className={`rounded px-1.5 ${due.cls}`}>{due.text}</span>}
+                    <span className="font-mono">{e.key}</span><TaskStatus is={e} />
+                    {e.due_date && <DueTag due={e.due_date} done={!!e.completed_at} />}
                   </p>
                 </div>
                 {e.assignee_id && <Avatar name={e.assignee_name} />}

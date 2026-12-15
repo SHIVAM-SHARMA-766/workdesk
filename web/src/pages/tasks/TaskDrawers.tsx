@@ -1,5 +1,5 @@
 import { Check, ChevronDown, ChevronUp, Link2, Maximize2, MessageSquare, PanelRightClose, Trash2, X } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { FormError } from '../../auth/AuthLayout'
 import { ConfirmButton } from '../../components/ConfirmButton'
@@ -7,14 +7,39 @@ import { IssueTypeIcon } from '../../components/IssueTypeIcon'
 import { Segmented } from '../../components/Segmented'
 import { useAccess } from '../../lib/access'
 import type { IssueDetail } from '../../lib/types'
+import { taskTone } from './colors'
 import { TaskActivity } from './TaskActivity'
 import { deleteLabel, TaskExtras, TaskProps, TaskTickets, TaskTitle, TaskWork, useCopyLink, useTask, useTaskEdit } from './TaskParts'
 
-// How the task sits beside the board, by the room there is:
+// How the task sits beside the board or ticket, by the room there is:
 // two panels, one panel with a Details/Activity switch, or (phones) one
 // panel over the whole board.
 export type DrawerMode = 'double' | 'single' | 'cover'
 export const drawerMode = (width: number): DrawerMode => (width >= 1040 ? 'double' : width >= 720 ? 'single' : 'cover')
+
+// The width of an element, for drawerMode.
+export function useWidth() {
+  const [width, setWidth] = useState(0)
+  const ref = useCallback((el: HTMLElement | null) => {
+    if (!el) return
+    setWidth(el.clientWidth)
+    const ro = new ResizeObserver(() => setWidth(el.clientWidth))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  return [ref, width] as const
+}
+
+// A plain click on a link to a task gives its key, so the page can open it in
+// the panels. The links stay real: a new tab, a copied address and the ones
+// marked data-full-page still go to the task's own page.
+export function clickedTask(e: MouseEvent): { key: string; fullPage: boolean; href: string } | null {
+  if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return null
+  const a = (e.target as HTMLElement).closest('a')
+  const href = a?.getAttribute('href') ?? ''
+  const m = /^\/tasks\/([a-z0-9]+-\d+)$/i.exec(href)
+  return !a || !m || a.target === '_blank' ? null : { key: m[1].toUpperCase(), fullPage: 'fullPage' in a.dataset, href }
+}
 
 const ACTIVITY_KEY = 'workdesk.task-activity'
 
@@ -22,11 +47,12 @@ type Nav = {
   order: string[] // keys of the tasks in view, for next and previous
   onOpen: (key: string) => void
   onClose: () => void
+  ticket?: number // the ticket the task is shown beside
 }
 
-// A task beside its board: Details (title, ticket, properties, description,
+// A task beside its board or ticket: Details (title, ticket, properties, description,
 // files) in one panel, Activity (comments, history, ticket emails) in the
-// other. It is part of the page, not a dialog: the board stays usable.
+// other. It is part of the page, not a dialog: the page stays usable.
 export function TaskDrawers({ taskKey, mode, ...nav }: { taskKey: string; mode: DrawerMode } & Nav) {
   const { id, detail, error } = useTask(taskKey)
   const root = useRef<HTMLElement>(null)
@@ -66,10 +92,10 @@ export function TaskDrawers({ taskKey, mode, ...nav }: { taskKey: string; mode: 
   )
 }
 
-function Drawer({ id, d, mode, order, onOpen, onClose }: { id: number; d: IssueDetail; mode: DrawerMode } & Nav) {
+function Drawer({ id, d, mode, order, onOpen, onClose, ticket }: { id: number; d: IssueDetail; mode: DrawerMode } & Nav) {
   const { readOnly } = useAccess()
   const edit = useTaskEdit(id, onClose)
-  const { issue: is, parent } = d
+  const { issue: is, parent, project } = d
   const [copied, copyLink] = useCopyLink(is.key)
   // Two panels: Activity can be folded away, and stays that way.
   const [showActivity, setShowActivity] = useState(() => localStorage.getItem(ACTIVITY_KEY) !== 'hidden')
@@ -86,9 +112,10 @@ function Drawer({ id, d, mode, order, onOpen, onClose }: { id: number; d: IssueD
   const activity = <TaskActivity id={id} comments={d.comments} readOnly={readOnly} onChange={edit.refresh} panel />
   return (
     <>
+      <div className={`h-1 shrink-0 ${taskTone(is).dot}`} aria-hidden />
       <header className="flex h-11 shrink-0 items-center gap-0.5 border-b border-zinc-200 pl-4 pr-2">
-        <IssueTypeIcon type={is.type} size={15} />
-        <span className="ml-1.5 whitespace-nowrap font-mono text-xs text-zinc-600">{is.key}</span>
+        <IssueTypeIcon type={is.type} badge />
+        <span className="ml-1.5 whitespace-nowrap rounded px-1.5 py-0.5 font-mono text-xs font-semibold text-white" style={{ background: project.color }} title={`On the board ${project.name}`}>{is.key}</span>
         <span className="ml-2 text-[11px] text-emerald-700" role="status">{edit.state}</span>
         <span className="ml-auto flex items-center">
           {at >= 0 && order.length > 1 && (
@@ -98,7 +125,7 @@ function Drawer({ id, d, mode, order, onOpen, onClose }: { id: number; d: IssueD
             </>
           )}
           <button className={icon} onClick={copyLink} aria-label={copied ? 'Link copied' : 'Copy link to this task'} title="Copy link">{copied ? <Check size={15} className="text-emerald-600" /> : <Link2 size={15} />}</button>
-          <Link to={`/tasks/${is.key}`} data-full-page className={icon} aria-label="Open as a full page" title="Open as a full page"><Maximize2 size={14} /></Link>
+          <Link to={`/tasks/${is.key}`} data-full-page className={`${icon} gap-1.5 hover:text-brand-700`} aria-label="Open as a full page" title="Open as a full page"><Maximize2 size={14} />{((double && showActivity) || mode === 'cover') && <span className="text-xs">Full page</span>}</Link>
           {double && (
             <button className={`${icon} gap-1 px-2`} onClick={toggleActivity} aria-expanded={showActivity} aria-controls="task-activity"
               aria-label={showActivity ? 'Hide activity' : `Show activity, ${d.comments.length} comment${d.comments.length === 1 ? '' : 's'}`} title={showActivity ? 'Hide activity' : 'Show comments and history'}>
@@ -123,7 +150,7 @@ function Drawer({ id, d, mode, order, onOpen, onClose }: { id: number; d: IssueD
             )}
             <TaskTitle d={d} edit={edit} small />
             <div className="mt-3 space-y-4">
-              <TaskTickets id={id} />
+              <TaskTickets id={id} except={ticket} />
               <div>
                 <h2 className="mb-1 text-xs font-semibold uppercase tracking-wide text-zinc-500">{is.type === 'epic' ? 'Epic' : 'Task'}</h2>
                 <TaskProps d={d} edit={edit} rows />

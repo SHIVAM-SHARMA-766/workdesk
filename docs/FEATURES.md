@@ -342,7 +342,7 @@ Later: needs customer-facing pages.
 | PT-01 | Canned responses | Done | Templates |
 | PT-02 | Response templates | Done |  |
 | PT-03 | Scenario automation | Done | Scenarios (WD-5) |
-| PT-04 | Ticket tasks | Done | Board tasks from a ticket |
+| PT-04 | Ticket tasks | Done | Board tasks from a ticket, listed on it with status, priority, due date and assignee; a task opens beside the conversation or as a full page |
 | PT-05 | Task assignment | Done |  |
 | PT-06 | Task deadlines | Done |  |
 | PT-07 | Time tracking | Done | Timer + manual entries |

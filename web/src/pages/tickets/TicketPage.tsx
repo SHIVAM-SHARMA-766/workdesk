@@ -3,20 +3,21 @@ import {
   Activity, ArrowLeft, Bell, BookOpen, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CornerUpLeft, Eye, Forward, KanbanSquare, Mail, MailMinus,
   Merge, MailOpen, MoreVertical, PanelLeftOpen, PanelRightClose, PanelRightOpen, RotateCcw, ShieldOff, StickyNote, Wand2, X, Zap,
 } from 'lucide-react'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { FormError } from '../../auth/AuthLayout'
 import { ConfirmButton } from '../../components/ConfirmButton'
 import { ApiError, del, get, patch, post, put } from '../../lib/api'
 import { ago, fmtDateTime, fullTime, ymd } from '../../lib/format'
 import { SlaBlock } from '../../components/Sla'
-import type { KBSpace, Priority, Project, Scenario, Tag, Teammate, Ticket, TicketDetail, TicketField, Watcher } from '../../lib/types'
+import type { KBSpace, Priority, Project, Scenario, Tag, Teammate, Ticket, TicketDetail, TicketField, TicketStatus, Watcher } from '../../lib/types'
 import { Composer, loadDraft, type ComposeMode } from './Composer'
 import { PresenceBar, usePresence, type PresenceState } from './Presence'
 import { MessageCard, snoozeOptions } from './Conversation'
-import { Popover, PRIORITIES, PRIORITY_DOT, PRIORITY_LABEL, ProjectChip, STATUS_LABEL, StatusPill, statusChoices, statusKeyOf, useCustomStatuses, useGroups, useProjectCounts, useSingleProject, VIEW_LABEL } from './shared'
+import { Popover, PRIORITIES, PRIORITY_DOT, PRIORITY_LABEL, ProjectChip, STATUS_DOT, STATUS_LABEL, StatusPill, statusChoices, statusKeyOf, useCustomStatuses, useGroups, useProjectCounts, useSingleProject, VIEW_LABEL } from './shared'
 import { TicketContext } from './TicketContext'
-import { TicketTasks } from './TicketTasks'
+import { TicketTasks, useTicketTasks } from './TicketTasks'
+import { clickedTask, drawerMode, TaskDrawers, useWidth } from '../tasks/TaskDrawers'
 import { TagPicker } from './TagPicker'
 import { FieldInput } from './FieldInput'
 import { appliesTo, fieldText, isEmpty, sameValue, useFields } from '../../lib/fields'
@@ -45,7 +46,7 @@ const changedFields = (a: Record<string, unknown>, b: Record<string, unknown>) =
 // with an inline reply editor in the middle, properties on the right.
 export function TicketPage() {
   const { people } = useTeam()
-  const { user: me, readOnly } = useAccess()
+  const { user: me, readOnly, can } = useAccess()
   const allTeams = useTeams()
   const fieldsQ = useFields()
   const customStatuses = useCustomStatuses()
@@ -57,6 +58,23 @@ export function TicketPage() {
   const qc = useQueryClient()
   const navState = (location.state as { back?: string; ids?: number[] } | null) ?? {}
   const back = `/tickets${navState.back ?? ''}`
+  // ?task=WD-12 shows that task beside the conversation, where the ticket's
+  // fields are. Opening adds a history entry (Back closes it). The list the
+  // ticket came from travels along in the history state.
+  const [params, setParams] = useSearchParams()
+  const task = (params.get('task') ?? '').toUpperCase()
+  const [row, rowWidth] = useWidth()
+  const taskMode = drawerMode(rowWidth - 80)
+  const covered = !!task && rowWidth > 0 && taskMode === 'cover'
+  const ticketTasks = useTicketTasks(id)
+  const openTask = (key: string) => setParams((p) => { const next = new URLSearchParams(p); next.set('task', key); return next }, { replace: !!task, state: location.state })
+  const closeTask = useCallback(() => setParams((p) => { const next = new URLSearchParams(p); next.delete('task'); return next }, { replace: true, state: location.state }), [setParams, location.state])
+  // Closing the task puts the keyboard back on its row.
+  const lastTask = useRef('')
+  useEffect(() => {
+    if (!task && lastTask.current) document.querySelector<HTMLElement>(`[data-ticket-task="${CSS.escape(lastTask.current)}"] a`)?.focus()
+    lastTask.current = task
+  }, [task])
   // Prev/next within the list the ticket was opened from. With the list
   // pane open its live order wins, unless this ticket has dropped out of it
   // (e.g. just resolved in an "open" view).
@@ -157,6 +175,15 @@ export function TicketPage() {
     if (!dirty) { run(); return }
     save.mutate(undefined, { onSuccess: run, onError: () => { setPanel(true); setTab('details') } })
   }
+  // Links to tasks (Board tasks, linked items, messages) open beside the ticket.
+  const onTaskLink = (e: MouseEvent) => {
+    const t = clickedTask(e)
+    if (!t || (t.fullPage && !dirty)) return
+    e.preventDefault()
+    e.stopPropagation()
+    if (t.fullPage) leave(() => nav(t.href))
+    else openTask(t.key)
+  }
   useEffect(() => {
     if (!dirty) return
     const onUnload = (e: BeforeUnloadEvent) => { e.preventDefault() }
@@ -222,7 +249,7 @@ export function TicketPage() {
   const toIssue = useMutation({
     mutationFn: (projectId: number) => post<{ id: number; project_id: number }>(`/api/tickets/${id}/issue`, { project_id: projectId }),
     // Stay on the ticket: the new task shows under Board tasks in the fields.
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['links'] }); if (!panel) togglePanel(); setTab('details') },
+    onSuccess: () => { for (const k of ['links', 'ticket-tasks']) qc.invalidateQueries({ queryKey: [k] }); if (!panel) togglePanel(); setTab('details') },
   })
   const kbSpaces = useQuery({ queryKey: ['kb-spaces'], queryFn: () => get<{ items: KBSpace[] }>('/api/kb/spaces') })
   const toArticle = useMutation({
@@ -265,7 +292,7 @@ export function TicketPage() {
         if (dirty && !save.isPending) save.mutate()
         return
       }
-      if ((e.target as HTMLElement).closest('input, textarea, select, [contenteditable]') || e.metaKey || e.ctrlKey || e.altKey) return
+      if ((e.target as HTMLElement).closest('input, textarea, select, [contenteditable], [data-drawer]') || e.metaKey || e.ctrlKey || e.altKey) return
       const isMerged = detail.data?.ticket.merged_into_id != null
       if (e.key === 'r' && !isMerged) { e.preventDefault(); startCompose('reply') }
       if (e.key === 'n' && !isMerged) { e.preventDefault(); startCompose('note') }
@@ -274,7 +301,7 @@ export function TicketPage() {
       if (e.key === 'w' && !isMerged && !setWatch.isPending) setWatch.mutate({ on: !watching })
       if (e.key === 'j') { const n = neighbour(1); if (n) leave(() => go(n)) }
       if (e.key === 'k') { const n = neighbour(-1); if (n) leave(() => go(n)) }
-      if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('[data-popover]')) leave(() => nav(back))
+      if (e.key === 'Escape' && !task && !e.defaultPrevented && !document.querySelector('[data-popover]')) leave(() => nav(back))
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -300,6 +327,8 @@ export function TicketPage() {
   const mark = (k: keyof Props) => save.isError && changed.has(k)
   const allFields = fieldsQ.data ?? []
   const typeField = allFields.find((f) => f.system_key === 'type')
+  const customStatus = customStatuses.data?.items.find((c) => `s${c.id}` === eff.status)
+  const statusDot = customStatus ? { cls: '', style: { background: customStatus.color || '#64748b' } } : { cls: STATUS_DOT[eff.status as TicketStatus] ?? 'bg-zinc-400', style: undefined }
   const customFields = allFields.filter((f) => !f.system_key && appliesTo(f, eff.project_id))
   const resolving = needFields || eff.status === 'resolved' || eff.status === 'closed'
   const missing = allFields.filter((f) => f.required_on_resolve && appliesTo(f, eff.project_id) && isEmpty(eff.fields[String(f.id)]))
@@ -324,7 +353,10 @@ export function TicketPage() {
       <fieldset disabled={mergedInto != null} className="min-w-0 flex-1 xl:overflow-y-auto">
         <div className="border-b border-zinc-200 px-4 py-3">
           <div className="flex items-center justify-between gap-2">
-            <p className="text-lg font-semibold">{t.status_name || STATUS_LABEL[t.status]}</p>
+            <p className="flex min-w-0 items-center gap-2 text-lg font-semibold">
+              <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${t.status_name ? '' : STATUS_DOT[t.status]}`} style={t.status_name ? { background: t.status_color || '#64748b' } : undefined} aria-hidden />
+              <span className="truncate">{t.status_name || STATUS_LABEL[t.status]}</span>
+            </p>
             <span className="ml-auto" />
             <span className="text-xs font-medium" role="status">
               {save.isError && dirty ? <span className="text-red-700">Not saved</span>
@@ -384,10 +416,13 @@ export function TicketPage() {
           {typeField && appliesTo(typeField, eff.project_id) && fieldRow(typeField)}
 
           <PropField label="Status" htmlFor="prop-status" changed={mark('status')} required>
-            <select id="prop-status" className={`input py-1.5 ${mark('status') ? 'border-amber-400' : ''}`} value={eff.status} onChange={(e) => edit({ status: e.target.value })}>
-              {statusChoices(customStatuses.data?.items, [...(base.status === 'new' ? ['new' as const] : []), 'open', 'pending', ...(base.status === 'snoozed' ? ['snoozed' as const] : []), 'resolved', 'closed', 'spam'])
-                .map(([v, l]) => <option key={v} value={v}>{/^s\d+$/.test(v) ? `\u2003${l}` : l}</option>)}
-            </select>
+            <div className="relative">
+              <span className={`pointer-events-none absolute left-2.5 top-1/2 h-2 w-2 -translate-y-1/2 rounded-full ${statusDot.cls}`} style={statusDot.style} aria-hidden />
+              <select id="prop-status" className={`input py-1.5 pl-7 ${mark('status') ? 'border-amber-400' : ''}`} value={eff.status} onChange={(e) => edit({ status: e.target.value })}>
+                {statusChoices(customStatuses.data?.items, [...(base.status === 'new' ? ['new' as const] : []), 'open', 'pending', ...(base.status === 'snoozed' ? ['snoozed' as const] : []), 'resolved', 'closed', 'spam'])
+                  .map(([v, l]) => <option key={v} value={v}>{/^s\d+$/.test(v) ? `\u2003${l}` : l}</option>)}
+              </select>
+            </div>
           </PropField>
 
           <PropField label="Priority" htmlFor="prop-priority" changed={mark('priority')}>
@@ -432,10 +467,10 @@ export function TicketPage() {
               {customFields.map(fieldRow)}
             </div>
           )}
+          {can('boards') && <div className="border-y border-zinc-100 py-4"><TicketTasks ticketId={t.id} /></div>}
           <CcField t={t} locked={readOnly || mergedInto != null} onSaved={refresh} />
           <WatchersField watchers={watchers} meId={me?.id} locked={readOnly || mergedInto != null} busy={setWatch.isPending}
             onSet={(uid, on) => setWatch.mutate({ uid, on })} error={setWatch.error} />
-          <div className="border-t border-zinc-100 pt-4"><TicketTasks ticketId={t.id} leave={leave} onNavigate={(to) => nav(to)} /></div>
         </div>
       </fieldset>
 
@@ -521,9 +556,9 @@ export function TicketPage() {
             onOpen={(tid) => tid !== id && leave(() => go(tid))} />
         </div>
       )}
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="relative flex min-w-0 flex-1 flex-col">
         {/* Toolbar */}
-        <header className="@container border-b border-zinc-200 bg-white">
+        <header className={`@container border-b border-zinc-200 bg-white ${covered ? 'invisible' : ''}`}>
           <div className="flex items-center gap-1.5 overflow-x-auto px-3 py-2 md:px-4" role="toolbar" aria-label="Ticket actions">
             {!listOpen && <button className="btn-ghost hidden shrink-0 p-1.5 lg:flex" onClick={toggleList} aria-label="Show ticket list" title="Show ticket list"><PanelLeftOpen size={16} /></button>}
             <button className="btn-ghost shrink-0 p-1.5" onClick={() => leave(() => nav(back))} aria-label="Back to tickets" title="Back to tickets (Esc)"><ArrowLeft size={17} /></button>
@@ -616,9 +651,9 @@ export function TicketPage() {
                   <button className="p-1.5 text-zinc-500 hover:text-zinc-900 disabled:opacity-30" disabled={!nextId} onClick={() => nextId && leave(() => go(nextId))} aria-label="Next ticket" title="Next (j)"><ChevronRight size={15} /></button>
                 </div>
               )}
-              <button className="btn-ghost hidden p-1.5 lg:flex" onClick={togglePanel} aria-label={panel ? 'Hide ticket fields' : 'Show ticket fields'} title={panel ? 'Hide ticket fields' : 'Show ticket fields'}>
+              {!task && <button className="btn-ghost hidden p-1.5 lg:flex" onClick={togglePanel} aria-label={panel ? 'Hide ticket fields' : 'Show ticket fields'} title={panel ? 'Hide ticket fields' : 'Show ticket fields'}>
                 {panel ? <PanelRightClose size={16} /> : <PanelRightOpen size={16} />}
-              </button>
+              </button>}
             </div>
           </div>
 
@@ -658,9 +693,9 @@ export function TicketPage() {
           <div className="border-b border-red-200 px-4 py-2 md:px-6"><FormError error={update.error || closeOut.error || unsubscribe.error || markUnread.error || toIssue.error || toArticle.error || runScenario.error} /></div>
         )}
 
-        <div className="flex min-h-0 flex-1">
+        <div ref={row} className="flex min-h-0 flex-1" onClickCapture={onTaskLink}>
           {/* Conversation */}
-          <div className={`${tab === 'conversation' ? 'flex' : 'hidden'} min-w-0 flex-1 flex-col lg:flex`}>
+          <div className={`${tab === 'conversation' || task ? 'flex' : 'hidden'} min-w-0 flex-1 flex-col lg:flex ${covered ? 'invisible' : ''}`}>
             <div className="flex-1 overflow-y-auto bg-white px-3 py-4 md:px-6 md:py-5">
               <nav aria-label="Breadcrumb" className="mb-2 flex items-center gap-1 text-xs text-zinc-500">
                 <button className="hover:text-brand-600 hover:underline" onClick={() => leave(() => nav(back))}>{VIEW_LABEL[backView] ?? 'Tickets'}</button>
@@ -710,12 +745,15 @@ export function TicketPage() {
           {/* Ticket fields + context. The fields fold away on their own (toolbar
               button); the context is one section at a time, picked from its rail. */}
           <aside aria-label="Ticket properties"
-            className={`${tab === 'details' ? 'flex' : 'hidden'} w-full shrink-0 flex-col overflow-y-auto border-l border-zinc-200 bg-white lg:flex lg:w-auto lg:flex-row lg:overflow-hidden`}>
+            className={`${task ? 'hidden' : `${tab === 'details' ? 'flex' : 'hidden'} lg:flex`} w-full shrink-0 flex-col overflow-y-auto border-l border-zinc-200 bg-white lg:w-auto lg:flex-row lg:overflow-hidden`}>
             <div className={`${panel ? '' : 'lg:hidden'} lg:h-full lg:w-64 lg:border-r lg:border-zinc-200 xl:w-72`}>{properties}</div>
             <div className="border-t border-zinc-200 lg:h-full lg:border-t-0">
               <TicketContext t={t} bounced={detail.data.bounced ?? []} leave={leave} onNavigate={(to) => nav(to)} />
             </div>
           </aside>
+          {task && rowWidth > 0 && (
+            <TaskDrawers taskKey={task} mode={taskMode} ticket={id} order={(ticketTasks.data?.items ?? []).map((i) => i.key)} onOpen={openTask} onClose={closeTask} />
+          )}
         </div>
       </div>
     </div>

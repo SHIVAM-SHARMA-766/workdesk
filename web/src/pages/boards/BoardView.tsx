@@ -1,12 +1,14 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { CheckSquare, ChevronLeft, ChevronRight, Layers, ListTree, Plus } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type FormEvent } from 'react'
-import { IssueTypeIcon, PRIORITY_DOT } from '../../components/IssueTypeIcon'
+import { IssueTypeIcon } from '../../components/IssueTypeIcon'
 import { post } from '../../lib/api'
-import { initials, dueLabel } from '../../lib/format'
+import { initials } from '../../lib/format'
 import { usePhone } from '../../lib/media'
 import type { Board, BoardColumn, Issue } from '../../lib/types'
+import { columnTones, DueTag } from '../tasks/colors'
 import { fmtPoints, PointsBadge } from '../tasks/TaskSections'
+import { PRIORITY_DOT } from '../tickets/shared'
 
 type OpenFn = (is: Issue, e?: { ctrlKey: boolean; metaKey: boolean }) => void
 
@@ -103,6 +105,7 @@ export function BoardView({ board, queryKey, onOpen, epic, selected }: { board: 
     }
     setView((v) => (v.front === front && v.left.join('\n') === left.join('\n') && v.right.join('\n') === right.join('\n') ? v : { left, right, front }))
   }
+  const tones = columnTones(board.columns)
   const columnsKey = board.columns.map((c) => `${c.id}:${c.name}`).join('|')
   useLayoutEffect(() => {
     const el = scroller.current
@@ -139,7 +142,7 @@ export function BoardView({ board, queryKey, onOpen, epic, selected }: { board: 
           return (
             <button key={c.id} onClick={() => showColumn(c.id)} aria-current={on} aria-label={`${c.name}, ${n} task${n === 1 ? '' : 's'}${over ? ', over its limit' : ''}`}
               className={`flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-sm ${on ? 'bg-brand-50 font-medium text-brand-700' : 'text-zinc-600'}`}>
-              {c.name}<span className={`text-xs tabular-nums ${over ? 'font-semibold text-red-700' : on ? 'text-brand-600' : 'text-zinc-500'}`}>{n}</span>
+              <span className={`h-2 w-2 rounded-full ${tones.get(c.id)!.dot}`} aria-hidden />{c.name}<span className={`text-xs tabular-nums ${over ? 'font-semibold text-red-700' : on ? 'text-brand-600' : 'text-zinc-500'}`}>{n}</span>
             </button>
           )
         })}
@@ -156,11 +159,12 @@ export function BoardView({ board, queryKey, onOpen, epic, selected }: { board: 
             const over = !!col.wip_limit && cards.length > col.wip_limit
             const points = cards.reduce((n, c) => n + (c.story_points ?? 0), 0)
             return (
-              <div key={col.id} data-column={col.id} data-name={col.name} className="flex w-[86vw] shrink-0 snap-center flex-col rounded-xl bg-zinc-100/80 md:w-auto md:min-w-56 md:max-w-80 md:flex-1"
+              <div key={col.id} data-column={col.id} data-name={col.name} className={`flex w-[86vw] shrink-0 snap-center flex-col rounded-xl border-t-[3px] bg-zinc-100/80 md:w-auto md:min-w-56 md:max-w-80 md:flex-1 ${tones.get(col.id)!.edge}`}
                 onDragOver={(e) => onDragOver(e, col)} onDrop={(e) => onDrop(e, col)} onDragLeave={(e) => {
                   if (!e.currentTarget.contains(e.relatedTarget as Node)) setDrop(null)
                 }}>
                 <div className={`flex items-center gap-2 rounded-t-xl px-3 py-2.5 text-sm ${over ? 'bg-red-100 text-red-800' : ''}`}>
+                  <span className={`h-2 w-2 shrink-0 rounded-full ${tones.get(col.id)!.dot}`} aria-hidden />
                   <span className="font-medium">{col.name}</span>
                   <span className="text-xs text-zinc-500" title={col.wip_limit ? `${cards.length} task${cards.length === 1 ? '' : 's'}; WIP limit ${col.wip_limit} (the most this column should hold)` : `${cards.length} task${cards.length === 1 ? '' : 's'}`}>{cards.length}{!!col.wip_limit && ` / ${col.wip_limit}`}</span>
                   {points > 0 && <span className="rounded-full bg-white/70 px-1.5 text-[11px] text-zinc-600" title={`${points} story points in ${col.name}`}>{fmtPoints(points)} pts</span>}
@@ -227,7 +231,8 @@ function Card({ issue: is, dragging, selected, onOpen, onDragStart, onDragEnd }:
   return (
     <div data-card data-task={is.key} aria-current={selected || undefined} draggable onDragStart={onDragStart} onDragEnd={onDragEnd} onClick={(e) => onOpen(e)} role="link" tabIndex={0} aria-label={`${is.key} ${is.title}`}
       onKeyDown={(e) => { if (e.key === 'Enter') onOpen(e) }}
-      className={`cursor-pointer scroll-m-3 rounded-lg border bg-white p-2.5 text-sm shadow-sm hover:border-brand-400 ${selected ? 'border-brand-500 ring-2 ring-brand-500/25' : 'border-zinc-200'} ${dragging ? 'opacity-40' : ''}`}>
+      className={`relative cursor-pointer overflow-hidden scroll-m-3 rounded-lg border bg-white p-2.5 text-sm shadow-sm hover:border-brand-400 ${selected ? 'border-brand-500 ring-2 ring-brand-500/25' : 'border-zinc-200'} ${dragging ? 'opacity-40' : ''}`}>
+      {!done && (is.priority === 'high' || is.priority === 'urgent') && <span className={`absolute inset-y-0 left-0 w-1 ${PRIORITY_DOT[is.priority]}`} aria-hidden />}
       <p className={`leading-snug ${done ? 'text-zinc-400 line-through' : ''}`}>{is.title}</p>
       {is.epic_key && (
         <p className="mt-1 flex items-center gap-1 truncate text-[11px] text-violet-700" title={`Epic ${is.epic_key} ${is.epic_title}`}>
@@ -246,7 +251,7 @@ function Card({ issue: is, dragging, selected, onOpen, onDragStart, onDragEnd }:
         {is.subtask_count > 0 && <span className="flex items-center gap-0.5" title="Subtasks"><ListTree size={12} />{is.subtasks_done}/{is.subtask_count}</span>}
         {is.checklist_total > 0 && <span className="flex items-center gap-0.5" title="Checklist"><CheckSquare size={12} />{is.checklist_done}/{is.checklist_total}</span>}
         {is.story_points != null && <PointsBadge points={is.story_points} />}
-        {is.due_date && (() => { const d = dueLabel(is.due_date, done); return <span className={`ml-auto rounded px-1.5 ${d.cls}`}>{d.text}</span> })()}
+        {is.due_date && <DueTag due={is.due_date} done={done} className="ml-auto" />}
         {is.assignee_id && (
           <span className={`${is.due_date ? '' : 'ml-auto'} flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand-100 text-[9px] font-semibold text-brand-700`}
             title={`Assigned to ${is.assignee_name}`} aria-label={`Assigned to ${is.assignee_name}`}>{initials(is.assignee_name, '')}</span>

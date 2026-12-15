@@ -25,6 +25,8 @@ export const VIEW_LABEL: Record<string, string> = {
 }
 export const PRIORITY_LABEL: Record<Priority, string> = { low: 'Low', normal: 'Normal', high: 'High', urgent: 'Urgent' }
 export const PRIORITY_DOT: Record<Priority, string> = { low: 'bg-zinc-400', normal: 'bg-sky-500', high: 'bg-amber-500', urgent: 'bg-red-600' }
+// Only high and urgent are tinted, so they stand out; the dot tells the rest apart.
+export const PRIORITY_STYLE: Record<Priority, string> = { low: 'bg-zinc-100 text-zinc-600', normal: 'bg-zinc-100 text-zinc-800', high: 'bg-amber-100 text-amber-800', urgent: 'bg-red-100 text-red-800' }
 export const STATUSES: TicketStatus[] = ['new', 'open', 'pending', 'snoozed', 'resolved', 'closed', 'spam']
 export const PRIORITIES: Priority[] = ['urgent', 'high', 'normal', 'low']
 

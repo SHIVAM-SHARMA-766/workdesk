@@ -4,17 +4,18 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { FormError } from '../../auth/AuthLayout'
 import { DateInput } from '../../components/DateInput'
-import { ISSUE_TYPES, IssueTypeIcon, PRIORITY_DOT } from '../../components/IssueTypeIcon'
+import { IssueTypeIcon } from '../../components/IssueTypeIcon'
 import { LinkedItems } from '../../components/LinkedItems'
 import { SlaBlock } from '../../components/Sla'
 import { TimePanel } from '../../components/Timer'
 import { useAccess } from '../../lib/access'
 import { del, get, patch, put } from '../../lib/api'
 import { useAutoGrow } from '../../lib/autogrow'
-import { ago, fullTime } from '../../lib/format'
+import { ago, dueLabel, fullTime } from '../../lib/format'
 import { optionLabel, useTeam } from '../../lib/team'
 import type { IssueDetail, Tag, TaskThread, Ticket } from '../../lib/types'
-import { PRIORITY_LABEL, ProjectChip, StatusPill } from '../tickets/shared'
+import { ProjectChip, StatusPill } from '../tickets/shared'
+import { PrioritySelect, PriorityTag, StatusSelect, TypeSelect } from './colors'
 import { Attachments, Checklist, Description, EpicIssues, fmtPoints, Subtasks } from './TaskSections'
 
 // The pieces of a task, used by its own page (/tasks/WD-12) and by the
@@ -27,7 +28,7 @@ export const POINTS = [0, 0.5, 1, 2, 3, 5, 8, 13, 20, 40, 100]
 function useTaskRefresh(id: number) {
   const qc = useQueryClient()
   return () => {
-    for (const k of ['issue', 'board', 'issues-cal', 'issues', 'epics', 'task-history', 'my-tasks']) qc.invalidateQueries({ queryKey: [k] })
+    for (const k of ['issue', 'board', 'issues-cal', 'issues', 'epics', 'task-history', 'my-tasks', 'ticket-tasks', 'links']) qc.invalidateQueries({ queryKey: [k] })
     qc.invalidateQueries({ queryKey: ['task-thread', id] })
   }
 }
@@ -111,15 +112,14 @@ export function TaskProps({ d, edit, rows }: { d: IssueDetail; edit: TaskEdit; r
   const { issue: is, columns, sprints, epics } = d
   const { update, refresh } = edit
   const isEpic = is.type === 'epic'
+  const due = is.due_date && !is.completed_at ? dueLabel(is.due_date, false) : null
   const set = (b: Record<string, unknown>) => update.mutate(b)
   return (
     <div data-rows={rows ? '' : undefined} className={`group/props flex flex-col ${rows
       ? 'gap-1 [&_.input]:border-transparent [&_.input]:bg-transparent [&_.input]:pl-2 [&_.input:enabled:hover]:border-zinc-300 [&_.input:focus]:border-brand-500' : 'gap-3'}`}>
       <FormError error={update.error} />
       <Prop label="Status" htmlFor="f-status">
-        <select id="f-status" className="input py-1" value={is.column_id} disabled={ro} onChange={(e) => set({ column_id: Number(e.target.value) })}>
-          {columns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-        </select>
+        <StatusSelect id="f-status" is={is} columns={columns} disabled={ro} onChange={(c) => set({ column_id: c })} />
       </Prop>
       <Prop label="Assignee" htmlFor="f-assignee">
         <select id="f-assignee" className="input py-1" value={is.assignee_id ?? 0} disabled={ro} onChange={(e) => set({ assignee_id: Number(e.target.value) })}>
@@ -138,17 +138,10 @@ export function TaskProps({ d, edit, rows }: { d: IssueDetail; edit: TaskEdit; r
       </Prop>
       <div className="grid grid-cols-2 gap-3 group-data-[rows]/props:contents">
         <Prop label="Priority" htmlFor="f-priority">
-          <div className="flex items-center gap-1.5">
-            <span className={`h-2.5 w-2.5 shrink-0 rounded-full group-data-[rows]/props:ml-2 ${PRIORITY_DOT[is.priority]}`} />
-            <select id="f-priority" className="input py-1 capitalize" value={is.priority} disabled={ro} onChange={(e) => set({ priority: e.target.value })}>
-              {PRIORITIES.map((p) => <option key={p} value={p}>{p}</option>)}
-            </select>
-          </div>
+          <PrioritySelect id="f-priority" value={is.priority} disabled={ro} onChange={(priority) => set({ priority })} />
         </Prop>
         <Prop label="Type" htmlFor="f-type">
-          <select id="f-type" className="input py-1 capitalize" value={is.type} disabled={ro} onChange={(e) => set({ type: e.target.value })}>
-            {ISSUE_TYPES.filter((t) => t !== 'epic' || !is.parent_id).map((t) => <option key={t} value={t}>{t}</option>)}
-          </select>
+          <TypeSelect id="f-type" value={is.type} subtask={!!is.parent_id} disabled={ro} onChange={(type) => set({ type })} />
         </Prop>
         {isEpic ? (
           <Prop label="Story points">
@@ -168,6 +161,7 @@ export function TaskProps({ d, edit, rows }: { d: IssueDetail; edit: TaskEdit; r
       </div>
       <Prop label="Due" htmlFor="f-due">
         <DateInput id="f-due" className="py-1" value={is.due_date ?? ''} disabled={ro} onChange={(v) => set({ due_date: v })} placeholder="No due date" />
+        {due && <p className={`mt-1 w-fit rounded px-1.5 text-xs group-data-[rows]/props:ml-2 ${due.cls}`}>{due.hint}</p>}
       </Prop>
       <Prop label="Sprint" htmlFor="f-sprint">
         <select id="f-sprint" className="input py-1" value={is.sprint_id ?? 0} disabled={ro} onChange={(e) => set({ sprint_id: Number(e.target.value) })}>
@@ -195,11 +189,12 @@ export function TaskProps({ d, edit, rows }: { d: IssueDetail; edit: TaskEdit; r
 
 // The helpdesk ticket(s) behind a task: status, group, people and SLA
 // clocks, with a link to the ticket. Nothing shows without a linked ticket
-// the person may open.
-export function TaskTickets({ id }: { id: number }) {
+// the person may open. `except` is the ticket already on the screen.
+export function TaskTickets({ id, except }: { id: number; except?: number }) {
   const thread = useTaskThread(id)
-  if (!thread.data?.tickets.length) return null
-  return <div className="space-y-3">{thread.data.tickets.map((t) => <TicketCard key={t.id} t={t} />)}</div>
+  const tickets = (thread.data?.tickets ?? []).filter((t) => t.id !== except)
+  if (!tickets.length) return null
+  return <div className="space-y-3">{tickets.map((t) => <TicketCard key={t.id} t={t} />)}</div>
 }
 
 export function useTaskThread(id: number) {
@@ -224,7 +219,7 @@ function TicketCard({ t }: { t: Ticket }) {
         <dl className="space-y-1.5 text-xs">
           {row('Status', <StatusPill s={t.status} name={t.status_name} color={t.status_color} />)}
           {row('Group', <ProjectChip name={t.project_name} color={t.project_color} keyText={t.project_key} group={t.group_name} groupColor={t.group_color} />)}
-          {row('Priority', <span className="flex items-center gap-1.5"><span className={`h-2 w-2 rounded-full ${PRIORITY_DOT[t.priority]}`} />{PRIORITY_LABEL[t.priority]}</span>)}
+          {row('Priority', <PriorityTag p={t.priority} />)}
           {row('Assignee', t.assignee_name || <span className="text-zinc-500">Unassigned</span>)}
           {row('Requester', <span title={t.requester_email}>{t.requester_name || t.requester_email}</span>)}
         </dl>
@@ -242,7 +237,7 @@ export function TaskWork({ d, edit }: { d: IssueDetail; edit: TaskEdit }) {
   return (
     <>
       <Description issue={is} readOnly={ro} onSave={(description) => edit.update.mutateAsync({ description })} onAttached={refresh} />
-      {is.type === 'epic' && <EpicIssues epic={is} items={d.epic_issues} columns={d.columns} readOnly={ro} onChange={refresh} />}
+      {is.type === 'epic' && <EpicIssues epic={is} items={d.epic_issues} readOnly={ro} onChange={refresh} />}
       {is.type !== 'epic' && !is.parent_id && <Subtasks issue={is} items={d.subtasks} readOnly={ro} onChange={refresh} />}
       <Checklist issueId={is.id} items={d.checklist} readOnly={ro} onChange={refresh} />
       <Attachments issueId={is.id} items={d.attachments} readOnly={ro} me={me?.id} onChange={refresh} />

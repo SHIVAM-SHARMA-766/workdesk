@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CalendarDays, Columns3, Layers, List, Plus, Search, Settings2, Filter } from 'lucide-react'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react'
 import { personName, useTeam } from '../../lib/team'
 import { useAccess } from '../../lib/access'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
@@ -13,7 +13,7 @@ import { BoardView } from './BoardView'
 import { CalendarView } from './CalendarView'
 import { EpicsView } from './EpicsView'
 import { ListView, listOrder } from './ListView'
-import { drawerMode, TaskDrawers } from '../tasks/TaskDrawers'
+import { clickedTask, drawerMode, TaskDrawers, useWidth } from '../tasks/TaskDrawers'
 
 const COLORS = ['#6366f1', '#0ea5e9', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899']
 
@@ -115,16 +115,13 @@ export function ProjectPage() {
     else openTask(is.key)
   }
   // Task links anywhere in the board or its panels (list rows, epics,
-  // subtasks, text) open beside the board too. They stay real links, so a
-  // new tab or a copied address still works.
+  // subtasks, text) open beside the board too.
   const onTaskLink = (e: MouseEvent) => {
-    if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return
-    const a = (e.target as HTMLElement).closest('a')
-    const m = /^\/tasks\/([a-z0-9]+-\d+)$/i.exec(a?.getAttribute('href') ?? '')
-    if (!a || !m || a.target === '_blank' || 'fullPage' in a.dataset) return
+    const t = clickedTask(e)
+    if (!t || t.fullPage) return
     e.preventDefault()
     e.stopPropagation()
-    openTask(m[1])
+    openTask(t.key)
   }
   // Closing the task puts the keyboard back on its card.
   const lastTask = useRef('')
@@ -132,16 +129,7 @@ export function ProjectPage() {
     if (!task && lastTask.current) document.querySelector<HTMLElement>(`[data-card][data-task="${CSS.escape(lastTask.current)}"]`)?.focus()
     lastTask.current = task
   }, [task])
-  const root = useRef<HTMLDivElement>(null)
-  const [width, setWidth] = useState(0)
-  useLayoutEffect(() => {
-    const el = root.current
-    if (!el) return
-    setWidth(el.clientWidth)
-    const ro = new ResizeObserver(() => setWidth(el.clientWidth))
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [])
+  const [root, width] = useWidth()
   const mode = drawerMode(width)
   const covered = !!task && mode === 'cover'
   const order = !board.data ? [] : view === 'list' ? listOrder(board.data).map((i) => i.key)

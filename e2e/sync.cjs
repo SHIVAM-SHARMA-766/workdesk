@@ -19,7 +19,7 @@ run('sync', async ({ browser, errs, step }) => {
     await page.waitForSelector('section[aria-label=Properties] [aria-label="Just created"]')
     const link = (await api(page, 'GET', `/api/links?type=ticket&id=${t.id}`)).body.items.filter((l) => l.type === 'issue').pop()
     issueId = link.entity_id
-    await page.click(`section[aria-label=Properties] button[title="Open the task"] >> nth=-1`)
+    await page.click('section[aria-label=Properties] [data-ticket-task]:has([aria-label="Just created"]) a[data-full-page]')
     await page.waitForURL(/\/tasks\/[A-Z0-9]+-\d+$/)
 
     // Ticket thread tab shows the ticket's emails.

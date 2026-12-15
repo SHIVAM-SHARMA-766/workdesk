@@ -3,6 +3,7 @@ import { ArrowRight, Check, CircleAlert, Clock, Inbox, ShieldAlert, UserRound, U
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useMe } from '../auth/useMe'
+import { IssueTypeIcon } from '../components/IssueTypeIcon'
 import { dueState, useNow } from '../components/Sla'
 import { useAccess } from '../lib/access'
 import { get } from '../lib/api'
@@ -10,6 +11,7 @@ import { ago, fmtTime } from '../lib/format'
 import { personName, useTeam } from '../lib/team'
 import type { Issue, Mailbox, NoticeTemplate, Ticket } from '../lib/types'
 import { Page } from './Page'
+import { DueTag, TaskStatus } from './tasks/colors'
 
 function greeting() {
   const h = new Date().getHours()
@@ -67,8 +69,10 @@ export function Home() {
             {myTasks.data?.items.length === 0 && <p className="px-4 py-4 text-sm text-zinc-500">No open tasks on you.</p>}
             {myTasks.data?.items.slice(0, 8).map((i) => (
               <Link key={i.id} to={`/tasks/${i.key}`} className="flex items-center gap-2 border-b border-zinc-50 px-4 py-2 text-sm last:border-0 hover:bg-zinc-50">
+                <IssueTypeIcon type={i.type} />
                 <span className="min-w-0 flex-1 truncate">{i.title}</span>
-                {i.due_date && <span className="shrink-0 text-[11px] text-zinc-500">due {i.due_date}</span>}
+                {i.due_date && <DueTag due={i.due_date} done={false} />}
+                <TaskStatus is={i} className="hidden max-w-28 shrink-0 sm:inline-flex" />
                 <span className="shrink-0 font-mono text-[11px] text-zinc-400">{i.key}</span>
               </Link>
             ))}

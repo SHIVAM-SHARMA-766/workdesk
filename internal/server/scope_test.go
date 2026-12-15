@@ -225,6 +225,21 @@ func TestScopes(t *testing.T) {
 		t.Fatal(err)
 	}
 	mustSee("/api/links?type=ticket&id="+itoa(tA), "Acme zebra task", "Globex zebra task")
+	mustSee("/api/issues?ticket="+itoa(tA), "Acme zebra task", "Globex zebra task")
+
+	// Nor which tasks a ticket of theirs has, even one the person can open.
+	if _, err := pool.Exec(ctx, `INSERT INTO links (src_type, src_id, dst_type, dst_id) VALUES ('issue',$1,'ticket',$2)`, i1.ID, tB); err != nil {
+		t.Fatal(err)
+	}
+	if st, body = agent.do("GET", "/api/issues?ticket="+itoa(tB), nil); st != 200 || has(body, "zebra") {
+		t.Fatalf("tasks of the other client's ticket: %d %s", st, body)
+	}
+	if st, body = owner.do("GET", "/api/issues?ticket="+itoa(tB), nil); st != 200 || !has(body, "Acme zebra task") || !has(body, `"column_name":"`) {
+		t.Fatalf("owner: tasks of a ticket: %d %s", st, body)
+	}
+	if st, _ = owner.do("GET", "/api/issues?ticket=abc", nil); st != 400 {
+		t.Fatalf("bad ticket number: %d", st)
+	}
 
 	// Activity: nothing from the other client's ticket.
 	_, body = agent.do("GET", "/api/activity?entity_type=ticket&limit=200", nil)
