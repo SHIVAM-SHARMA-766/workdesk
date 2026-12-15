@@ -114,7 +114,7 @@ Open (next passes, one at a time):
 - [x] Calendar (the Contacts one is gone, R11; this is the one on each board): unbounded day cells, search box did nothing, sideways scrolling on a phone. Now a day shows three tasks and "+N more", in the status colours with overdue in red; drag a task to move its due date; + on a day starts a task due then; epic, assignee and search filter it; the month is in the address. Narrow spaces get dots and a list of the chosen day
 - [x] Contacts on phone: tabs overflow, "— ·" when no domain, "1 contacts"
 - [x] Security: promises a device list it does not show; recovery-code button enabled while empty; solid red button. Now lists every signed-in browser (this one first) with Sign out on each, "Sign out all others", and new recovery codes only once 6 digits are in
-- [ ] Data export: Start export below the explainer
+- [x] Data export: Start export below the explainer (starting one and the list come first, what it holds after; the intro is one line)
 - [ ] Audit log filters fill the phone screen; area badge moves with the IP
 - [x] SLA list says "Calendar" where the editor says "Business" (24×7) (R12)
 - [ ] Task forms: Type icon outside the box, reporter email cut, phone puts details before description

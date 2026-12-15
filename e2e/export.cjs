@@ -22,6 +22,8 @@ run('export', async ({ browser, errs, step }) => {
   const box = page.locator('label:has-text("Include files") input[type=checkbox]')
   if (!(await box.isChecked())) throw new Error('files not on by default')
   await page.screenshot({ path: path.join(STATE, 'export-page.png'), fullPage: true })
+  const top = async (sel) => (await page.locator(sel).boundingBox()).y
+  if ((await top('button:has-text("Start export")')) > (await top('#ex-holds'))) throw new Error('Start export is below the explainer')
   step('the page says what an export holds and what it never does')
 
   await page.click('button:has-text("Start export")')
@@ -69,6 +71,8 @@ run('export', async ({ browser, errs, step }) => {
   await phone.setViewportSize({ width: 390, height: 844 })
   await phone.goto(`${BASE}/settings/data-export`)
   await phone.waitForSelector('text=What an export holds')
+  const start = await phone.locator('button:has-text("Start export")').boundingBox()
+  if (start.y + start.height > 780) throw new Error('phone: Start export is off the first screen at ' + start.y)
   const over = await phone.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
   if (over > 1) throw new Error('phone overflow ' + over)
   await phone.screenshot({ path: path.join(STATE, 'export-phone.png'), fullPage: true })

@@ -170,7 +170,7 @@ export const GROUPS: SettingGroup[] = [
       {
         key: 'data-export', title: 'Data export', icon: Archive, keywords: 'export download backup zip json csv markdown all data leave migrate gdpr portability copy',
         desc: 'Download a copy of everything in the workspace',
-        about: 'One zip with every ticket and email, contact, board, page, drawing, setting and the activity log, as JSON, CSV and Markdown, with files if you want them. Made in the background, kept for a week; only the owner can start and download one.',
+        about: 'A copy of everything in the workspace, as one zip.',
         element: () => <DataExport />,
       },
       {

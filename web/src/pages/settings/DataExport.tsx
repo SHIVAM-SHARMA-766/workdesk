@@ -41,7 +41,7 @@ const HOLDS: { icon: typeof Ticket; title: string; text: string }[] = [
   { icon: BookOpen, title: 'Knowledge', text: 'Pages as Markdown in their tree, with every saved version' },
   { icon: PenTool, title: 'Canvas', text: 'Drawings and their pages' },
   { icon: UsersRound, title: 'People', text: 'Agents, teams, notifications and the full activity log' },
-  { icon: Settings2, title: 'Setup', text: 'Mailboxes, projects, groups, fields, rules, SLA policies, templates and views' },
+  { icon: Settings2, title: 'Setup', text: 'Mailboxes, clients, groups, fields, rules, SLA policies, templates and views' },
   { icon: FileSpreadsheet, title: 'Files', text: 'Attachments, page and canvas images, if you include them' },
 ]
 
@@ -50,8 +50,9 @@ const daysLeft = (iso: string) => {
   return d <= 1 ? 'Expires within a day' : `Expires in ${d} days`
 }
 
-// Settings → Team → Data export: the owner takes a copy of everything the
-// workspace holds, made in the background and kept for a week.
+// Settings → Workspace → Data export: the owner takes a copy of everything the
+// workspace holds, made in the background and kept for a week. Starting one
+// and the ones made come first; what is inside is explained below them.
 export function DataExport() {
   const qc = useQueryClient()
   const q = useQuery({
@@ -78,26 +79,6 @@ export function DataExport() {
 
   return (
     <div className="space-y-6">
-      <section className="card p-4 md:p-5" aria-labelledby="ex-holds">
-        <h3 id="ex-holds" className="text-sm font-semibold">What an export holds</h3>
-        <p className="mt-1 text-xs text-zinc-500">One zip, taken from a single moment, so everything in it agrees. It opens anywhere: JSON for tools and moving to another system, CSV for spreadsheets, Markdown for pages.</p>
-        <ul className="mt-4 grid gap-x-6 gap-y-3 sm:grid-cols-2">
-          {HOLDS.map((h) => (
-            <li key={h.title} className="flex gap-3">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-700"><h.icon size={15} /></span>
-              <span className="min-w-0"><span className="block text-sm font-medium text-zinc-900">{h.title}</span><span className="block text-xs text-zinc-500">{h.text}</span></span>
-            </li>
-          ))}
-        </ul>
-        <div className="mt-4 flex gap-3 rounded-lg bg-zinc-50 p-3">
-          <ShieldOff size={15} className="mt-0.5 shrink-0 text-zinc-500" />
-          <div className="min-w-0 text-xs text-zinc-600">
-            <p className="font-medium text-zinc-800">Never in an export</p>
-            <ul className="mt-1 list-disc space-y-0.5 pl-4">{d.left_out.map((x) => <li key={x}>{x}</li>)}</ul>
-          </div>
-        </div>
-      </section>
-
       {running ? (
         <section className="card border-brand-200 p-4 md:p-5" aria-live="polite" aria-labelledby="ex-running">
           <div className="flex items-center gap-2">
@@ -135,7 +116,7 @@ export function DataExport() {
             <button className="btn-primary" disabled={start.isPending || lowDisk} onClick={() => start.mutate()}>
               {start.isPending ? <Loader2 size={15} className="animate-spin" /> : <Archive size={15} />}Start export
             </button>
-            <span className="text-xs text-zinc-500">Ready in a minute or two. Kept for {d.retention_days} days; only you can download it, and each download is in the audit log.</span>
+            <span className="min-w-0 flex-1 basis-64 text-xs text-zinc-500">Ready in a minute or two. Kept for {d.retention_days} days; only you can download it, and each download is in the audit log. It holds customers’ emails, so keep the file somewhere safe.</span>
           </div>
           <FormError error={start.error} />
         </section>
@@ -146,7 +127,7 @@ export function DataExport() {
       <section aria-labelledby="ex-list">
         <h3 id="ex-list" className="mb-2 text-sm font-semibold">Exports <span className="font-normal text-zinc-500">· last {d.retention_days} days are downloadable</span></h3>
         {d.items.length === 0 ? (
-          <p className="card p-6 text-center text-sm text-zinc-500">No exports yet.</p>
+          <p className="rounded-xl border border-dashed border-zinc-300 p-5 text-center text-sm text-zinc-500">No exports yet.{d.owner && !running && ' The one you start shows here, ready to download.'}</p>
         ) : (
           <ul className="card divide-y divide-zinc-100" aria-label="Data exports">
             {d.items.map((j) => (
@@ -183,6 +164,26 @@ export function DataExport() {
           </ul>
         )}
         <FormError error={remove.error} />
+      </section>
+
+      <section className="card p-4 md:p-5" aria-labelledby="ex-holds">
+        <h3 id="ex-holds" className="text-sm font-semibold">What an export holds</h3>
+        <p className="mt-1 text-xs text-zinc-500">Everything is from the same moment, so it all agrees. It opens anywhere: JSON for tools and moving to another system, CSV for spreadsheets, Markdown for pages.</p>
+        <ul className="mt-4 grid gap-x-6 gap-y-3 sm:grid-cols-2">
+          {HOLDS.map((h) => (
+            <li key={h.title} className="flex gap-3">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-700"><h.icon size={15} /></span>
+              <span className="min-w-0"><span className="block text-sm font-medium text-zinc-900">{h.title}</span><span className="block text-xs text-zinc-500">{h.text}</span></span>
+            </li>
+          ))}
+        </ul>
+        <div className="mt-4 flex gap-3 rounded-lg bg-zinc-50 p-3">
+          <ShieldOff size={15} className="mt-0.5 shrink-0 text-zinc-500" />
+          <div className="min-w-0 text-xs text-zinc-600">
+            <p className="font-medium text-zinc-800">Never in an export</p>
+            <ul className="mt-1 list-disc space-y-0.5 pl-4">{d.left_out.map((x) => <li key={x}>{x}</li>)}</ul>
+          </div>
+        </div>
       </section>
     </div>
   )
