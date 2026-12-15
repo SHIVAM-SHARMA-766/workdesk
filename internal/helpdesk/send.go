@@ -70,6 +70,9 @@ type ReplyInput struct {
 	SeenMessageID int64 `json:"seen_message_id"`
 }
 
+// errSendFailed: the mail server did not take the message; nothing was saved.
+var errSendFailed = errors.New("send failed")
+
 // ErrBouncedRecipient: a recipient bounced before and the sender has not
 // confirmed. The client shows the warning and can resend with send_to_bounced.
 type ErrBouncedRecipient struct{ Addresses []BouncedAddress }
@@ -251,7 +254,8 @@ func parseAddrs(list []string) ([]Address, error) {
 // send builds and delivers the message. Nothing is stored here: if SMTP fails
 // the caller records nothing and reports the error.
 func (s *Service) send(ctx context.Context, o outgoing) (*sentMail, error) {
-	if strings.TrimSpace(o.body) == "" {
+	// A forward (tail) needs no words of its own.
+	if strings.TrimSpace(o.body) == "" && o.tail == "" {
 		return nil, ErrEmptyBody
 	}
 	if len(o.to) == 0 {
@@ -316,7 +320,7 @@ func (s *Service) send(ctx context.Context, o outgoing) (*sentMail, error) {
 	sctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
 	if err := sender(sctx, o.mb, pw, o.mb.Email, rcpts, raw); err != nil {
-		return nil, fmt.Errorf("send failed: %w", err)
+		return nil, fmt.Errorf("%w: %w", errSendFailed, err)
 	}
 	return sm, nil
 }

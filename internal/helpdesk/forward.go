@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -219,7 +220,10 @@ func (h *Handler) forward(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, err)
 		return
 	}
-	m, err := h.Svc.Forward(r.Context(), id, in)
+	// As for replies: a closed tab must not stop a sent mail being recorded.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 90*time.Second)
+	defer cancel()
+	m, err := h.Svc.Forward(ctx, id, in)
 	if err != nil {
 		fail(w, r, err)
 		return

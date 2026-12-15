@@ -141,6 +141,8 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 		err = httpx.NewError(http.StatusConflict, "duplicate", "That mailbox is already connected.")
 	case errors.Is(err, ErrInvalidPatch), errors.Is(err, ErrEmptyBody):
 		err = httpx.NewError(http.StatusBadRequest, "invalid", err.Error())
+	case errors.Is(err, errSendFailed):
+		err = httpx.NewError(http.StatusBadGateway, "send_failed", err.Error())
 	case errors.As(err, new(*ErrBouncedRecipient)):
 		err = httpx.NewError(http.StatusConflict, "bounced_recipient", err.Error())
 	case errors.As(err, new(*ErrTicketChanged)):
