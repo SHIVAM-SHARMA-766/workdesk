@@ -24,7 +24,11 @@ function totp(secret) {
   return String((h.readUInt32BE(o) & 0x7fffffff) % 1e6).padStart(6, '0')
 }
 // The server refuses a code twice, so wait for a fresh 30-second window.
-const freshWindow = () => new Promise((r) => setTimeout(r, (30 - (Date.now() / 1000) % 30) * 1000 + 300))
+// Checked against the clock, which may be set back while waiting.
+const freshWindow = async () => {
+  const from = Math.floor(Date.now() / 30000)
+  while (Date.now() < (from + 1) * 30000 + 300) await new Promise((r) => setTimeout(r, (from + 1) * 30000 + 320 - Date.now()))
+}
 
 async function launch() {
   return chromium.launch({ executablePath: process.env.CHROMIUM || '/usr/bin/chromium', headless: true })
@@ -38,7 +42,7 @@ async function signIn(page, { email, password, secretFile = SECRET_FILE } = {}) 
   await page.goto(BASE)
   await page.fill('#email', email)
   await page.fill('#password', password)
-  await page.click('button:has-text("Continue")')
+  await page.click('button:text-is("Sign in")')
   await page.waitForSelector('#code, input[autocomplete=one-time-code]')
   if (await page.locator('text=Set up two-factor authentication').count()) {
     const secret = (await page.locator('code').first().textContent()).trim()

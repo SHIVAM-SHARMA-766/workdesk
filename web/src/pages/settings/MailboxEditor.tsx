@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertCircle, Check, CheckCircle2, Mail, RefreshCw, Trash2 } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { PasswordInput } from '../../components/PasswordInput'
 import { FormError } from '../../auth/AuthLayout'
 import { EditorHeader, SaveBar } from '../../components/EditorPage'
 import { del, get, patch, post } from '../../lib/api'
@@ -115,7 +116,7 @@ export function MailboxEditor() {
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label className="label" htmlFor="mb-pw">{isNew ? 'App password' : 'New app password'}</label>
-              <input id="mb-pw" className="input font-mono" type="password" required={isNew} autoComplete="new-password" placeholder={isNew ? 'abcd efgh ijkl mnop' : 'Leave empty to keep the current one'}
+              <PasswordInput id="mb-pw" what="app password" className="font-mono" required={isNew} autoComplete="new-password" placeholder={isNew ? 'abcd efgh ijkl mnop' : 'Leave empty to keep the current one'}
                 value={d.password} onChange={(e) => set({ password: e.target.value })} />
               <p className="mt-1 text-xs text-zinc-500">Google Account → Security → App passwords. Stored encrypted.</p>
             </div>

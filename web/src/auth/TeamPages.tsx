@@ -1,7 +1,8 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { CheckCircle2, Eye, EyeOff, MailCheck } from 'lucide-react'
+import { CheckCircle2, MailCheck } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { PasswordInput } from '../components/PasswordInput'
 import { post } from '../lib/api'
 import { AuthLayout, FormError } from './AuthLayout'
 import { useRefreshMe } from './useMe'
@@ -13,17 +14,12 @@ const linkToken = () => decodeURIComponent(window.location.hash.slice(1))
 const MIN = 12
 
 function PasswordField({ id, label, value, onChange, autoFocus }: { id: string; label: string; value: string; onChange: (v: string) => void; autoFocus?: boolean }) {
-  const [show, setShow] = useState(false)
   const ok = value.length >= MIN
   return (
     <div>
       <label className="label" htmlFor={id}>{label}</label>
-      <div className="relative">
-        <input id={id} className="input pr-10" type={show ? 'text' : 'password'} autoComplete="new-password" required minLength={MIN} maxLength={256}
-          autoFocus={autoFocus} value={value} onChange={(e) => onChange(e.target.value)} aria-describedby={`${id}-hint`} />
-        <button type="button" className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-zinc-400 hover:text-zinc-700" onClick={() => setShow((v) => !v)}
-          aria-label={show ? 'Hide password' : 'Show password'}>{show ? <EyeOff size={15} /> : <Eye size={15} />}</button>
-      </div>
+      <PasswordInput id={id} autoComplete="new-password" required minLength={MIN} maxLength={256}
+        autoFocus={autoFocus} value={value} onChange={(e) => onChange(e.target.value)} aria-describedby={`${id}-hint`} />
       <p id={`${id}-hint`} className={`mt-1 flex items-center gap-1 text-xs ${ok ? 'text-emerald-700' : 'text-zinc-500'}`}>
         {ok && <CheckCircle2 size={12} />}At least {MIN} characters{value && !ok ? ` · ${MIN - value.length} more` : ''}. A short sentence works well.
       </p>
@@ -80,7 +76,8 @@ export function InvitePage() {
 }
 
 export function ForgotPage() {
-  const [email, setEmail] = useState('')
+  // Keeps what was typed on the sign-in page.
+  const [email, setEmail] = useState<string>(useLocation().state?.email ?? '')
   const send = useMutation({ mutationFn: () => post('/api/auth/forgot', { email }) })
   if (send.isSuccess) {
     return (

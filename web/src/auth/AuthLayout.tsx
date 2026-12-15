@@ -23,5 +23,5 @@ export function AuthLayout({ title, subtitle, children }: { title: string; subti
 export function FormError({ error }: { error: unknown }) {
   if (!error) return null
   const msg = error instanceof Error ? error.message : 'Something went wrong.'
-  return <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{msg}</p>
+  return <p role="alert" className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{msg}</p>
 }

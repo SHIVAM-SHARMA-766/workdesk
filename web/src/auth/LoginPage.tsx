@@ -1,5 +1,7 @@
 import { useMutation } from '@tanstack/react-query'
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
+import { Link } from 'react-router-dom'
+import { PasswordInput } from '../components/PasswordInput'
 import { post } from '../lib/api'
 import { AuthLayout, FormError } from './AuthLayout'
 import { useRefreshMe } from './useMe'
@@ -7,10 +9,13 @@ import { useRefreshMe } from './useMe'
 export function LoginPage() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const pw = useRef<HTMLInputElement>(null)
   const refresh = useRefreshMe()
   const m = useMutation({
     mutationFn: () => post<{ state: string }>('/api/auth/login', { email, password }),
     onSuccess: () => refresh(),
+    // Most often the password was mistyped: ready to type it again.
+    onError: () => pw.current?.select(),
   })
   const submit = (e: FormEvent) => {
     e.preventDefault()
@@ -25,15 +30,14 @@ export function LoginPage() {
             value={email} onChange={(e) => setEmail(e.target.value)} />
         </div>
         <div>
-          <div className="flex items-baseline justify-between">
-            <label className="label" htmlFor="password">Password</label>
-            <a href="/forgot" className="text-xs text-brand-600 hover:underline">Forgot password?</a>
-          </div>
-          <input id="password" className="input" type="password" autoComplete="current-password" required
+          <label className="label" htmlFor="password">Password</label>
+          <PasswordInput id="password" ref={pw} autoComplete="current-password" required
             value={password} onChange={(e) => setPassword(e.target.value)} />
         </div>
         <FormError error={m.error} />
-        <button className="btn-primary w-full" disabled={m.isPending}>{m.isPending ? 'Signing in…' : 'Continue'}</button>
+        <button className="btn-primary w-full" disabled={m.isPending}>{m.isPending ? 'Signing in…' : 'Sign in'}</button>
+        {/* After the button, so Tab goes from the email to the password. */}
+        <Link to="/forgot" state={{ email }} className="block text-center text-sm text-brand-600 hover:underline">Forgot password?</Link>
       </form>
     </AuthLayout>
   )
