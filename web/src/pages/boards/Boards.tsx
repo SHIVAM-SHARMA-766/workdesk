@@ -159,7 +159,7 @@ export function ProjectPage() {
         <Link to="/boards" className="text-sm text-zinc-500 hover:underline">Boards</Link>
         <span className="text-zinc-300">/</span>
         {p && <span className="rounded px-1.5 py-0.5 font-mono text-xs font-semibold text-white" style={{ background: p.color }}>{p.key}</span>}
-        <h1 className="min-w-0 flex-1 truncate font-semibold md:flex-none">{p?.name ?? '…'}</h1>
+        <h1 className="min-w-0 flex-1 truncate text-lg font-semibold tracking-tight md:flex-none">{p?.name ?? '…'}</h1>
         {/* Two rows at every width: title and actions, then views and filters */}
         <div className="ml-auto flex shrink-0 items-center gap-2">
           <Link className="btn-ghost py-1" to={`/boards/${projectId}/settings`} aria-label="Board settings" title="Board settings"><Settings2 size={14} /><span className="hidden sm:inline">Settings</span></Link>

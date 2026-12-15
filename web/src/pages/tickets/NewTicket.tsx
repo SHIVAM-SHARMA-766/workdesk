@@ -1,9 +1,8 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { ArrowLeft, CheckCircle2, Paperclip, Send, X } from 'lucide-react'
+import { CheckCircle2, Paperclip, Send, X } from 'lucide-react'
 import { useDeferredValue, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { FormError } from '../../auth/AuthLayout'
-import { ConfirmButton } from '../../components/ConfirmButton'
+import { EditorHeader, SaveBar } from '../../components/EditorPage'
 import { useAccess } from '../../lib/access'
 import { ApiError, get, post, upload } from '../../lib/api'
 import { bytes } from '../../lib/format'
@@ -164,21 +163,12 @@ export function NewTicket() {
   )
 
   return (
-    <form ref={formRef} onSubmit={submit} onKeyDown={onKeyDown} className="flex h-full min-h-0 flex-col">
-      <div className="flex items-center gap-2 border-b border-zinc-200 bg-white px-3 py-2.5 md:px-5">
-        <Link to="/tickets" className="btn-ghost -ml-1 p-1.5" aria-label="Back to tickets"><ArrowLeft size={18} /></Link>
-        <h1 className="text-lg font-semibold tracking-tight">New ticket</h1>
-        <span className="hidden text-sm text-zinc-500 sm:inline">· sends an email and opens a ticket for the conversation</span>
-        <div className="ml-auto flex items-center gap-2">
-          {keep && note && <span className="hidden text-xs text-zinc-500 sm:inline" role="status">{note}</span>}
-          {keep
-            ? <ConfirmButton className="btn-ghost" disabled={send.isPending} confirmLabel="Discard draft?" onConfirm={() => { dropDraft(); nav('/tickets') }}>Discard</ConfirmButton>
-            : <Link to="/tickets" className="btn-ghost">Cancel</Link>}
-          <button className={confirmed ? 'btn-danger' : 'btn-primary'} disabled={send.isPending || addFiles.isPending || enabled.length === 0} title="Ctrl+Enter"><Send size={14} />{send.isPending ? 'Sending…' : confirmed ? 'Send anyway' : 'Send'}</button>
-        </div>
-      </div>
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row">
-        <div className="min-w-0 flex-1 space-y-2 p-4 md:p-6">
+    <div className="h-full overflow-y-auto">
+      <div className="mx-auto max-w-6xl px-4 pt-4 md:px-8 md:pt-6">
+        <EditorHeader crumbs={[{ label: 'Tickets', to: '/tickets' }]} current="New ticket" icon={<Send size={20} />} title="New ticket"
+          subtitle="Sends an email and opens a ticket for the conversation." />
+        <form ref={formRef} id="new-ticket-form" onSubmit={submit} onKeyDown={onKeyDown} className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_19rem]">
+        <div className="min-w-0 space-y-2">
           {mbs.isSuccess && enabled.length === 0 && <p className="text-sm text-red-600">Connect a mailbox in Settings first.</p>}
           <div className="card space-y-2 p-4">
             <Row label="From">
@@ -219,10 +209,9 @@ export function NewTicket() {
               </button>
               <span className="text-xs text-zinc-500">The mailbox signature is added automatically. Their reply lands in this ticket.<span className="hidden lg:inline"> <kbd className="kbd">Ctrl</kbd> <kbd className="kbd">Enter</kbd> sends.</span></span>
             </div>
-            <FormError error={(bouncedError ? null : send.error) || addFiles.error} />
           </div>
         </div>
-        <aside className="w-full shrink-0 border-t border-zinc-200 bg-white p-4 text-sm lg:w-80 lg:border-l lg:border-t-0" aria-label="Ticket properties">
+        <aside className="card p-4 text-sm" aria-label="Ticket properties">
           <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-zinc-500">Properties</h2>
           <div className="space-y-4">
             <div>
@@ -281,8 +270,13 @@ export function NewTicket() {
             <p className="text-xs text-zinc-500">The ticket starts as “Waiting on them” and reopens when they reply.</p>
           </div>
         </aside>
+        </form>
+        <SaveBar form="new-ticket-form" label={<><Send size={14} />{confirmed ? 'Send anyway' : 'Send'}</>} pending={send.isPending} pendingLabel="Sending…"
+          disabled={addFiles.isPending || enabled.length === 0} saveClass={confirmed ? 'btn-danger' : 'btn-primary'} saveTitle="Ctrl+Enter"
+          note={keep ? note : ''} onDiscard={keep && !send.isPending ? () => { dropDraft(); nav('/tickets') } : undefined} cancelTo="/tickets"
+          error={(bouncedError ? null : send.error) || addFiles.error} />
       </div>
-    </form>
+    </div>
   )
 }
 

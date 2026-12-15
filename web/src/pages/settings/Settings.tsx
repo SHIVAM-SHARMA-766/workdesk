@@ -1,6 +1,7 @@
 import { AlertCircle, ArrowUpRight, Check, ChevronLeft, ChevronRight, History, Lightbulb, Search, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, NavLink, Navigate, Outlet, useLocation, useParams } from 'react-router-dom'
+import { PageTitle } from '../Page'
 import { pushRecent, recentKeys, useSettings, useStatuses, type SettingItem, type Status } from './registry'
 
 // Settings is a hub of cards grouped by area (like Freshdesk's admin); each
@@ -126,8 +127,7 @@ export function SettingsHome() {
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-5 md:px-8 md:py-8">
-      <h1 className="text-xl font-semibold tracking-tight md:text-2xl">Settings</h1>
-      <p className="mt-1 text-sm text-zinc-500">Everything that shapes how workdesk works for your team.</p>
+      <PageTitle title="Settings" about="Everything that shapes how workdesk works for your team." className="" />
       {personal.length > 0 && (
         <p className="mt-2 flex flex-wrap items-center gap-x-1 text-sm text-zinc-500" data-testid="account-links">
           Your own:

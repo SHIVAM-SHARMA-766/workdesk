@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { BookOpen, Building2, CheckCircle2, KanbanSquare, Mail, PenTool, Search, Settings, UserRound } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { PageTitle } from '../pages/Page'
 import { get } from '../lib/api'
 import { ago, fullTime } from '../lib/format'
 import { StatusPill } from '../pages/tickets/shared'
@@ -99,7 +100,7 @@ export function SearchPage() {
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-5 md:px-8 md:py-8">
-      <h1 className="mb-3 text-lg font-semibold tracking-tight">Search</h1>
+      <PageTitle title="Search" className="mb-4" />
       <div className="relative">
         <Search size={18} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400" />
         <input ref={input} type="search" className="input h-12 pl-11 text-base" placeholder="Search tickets, tasks, pages, contacts…" aria-label="Search"

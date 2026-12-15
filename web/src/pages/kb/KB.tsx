@@ -1,7 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, BookOpen, CalendarDays, ChevronDown, ChevronRight, FilePlus2, FolderPlus, ListTree, Pencil, Scissors, Search, Trash2 } from 'lucide-react'
+import { BookOpen, CalendarDays, ChevronDown, ChevronRight, FilePlus2, FolderPlus, ListTree, Pencil, Scissors, Search, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link, Outlet, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Crumbs } from '../../components/EditorPage'
+import { PageTitle } from '../Page'
 import { FormError } from '../../auth/AuthLayout'
 import { del, get, patch, post } from '../../lib/api'
 import { ago } from '../../lib/format'
@@ -162,14 +164,9 @@ export function KBHome() {
   const total = o?.categories.reduce((n, c) => n + c.pages, 0) ?? 0
 
   return (
-    <div className="mx-auto w-full max-w-5xl px-4 py-6 md:px-8 md:py-8">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="text-xl font-semibold tracking-tight md:text-2xl">Knowledge base</h1>
-          <p className="mt-1 max-w-xl text-sm text-zinc-500">Answers your team writes once and reuses. Published articles are offered in the reply editor's Insert menu.</p>
-        </div>
-        <Link className="btn-primary hidden md:inline-flex" to="/kb/new"><FilePlus2 size={15} />New article</Link>
-      </div>
+    <div className="mx-auto w-full max-w-5xl px-4 py-5 md:px-8 md:py-8">
+      <PageTitle title="Knowledge base" about="Answers your team writes once and reuses. Published articles are offered in the reply editor's Insert menu." className=""
+        actions={<Link className="btn-primary hidden md:inline-flex" to="/kb/new"><FilePlus2 size={15} />New article</Link>} />
 
       <div className="relative mt-5">
         <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
@@ -257,12 +254,12 @@ export function CategoryPage() {
   }, [tree.data])
   if (overview.data && !c) return <p className="p-8 text-sm text-zinc-500">This category doesn't exist or you can't open it. <Link className="text-brand-700 hover:underline" to="/kb">Back to the knowledge base</Link></p>
   return (
-    <div className="mx-auto w-full max-w-3xl px-4 py-6 md:px-8 md:py-8">
-      <Link to="/kb" className="inline-flex items-center gap-1 text-sm text-zinc-500 hover:text-zinc-800"><ArrowLeft size={14} />Knowledge base</Link>
+    <div className="mx-auto w-full max-w-3xl px-4 py-5 md:px-8 md:py-8">
+      <Crumbs crumbs={[{ label: 'Knowledge base', to: '/kb' }]} current={c?.name} />
       {c && (editing ? <div className="mt-3"><CategoryForm category={c} onDone={() => setEditing(false)} /></div> : (
         <div className="mt-2 flex flex-wrap items-start gap-3">
           <div className="min-w-0 flex-1">
-            <h1 className="flex items-center gap-2 text-xl font-semibold tracking-tight"><span className="h-3 w-3 shrink-0 rounded-full" style={{ background: c.color }} /><span className="truncate">{c.name}</span></h1>
+            <h1 className="flex items-center gap-2 text-xl font-semibold tracking-tight md:text-2xl"><span className="h-3 w-3 shrink-0 rounded-full" style={{ background: c.color }} /><span className="truncate">{c.name}</span></h1>
             {c.description && <p className="mt-1 text-sm text-zinc-500">{c.description}</p>}
             <p className="mt-1 text-xs text-zinc-400">{c.published} published{c.drafts > 0 && `, ${c.drafts} draft${c.drafts === 1 ? '' : 's'}`}</p>
           </div>

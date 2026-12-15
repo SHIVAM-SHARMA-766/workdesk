@@ -1,10 +1,10 @@
 import { Meta } from '../../components/Meta'
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Merge, Plus, Search, X } from 'lucide-react'
+import { Merge, Plus, Search, X } from 'lucide-react'
 import { useDeferredValue, useEffect, useMemo, useState } from 'react'
-import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import { FormError } from '../../auth/AuthLayout'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { ConfirmButton } from '../../components/ConfirmButton'
+import { EditorHeader, SaveBar } from '../../components/EditorPage'
 import { get, post } from '../../lib/api'
 import { ago, fullTime } from '../../lib/format'
 import type { Ticket, TicketDetail } from '../../lib/types'
@@ -21,6 +21,7 @@ export function MergeTickets() {
   const nav = useNavigate()
   const qc = useQueryClient()
   const back = (useLocation().state as { back?: string } | null)?.back ?? '/tickets'
+  const from = /^\/tickets\/(\d+)/.exec(back)?.[1]
   const [params, setParams] = useSearchParams()
   const ids = useMemo(() => [...new Set((params.get('ids') ?? '').split(',').map(Number).filter((n) => n > 0))].slice(0, MAX), [params])
   const setIds = (next: number[]) => setParams({ ids: next.join(',') }, { replace: true, state: { back } })
@@ -69,12 +70,11 @@ export function MergeTickets() {
 
   return (
     <div className="h-full overflow-y-auto bg-zinc-50">
-      <div className="mx-auto max-w-3xl px-4 py-6 md:py-8">
-        <Link to={back} className="mb-4 inline-flex items-center gap-1 text-sm text-zinc-500 hover:text-brand-600"><ArrowLeft size={14} />Back</Link>
-        <h1 className="flex items-center gap-2 text-xl font-semibold"><Merge size={20} className="text-brand-600" />Merge tickets</h1>
-        <p className="mt-1 text-sm text-zinc-600">Pick the ticket that stays. The others’ conversations, time logs, links and tags move into it, and they close with a pointer to it. A merge cannot be undone.</p>
+      <div className="mx-auto max-w-4xl px-4 pt-4 md:px-8 md:pt-6">
+        <EditorHeader crumbs={[{ label: 'Tickets', to: '/tickets' }, ...(from ? [{ label: `#${from}`, to: back }] : [])]} current="Merge tickets" icon={<Merge size={22} />} title="Merge tickets"
+          subtitle="Pick the ticket that stays. The others’ conversations, time logs, links and tags move into it, and they close with a pointer to it. A merge cannot be undone." />
 
-        <section className="card mt-6 p-0" aria-label="Tickets to merge">
+        <section className="card p-0" aria-label="Tickets to merge">
           <header className="flex items-center justify-between border-b border-zinc-200 px-4 py-2.5">
             <h2 className="text-sm font-semibold">Tickets <span className="font-normal text-zinc-500">({mergeable.length})</span></h2>
             <span className="hidden text-xs text-zinc-500 sm:inline">The primary keeps its number, requester and properties</span>
@@ -169,16 +169,12 @@ export function MergeTickets() {
         )}
 
         {failed.length > 0 && <p className="mt-3 text-sm text-amber-700">#{failed.join(', #')} could not be loaded and will be left out.</p>}
-        {merge.error && <div className="mt-3"><FormError error={merge.error} /></div>}
-
-        <div className="mt-5 flex items-center gap-2">
+        <SaveBar label="Merge" cancelTo={back} error={merge.error} note={mergeable.length < 2 && !loading ? 'Add at least one more ticket.' : ''} action={(
           <ConfirmButton className="btn-primary" disabled={!primary || others.length === 0 || loading || merge.isPending} onConfirm={() => merge.mutate()}
             confirmLabel={`Merge for good? Click again`}>
             <Merge size={14} />{merge.isPending ? 'Merging…' : primary && others.length > 0 ? `Merge ${others.length + 1} tickets into #${primary.id}` : 'Merge'}
           </ConfirmButton>
-          <Link to={back} className="btn-ghost border border-zinc-200">Cancel</Link>
-          {mergeable.length < 2 && !loading && <span className="text-xs text-zinc-500">Add at least one more ticket.</span>}
-        </div>
+        )} />
       </div>
     </div>
   )

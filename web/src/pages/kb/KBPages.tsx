@@ -1,7 +1,7 @@
 // Knowledge base sub-pages: new article, history, share link and move. Each is
 // a page inside the knowledge layout (no popups), with a way back to the article.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Copy, FilePlus, FolderInput, History, Link2 } from 'lucide-react'
+import { Copy, FilePlus, FolderInput, History, Link2 } from 'lucide-react'
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { FormError } from '../../auth/AuthLayout'
@@ -11,11 +11,10 @@ import { del, get, patch, post } from '../../lib/api'
 import { ago, fmtDate, fullTime } from '../../lib/format'
 import type { KBPage, KBPageDetail, KBSpace, KBTemplate, KBTreeNode, KBVersion, ShareLink } from '../../lib/types'
 
-function SubPage({ back, backLabel, title, children, wide }: { back: string; backLabel: string; title: ReactNode; children: ReactNode; wide?: boolean }) {
+function SubPage({ back, backLabel, icon, title, children, wide }: { back: string; backLabel: string; icon: ReactNode; title: string; children: ReactNode; wide?: boolean }) {
   return (
     <div className={`mx-auto w-full px-4 py-5 md:px-8 md:py-8 ${wide ? 'max-w-5xl' : 'max-w-2xl'}`}>
-      <Link to={back} className="inline-flex max-w-full items-center gap-1 truncate text-sm text-zinc-500 hover:text-zinc-800"><ArrowLeft size={14} className="shrink-0" /><span className="truncate">{backLabel}</span></Link>
-      <h1 className="mt-2 mb-5 flex items-center gap-2 text-xl font-semibold tracking-tight">{title}</h1>
+      <EditorHeader crumbs={[{ label: 'Knowledge base', to: '/kb' }, { label: backLabel, to: back }]} current={title} icon={icon} title={title} />
       {children}
     </div>
   )
@@ -126,7 +125,7 @@ export function HistoryPage() {
   })
   const latest = versions.data?.items[0]?.id
   return (
-    <SubPage back={`/kb/${pageId}`} backLabel={detail.data?.page.title ?? 'Back'} title={<><History size={18} />History</>} wide>
+    <SubPage back={`/kb/${pageId}`} backLabel={detail.data?.page.title ?? 'Back'} icon={<History size={22} />} title="History" wide>
       <div className="flex flex-col gap-4 md:flex-row">
         <ul className="flex shrink-0 gap-1 overflow-x-auto text-sm md:w-56 md:flex-col md:gap-0.5 md:border-r md:border-zinc-200 md:pr-3">
           {versions.data?.items.map((v) => (
@@ -170,7 +169,7 @@ export function SharePage() {
   const revoke = useMutation({ mutationFn: (id: number) => del(`/api/kb/shares/${id}`), onSuccess: () => qc.invalidateQueries({ queryKey: ['kb-shares', pageId] }) })
   const now = Date.now()
   return (
-    <SubPage back={`/kb/${pageId}`} backLabel={detail.data?.page.title ?? 'Back'} title={<><Link2 size={18} />Share link</>}>
+    <SubPage back={`/kb/${pageId}`} backLabel={detail.data?.page.title ?? 'Back'} icon={<Link2 size={22} />} title="Share link">
       <p className="text-sm text-zinc-500">Anyone with the link can read this page, but not edit it or see other pages. Links to your other pages show as plain text.</p>
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <select className="input w-auto" value={days} onChange={(e) => setDays(Number(e.target.value))} aria-label="Expiry">

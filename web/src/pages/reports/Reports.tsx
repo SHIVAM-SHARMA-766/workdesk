@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
-import { BarChart3, Download, Filter, Loader2, X } from 'lucide-react'
+import { Download, Filter, Loader2, X } from 'lucide-react'
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { PageTitle } from '../Page'
 import { get } from '../../lib/api'
 import { useFields } from '../../lib/fields'
 import { personName, useTeam, useTeams } from '../../lib/team'
@@ -126,14 +127,13 @@ export function Reports() {
 
   return (
     <ReportCtx.Provider value={ctx}>
-      <div className="mx-auto max-w-7xl px-4 py-5 md:px-8 md:py-7">
-        <div className="mb-4 flex flex-wrap items-center gap-3">
-          <h1 className="flex flex-1 items-center gap-2 text-xl font-semibold tracking-tight"><BarChart3 size={20} className="text-brand-600" />Reports</h1>
+      <div className="mx-auto max-w-7xl px-4 py-5 md:px-8 md:py-8">
+        <PageTitle title="Reports" actions={<div className="flex items-center gap-3">
           {q.isFetching && <span className="inline-flex items-center gap-1.5 text-xs text-zinc-500" role="status"><Loader2 size={13} className="animate-spin" />Updating…</span>}
           <a className="btn-ghost border border-zinc-200 py-1.5" href={`/api/tickets/export?${exportQs}`} download title="Every ticket created in this period that matches the filters">
             <Download size={15} />Export tickets
           </a>
-        </div>
+        </div>} />
 
         <div className="card mb-4 p-3">
           <div className="flex flex-wrap items-end gap-3">
