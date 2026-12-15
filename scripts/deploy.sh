@@ -13,7 +13,8 @@ BIN=${1:?usage: deploy.sh <binary> <version>}
 VERSION=${2:?usage: deploy.sh <binary> <version>}
 HOST=${WORKDESK_HOST:-ubuntu@129.146.47.130}
 KEY=${WORKDESK_SSH_KEY:-$HOME/.ssh/oci-ampere}
-SSH=(ssh -i "$KEY" -o BatchMode=yes -o ConnectTimeout=10 "$HOST")
+# A dead link ends the deploy after a minute instead of hanging it.
+SSH=(ssh -i "$KEY" -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 "$HOST")
 
 [ -f "$BIN" ] || { echo "no binary at $BIN (run make release)"; exit 1; }
 case "$VERSION" in *dirty*) echo "!! deploying a dirty tree ($VERSION)";; esac
@@ -33,6 +34,8 @@ done
 
 "${SSH[@]}" sudo bash -s -- "$VERSION" <<'REMOTE'
 set -euo pipefail
+# In a function, so a script cut short on the way runs nothing at all.
+main() {
 VERSION=$1
 REL=/opt/workdesk/releases/$VERSION
 PREV=""
@@ -69,6 +72,8 @@ if [ -n "$PREV" ]; then
   systemctl restart workdesk
 fi
 exit 1
+}
+main "$@"
 REMOTE
 
 echo "==> public check"
