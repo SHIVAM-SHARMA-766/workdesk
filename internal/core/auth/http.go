@@ -85,6 +85,9 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/auth/me", h.me)
 	mux.HandleFunc("POST /api/auth/logout", h.logout)
 	mux.HandleFunc("POST /api/auth/logout-all", Require(h.logoutAll))
+	mux.HandleFunc("POST /api/auth/logout-others", Require(h.signOutOthers))
+	mux.HandleFunc("GET /api/auth/devices", Require(h.devices))
+	mux.HandleFunc("DELETE /api/auth/devices/{id}", Require(h.signOutDevice))
 	mux.HandleFunc("POST /api/auth/recovery-codes", h.rateLimited(Require(h.regenRecovery)))
 }
 

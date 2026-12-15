@@ -41,7 +41,7 @@ const VERB: Record<string, string> = {
   cleared: 'cleared', moved: 'moved', commented: 'commented on', comment_edited: 'edited a comment on', comment_deleted: 'deleted a comment on',
   attached: 'attached a file to', attachment_removed: 'removed a file from', time_logged: 'logged time on', timer_started: 'started a timer on',
   login_ok: 'signed in', login_password_ok: 'passed the password step', login_failed: 'entered a wrong password', mfa_failed: 'entered a wrong two-factor code',
-  locked: 'was locked out after failed sign-ins', logout_all: 'signed out everywhere', joined: 'joined', invited: 'invited', invite_resent: 'sent the invitation again to',
+  locked: 'was locked out after failed sign-ins', logout_all: 'signed out everywhere', logout_others: 'signed out their other devices', device_signed_out: 'signed out one of their devices', joined: 'joined', invited: 'invited', invite_resent: 'sent the invitation again to',
   invite_cancelled: 'cancelled the invitation of', deactivated: 'deactivated', reactivated: 'reactivated', totp_enabled: 'turned on two-factor sign-in',
   totp_setup_failed: 'failed to set up two-factor sign-in', recovery_codes_regenerated: 'made new recovery codes', password_reset: 'reset their password',
   password_reset_requested: 'asked for a password reset', password_reset_cli: 'had their password reset from the server', availability: 'changed availability',
@@ -56,7 +56,7 @@ const VERB: Record<string, string> = {
   subtask_added: 'added a subtask to', subtask_deleted: 'deleted a subtask of', forward_replied: 'got a forward answer on',
 }
 // Actions about the person themselves read without an item.
-const SELF = new Set(['login_ok', 'login_password_ok', 'login_failed', 'mfa_failed', 'locked', 'logout_all', 'joined', 'totp_enabled', 'totp_setup_failed',
+const SELF = new Set(['login_ok', 'login_password_ok', 'login_failed', 'mfa_failed', 'locked', 'logout_all', 'logout_others', 'device_signed_out', 'joined', 'totp_enabled', 'totp_setup_failed',
   'recovery_codes_regenerated', 'password_reset', 'password_reset_requested', 'availability', 'notify_email', 'tickets_exported', 'audit_exported'])
 const RISKY = new Set(['deleted', 'deactivated', 'locked', 'login_failed', 'mfa_failed', 'totp_setup_failed', 'logout_all', 'password_reset_cli', 'tickets_exported', 'audit_exported', 'downloaded'])
 

@@ -400,7 +400,7 @@ Email is the product; other channels later.
 | AD-20 | Audit log | Done | Settings → Audit log: filter by person, area, action, dates, text or IP; item links; CSV export |
 | AD-21 | Organisation basics | Done | Company name, logo (sidebar, sign-in page), time zone for day counts, date format, sender name for workspace mail |
 | AD-21 | Login history | Done | Per agent, with IP |
-| AD-22 | Session management | Partial | Sign out everywhere; no device list |
+| AD-22 | Session management | Done | List of signed-in devices; sign out one, all others or everywhere; each is in the audit log |
 | AD-23 | SSO | Later |  |
 | AD-24 | MFA | Done | Mandatory TOTP + recovery codes |
 | AD-25 | IP restrictions | Partial | Server setting, not in the UI |

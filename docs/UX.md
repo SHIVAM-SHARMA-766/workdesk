@@ -111,7 +111,7 @@ Open (next passes, one at a time):
 - [x] Board: phone showed no tasks on the first screen (now a strip of columns with counts, opening at the first with work); desktop hid columns without a hint (columns shrink so five fit at 1440 px, and a button names the ones still out of sight); WIP "1 / 3" unexplained (tooltip, and explained in board settings)
 - [ ] Contacts calendar: unbounded day cells, "Due:" prefix repeats, no Today, US dates
 - [x] Contacts on phone: tabs overflow, "— ·" when no domain, "1 contacts"
-- [ ] Security: promises a device list it does not show; recovery-code button enabled while empty; solid red button
+- [x] Security: promises a device list it does not show; recovery-code button enabled while empty; solid red button. Now lists every signed-in browser (this one first) with Sign out on each, "Sign out all others", and new recovery codes only once 6 digits are in
 - [ ] Data export: Start export below the explainer
 - [ ] Audit log filters fill the phone screen; area badge moves with the IP
 - [ ] SLA list says "Calendar" where the editor says "Business" (24×7)

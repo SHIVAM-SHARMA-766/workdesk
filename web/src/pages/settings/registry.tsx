@@ -204,7 +204,7 @@ export const GROUPS: SettingGroup[] = [
         element: () => <ProfileSection />,
       },
       {
-        key: 'security', help: { title: 'Staying safe', points: [<>Keep recovery codes somewhere offline; each works once.</>, <>Make new codes if fewer than three are left.</>, <>“Sign out everywhere” ends every session, including this one.</>] }, title: 'Security', icon: ShieldCheck, keywords: '2fa totp recovery codes sessions sign out password',
+        key: 'security', help: { title: 'Staying safe', points: [<>Keep recovery codes somewhere offline; each works once.</>, <>Make new codes if fewer than three are left.</>, <>Sign out any device you don’t recognise, then ask an admin to reset your password.</>] }, title: 'Security', icon: ShieldCheck, keywords: '2fa totp recovery codes sessions devices sign out password',
         desc: 'Two-factor, recovery codes and signed-in devices',
         element: () => <SecuritySection />,
       },
