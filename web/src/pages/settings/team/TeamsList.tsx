@@ -12,7 +12,7 @@ export function useCoverText() {
   const groups = useGroups()
   return (t: Team) => {
     const parts: string[] = []
-    if (t.project_ids.length) parts.push(`Projects: ${t.project_ids.map((id) => projects.data?.items.find((p) => p.project_id === id)?.name ?? '…').join(', ')}`)
+    if (t.project_ids.length) parts.push(`Clients: ${t.project_ids.map((id) => projects.data?.items.find((p) => p.project_id === id)?.name ?? '…').join(', ')}`)
     if (t.group_ids.length) parts.push(`Groups: ${t.group_ids.map((id) => groups.data?.items.find((g) => g.id === id)?.name ?? '…').join(', ')}`)
     return parts.join(' · ') || 'Covers nothing yet: it gets no new-ticket alerts'
   }

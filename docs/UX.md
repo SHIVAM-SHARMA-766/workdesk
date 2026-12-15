@@ -91,7 +91,7 @@ Open (next passes, one at a time):
 - [x] Settings pages change width (max-w-6xl vs 4xl) and lay out lists/actions differently (one width on every settings page)
 - [ ] Settings explanations repeated 2–3 times (Teams, customer notifications, calendar feed, tags, templates); two "New team" buttons
 - [ ] Empty states uneven (plain grey text vs the Teams/Scenarios pattern)
-- [ ] "Project" means board and ticket project; tasks called issues/cards/tasks
+- [ ] "Project" means board and ticket project (ticket side now says client everywhere in Settings); tasks called issues/cards/tasks
 - [x] Settings nav: "Shortcuts" group holds Scenarios; "Board settings ↗" leaves Settings; breadcrumb names the group, not the page (P12 areas; board settings are a page per board)
 - [x] Desktop vs phone labels (My Day/Today, Knowledge/Notes, Contacts/People); phone header says "workdesk", desktop the org
 - [ ] Page headers follow different patterns (new ticket, merge, reports, home)
@@ -106,7 +106,7 @@ Open (next passes, one at a time):
 - [x] New ticket: Cc/Bcc always open, missing agent/tags, keyboard hint on phone (also: draft kept, plain Enter no longer sends, bounce warning with "Send anyway")
 - [x] Mailbox rows on phone: tiny checkboxes, trash beside AI, " · project" wraps
 - [x] Rules list on phone: tabs wrapped, five icon buttons squeezed the title. Now one trigger list, text at the card's full width, and a More button that opens labelled actions inside the card (by the card's width, so tablets too)
-- [ ] Projects & groups: faint tiny icons, crowded project header
+- [x] Clients & groups: faint tiny icons, crowded header. Now a plain list (key, name, open tickets, mailbox; a row per group) with a page each for a client and a group. Archived clients are listed and can be restored; a group's auto-resolve days can be set; “project” says “client” here, in teams, agents, reports and errors
 - [x] Board: a card opened a whole new page. Now the task opens beside the board (`?task=WD-12`) in two panels, Details (title, the linked ticket with status, group and SLA, properties, description, subtasks, files) and Activity (comments, history, ticket emails). The board stays usable; next/previous, Esc and Back, Activity folds away, unfinished comments are kept. One panel with a switch when there is less room, over the board on phones. `/tasks/WD-12` stays as the full page
 - [x] Board: phone showed no tasks on the first screen (now a strip of columns with counts, opening at the first with work); desktop hid columns without a hint (columns shrink so five fit at 1440 px, and a button names the ones still out of sight); WIP "1 / 3" unexplained (tooltip, and explained in board settings)
 - [ ] Contacts calendar: unbounded day cells, "Due:" prefix repeats, no Today, US dates

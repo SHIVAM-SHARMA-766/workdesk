@@ -94,7 +94,7 @@ func (in *GroupInput) check() error {
 
 func groupErr(err error) error {
 	if err != nil && strings.Contains(err.Error(), "ticket_groups_name_key") {
-		return httpx.NewError(http.StatusConflict, "conflict", "This project already has a group with that name.")
+		return httpx.NewError(http.StatusConflict, "conflict", "This client already has a group with that name.")
 	}
 	return err
 }
@@ -114,11 +114,11 @@ func (s *Service) CreateGroup(ctx context.Context, in GroupInput) (Group, error)
 		desc = *in.Description
 	}
 	var id int64
-	err := s.DB.QueryRow(ctx, `INSERT INTO ticket_groups (project_id, name, color, description, position)
-		SELECT p.id, $2, $3, $4, coalesce((SELECT max(position) + 1 FROM ticket_groups WHERE project_id = p.id), 0)
-		FROM ticket_projects p WHERE p.id = $1 RETURNING id`, in.ProjectID, *in.Name, color, desc).Scan(&id)
+	err := s.DB.QueryRow(ctx, `INSERT INTO ticket_groups (project_id, name, color, description, position, auto_resolve_days)
+		SELECT p.id, $2, $3, $4, coalesce((SELECT max(position) + 1 FROM ticket_groups WHERE project_id = p.id), 0), CASE WHEN $5::int > 0 THEN $5 END
+		FROM ticket_projects p WHERE p.id = $1 RETURNING id`, in.ProjectID, *in.Name, color, desc, in.AutoResolve).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return Group{}, badRequest("That project does not exist.")
+		return Group{}, badRequest("That client does not exist.")
 	}
 	if err != nil {
 		return Group{}, groupErr(err)
@@ -187,11 +187,16 @@ type ProjectCount struct {
 }
 
 func (s *Service) ProjectCounts(ctx context.Context) ([]ProjectCount, error) {
+	return s.projectCounts(ctx, false)
+}
+
+// projectCounts lists the live clients, or the archived ones.
+func (s *Service) projectCounts(ctx context.Context, archived bool) ([]ProjectCount, error) {
 	rows, err := s.DB.Query(ctx, `SELECT p.id, p.key, p.name, p.color,
 		(SELECT count(*) FROM tickets t WHERE t.project_id = p.id AND t.status IN ('new','open'))::int,
 		(SELECT count(*) FROM tickets t WHERE t.project_id = p.id AND t.group_id IS NULL AND t.status IN ('new','open'))::int,
 		(SELECT count(*) FROM mailboxes m WHERE m.project_id = p.id)::int
-		FROM ticket_projects p WHERE NOT p.archived AND ($1::bigint[] IS NULL OR p.id = ANY($1)) ORDER BY lower(p.name)`, scopeArg(ctx))
+		FROM ticket_projects p WHERE p.archived = $2 AND ($1::bigint[] IS NULL OR p.id = ANY($1)) ORDER BY lower(p.name)`, scopeArg(ctx), archived)
 	if err != nil {
 		return nil, err
 	}
@@ -327,7 +332,7 @@ func (h *Handler) deleteGroup(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) projectCounts(w http.ResponseWriter, r *http.Request) {
-	c, err := h.Svc.ProjectCounts(r.Context())
+	c, err := h.Svc.projectCounts(r.Context(), r.URL.Query().Get("archived") == "1")
 	if err != nil {
 		fail(w, r, err)
 		return
@@ -368,7 +373,7 @@ func (in *ProjectInput) check() error {
 	if in.Name != nil {
 		n := strings.TrimSpace(*in.Name)
 		if n == "" || len([]rune(n)) > 100 {
-			return badRequest("Project name must be 1–100 characters.")
+			return badRequest("Client name must be 1–100 characters.")
 		}
 		in.Name = &n
 	}
@@ -390,14 +395,14 @@ func (in *ProjectInput) check() error {
 
 func projectErr(err error) error {
 	if err != nil && strings.Contains(err.Error(), "ticket_projects_key_key") {
-		return httpx.NewError(http.StatusConflict, "conflict", "That key is already used by another project.")
+		return httpx.NewError(http.StatusConflict, "conflict", "That key is already used by another client.")
 	}
 	return err
 }
 
 func (s *Service) CreateProject(ctx context.Context, in ProjectInput) (int64, error) {
 	if in.Name == nil {
-		return 0, badRequest("Project name is required.")
+		return 0, badRequest("Client name is required.")
 	}
 	if err := in.check(); err != nil {
 		return 0, err
@@ -454,10 +459,10 @@ func (s *Service) DeleteProject(ctx context.Context, id int64) error {
 		return err
 	}
 	if mailboxes > 0 {
-		return badRequest("A mailbox still uses this project. Point it at another project first.")
+		return badRequest("A mailbox still feeds this client. Point it at another client first.")
 	}
 	if tickets > 0 {
-		return badRequest(fmt.Sprintf("This project has %d tickets. Move them, or archive the project instead.", tickets))
+		return badRequest(fmt.Sprintf("This client has %d tickets. Move them, or archive the client instead.", tickets))
 	}
 	var name string
 	if err := s.DB.QueryRow(ctx, `DELETE FROM ticket_projects WHERE id=$1 RETURNING name`, id).Scan(&name); err != nil {

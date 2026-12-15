@@ -382,7 +382,7 @@ Email is the product; other channels later.
 | AD-02 | Agent management | Done | Invite, edit, deactivate, history |
 | AD-03 | Roles | Partial | Owner/Admin/Agent/Viewer; no custom roles |
 | AD-04 | RBAC | Done | One server-side gate |
-| AD-05 | Group management | Done | Projects & groups |
+| AD-05 | Group management | Done | Settings → Clients & groups: a page per client and per group (description, colour, auto-resolve after N quiet days); archive and restore clients |
 | AD-06 | Field permissions | Later |  |
 | AD-07 | Ticket visibility | Done | Per-agent project scopes |
 | AD-08 | Customer permissions | Later |  |

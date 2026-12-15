@@ -32,7 +32,7 @@ function Access({ a }: { a: Agent }) {
     <span className="flex flex-wrap gap-1">
       {MODULES.filter((m) => a.modules.includes(m.key)).map((m) => {
         const ids = a.scopes?.[m.key as 'tickets' | 'boards' | 'kb']
-        const unit = m.key === 'tickets' ? 'project' : m.key === 'boards' ? 'board' : 'space'
+        const unit = m.key === 'tickets' ? 'client' : m.key === 'boards' ? 'board' : 'space'
         return (
           <span key={m.key} className="rounded bg-zinc-100 px-1.5 py-0.5 text-[11px] text-zinc-700" title={ids ? `Limited to ${ids.length} ${unit}${ids.length === 1 ? '' : 's'}` : undefined}>
             {m.label}{ids && <span className="text-zinc-500"> · {ids.length} {unit}{ids.length === 1 ? '' : 's'}</span>}

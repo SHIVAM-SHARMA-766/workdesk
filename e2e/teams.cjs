@@ -32,7 +32,7 @@ run('teams', async ({ browser, errs, step }) => {
     await page.fill('input[aria-label="Find a person"]', 'Tara')
     await page.check('input[aria-label="Member: Tara Teammate"]')
     await page.check('input[aria-label="Lead: Tara Teammate"]')
-    await page.check(`input[aria-label="Project: ${project.name}"]`)
+    await page.check(`input[aria-label="Client: ${project.name}"]`)
     await page.screenshot({ path: path.join(STATE, 'teams-editor.png') })
     await page.click('button:has-text("Create team")')
     await page.waitForURL(/\/settings\/teams\/\d+$/)

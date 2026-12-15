@@ -1,7 +1,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Check, Search, Trash2, UsersRound } from 'lucide-react'
+import { Search, Trash2, UsersRound } from 'lucide-react'
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { ColorPicker } from '../../../components/ColorPicker'
 import { EditorHeader, SaveBar } from '../../../components/EditorPage'
 import { del, patch, post } from '../../../lib/api'
 import { personName, useTeam, useTeams } from '../../../lib/team'
@@ -84,14 +85,7 @@ export function TeamEditor() {
           </div>
           <div>
             <p className="label">Colour</p>
-            <div className="flex gap-2" role="radiogroup" aria-label="Colour">
-              {COLORS.map((c) => (
-                <button key={c} type="button" role="radio" aria-checked={d.color === c} aria-label={c} onClick={() => set({ color: c })}
-                  className={`flex h-7 w-7 items-center justify-center rounded-full ${d.color === c ? 'ring-2 ring-zinc-900 ring-offset-2' : ''}`} style={{ background: c }}>
-                  {d.color === c && <Check size={13} className="text-white" />}
-                </button>
-              ))}
-            </div>
+            <ColorPicker colors={COLORS} value={d.color} onChange={(color) => set({ color })} />
           </div>
 
           <Section title="Members" hint={`${d.members.length} picked. Viewers cannot take tickets and are not listed.`}>
@@ -132,7 +126,7 @@ export function TeamEditor() {
                 <div className="max-h-64 space-y-0.5 overflow-y-auto rounded-lg border border-zinc-200 p-2" role="group" aria-label="Clients">
                   {(projects.data?.items ?? []).map((p) => (
                     <label key={p.project_id} className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-sm hover:bg-zinc-50">
-                      <input type="checkbox" checked={d.projects.includes(p.project_id)} onChange={() => set({ projects: toggle(d.projects, p.project_id) })} aria-label={`Project: ${p.name}`} />
+                      <input type="checkbox" checked={d.projects.includes(p.project_id)} onChange={() => set({ projects: toggle(d.projects, p.project_id) })} aria-label={`Client: ${p.name}`} />
                       <span className="h-2.5 w-2.5 rounded-sm" style={{ background: p.color }} /><span className="truncate">{p.name}</span>
                     </label>
                   ))}

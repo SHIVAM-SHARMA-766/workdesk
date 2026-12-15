@@ -39,7 +39,7 @@ export const TICKET_FIELDS: { key: TicketCondField; label: string; kind: 'set' |
   { key: 'status', label: 'Status', kind: 'set', hint: '' },
   { key: 'priority', label: 'Priority', kind: 'set', hint: '' },
   { key: 'assignee', label: 'Agent', kind: 'set', hint: '“Nobody” matches unassigned tickets' },
-  { key: 'team', label: 'Team', kind: 'set', hint: 'A team covering the ticket’s project or group' },
+  { key: 'team', label: 'Team', kind: 'set', hint: 'A team covering the ticket’s client or group' },
   { key: 'project', label: 'Project', kind: 'set', hint: '' },
   { key: 'group', label: 'Group', kind: 'set', hint: '“No group” matches ungrouped tickets' },
   { key: 'tag', label: 'Tags', kind: 'set', hint: '“is” = has any of these tags' },

@@ -31,7 +31,7 @@ const areaOf = (type: string) => AREAS.find((a) => a.types.includes(type))
 const NOUN: Record<string, string> = {
   ticket: 'ticket', user: 'person', issue: 'task', project: 'board', sprint: 'sprint', page: 'page', space: 'space', drawing: 'drawing',
   contact: 'contact', company: 'company', tag: 'tag', team: 'team', mailbox: 'mailbox', saved_view: 'view',
-  sla_policy: 'SLA policy', business_calendar: 'business hours', ticket_field: 'ticket field', ticket_project: 'ticket project',
+  sla_policy: 'SLA policy', business_calendar: 'business hours', ticket_field: 'ticket field', ticket_project: 'client',
   ticket_group: 'group', ticket_status: 'status', automation_rule: 'rule', scenario: 'scenario', reply_template: 'reply template', settings: 'settings', bounce: 'bounced address', data_export: 'data export',
 }
 

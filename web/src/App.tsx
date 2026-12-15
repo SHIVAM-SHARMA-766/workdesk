@@ -10,6 +10,8 @@ import type { Module } from './lib/types'
 import { useMe } from './auth/useMe'
 import { BoardsHome, ProjectPage } from './pages/boards/Boards'
 import { CompanyPage, ContactPage, NewContactPage } from './pages/crm/Detail'
+import { ClientEditor } from './pages/settings/clients/ClientEditor'
+import { GroupEditor } from './pages/settings/clients/GroupEditor'
 import { BoardSettingsPage } from './pages/boards/ProjectSettings'
 import { NewTask } from './pages/tasks/NewTask'
 import { TaskPage } from './pages/tasks/TaskPage'
@@ -108,6 +110,9 @@ export function App() {
           <Route path="business-hours/new" element={<AdminOnly><BusinessHoursEditor /></AdminOnly>} />
           <Route path="business-hours/:calendarId" element={<AdminOnly><BusinessHoursEditor /></AdminOnly>} />
           <Route path="teams/:teamId" element={<AdminOnly><TeamEditor /></AdminOnly>} />
+          <Route path="projects/new" element={<AdminOnly><ClientEditor /></AdminOnly>} />
+          <Route path="projects/:clientId" element={<AdminOnly><ClientEditor /></AdminOnly>} />
+          <Route path="projects/:clientId/groups/:groupId" element={<AdminOnly><GroupEditor /></AdminOnly>} />
           <Route path="templates/:templateId" element={<Need m="tickets"><TemplateEditor /></Need>} />
           <Route path="customer-notifications/:event" element={<AdminOnly><NoticeEditor /></AdminOnly>} />
           <Route path="mailboxes/new" element={<AdminOnly><MailboxEditor /></AdminOnly>} />

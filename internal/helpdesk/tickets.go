@@ -872,7 +872,7 @@ func transfer(ctx context.Context, tx pgx.Tx, id int64, projectID, groupID *int6
 				return fmt.Errorf("%w: unknown group", ErrInvalidPatch)
 			}
 			if projectID != nil && gp != *projectID {
-				return fmt.Errorf("%w: that group belongs to another project", ErrInvalidPatch)
+				return fmt.Errorf("%w: that group belongs to another client", ErrInvalidPatch)
 			}
 			if newProject == nil || *newProject != gp {
 				newProject = &gp

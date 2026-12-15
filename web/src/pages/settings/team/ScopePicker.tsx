@@ -8,7 +8,7 @@ export type ScopeModule = 'tickets' | 'boards' | 'kb'
 export interface ScopeItem { id: number; label: string; key: string; color: string; note?: string }
 
 export const SCOPE_WORDS: Record<ScopeModule, { all: string; some: string; item: string; items: string; empty: string }> = {
-  tickets: { all: 'All ticket projects', some: 'Only these projects (clients)', item: 'project', items: 'projects', empty: 'No ticket projects yet.' },
+  tickets: { all: 'All clients', some: 'Only these clients', item: 'client', items: 'clients', empty: 'No clients yet.' },
   boards: { all: 'All boards', some: 'Only these boards', item: 'board', items: 'boards', empty: 'No boards yet.' },
   kb: { all: 'All knowledge spaces', some: 'Only these spaces', item: 'space', items: 'spaces', empty: 'No spaces yet.' },
 }

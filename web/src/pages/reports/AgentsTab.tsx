@@ -82,7 +82,7 @@ export function AgentsTab({ data }: { data: AgentsReport }) {
       </Card>
 
       {data.teams.length > 0 && (
-        <Card title="Teams" hint="Tickets in the projects and groups each team covers (a ticket can count for several teams)" csvName={`teams-${fileStem}`}
+        <Card title="Teams" hint="Tickets in the clients and groups each team covers (a ticket can count for several teams)" csvName={`teams-${fileStem}`}
           table={{ head: groupHead, rows: groupCSV(data.teams) }}>
           <SortTable<GroupRow> label="Teams" rows={data.teams} cols={withLinks(groupCols('Team'), 'team')} rowKey={(g) => g.id} initial="created" />
         </Card>

@@ -513,7 +513,7 @@ func (in ComposeInput) checkProperties(ctx context.Context, s *Service, mb *Mail
 			return fmt.Errorf("%w: unknown group", ErrInvalidPatch)
 		}
 		if in.ProjectID != nil && gp != *in.ProjectID {
-			return fmt.Errorf("%w: that group belongs to another project", ErrInvalidPatch)
+			return fmt.Errorf("%w: that group belongs to another client", ErrInvalidPatch)
 		}
 		project = &gp
 	}

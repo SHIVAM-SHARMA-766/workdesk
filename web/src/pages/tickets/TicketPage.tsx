@@ -425,7 +425,7 @@ export function TicketPage() {
             <p className="label">Team</p>
             {ticketTeams.length > 0
               ? <div className="flex flex-wrap gap-1.5">{ticketTeams.map((x) => <span key={x.id} className="inline-flex items-center gap-1.5 rounded-full border border-zinc-200 px-2 py-0.5 text-xs"><span className="h-2 w-2 rounded-full" style={{ background: x.color }} />{x.name}</span>)}</div>
-              : <p className="text-xs text-zinc-500">No team covers this project or group.{me?.role === 'owner' || me?.role === 'admin' ? <> <Link to="/settings/teams" className="text-brand-600 hover:underline">Set up teams</Link></> : null}</p>}
+              : <p className="text-xs text-zinc-500">No team covers this client or group.{me?.role === 'owner' || me?.role === 'admin' ? <> <Link to="/settings/teams" className="text-brand-600 hover:underline">Set up teams</Link></> : null}</p>}
           </div>
           {customFields.length > 0 && (
             <div className="space-y-4 border-t border-zinc-100 pt-4" aria-label="Ticket fields">

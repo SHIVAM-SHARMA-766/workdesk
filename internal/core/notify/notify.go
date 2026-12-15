@@ -36,7 +36,7 @@ type Event struct {
 var Events = []Event{
 	{Key: "assigned", Label: "Assigned to me", Hint: "A ticket or task is given to you, by a person or a rule.", App: true, Email: true, Kinds: []string{"ticket_assigned", "issue_assigned"}},
 	{Key: "ticket_reply", Label: "Customer replied", Hint: "A new email on a ticket you own (or, unassigned, one your team covers).", App: true, Email: true, Kinds: []string{"ticket_reply"}},
-	{Key: "ticket_new", Label: "New ticket for my team", Hint: "A new ticket arrives in a project or group one of your teams covers.", App: true, Email: false, Kinds: []string{"ticket_new"}},
+	{Key: "ticket_new", Label: "New ticket for my team", Hint: "A new ticket arrives for a client or group one of your teams covers.", App: true, Email: false, Kinds: []string{"ticket_new"}},
 	{Key: "watching", Label: "Tickets I watch", Hint: "Replies, notes, status and owner changes on tickets you watch, and being added as a watcher.", App: true, Email: true, Kinds: []string{"ticket_watch"}},
 	{Key: "mention", Label: "Mentioned", Hint: "Someone @mentions you in a ticket note or a task comment.", App: true, Email: true, Kinds: []string{"mention"}},
 	{Key: "automation", Label: "Automation alerts", Hint: "An automation rule asks for your attention on a ticket.", App: true, Email: true, Kinds: []string{"automation"}},

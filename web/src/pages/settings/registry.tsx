@@ -13,7 +13,7 @@ import { DataExport } from './DataExport'
 import { StatusesList } from './statuses/StatusesList'
 import { ClipperSection } from './ClipperSection'
 import { MailboxesSection } from './MailboxesSection'
-import { ProjectsSection } from './ProjectsSection'
+import { ClientsList } from './clients/ClientsList'
 import { RulesList } from './rules/RulesList'
 import { ScenariosList } from './scenarios/ScenariosList'
 import { SecuritySection } from './SecuritySection'
@@ -80,7 +80,7 @@ export const GROUPS: SettingGroup[] = [
         key: 'projects', help: { title: 'How routing works', points: [<>A new mail becomes a ticket in its mailbox's default client.</>, <>Rules can move it into a group (or another client) as it arrives.</>, <>Anything no rule matched stays “Ungrouped”: sort those by hand or add a rule.</>, <>Boards are separate. Any ticket can still become a board issue from its page.</>] }, title: 'Clients & groups', icon: FolderKanban, keywords: 'client project group queue routing github security team',
         desc: 'Where tickets live: clients, and groups inside each one',
         about: 'Every mailbox feeds a default client (one is enough for most teams). Inside a client, groups sort tickets: Billing, Security, Bugs. Rules or a manual move put tickets in a group; anything else stays ungrouped.',
-        element: () => <ProjectsSection />,
+        element: () => <ClientsList />,
       },
       {
         key: 'ticket-statuses', title: 'Statuses', icon: Tags, keywords: 'custom status workflow in progress on hold waiting vendor third party sla pause stage',
@@ -271,7 +271,7 @@ export function useStatuses(): Record<string, Status | undefined> {
       : { text: `${nMb} connected${mbs.data!.items.some((m) => !m.enabled) ? ' · some paused' : ''}`, ok: true },
     rules: rules.data && { text: rules.data.items.length ? `${count(rules.data.items.length, 'rule')} · ${rules.data.items.filter((r) => r.enabled).length} on` : 'No rules yet', ok: rules.data.items.length > 0 },
     templates: tpl.data && { text: tpl.data.items.length ? count(tpl.data.items.length, 'template') : 'No templates yet', ok: tpl.data.items.length > 0 },
-    projects: projects.data && groups.data && { text: `${count(projects.data.items.length, 'project')} · ${count(groups.data.items.length, 'group')}`, ok: groups.data.items.length > 0 },
+    projects: projects.data && groups.data && { text: `${count(projects.data.items.length, 'client')} · ${count(groups.data.items.length, 'group')}`, ok: groups.data.items.length > 0 },
     teams: teamsQ.data && { text: teamsQ.data.length ? count(teamsQ.data.length, 'team') : 'No teams yet', ok: teamsQ.data.length > 0 },
     'customer-notifications': notices.data && { text: nOn ? `${nOn} of ${notices.data.items.length} on` : 'All off', ok: !!nOn },
     tags: tags.data && { text: tags.data.items.length ? count(tags.data.items.length, 'tag') : 'No tags yet', ok: tags.data.items.length > 0 },

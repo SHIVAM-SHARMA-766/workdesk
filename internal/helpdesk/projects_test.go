@@ -312,3 +312,42 @@ func saveRuleHTTP(t *testing.T, h *Handler, r Rule) *httptest.ResponseRecorder {
 	h.saveRule(rec, httptest.NewRequest("POST", "/api/automation-rules", bytes.NewReader(b)))
 	return rec
 }
+
+// Archiving hides a client; the archived list shows it and it can come back.
+// A group can be made with auto-resolve already on.
+func TestArchivedClientsAndGroupAutoResolve(t *testing.T) {
+	ctx := context.Background()
+	svc := &Service{DB: testdb.New(t, "helpdesk_archived")}
+	id, err := svc.CreateProject(ctx, ProjectInput{Name: sptr("Old client")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	has := func(archived bool) bool {
+		ps, err := svc.projectCounts(ctx, archived)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range ps {
+			if p.ProjectID == id {
+				return true
+			}
+		}
+		return false
+	}
+	for _, archived := range []bool{true, false} {
+		if err := svc.UpdateProject(ctx, id, ProjectInput{Archived: &archived}); err != nil {
+			t.Fatal(err)
+		}
+		if has(true) != archived || has(false) == archived {
+			t.Fatalf("archived=%v: in archived list %v, in live list %v", archived, has(true), has(false))
+		}
+	}
+	days, off := 7, -1
+	g, err := svc.CreateGroup(ctx, GroupInput{ProjectID: id, Name: sptr("News"), AutoResolve: &days})
+	if err != nil || g.AutoResolve == nil || *g.AutoResolve != 7 {
+		t.Fatalf("auto-resolve not kept: %+v %v", g, err)
+	}
+	if g, err = svc.CreateGroup(ctx, GroupInput{ProjectID: id, Name: sptr("Bugs"), AutoResolve: &off}); err != nil || g.AutoResolve != nil {
+		t.Fatalf("auto-resolve should be off: %+v %v", g, err)
+	}
+}

@@ -23,17 +23,17 @@ run('scopes', async ({ browser, errs, step }) => {
     await signIn(owner)
     const projects = (await api(owner, 'GET', '/api/tickets/project-counts')).body.items
     const boards = (await api(owner, 'GET', '/api/projects')).body.items.filter((b) => !b.archived)
-    if (projects.length < 2 || boards.length < 1) throw new Error('need 2 ticket projects and a board in the local DB')
+    if (projects.length < 2 || boards.length < 1) throw new Error('need 2 clients and a board in the local DB')
     const [pa, pb] = projects
     const board = boards[0]
 
     // Admin narrows access on the agent's own page.
     await owner.goto(`${BASE}/settings/agents/${id}`)
     await owner.waitForSelector('[data-module=tickets]')
-    await owner.click('[data-module=tickets] label:has-text("Only these projects")')
-    await owner.waitForSelector('[data-module=tickets] >> text=Pick at least one project.')
+    await owner.click('[data-module=tickets] label:has-text("Only these clients")')
+    await owner.waitForSelector('[data-module=tickets] >> text=Pick at least one client.')
     if (await owner.locator('button:has-text("Save changes")').isEnabled()) throw new Error('saved with an empty pick')
-    await owner.check(`[data-module=tickets] input[aria-label="project ${pa.name}"]`)
+    await owner.check(`[data-module=tickets] input[aria-label="client ${pa.name}"]`)
     await owner.click('[data-module=boards] label:has-text("Only these boards")')
     await owner.check(`[data-module=boards] input[aria-label="board ${board.name}"]`)
     await owner.screenshot({ path: path.join(STATE, 'scopes-editor.png'), fullPage: true })
@@ -44,8 +44,8 @@ run('scopes', async ({ browser, errs, step }) => {
         JSON.stringify(saved.scopes) !== JSON.stringify({ tickets: [pa.project_id], boards: [board.id] })) throw new Error('scopes not saved: ' + JSON.stringify(saved.scopes))
     await owner.goto(`${BASE}/settings/agents`)
     await owner.click('[role=tab]:has-text("Invited")')
-    await owner.waitForSelector(`[data-agent="${id}"] >> text=/Tickets · 1 project/ >> visible=true`)
-    step('admin limited the agent to one project and one board')
+    await owner.waitForSelector(`[data-agent="${id}"] >> text=/Tickets · 1 client/ >> visible=true`)
+    step('admin limited the agent to one client and one board')
 
     // The agent joins and sees only that project and board.
     const agent = await (await browser.newContext({ viewport: { width: 1500, height: 950 } })).newPage()

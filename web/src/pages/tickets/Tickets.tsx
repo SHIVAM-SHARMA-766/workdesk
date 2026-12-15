@@ -580,7 +580,7 @@ function ActiveChips({ f, set, tags, mailboxes, projectName, groupName }: {
   if (f.team) chips.push(['team', 'Team: ' + many(f.team, (v) => v === 'mine' ? 'My teams' : teams.data?.find((x) => String(x.id) === v)?.name ?? '#' + v), { team: '' }])
   if (f.company) chips.push(['company', 'Company: ' + many(f.company, (c) => c === 'none' ? 'No company' : companies.data?.items.find((x) => String(x.id) === c)?.name ?? '#' + c), { company: '' }])
   if (f.assignee) chips.push(['assignee', 'Agent: ' + many(f.assignee, (a) => a === 'me' ? 'Me' : a === 'none' ? 'Unassigned' : personName(people.find((p) => String(p.id) === a) ?? { name: '#' + a, email: '' })), { assignee: '' }])
-  if (f.projects) chips.push(['projects', 'Project: ' + many(f.projects, projectName), { projects: '' }])
+  if (f.projects) chips.push(['projects', 'Client: ' + many(f.projects, projectName), { projects: '' }])
   if (f.groups) chips.push(['groups', 'Group: ' + many(f.groups, groupName), { groups: '' }])
   if (f.status) chips.push(['status', 'Status: ' + many(f.status, (s) => statusLabelOf(s, customStatuses.data?.items)), { status: '' }])
   if (f.priority) chips.push(['priority', 'Priority: ' + many(f.priority, (p) => PRIORITY_LABEL[p as keyof typeof PRIORITY_LABEL] ?? p), { priority: '' }])

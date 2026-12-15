@@ -200,7 +200,7 @@ func (s *Service) CreateMailbox(ctx context.Context, in MailboxInput) (*Mailbox,
 		if in.ProjectID != nil && *in.ProjectID > 0 {
 			pid = *in.ProjectID
 			if err := tx.QueryRow(ctx, `SELECT id FROM ticket_projects WHERE id=$1`, pid).Scan(&pid); err != nil {
-				return badRequest("That project does not exist.")
+				return badRequest("That client does not exist.")
 			}
 		} else {
 			name := in.DisplayName
@@ -265,7 +265,7 @@ func (s *Service) UpdateMailbox(ctx context.Context, id int64, in MailboxInput) 
 	err = pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
 		if pid != nil {
 			if err := tx.QueryRow(ctx, `SELECT id FROM ticket_projects WHERE id=$1`, *pid).Scan(new(int64)); err != nil {
-				return badRequest("That project does not exist.")
+				return badRequest("That client does not exist.")
 			}
 		}
 		var err error
