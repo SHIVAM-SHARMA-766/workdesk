@@ -46,7 +46,7 @@ run('companies', async ({ browser, errs, step }) => {
     contactId = person.body.id
     await page.goto(`${BASE}/contacts/companies`)
     await page.fill('input[placeholder="Search companies"]', name)
-    const row = page.locator(`tr:has(button:text-is("${name}"))`)
+    const row = page.locator(`tr:has(a:text-is("${name}"))`)
     await row.waitFor()
     const cells = (await row.locator('td').allInnerTexts()).map((t) => t.trim())
     if (cells[1] !== domain || cells[2] !== '1' || cells[3] !== '1' || cells[4] !== '1' || !/ago|now/.test(cells[5])) throw new Error('row ' + JSON.stringify(cells))
@@ -106,7 +106,7 @@ run('companies', async ({ browser, errs, step }) => {
     step('"All their tickets" filters the list by the company; the row shows it')
 
     // Removing the domain unlinks the ticket.
-    await page.goto(`${BASE}/contacts/companies?company=${cid}`)
+    await page.goto(`${BASE}/contacts/companies/${cid}`)
     await page.click(`[aria-label="Remove ${domain}"]`)
     await page.waitForSelector(`ul[aria-label="Domains of ${name}"]`, { state: 'detached' })
     const after = (await api(page, 'GET', `/api/tickets/${tid}?peek=1`)).body.ticket

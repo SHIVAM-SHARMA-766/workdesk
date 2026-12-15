@@ -1,38 +1,11 @@
 import { useMutation } from '@tanstack/react-query'
-import { Mail, MessageSquare, Phone, StickyNote, Users, X } from 'lucide-react'
+import { Mail, MessageSquare, Phone, StickyNote, Users } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { FormError } from '../../auth/AuthLayout'
 import { del, post } from '../../lib/api'
 import { fullTime } from '../../lib/format'
 import type { TimelineItem } from '../../lib/types'
-
-export function Drawer({ title, onClose, children, actions }: { title: React.ReactNode; onClose: () => void; children: React.ReactNode; actions?: React.ReactNode }) {
-  return (
-    <div className="fixed inset-0 z-40 flex justify-end bg-black/20" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
-      <aside className="flex h-full w-full max-w-2xl flex-col bg-white shadow-2xl">
-        <div className="flex items-center gap-2 border-b border-zinc-200 px-5 py-3">
-          <div className="min-w-0 flex-1">{title}</div>
-          {actions}
-          <button className="btn-ghost p-1.5" onClick={onClose} aria-label="Close"><X size={16} /></button>
-        </div>
-        <div className="flex-1 overflow-y-auto px-5 py-4">{children}</div>
-      </aside>
-    </div>
-  )
-}
-
-export function Section({ title, children, right }: { title: string; children: React.ReactNode; right?: React.ReactNode }) {
-  return (
-    <section className="mt-6">
-      <div className="mb-2 flex items-center justify-between">
-        <h3 className="text-xs font-semibold uppercase tracking-wide text-zinc-500">{title}</h3>
-        {right}
-      </div>
-      {children}
-    </section>
-  )
-}
 
 // Text input that saves on blur when the value changed.
 export function Field({ label, value, onSave, type = 'text', placeholder, multiline, list }: {

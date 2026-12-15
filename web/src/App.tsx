@@ -9,6 +9,7 @@ import { useAccess } from './lib/access'
 import type { Module } from './lib/types'
 import { useMe } from './auth/useMe'
 import { BoardsHome, ProjectPage } from './pages/boards/Boards'
+import { CompanyPage, ContactPage, NewContactPage } from './pages/crm/Detail'
 import { BoardSettingsPage } from './pages/boards/ProjectSettings'
 import { NewTask } from './pages/tasks/NewTask'
 import { TaskPage } from './pages/tasks/TaskPage'
@@ -94,6 +95,9 @@ export function App() {
         <Route path="contacts" element={<Navigate to="/contacts/people" replace />} />
         {/* The recruiting tabs were removed (2026-12-14); old links land on People. */}
         {['pipeline', 'questions', 'offers'].map((t) => <Route key={t} path={`contacts/${t}`} element={<Navigate to="/contacts/people" replace />} />)}
+        <Route path="contacts/people/new" element={<Need m="contacts"><NewContactPage /></Need>} />
+        <Route path="contacts/people/:id" element={<Need m="contacts"><ContactPage /></Need>} />
+        <Route path="contacts/companies/:id" element={<Need m="contacts"><CompanyPage /></Need>} />
         <Route path="contacts/:tab" element={<Need m="contacts"><CRM /></Need>} />
         <Route path="settings" element={<SettingsLayout />}>
           <Route index element={<SettingsHome />} />

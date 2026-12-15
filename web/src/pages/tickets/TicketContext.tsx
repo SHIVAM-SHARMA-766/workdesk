@@ -66,7 +66,7 @@ export function TicketContext({ t, bounced = [], leave, onNavigate }: { t: Ticke
   })
   const toContact = useMutation({
     mutationFn: () => post<{ contact: { id: number } }>(`/api/tickets/${t.id}/contact`),
-    onSuccess: (r) => { qc.invalidateQueries({ queryKey: ['contact-by-email'] }); onNavigate(`/contacts/people?contact=${r.contact.id}`) },
+    onSuccess: (r) => { qc.invalidateQueries({ queryKey: ['contact-by-email'] }); onNavigate(`/contacts/people/${r.contact.id}`) },
   })
   // Their other tickets, newest activity first.
   const history = useQuery({
@@ -123,7 +123,7 @@ export function TicketContext({ t, bounced = [], leave, onNavigate }: { t: Ticke
             {t.company_id ? (
               <dd className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
                 {can('contacts')
-                  ? <button className="flex min-w-0 items-center gap-1 font-medium text-zinc-800 hover:text-brand-600" onClick={() => leave(() => onNavigate(`/contacts/companies?company=${t.company_id}`))}><Building2 size={12} className="shrink-0 text-zinc-400" /><span className="truncate">{t.company_name}</span></button>
+                  ? <button className="flex min-w-0 items-center gap-1 font-medium text-zinc-800 hover:text-brand-600" onClick={() => leave(() => onNavigate(`/contacts/companies/${t.company_id}`))}><Building2 size={12} className="shrink-0 text-zinc-400" /><span className="truncate">{t.company_name}</span></button>
                   : <span className="flex min-w-0 items-center gap-1 font-medium text-zinc-800"><Building2 size={12} className="shrink-0 text-zinc-400" /><span className="truncate">{t.company_name}</span></span>}
                 <button className="text-brand-700 hover:underline" onClick={() => leave(() => onNavigate(`/tickets?view=all&company=${t.company_id}`))}>All their tickets</button>
               </dd>
@@ -137,7 +137,7 @@ export function TicketContext({ t, bounced = [], leave, onNavigate }: { t: Ticke
         </dl>
         <div className="mt-3">
           {contact.data
-            ? <button className="flex items-center gap-1 text-xs font-medium text-brand-600 hover:underline" onClick={() => leave(() => onNavigate(`/contacts/people?contact=${contact.data!.id}`))}><UserRound size={13} />Open contact</button>
+            ? <button className="flex items-center gap-1 text-xs font-medium text-brand-600 hover:underline" onClick={() => leave(() => onNavigate(`/contacts/people/${contact.data!.id}`))}><UserRound size={13} />Open contact</button>
             : <button className="flex items-center gap-1 text-xs font-medium text-brand-600 hover:underline disabled:opacity-50" disabled={toContact.isPending} onClick={() => leave(() => toContact.mutate())}><UserPlus size={13} />Save as contact</button>}
         </div>
         <FormError error={toContact.error} />

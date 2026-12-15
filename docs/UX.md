@@ -96,7 +96,7 @@ Open (next passes, one at a time):
 - [x] Desktop vs phone labels (My Day/Today, Knowledge/Notes, Contacts/People); phone header says "workdesk", desktop the org
 - [ ] Page headers follow different patterns (new ticket, merge, reports, home)
 - [ ] Notifications toggle uses black; "your profile" not a link; no active nav item
-- [ ] Modal overlays left: ~~board settings~~ (own page at /boards/:id/settings), ~~KB share/move/new dialogs~~, ~~Contacts "New application"~~ (gone); contact and company details still open in an overlay drawer
+- [x] Modal overlays left: board settings (own page at /boards/:id/settings), KB share/move/new dialogs and Contacts "New application" (gone), contact and company details (pages at /contacts/people/:id and /contacts/companies/:id; new contact at /contacts/people/new)
 - [ ] Search page drops the top bar; results thin (no #id, status, date, highlights; markdown in snippets)
 
 ## Batch 4: pages

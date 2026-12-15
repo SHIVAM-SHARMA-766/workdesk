@@ -185,11 +185,11 @@ func (s *Service) resolve(ctx context.Context, sql string, id int64, href string
 }
 
 func (s *Service) ResolveContact(ctx context.Context, id int64) (string, string, error) {
-	return s.resolve(ctx, `SELECT name FROM contacts WHERE id=$1`, id, "/contacts/people?contact="+strconv.FormatInt(id, 10), "contact")
+	return s.resolve(ctx, `SELECT name FROM contacts WHERE id=$1`, id, "/contacts/people/"+strconv.FormatInt(id, 10), "contact")
 }
 
 func (s *Service) ResolveCompany(ctx context.Context, id int64) (string, string, error) {
-	return s.resolve(ctx, `SELECT name FROM companies WHERE id=$1`, id, "/contacts/companies?company="+strconv.FormatInt(id, 10), "company")
+	return s.resolve(ctx, `SELECT name FROM companies WHERE id=$1`, id, "/contacts/companies/"+strconv.FormatInt(id, 10), "company")
 }
 
 func (s *Service) Search(ctx context.Context, q string, limit int) ([]search.Result, error) {
@@ -199,11 +199,11 @@ func (s *Service) Search(ctx context.Context, q string, limit int) ([]search.Res
 	}
 	rows, err := s.DB.Query(ctx, `
 		SELECT 'contact', x.id, x.name, coalesce(c.name, '') || CASE WHEN x.title <> '' THEN ' · ' || x.title ELSE '' END,
-		       '/contacts/people?contact=' || x.id, ts_rank(x.search, to_tsquery('simple', $1)) + 0.3
+		       '/contacts/people/' || x.id, ts_rank(x.search, to_tsquery('simple', $1)) + 0.3
 		FROM contacts x LEFT JOIN companies c ON c.id = x.company_id
 		WHERE x.search @@ to_tsquery('simple', $1) OR EXISTS (SELECT 1 FROM contact_emails e WHERE e.contact_id = x.id AND e.email ILIKE $2 || '%')
 		UNION ALL
-		SELECT 'company', id, name, domain, '/contacts/companies?company=' || id, ts_rank(search, to_tsquery('simple', $1)) + 0.3
+		SELECT 'company', id, name, domain, '/contacts/companies/' || id, ts_rank(search, to_tsquery('simple', $1)) + 0.3
 		FROM companies WHERE search @@ to_tsquery('simple', $1)
 		ORDER BY 6 DESC LIMIT $3`, tq, strings.TrimSpace(q), limit)
 	if err != nil {

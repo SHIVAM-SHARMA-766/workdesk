@@ -3,6 +3,7 @@ package crm
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -205,7 +206,7 @@ func TestCRM(t *testing.T) {
 	if res, _ := svc.Search(ctx, "acme", 10); len(res) == 0 {
 		t.Fatal("company search found nothing")
 	}
-	if l, href, err := svc.ResolveCompany(ctx, acme); err != nil || l != "Acme" || !strings.Contains(href, "company=") {
+	if l, href, err := svc.ResolveCompany(ctx, acme); err != nil || l != "Acme" || href != fmt.Sprintf("/contacts/companies/%d", acme) {
 		t.Fatalf("resolve: %s %s %v", l, href, err)
 	}
 	if _, _, err := svc.ResolveContact(ctx, 999999); !errors.Is(err, entity.ErrNotFound) {
