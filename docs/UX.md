@@ -102,7 +102,7 @@ Open (next passes, one at a time):
 ## Batch 4: pages
 
 - [x] Home: recent activity is a raw log (login ok, entity · action, full timestamps); "Upcoming interviews" card on a helpdesk; due tasks show keys only
-- [ ] Reports: thin chart bars, noisy "no earlier data" footers, phone tabs clipped, one KPI per row on phone
+- [x] Reports: thin chart bars, noisy "no earlier data" footers, phone tabs clipped, one KPI per row on phone (also: the arrival heatmap drew only every third hour; legend covered the tallest bars; first table column stays put when scrolling)
 - [x] New ticket: Cc/Bcc always open, missing agent/tags, keyboard hint on phone (also: draft kept, plain Enter no longer sends, bounce warning with "Send anyway")
 - [x] Mailbox rows on phone: tiny checkboxes, trash beside AI, " · project" wraps
 - [ ] Rules list on phone: tabs wrap, five icon buttons squeeze the title

@@ -109,7 +109,7 @@ function Target({ title, met, missed, pending, rate, prev, prevLabel, missedTo }
           <p className={`text-3xl font-semibold tabular-nums ${rate == null ? 'text-zinc-400' : rate >= 0.9 ? 'text-emerald-700' : rate >= 0.75 ? 'text-amber-600' : 'text-red-600'}`}>
             {rate == null ? '—' : `${Math.round(rate * 100)}%`}
           </p>
-          <p className="text-xs text-zinc-500">met{rate != null && prev != null && <> · <Delta d={change(rate, prev)} better="up" prevLabel={prevLabel} /></>}</p>
+          <p className="text-xs text-zinc-500">met{rate != null && prev != null && change(rate, prev) != null && <> · <Delta d={change(rate, prev)} better="up" prevLabel={prevLabel} /></>}</p>
         </div>
       </div>
       <div className="mt-4">

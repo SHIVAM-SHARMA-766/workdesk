@@ -23,7 +23,7 @@ export function TimesTab({ data }: { data: TimesReport }) {
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <Kpi label="First response · median" value={dur(c.first_response.median)} delta={change(c.first_response.median, p.first_response.median)} better="down" prevLabel={prevLabel}
           sub={<span>{num(c.first_response.n)} answered</span>} hint="From the customer's first message to the first reply sent to them, for tickets created in this period" />
         <Kpi label="First response · average / 90%" value={<span>{dur(c.first_response.avg)}<span className="text-base font-normal text-zinc-400"> / {dur(c.first_response.p90)}</span></span>}
@@ -32,7 +32,7 @@ export function TimesTab({ data }: { data: TimesReport }) {
           sub={<span>{num(c.resolved)} resolved</span>} hint="From creation to resolved, for tickets resolved in this period" />
         <Kpi label="Resolution · average / 90%" value={<span>{dur(c.resolution.avg)}<span className="text-base font-normal text-zinc-400"> / {dur(c.resolution.p90)}</span></span>} />
       </div>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <Kpi label="Resolved on the first reply" value={replied > 0 ? pct(data.one_touch, replied) : '—'} sub={<span>{num(data.one_touch)} of {num(replied)}</span>}
           hint="Resolved tickets that needed exactly one reply" better="up" />
         <Kpi label="Replies per resolved ticket" value={data.replies_avg == null ? '—' : data.replies_avg.toFixed(1)} hint="Average replies sent before resolving (tickets with at least one reply)" />

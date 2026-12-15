@@ -94,12 +94,14 @@ export function Reports() {
 
   const q = useQuery({
     queryKey: ['report', tab, qs],
-    queryFn: () => get<{ range: RangeInfo }>(`/api/reports/${tab}?${qs}`),
+    queryFn: () => get<{ range: RangeInfo; previous?: { created?: number }; prev_created?: number }>(`/api/reports/${tab}?${qs}`),
     placeholderData: (prev, prevQuery) => (prevQuery?.queryKey[1] === tab ? prev : undefined),
     staleTime: 30_000,
   })
 
   const range = q.data?.range
+  // Nothing happened in the period before: say it once here, not on every tile.
+  const noPrev = (q.data?.previous?.created ?? q.data?.prev_created) === 0
   const ctx: Ctx = {
     range,
     prevLabel: range ? rangeLabel(range.prev_from, range.prev_to) : 'previous period',
@@ -135,10 +137,10 @@ export function Reports() {
 
         <div className="card mb-4 p-3">
           <div className="flex flex-wrap items-end gap-3">
-            <div className="w-44"><Field label="Period" options={PERIODS.map((p) => ({ value: p.key, label: p.label }))} value={period} single
+            <div className="order-1 min-w-0 flex-1 sm:w-44 sm:flex-none"><Field label="Period" options={PERIODS.map((p) => ({ value: p.key, label: p.label }))} value={period} single
               onChange={(v) => v === 'custom' ? set({ period: 'custom', from, to }) : set({ period: v === '30' ? '' : v, from: '', to: '' })} /></div>
             {period === 'custom' && (
-              <div className="flex items-end gap-2">
+              <div className="order-3 flex w-full items-end gap-2 sm:order-2 sm:w-auto">
                 <label className="text-[11px] font-semibold uppercase tracking-wide text-zinc-500">From
                   <DateInput className="mt-1 py-1 text-sm normal-case" ariaLabel="From date" clearable={false} value={from} max={to} onChange={(v) => v && set({ from: v })} />
                 </label>
@@ -147,24 +149,29 @@ export function Reports() {
                 </label>
               </div>
             )}
-            <p className="pb-2 text-xs text-zinc-500">
-              {range ? <>{rangeLabel(range.from, range.to)} · compared with {rangeLabel(range.prev_from, range.prev_to)}</> : rangeLabel(from, to)}
+            <p className="order-4 w-full text-xs text-zinc-500 sm:order-3 sm:w-auto sm:pb-2">
+              {range ? <>{rangeLabel(range.from, range.to)}{tab !== 'agents' && tab !== 'backlog' && <> · {noPrev ? 'no tickets to compare with in' : 'compared with'} {rangeLabel(range.prev_from, range.prev_to)}</>}</> : rangeLabel(from, to)}
             </p>
-            <div className="ml-auto flex items-center gap-2 pb-0.5">
-              <label className="flex cursor-pointer items-center gap-2 text-sm text-zinc-700" title="Newsletters, alerts and other mail sent by machines">
+              <label className="order-5 flex cursor-pointer items-center gap-2 text-sm text-zinc-700 sm:order-4 sm:ml-auto sm:pb-2" title="Newsletters, alerts and other mail sent by machines">
                 <input type="checkbox" className="h-4 w-4 rounded border-zinc-300 text-brand-600" checked={automated} onChange={(e) => set({ automated: e.target.checked ? '1' : '' })} />
                 Include automated mail
               </label>
-              <button className={`btn-ghost border border-zinc-200 py-1.5 ${showFilters ? 'bg-zinc-100' : ''}`} onClick={() => setShowFilters((v) => !v)} aria-expanded={showFilters} aria-controls="report-filters">
+              <button className={`btn-ghost order-2 mb-0.5 border border-zinc-200 py-1.5 sm:order-5 ${showFilters ? 'bg-zinc-100' : ''}`} onClick={() => setShowFilters((v) => !v)} aria-expanded={showFilters} aria-controls="report-filters">
                 <Filter size={15} />Filters{activeKeys.length > 0 && <span className="text-brand-600">({activeKeys.length})</span>}
               </button>
-            </div>
           </div>
           {showFilters && <ReportFilters id="report-filters" params={params} set={set} fieldKeys={fieldKeys} />}
           {!showFilters && activeKeys.length > 0 && <Chips params={params} set={set} keys={activeKeys} />}
         </div>
 
-        <nav className="scroll-fade mb-4 flex gap-1 overflow-x-auto border-b border-zinc-200 md:[mask-image:none]" aria-label="Reports">
+        {/* Phones pick the report from a list: six tabs do not fit, and the chosen one would sit off screen. */}
+        <label className="mb-4 block md:hidden">
+          <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wide text-zinc-500">Report</span>
+          <select className="input py-2 font-medium" value={tab} onChange={(e) => set({ tab: e.target.value === 'overview' ? '' : e.target.value })}>
+            {TABS.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
+          </select>
+        </label>
+        <nav className="mb-4 hidden gap-1 border-b border-zinc-200 md:flex" aria-label="Reports">
           {TABS.map((t) => (
             <button key={t.key} onClick={() => set({ tab: t.key === 'overview' ? '' : t.key })} aria-current={t.key === tab ? 'page' : undefined}
               className={`-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium transition-colors ${t.key === tab ? 'border-brand-600 text-brand-700' : 'border-transparent text-zinc-500 hover:text-zinc-800'}`}>
@@ -196,7 +203,7 @@ export function Reports() {
 function Skeleton() {
   return (
     <div className="animate-pulse space-y-4" aria-hidden>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{[0, 1, 2, 3].map((i) => <div key={i} className="card h-24" />)}</div>
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">{[0, 1, 2, 3].map((i) => <div key={i} className="card h-24" />)}</div>
       <div className="card h-72" />
     </div>
   )

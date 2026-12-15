@@ -12,7 +12,11 @@ run('dates', async ({ browser, errs, step }) => {
     // US format, set the way an admin would.
     await page.goto(BASE + '/settings/organisation')
     await page.selectOption('#org-locale', 'en-US')
-    await page.click('button:has-text("Save changes")')
+    // Leaving before the save has answered would cancel it.
+    await Promise.all([
+      page.waitForResponse((r) => r.request().method() === 'PATCH' && r.url().endsWith('/api/settings') && r.ok()),
+      page.click('button:has-text("Save changes")'),
+    ])
     await page.goto(BASE + '/reports?period=custom&from=2026-11-15&to=2026-12-01')
     await page.waitForSelector('button[aria-label^="From date"]')
     const us = await label()

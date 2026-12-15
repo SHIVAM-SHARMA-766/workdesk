@@ -76,7 +76,7 @@ export function Kpi({ label, value, sub, delta, better = 'none', prevLabel, to, 
   const body = (
     <>
       <p className="flex items-center gap-1 text-xs font-medium text-zinc-500">{label}{hint && <Info2 text={hint} />}</p>
-      <p className="mt-1.5 text-2xl font-semibold tabular-nums tracking-tight text-zinc-900">{value}</p>
+      <p className="mt-1 text-xl font-semibold tabular-nums tracking-tight text-zinc-900 sm:mt-1.5 sm:text-2xl">{value}</p>
       <div className="mt-1 flex min-h-4 flex-wrap items-center gap-x-2 text-xs text-zinc-500">
         {delta !== undefined && <Delta d={delta} better={better} prevLabel={prevLabel} />}
         {sub}
@@ -84,13 +84,13 @@ export function Kpi({ label, value, sub, delta, better = 'none', prevLabel, to, 
     </>
   )
   return to
-    ? <Link to={to} className="card block p-4 transition-colors hover:border-brand-500">{body}</Link>
-    : <div className="card p-4">{body}</div>
+    ? <Link to={to} className="card block min-w-0 p-3 transition-colors hover:border-brand-500 sm:p-4">{body}</Link>
+    : <div className="card min-w-0 p-3 sm:p-4">{body}</div>
 }
 
 export function Delta({ d, better, prevLabel }: { d: number | null; better: 'up' | 'down' | 'none'; prevLabel?: string }) {
   const vs = prevLabel ? ` vs ${prevLabel}` : ''
-  if (d == null) return <span className="text-zinc-400" title={`Nothing to compare with${vs}`}>no earlier data</span>
+  if (d == null) return null // nothing to compare with: the period line says so once
   const p = Math.round(d * 100)
   if (p === 0) return <span className="inline-flex items-center gap-0.5 text-zinc-500" title={`No change${vs}`}><Minus size={12} />0%</span>
   const up = p > 0
@@ -144,7 +144,8 @@ export function Chart({ points, series, xLabel, xLong, format = num, height = 22
 }) {
   const [ref, width] = useWidth<HTMLDivElement>()
   const [active, setActive] = useState<number | null>(null)
-  const padL = 44, padR = 8, padT = 10, padB = 26
+  // The legend has its own line above the plot, so tall bars never run under it.
+  const padL = 44, padR = 8, padT = series.length > 1 ? 28 : 10, padB = 26
   const iw = Math.max(0, width - padL - padR), ih = height - padT - padB
   const bars = series.filter((s) => (s.kind ?? 'bar') === 'bar')
   const lines = series.filter((s) => s.kind === 'line')
@@ -163,8 +164,9 @@ export function Chart({ points, series, xLabel, xLong, format = num, height = 22
   const y = (v: number) => padT + ih - (v / max) * ih
   const ticks = allEmpty ? [0] : Array.from({ length: Math.round(max / step) + 1 }, (_, i) => i * step)
   const labelEvery = Math.max(1, Math.ceil(n / Math.max(1, Math.floor(iw / 64))))
-  const groupW = Math.min(band * 0.72, stacked ? 36 : 18 * bars.length + 4)
+  const groupW = Math.min(band * 0.84, stacked ? 56 : 28 * bars.length + 4)
   const barW = stacked ? groupW : bars.length ? groupW / bars.length : 0
+  const gap = stacked ? 0 : barW < 10 ? 0.5 : 1 // each side of a grouped bar
 
   const onKey = (e: React.KeyboardEvent) => {
     if (!n) return
@@ -202,7 +204,7 @@ export function Chart({ points, series, xLabel, xLong, format = num, height = 22
                   const top = stacked ? y(acc + v) : y(v)
                   const h = stacked ? y(acc) - y(acc + v) : padT + ih - y(v)
                   acc += v
-                  return <rect key={s.key} x={stacked ? x0 : x0 + j * barW + 1} y={top} width={Math.max(1, barW - (stacked ? 0 : 2))} height={Math.max(0.5, h)} rx={stacked ? 0 : 2} fill={s.color} opacity={active == null || active === i ? 1 : 0.55} />
+                  return <rect key={s.key} data-bar={s.key} x={x0 + (stacked ? 0 : j * barW + gap)} y={top} width={Math.max(1, barW - 2 * gap)} height={Math.max(0.5, h)} rx={stacked ? 0 : 2} fill={s.color} opacity={active == null || active === i ? 1 : 0.55} />
                 })}
               </g>
             )
@@ -253,7 +255,7 @@ export function Chart({ points, series, xLabel, xLong, format = num, height = 22
 function Legend({ series }: { series: SeriesDef[] }) {
   if (series.length < 2) return null
   return (
-    <div className="absolute -top-1 right-0 flex flex-wrap justify-end gap-3 text-[11px] text-zinc-600" aria-hidden>
+    <div className="absolute right-0 top-0 flex flex-wrap justify-end gap-3 text-[11px] text-zinc-600" aria-hidden>
       {series.map((s) => (
         <span key={s.key} className="inline-flex items-center gap-1.5">
           <span className={s.kind === 'line' ? 'h-0.5 w-3 rounded' : 'h-2 w-2 rounded-sm'} style={{ background: s.color }} />{s.label}
@@ -320,11 +322,11 @@ export function Heatmap({ data, unit = 'tickets' }: { data: number[][]; unit?: s
   const shade = (v: number) => (v === 0 ? '#f4f4f5' : `color-mix(in srgb, ${C.brand} ${Math.round(15 + (v / max) * 85)}%, white)`)
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[560px] border-separate" style={{ borderSpacing: 2 }} aria-label={`${unit} by weekday and hour`}>
+      <table className="w-full min-w-[560px] table-fixed border-separate" style={{ borderSpacing: 2 }} aria-label={`${unit} by weekday and hour`}>
         <thead>
           <tr>
             <th className="w-9" />
-            {Array.from({ length: 24 }, (_, h) => <th key={h} scope="col" className="text-[9px] font-normal text-zinc-400">{h % 3 === 0 ? hour(h) : <span className="sr-only">{hour(h)}</span>}</th>)}
+            {Array.from({ length: 24 }, (_, h) => <th key={h} scope="col" className="whitespace-nowrap text-left text-[9px] font-normal text-zinc-400">{h % 3 === 0 ? hour(h) : <span className="sr-only">{hour(h)}</span>}</th>)}
           </tr>
         </thead>
         <tbody>
@@ -392,7 +394,7 @@ export function SortTable<T>({ rows, cols, rowKey, initial, pin, label }: {
             {cols.map((c) => {
               const on = c.key === sort.key
               return (
-                <th key={c.key} scope="col" aria-sort={on ? (sort.desc ? 'descending' : 'ascending') : 'none'} className={`whitespace-nowrap px-2 py-2 font-medium ${c.align === 'left' ? 'text-left' : 'text-right'}`}>
+                <th key={c.key} scope="col" aria-sort={on ? (sort.desc ? 'descending' : 'ascending') : 'none'} className={`whitespace-nowrap px-2 py-2 font-medium ${c === cols[0] ? 'sticky left-0 z-10 bg-white' : ''} ${c.align === 'left' ? 'text-left' : 'text-right'}`}>
                   <button className={`inline-flex items-center gap-1 hover:text-zinc-900 ${on ? 'text-zinc-900' : ''}`} title={c.hint}
                     onClick={() => setSort((s) => ({ key: c.key, desc: s.key === c.key ? !s.desc : c.desc ?? c.align !== 'left' }))}>
                     {c.label}{on && <span aria-hidden>{sort.desc ? '↓' : '↑'}</span>}
@@ -405,7 +407,7 @@ export function SortTable<T>({ rows, cols, rowKey, initial, pin, label }: {
         <tbody className="divide-y divide-zinc-100 tabular-nums">
           {sorted.map((r) => (
             <tr key={rowKey(r)} className="hover:bg-zinc-50/70">
-              {cols.map((c) => <td key={c.key} className={`whitespace-nowrap px-2 py-2 ${c.align === 'left' ? 'text-left' : 'text-right'}`}>{c.render ? c.render(r) : c.value(r) ?? '—'}</td>)}
+              {cols.map((c) => <td key={c.key} className={`whitespace-nowrap px-2 py-2 ${c === cols[0] ? 'sticky left-0 z-10 max-w-40 truncate bg-white sm:max-w-none' : ''} ${c.align === 'left' ? 'text-left' : 'text-right'}`}>{c.render ? c.render(r) : c.value(r) ?? '—'}</td>)}
             </tr>
           ))}
           {sorted.length === 0 && <tr><td colSpan={cols.length} className="px-2 py-6 text-center text-xs text-zinc-400">Nothing in this period</td></tr>}

@@ -44,7 +44,7 @@ run('reports', async ({ browser, errs, step }) => {
   await page.click('button[aria-label=Period]')
   await page.click('[role=option]:has-text("Last 90 days")')
   await page.waitForURL(/period=90/)
-  await page.waitForSelector('text=/compared with/')
+  await page.waitForSelector('text=/compared? with/')
   step('period changes to the last 90 days and says what it compares with')
 
   // Every tab renders.
@@ -60,8 +60,28 @@ run('reports', async ({ browser, errs, step }) => {
   }
   step('volume, response & resolution, SLA, agents & groups and backlog tabs render')
 
-  // Volume: a chart as a table, and its CSV.
+  // Volume: every hour of the heatmap is drawn, equally wide.
   await page.click('nav[aria-label=Reports] button:has-text("Volume")')
+  await page.waitForSelector('table[aria-label="tickets by weekday and hour"]')
+  const cells = await page.$$eval('table[aria-label="tickets by weekday and hour"] tbody tr:first-child td', (tds) => tds.map((t) => t.getBoundingClientRect().width))
+  if (cells.length !== 24 || Math.min(...cells) < 10 || Math.max(...cells) - Math.min(...cells) > 2) throw new Error('heatmap hours: ' + cells.map(Math.round))
+  // The legend sits above the bars, not over them.
+  const clear = await page.evaluate(() => {
+    const svg = document.querySelector('svg[aria-label^="Tickets created and resolved"]')
+    const legend = svg.parentElement.querySelector('[aria-hidden]').getBoundingClientRect()
+    return [...svg.querySelectorAll('[data-bar]')].every((b) => b.getBoundingClientRect().top >= legend.bottom)
+  })
+  if (!clear) throw new Error('legend covers the bars')
+  step('heatmap shows all 24 hours; the legend is clear of the bars')
+
+  // A period with nothing before it says so once, not on every tile.
+  await page.goto(`${BASE}/reports?period=custom&from=2001-02-01&to=2001-02-07`)
+  await page.waitForSelector('text=/no tickets to compare with in/')
+  if (await page.locator('text="no earlier data"').count()) throw new Error('tiles still repeat "no earlier data"')
+  step('nothing to compare with is said once')
+
+  // Volume: a chart as a table, and its CSV.
+  await page.goto(`${BASE}/reports?period=90&tab=volume`)
   await page.click('button[aria-label="Tickets created and resolved: show as table"]')
   await page.waitForSelector('table th:has-text("Created")')
   const csv = await readDownload(() => page.click('button[aria-label="Tickets created and resolved: download CSV"]'))
@@ -101,5 +121,14 @@ run('reports', async ({ browser, errs, step }) => {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
   await page.screenshot({ path: path.join(STATE, 'reports-phone.png'), fullPage: true })
   if (overflow > 1) throw new Error(`page scrolls sideways by ${overflow}px on a phone`)
-  step('fits a phone screen (wide tables scroll inside their card)')
+  // The report is picked from a list that names the current one; tiles go two in a row.
+  const pick = page.locator('label:has-text("Report") select')
+  if (await pick.inputValue() !== 'agents' || await page.locator('nav[aria-label=Reports]').isVisible()) throw new Error('phone report picker')
+  await pick.selectOption('backlog')
+  await page.waitForURL(/tab=backlog/)
+  const tile = (label) => page.locator('.card', { has: page.locator(`p:text-is("${label}")`) }).first().boundingBox()
+  await page.waitForSelector('p:text-is("Older than a week")')
+  const [a, b] = [await tile('Unresolved now'), await tile('Older than a week')]
+  if (Math.abs(a.y - b.y) > 1 || b.x <= a.x) throw new Error('tiles are one per row on a phone')
+  step('fits a phone screen: report list, two tiles in a row, wide tables scroll inside their card')
 })

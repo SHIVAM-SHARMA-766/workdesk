@@ -35,7 +35,7 @@ export function VolumeTab({ data }: { data: VolumeReport }) {
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <Kpi label="Tickets created" value={num(data.created)} delta={change(data.created, data.prev_created)} prevLabel={prevLabel} to={tickets({}, created)} />
         <Kpi label="Resolved" value={num(data.resolved)} sub={<span>{data.created ? `${Math.round((data.resolved / data.created) * 100)}% of created` : ''}</span>} />
         <Kpi label="Per day" value={(data.created / days).toFixed(data.created / days < 10 ? 1 : 0)} sub={<span>average over {days} day{days === 1 ? '' : 's'}</span>} />

@@ -2,7 +2,7 @@ import { AlertTriangle, Clock, Inbox, UserX } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { C, Card, Chart, Kpi } from './charts'
 import { bucketLabel, change, dur, num, pct, ratio } from './format'
-import { Grid, useReport } from './Reports'
+import { useReport } from './Reports'
 import type { OverviewReport, SLACounts } from './types'
 
 export const slaRate = (s: SLACounts, kind: 'resp' | 'res') => {
@@ -18,7 +18,7 @@ export function OverviewTab({ data }: { data: OverviewReport }) {
   const points = data.series.map((s) => ({ key: s.bucket, values: s.values }))
   return (
     <div className="space-y-4">
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-6">
         <Kpi label="Tickets created" value={num(c.created)} delta={change(c.created, p.created)} prevLabel={prevLabel} to={tickets({}, { created: true })}
           hint="New conversations started in this period" />
         <Kpi label="Resolved" value={num(c.resolved)} delta={change(c.resolved, p.resolved)} better="up" prevLabel={prevLabel}
@@ -57,14 +57,14 @@ export function OverviewTab({ data }: { data: OverviewReport }) {
         </Card>
       </div>
 
-      <Grid cols="sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <Kpi label="Replies sent" value={num(c.replies)} delta={change(c.replies, p.replies)} prevLabel={prevLabel} hint="Emails sent to customers from tickets" />
         <Kpi label="Private notes" value={num(c.notes)} delta={change(c.notes, p.notes)} prevLabel={prevLabel} />
         <Kpi label="Resolution SLA met" value={resRate == null ? '—' : pct(c.sla.res_met, c.sla.res_met + c.sla.res_breached)}
           delta={resRate == null || prevRes == null ? null : change(resRate, prevRes)} better="up" prevLabel={prevLabel} sub={<span>{num(c.sla.res_breached)} missed</span>} />
         <Kpi label="Still waiting for a first reply" value={num(c.awaiting_reply)} hint="Customer tickets created in this period that nobody has answered yet"
           to={c.awaiting_reply ? tickets({ status: 'new,open', sort: 'created' }, { created: true }) : undefined} />
-      </Grid>
+      </div>
     </div>
   )
 }

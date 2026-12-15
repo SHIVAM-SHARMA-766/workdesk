@@ -31,7 +31,7 @@ export function BacklogTab({ data }: { data: BacklogReport }) {
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-5">
         <Kpi label="Unresolved now" value={num(now.unresolved)} to={tickets({ status: 'new,open,pending,snoozed' })} />
         <Kpi label="Older than a week" value={num(older)} sub={<span>{now.unresolved ? pct(older, now.unresolved) : '—'} of the backlog</span>}
           to={older ? tickets({ status: 'new,open,pending,snoozed', sort: 'created' }) : undefined} />

@@ -48,7 +48,7 @@ export function AgentsTab({ data }: { data: AgentsReport }) {
     { key: 'name', label, align: 'left', value: (g) => `${g.project ?? ''} ${g.name}`, render: (g) => (
       <span className="inline-flex items-center gap-2">
         {g.color && <span className="h-2 w-2 rounded-full" style={{ background: g.color }} />}
-        {g.name ? <span>{g.project && <span className="text-zinc-400">{g.project} › </span>}<span className="font-medium text-zinc-900">{g.name}</span></span> : <span className="italic text-zinc-500">Ungrouped</span>}
+        {g.name ? <span>{g.project && <span className="block text-[11px] text-zinc-400 sm:inline sm:text-sm">{g.project}<span className="hidden sm:inline"> › </span></span>}<span className="font-medium text-zinc-900">{g.name}</span></span> : <span className="italic text-zinc-500">Ungrouped</span>}
       </span>
     ) },
     { key: 'unresolved', label: 'Unresolved now', value: (g) => g.unresolved },
