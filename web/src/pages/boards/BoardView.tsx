@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { CheckSquare, Layers, ListTree, Plus } from 'lucide-react'
-import { useState, type DragEvent, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type DragEvent, type FormEvent } from 'react'
 import { IssueTypeIcon, PRIORITY_DOT } from '../../components/IssueTypeIcon'
 import { post } from '../../lib/api'
 import { initials, dueLabel } from '../../lib/format'
@@ -12,7 +12,7 @@ type OpenFn = (is: Issue, e?: { ctrlKey: boolean; metaKey: boolean }) => void
 // Kanban with native HTML5 drag and drop. A drop computes the cards above and
 // below the drop point and sends them as after_id/before_id; the server
 // assigns a fractional position between them.
-export function BoardView({ board, queryKey, onOpen, epic }: { board: Board; queryKey: unknown[]; onOpen: OpenFn; epic?: string }) {
+export function BoardView({ board, queryKey, onOpen, epic, selected }: { board: Board; queryKey: unknown[]; onOpen: OpenFn; epic?: string; selected?: string }) {
   const qc = useQueryClient()
   const [dragId, setDragId] = useState<number | null>(null)
   const [drop, setDrop] = useState<{ col: number; index: number } | null>(null)
@@ -71,8 +71,19 @@ export function BoardView({ board, queryKey, onOpen, epic }: { board: Board; que
     move.mutate({ id, column_id: col.id, after_id: after?.id ?? 0, before_id: before?.id ?? 0 })
   }
 
+  // The open task's card stays in sight as its panels take room from the board.
+  const root = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = root.current
+    if (!el || !selected) return
+    const show = () => el.querySelector(`[data-task="${CSS.escape(selected)}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    const ro = new ResizeObserver(show) // also runs once at the start
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [selected])
+
   return (
-    <div className="flex h-full flex-col">
+    <div ref={root} className="flex h-full flex-col">
       {wipWarn && (
         <div className="mx-6 mt-3 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
           {wipWarn} <button className="ml-2 underline" onClick={() => setWipWarn(null)}>Dismiss</button>
@@ -98,7 +109,7 @@ export function BoardView({ board, queryKey, onOpen, epic }: { board: Board; que
                 {cards.map((is, i) => (
                   <div key={is.id}>
                     {drop?.col === col.id && drop.index === i && <DropLine />}
-                    <Card issue={is} dragging={dragId === is.id} onOpen={(e) => onOpen(is, e)}
+                    <Card issue={is} selected={selected === is.key} dragging={dragId === is.id} onOpen={(e) => onOpen(is, e)}
                       onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(is.id)); setDragId(is.id) }}
                       onDragEnd={() => { setDragId(null); setDrop(null) }} />
                   </div>
@@ -129,14 +140,14 @@ function DropLine() {
   return <div className="my-1 h-0.5 rounded bg-brand-500" />
 }
 
-function Card({ issue: is, dragging, onOpen, onDragStart, onDragEnd }: {
-  issue: Issue; dragging: boolean; onOpen: (e?: { ctrlKey: boolean; metaKey: boolean }) => void; onDragStart: (e: DragEvent) => void; onDragEnd: () => void
+function Card({ issue: is, dragging, selected, onOpen, onDragStart, onDragEnd }: {
+  issue: Issue; dragging: boolean; selected: boolean; onOpen: (e?: { ctrlKey: boolean; metaKey: boolean }) => void; onDragStart: (e: DragEvent) => void; onDragEnd: () => void
 }) {
   const done = !!is.completed_at
   return (
-    <div data-card draggable onDragStart={onDragStart} onDragEnd={onDragEnd} onClick={(e) => onOpen(e)} role="link" tabIndex={0} aria-label={`${is.key} ${is.title}`}
+    <div data-card data-task={is.key} aria-current={selected || undefined} draggable onDragStart={onDragStart} onDragEnd={onDragEnd} onClick={(e) => onOpen(e)} role="link" tabIndex={0} aria-label={`${is.key} ${is.title}`}
       onKeyDown={(e) => { if (e.key === 'Enter') onOpen(e) }}
-      className={`cursor-pointer rounded-lg border border-zinc-200 bg-white p-2.5 text-sm shadow-sm hover:border-brand-400 ${dragging ? 'opacity-40' : ''}`}>
+      className={`cursor-pointer scroll-m-3 rounded-lg border bg-white p-2.5 text-sm shadow-sm hover:border-brand-400 ${selected ? 'border-brand-500 ring-2 ring-brand-500/25' : 'border-zinc-200'} ${dragging ? 'opacity-40' : ''}`}>
       <p className={`leading-snug ${done ? 'text-zinc-400 line-through' : ''}`}>{is.title}</p>
       {is.epic_key && (
         <p className="mt-1 flex items-center gap-1 truncate text-[11px] text-violet-700" title={`Epic ${is.epic_key} ${is.epic_title}`}>

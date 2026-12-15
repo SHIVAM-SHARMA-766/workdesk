@@ -60,6 +60,13 @@ body { @apply bg-zinc-50 text-zinc-900 antialiased; }
 @utility kbd { @apply inline-flex min-w-5 items-center justify-center rounded border border-zinc-200 bg-zinc-50 px-1.5 font-mono text-[11px] leading-5 text-zinc-600 shadow-[0_1px_0_rgba(0,0,0,0.06)]; }
 @utility label { @apply mb-1 block text-xs font-medium text-zinc-600; }
 
+/* A side panel arriving. No fill mode: a transform left on it would trap the
+   fixed-positioned menus inside. */
+@media (prefers-reduced-motion: no-preference) {
+  .drawer-in { animation: drawer-in 160ms ease-out; }
+  @keyframes drawer-in { from { opacity: 0; transform: translateX(1.5rem); } }
+}
+
 /* Rendered Markdown (knowledge hub, descriptions). */
 .prose-wd { @apply text-[15px] leading-7 text-zinc-800; overflow-wrap: anywhere; }
 .prose-wd > :first-child { margin-top: 0; }

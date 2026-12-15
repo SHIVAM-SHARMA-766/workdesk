@@ -20,8 +20,9 @@ run('notifications', async ({ browser, errs, step }) => {
   await page.goto(`${BASE}/notifications`)
   await page.click('[role="tablist"][aria-label="Show"] [role="tab"]:has-text("Unread")')
   await page.waitForURL(/show=unread/)
-  const sel = page.locator('[aria-label="Show"] [role="tab"][aria-selected="true"]')
-  if ((await sel.innerText()).trim() !== 'Unread') throw new Error('Unread not selected')
+  // The address changes a moment before the page redraws: wait for the tab.
+  const sel = page.locator('[aria-label="Show"] [role="tab"][aria-selected="true"]:has-text("Unread")')
+  await sel.waitFor()
   const cls = await sel.getAttribute('class')
   if (cls.includes('bg-zinc-900') || !cls.includes('brand')) throw new Error(`selected filter colour: ${cls}`)
   await page.reload()

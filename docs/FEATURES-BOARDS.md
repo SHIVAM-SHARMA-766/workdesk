@@ -84,7 +84,7 @@ Agreed with the owner on 2026-12-09: these stay out until the core is complete.
 | JR-32 | Move issue to another board | Next |  |
 | JR-33 | Delete issue | Done |  |
 | JR-34 | Issue templates | Later |  |
-| JR-35 | Issue page of its own | Done | /tasks/KEY; old drawer links redirect |
+| JR-35 | Issue page of its own | Done | /tasks/KEY; from a board the task opens beside it in two panels, Details and Activity (`?task=KEY`) |
 
 ## 3. Epics and hierarchy
 
@@ -128,7 +128,7 @@ Agreed with the owner on 2026-12-09: these stay out until the core is complete.
 | JR-56 | Watchers | Next |  |
 | JR-57 | Activity / history on the issue | Done | History tab: who changed what, from what to what |
 | JR-58 | Issue links (blocks, relates, duplicates) | Partial | Generic links; no link types or picker |
-| JR-59 | Links to tickets | Done | Ticket → task; comments sync as notes; ticket thread on the task |
+| JR-59 | Links to tickets | Done | Ticket → task; comments sync as notes; ticket thread on the task, with the ticket’s status, group, priority, people and SLA clocks |
 | JR-60 | Links to Knowledge pages | Done | [[issue:KEY-N]] mentions |
 | JR-61 | Share an issue with outsiders | Later |  |
 

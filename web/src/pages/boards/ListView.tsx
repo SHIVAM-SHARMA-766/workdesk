@@ -4,11 +4,14 @@ import { dueLabel } from '../../lib/format'
 import type { Board } from '../../lib/types'
 import { Avatar, fmtPoints } from '../tasks/TaskSections'
 
-export function ListView({ board }: { board: Board }) {
+// Open tasks first, by due date, then the newest.
+export const listOrder = (board: Board) => [...board.issues].sort((a, b) =>
+  Number(!!a.completed_at) - Number(!!b.completed_at) || (a.due_date ?? '9999').localeCompare(b.due_date ?? '9999') || b.id - a.id)
+
+export function ListView({ board, selected }: { board: Board; selected?: string }) {
   const colName = new Map(board.columns.map((c) => [c.id, c.name]))
   const sprintName = new Map(board.sprints.map((s) => [s.id, s.name]))
-  const rows = [...board.issues].sort((a, b) =>
-    Number(!!a.completed_at) - Number(!!b.completed_at) || (a.due_date ?? '9999').localeCompare(b.due_date ?? '9999') || b.id - a.id)
+  const rows = listOrder(board)
   if (rows.length === 0) return <p className="p-6 text-sm text-zinc-500">No tasks match.</p>
   const points = rows.reduce((n, r) => n + (r.story_points ?? 0), 0)
   const open = rows.filter((r) => !r.completed_at).reduce((n, r) => n + (r.story_points ?? 0), 0)
@@ -20,7 +23,7 @@ export function ListView({ board }: { board: Board }) {
         </thead>
         <tbody className="divide-y divide-zinc-100">
           {rows.map((is) => (
-            <tr key={is.id} className="hover:bg-zinc-50">
+            <tr key={is.id} aria-current={selected === is.key || undefined} className={selected === is.key ? 'bg-brand-50' : 'hover:bg-zinc-50'}>
               <td className="whitespace-nowrap px-3 py-2">
                 <Link to={`/tasks/${is.key}`} className="flex items-center gap-1.5 font-mono text-xs text-zinc-500 hover:underline"><IssueTypeIcon type={is.type} />{is.key}</Link>
               </td>

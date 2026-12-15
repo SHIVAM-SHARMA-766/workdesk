@@ -95,8 +95,9 @@ export function MarkdownField({ value, onChange, issueId, onAttached, placeholde
   return (
     <div className="rounded-lg border border-zinc-300 bg-white focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-500/20" onDrop={onDrop}
       onDragOver={(e) => { if (issueId && e.dataTransfer.types.includes('Files')) e.preventDefault() }}>
-      <div className="flex flex-wrap items-center gap-1 border-b border-zinc-200 px-2 py-1">
-        <div role="tablist" aria-label={`${label}: write or preview`} className="mr-2 flex">
+      <div className="@container border-b border-zinc-200 px-2 py-1">
+      <div className="flex flex-wrap items-center gap-0.5 @sm:gap-1">
+        <div role="tablist" aria-label={`${label}: write or preview`} className="mr-0.5 flex @sm:mr-2">
           {(['write', 'preview'] as const).map((t) => (
             <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)}
               className={`rounded px-2 py-0.5 text-xs capitalize ${tab === t ? 'bg-zinc-100 font-medium text-zinc-900' : 'text-zinc-500 hover:text-zinc-800'}`}>{t}</button>
@@ -114,7 +115,8 @@ export function MarkdownField({ value, onChange, issueId, onAttached, placeholde
             <input ref={fileRef} type="file" multiple hidden onChange={(e) => { attach([...(e.target.files ?? [])]); e.target.value = '' }} />
           </>
         )}
-        <span className="ml-auto text-[11px] text-zinc-400">{busy > 0 ? 'Uploading…' : 'Markdown'}</span>
+        <span className={`ml-auto text-[11px] text-zinc-400 ${busy > 0 ? '' : 'hidden @sm:inline'}`}>{busy > 0 ? 'Uploading…' : 'Markdown'}</span>
+      </div>
       </div>
       {tab === 'write' ? (
         <MentionTextarea ref={ref} id={id} className="block w-full resize-y rounded-b-lg border-0 bg-transparent px-3 py-2 font-mono text-sm leading-6 outline-none"

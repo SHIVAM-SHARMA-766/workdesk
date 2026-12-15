@@ -54,12 +54,12 @@ func (s *Service) syncComment(ctx context.Context, issueID int64, c Comment) {
 
 // Thread is the email conversation of the tickets linked to a task.
 type Thread struct {
-	Tickets []helpdesk.ThreadTicket `json:"tickets"`
-	Items   []helpdesk.ThreadItem   `json:"items"`
+	Tickets []helpdesk.Ticket     `json:"tickets"`
+	Items   []helpdesk.ThreadItem `json:"items"`
 }
 
 func (s *Service) Thread(ctx context.Context, issueID int64) (Thread, error) {
-	out := Thread{Tickets: []helpdesk.ThreadTicket{}, Items: []helpdesk.ThreadItem{}}
+	out := Thread{Tickets: []helpdesk.Ticket{}, Items: []helpdesk.ThreadItem{}}
 	if s.Tickets == nil {
 		return out, nil
 	}

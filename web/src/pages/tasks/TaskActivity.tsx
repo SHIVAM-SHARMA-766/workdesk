@@ -1,36 +1,42 @@
-import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useInfiniteQuery, useMutation } from '@tanstack/react-query'
+import { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { FormError } from '../../auth/AuthLayout'
 import { ConfirmButton } from '../../components/ConfirmButton'
 import { MarkdownView } from '../../components/MarkdownView'
 import { MentionText } from '../../components/Mentions'
 import { useAccess } from '../../lib/access'
 import { del, get, patch, post } from '../../lib/api'
+import { useDraft } from '../../lib/draft'
 import { ago, fullTime, initials } from '../../lib/format'
 import type { ActivityEvent, IssueComment, TaskThread } from '../../lib/types'
 import { MarkdownField } from './MarkdownField'
+import { useTaskThread } from './TaskParts'
 
 type Tab = 'comments' | 'history' | 'thread'
 
 // Comments, the change history and the linked tickets' emails, as tabs.
-export function TaskActivity({ id, comments, readOnly, onChange }: { id: number; comments: IssueComment[]; readOnly: boolean; onChange: () => void }) {
+// `panel` fills a side panel: the tabs stay on top, the comment box at the
+// bottom, and the list scrolls between them.
+export function TaskActivity({ id, comments, readOnly, onChange, panel }: { id: number; comments: IssueComment[]; readOnly: boolean; onChange: () => void; panel?: boolean }) {
   const [tab, setTab] = useState<Tab>('comments')
-  const thread = useQuery({ queryKey: ['task-thread', id], queryFn: () => get<TaskThread>(`/api/thread/issue/${id}`), refetchInterval: 60_000 })
+  const thread = useTaskThread(id)
   const tabs: [Tab, string][] = [
     ['comments', `Comments · ${comments.length}`],
     ['history', 'History'],
     ['thread', `Ticket thread${thread.data ? ` · ${thread.data.items.length}` : ''}`],
   ]
   return (
-    <section className="mt-10" aria-label="Activity">
-      <div className="mb-4 flex gap-1 border-b border-zinc-200" role="tablist" aria-label="Activity">
+    <section className={panel ? 'flex h-full min-h-0 flex-col' : 'mt-10'} aria-label="Activity">
+      <div className={`flex border-b border-zinc-200 ${panel ? 'shrink-0 bg-white px-2 pt-1.5' : 'mb-4 gap-1'}`} role="tablist" aria-label="Activity">
         {tabs.map(([k, label]) => (
           <button key={k} role="tab" id={`tab-${k}`} aria-selected={tab === k} aria-controls={`panel-${k}`} onClick={() => setTab(k)}
-            className={`-mb-px border-b-2 px-3 py-1.5 text-sm ${tab === k ? 'border-brand-600 font-medium text-brand-700' : 'border-transparent text-zinc-500 hover:text-zinc-800'}`}>{label}</button>
+            className={`-mb-px whitespace-nowrap border-b-2 ${panel ? 'px-2' : 'px-3'} py-1.5 text-sm ${tab === k ? 'border-brand-600 font-medium text-brand-700' : 'border-transparent text-zinc-500 hover:text-zinc-800'}`}>{label}</button>
         ))}
       </div>
-      <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
-        {tab === 'comments' && <Comments id={id} items={comments} readOnly={readOnly} linked={(thread.data?.tickets.length ?? 0) > 0} onChange={onChange} />}
+      <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}
+        className={!panel ? undefined : tab === 'comments' ? 'flex min-h-0 flex-1 flex-col' : 'min-h-0 flex-1 overflow-y-auto p-4'}>
+        {tab === 'comments' && <Comments id={id} items={comments} readOnly={readOnly} linked={(thread.data?.tickets.length ?? 0) > 0} onChange={onChange} panel={panel} />}
         {tab === 'history' && <History id={id} />}
         {tab === 'thread' && <TicketThread data={thread.data} loading={thread.isPending} />}
       </div>
@@ -38,67 +44,74 @@ export function TaskActivity({ id, comments, readOnly, onChange }: { id: number;
   )
 }
 
-function Comments({ id, items, readOnly, linked, onChange }: { id: number; items: IssueComment[]; readOnly: boolean; linked: boolean; onChange: () => void }) {
+function Comments({ id, items, readOnly, linked, onChange, panel }: { id: number; items: IssueComment[]; readOnly: boolean; linked: boolean; onChange: () => void; panel?: boolean }) {
   const { user: me, isAdmin: admin } = useAccess()
-  const [body, setBody] = useState('')
+  const [draft, setDraft] = useDraft(`comment:${id}`)
+  const body = draft ?? ''
+  const setBody = (v: string) => setDraft(v || null)
   const [editing, setEditing] = useState<{ id: number; body: string } | null>(null)
   const add = useMutation({ mutationFn: () => post(`/api/issues/${id}/comments`, { body }), onSuccess: () => { setBody(''); onChange() } })
   const save = useMutation({ mutationFn: (c: { id: number; body: string }) => patch(`/api/comments/${c.id}`, { body: c.body }), onSuccess: () => { setEditing(null); onChange() } })
   const remove = useMutation({ mutationFn: (cid: number) => del(`/api/comments/${cid}`), onSuccess: onChange })
+  // A panel opens at the newest comment and follows new ones.
+  const list = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (panel && list.current) list.current.scrollTop = list.current.scrollHeight }, [panel, items.length])
   return (
-    <div>
-      {items.length === 0 && <p className="mb-3 text-sm text-zinc-500">No comments yet.</p>}
-      <ol className="space-y-3">
-        {items.map((c) => {
-          const mine = c.author_id != null && c.author_id === me?.id
-          // Both stamps are equal on insert; any edit moves updated_at on.
-          const edited = new Date(c.updated_at).getTime() > new Date(c.created_at).getTime()
-          return (
-            <li key={c.id} className="flex gap-3">
-              <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-zinc-100 text-[10px] font-semibold text-zinc-600" aria-hidden>
-                {initials(c.author_name || '?', '')}
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="mb-1 flex flex-wrap items-center gap-x-1.5 text-xs text-zinc-500">
-                  <span className="font-medium text-zinc-800">{c.author_name || 'Someone'}</span>
-                  <span title={fullTime(c.created_at)}>{ago(c.created_at)}</span>
-                  {edited && <span title={`Edited ${fullTime(c.updated_at)}`}>· edited</span>}
-                  {!readOnly && editing?.id !== c.id && (
-                    <span className="ml-auto flex items-center gap-1">
-                      {mine && <button className="rounded px-1.5 py-0.5 hover:bg-zinc-100 hover:text-zinc-800" onClick={() => setEditing({ id: c.id, body: c.body })}>Edit</button>}
-                      {(mine || admin) && (
-                        <ConfirmButton className="rounded px-1.5 py-0.5 hover:bg-zinc-100 hover:text-red-600" confirmLabel="Delete comment?" onConfirm={() => remove.mutate(c.id)}>Delete</ConfirmButton>
-                      )}
-                    </span>
-                  )}
-                </p>
-                {editing?.id === c.id ? (
-                  <div>
-                    <MarkdownField label="Edit comment" value={editing.body} onChange={(v) => setEditing({ id: c.id, body: v })} issueId={id} onAttached={onChange} autoFocus minRows={3}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); if (editing.body.trim()) save.mutate(editing) }
-                        if (e.key === 'Escape') { e.preventDefault(); setEditing(null) }
-                      }} />
-                    <div className="mt-2 flex items-center gap-2">
-                      <button className="btn-primary py-1" disabled={!editing.body.trim() || save.isPending} onClick={() => save.mutate(editing)}>Save</button>
-                      <button className="btn-ghost py-1" onClick={() => setEditing(null)}>Cancel</button>
-                      {linked && <span className="text-[11px] text-zinc-500">The copy on the linked ticket keeps the original text.</span>}
+    <div className={panel ? 'flex min-h-0 flex-1 flex-col' : undefined}>
+      <div ref={list} className={panel ? 'min-h-0 flex-1 overflow-y-auto p-4' : undefined}>
+        {items.length === 0 && <p className="mb-3 text-sm text-zinc-500">No comments yet.</p>}
+        <ol className="space-y-3">
+          {items.map((c) => {
+            const mine = c.author_id != null && c.author_id === me?.id
+            // Both stamps are equal on insert; any edit moves updated_at on.
+            const edited = new Date(c.updated_at).getTime() > new Date(c.created_at).getTime()
+            return (
+              <li key={c.id} className="flex gap-3">
+                <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-zinc-100 text-[10px] font-semibold text-zinc-600" aria-hidden>
+                  {initials(c.author_name || '?', '')}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="mb-1 flex flex-wrap items-center gap-x-1.5 text-xs text-zinc-500">
+                    <span className="font-medium text-zinc-800">{c.author_name || 'Someone'}</span>
+                    <span title={fullTime(c.created_at)}>{ago(c.created_at)}</span>
+                    {edited && <span title={`Edited ${fullTime(c.updated_at)}`}>· edited</span>}
+                    {!readOnly && editing?.id !== c.id && (
+                      <span className="ml-auto flex items-center gap-1">
+                        {mine && <button className="rounded px-1.5 py-0.5 hover:bg-zinc-100 hover:text-zinc-800" onClick={() => setEditing({ id: c.id, body: c.body })}>Edit</button>}
+                        {(mine || admin) && (
+                          <ConfirmButton className="rounded px-1.5 py-0.5 hover:bg-zinc-100 hover:text-red-600" confirmLabel="Delete comment?" onConfirm={() => remove.mutate(c.id)}>Delete</ConfirmButton>
+                        )}
+                      </span>
+                    )}
+                  </p>
+                  {editing?.id === c.id ? (
+                    <div>
+                      <MarkdownField label="Edit comment" value={editing.body} onChange={(v) => setEditing({ id: c.id, body: v })} issueId={id} onAttached={onChange} autoFocus minRows={3}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); if (editing.body.trim()) save.mutate(editing) }
+                          if (e.key === 'Escape') { e.preventDefault(); setEditing(null) }
+                        }} />
+                      <div className="mt-2 flex items-center gap-2">
+                        <button className="btn-primary py-1" disabled={!editing.body.trim() || save.isPending} onClick={() => save.mutate(editing)}>Save</button>
+                        <button className="btn-ghost py-1" onClick={() => setEditing(null)}>Cancel</button>
+                        {linked && <span className="text-[11px] text-zinc-500">The copy on the linked ticket keeps the original text.</span>}
+                      </div>
+                      <FormError error={save.error} />
                     </div>
-                    <FormError error={save.error} />
-                  </div>
-                ) : (
-                  <div className="rounded-lg border border-zinc-200 bg-white px-3 py-2"><MarkdownView source={c.body} className="text-sm leading-6" /></div>
-                )}
-              </div>
-            </li>
-          )
-        })}
-      </ol>
-      <FormError error={remove.error} />
+                  ) : (
+                    <div className="rounded-lg border border-zinc-200 bg-white px-3 py-2"><MarkdownView source={c.body} className="text-sm leading-6" /></div>
+                  )}
+                </div>
+              </li>
+            )
+          })}
+        </ol>
+        <FormError error={remove.error} />
+      </div>
       {!readOnly && (
-        <div className="mt-4">
-          <MarkdownField label="Write a comment" value={body} onChange={setBody} issueId={id} onAttached={onChange} minRows={3}
-            placeholder="Write a comment. Type @ to mention someone; paste images or files."
+        <div className={panel ? 'shrink-0 border-t border-zinc-200 bg-white p-3' : 'mt-4'}>
+          <MarkdownField label="Write a comment" value={body} onChange={setBody} issueId={id} onAttached={onChange} minRows={panel ? 2 : 3}
+            placeholder={panel ? 'Write a comment, @ to mention' : 'Write a comment. Type @ to mention someone; paste images or files.'}
             onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && body.trim()) { e.preventDefault(); add.mutate() } }} />
           <div className="mt-2 flex items-center gap-2">
             <button className="btn-primary py-1" disabled={!body.trim() || add.isPending} onClick={() => add.mutate()}>{add.isPending ? 'Posting…' : 'Comment'}</button>
@@ -214,9 +227,9 @@ function TicketThread({ data, loading }: { data?: TaskThread; loading: boolean }
     <div>
       <div className="mb-3 flex flex-wrap gap-1.5">
         {data.tickets.map((t) => (
-          <a key={t.id} href={`/tickets/${t.id}`} className="inline-flex max-w-full items-center gap-1 rounded-full bg-zinc-100 px-2 py-0.5 text-xs text-zinc-700 hover:bg-zinc-200">
+          <Link key={t.id} to={`/tickets/${t.id}`} className="inline-flex max-w-full items-center gap-1 rounded-full bg-zinc-100 px-2 py-0.5 text-xs text-zinc-700 hover:bg-zinc-200">
             <span className="font-mono text-zinc-500">#{t.id}</span><span className="truncate">{t.subject || '(no subject)'}</span>
-          </a>
+          </Link>
         ))}
       </div>
       {data.items.length === 0 && <p className="text-sm text-zinc-500">No emails yet.</p>}

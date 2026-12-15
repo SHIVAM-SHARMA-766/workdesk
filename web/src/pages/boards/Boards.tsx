@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CalendarDays, Columns3, Layers, List, Plus, Search, Settings2, Filter } from 'lucide-react'
-import { useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react'
 import { personName, useTeam } from '../../lib/team'
 import { useAccess } from '../../lib/access'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
@@ -12,7 +12,8 @@ import { Page } from '../Page'
 import { BoardView } from './BoardView'
 import { CalendarView } from './CalendarView'
 import { EpicsView } from './EpicsView'
-import { ListView } from './ListView'
+import { ListView, listOrder } from './ListView'
+import { drawerMode, TaskDrawers } from '../tasks/TaskDrawers'
 
 const COLORS = ['#6366f1', '#0ea5e9', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899']
 
@@ -83,7 +84,7 @@ export function ProjectPage() {
   const { people } = useTeam()
   const { user: me, readOnly } = useAccess()
   const nav = useNavigate()
-  // Older links opened a drawer with ?issue=<id>; tasks have their own page now.
+  // Older links used ?issue=<id>.
   const legacyIssue = params.get('issue')
   useEffect(() => { if (legacyIssue) nav(`/tasks/${legacyIssue}`, { replace: true }) }, [legacyIssue, nav])
   const [search, setSearch] = useState(q)
@@ -99,11 +100,52 @@ export function ProjectPage() {
     queryKey: boardKey,
     queryFn: () => get<Board>(`/api/projects/${projectId}/board?${new URLSearchParams({ sprint, q, assignee, epic })}`),
   })
+  // ?task=WD-12 opens that task beside the board. Opening adds a history
+  // entry (Back closes it); going from one task to the next does not.
+  const task = (params.get('task') ?? '').toUpperCase()
+  const openTask = (key: string) => {
+    const next = new URLSearchParams(params)
+    next.set('task', key)
+    setParams(next, { replace: !!task })
+  }
+  const closeTask = useCallback(() => setParams((p) => { const next = new URLSearchParams(p); next.delete('task'); return next }, { replace: true }), [setParams])
   // Ctrl/Cmd-click opens the task in a new tab.
   const open = (is: Issue, e?: { ctrlKey: boolean; metaKey: boolean }) => {
     if (e && (e.ctrlKey || e.metaKey)) window.open(`/tasks/${is.key}`, '_blank', 'noopener')
-    else nav(`/tasks/${is.key}`)
+    else openTask(is.key)
   }
+  // Task links anywhere in the board or its panels (list rows, epics,
+  // subtasks, text) open beside the board too. They stay real links, so a
+  // new tab or a copied address still works.
+  const onTaskLink = (e: MouseEvent) => {
+    if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return
+    const a = (e.target as HTMLElement).closest('a')
+    const m = /^\/tasks\/([a-z0-9]+-\d+)$/i.exec(a?.getAttribute('href') ?? '')
+    if (!a || !m || a.target === '_blank' || 'fullPage' in a.dataset) return
+    e.preventDefault()
+    e.stopPropagation()
+    openTask(m[1])
+  }
+  // Closing the task puts the keyboard back on its card.
+  const lastTask = useRef('')
+  useEffect(() => {
+    if (!task && lastTask.current) document.querySelector<HTMLElement>(`[data-card][data-task="${CSS.escape(lastTask.current)}"]`)?.focus()
+    lastTask.current = task
+  }, [task])
+  const root = useRef<HTMLDivElement>(null)
+  const [width, setWidth] = useState(0)
+  useLayoutEffect(() => {
+    const el = root.current
+    if (!el) return
+    setWidth(el.clientWidth)
+    const ro = new ResizeObserver(() => setWidth(el.clientWidth))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  const mode = drawerMode(width)
+  const covered = !!task && mode === 'cover'
+  const order = !board.data ? [] : view === 'list' ? listOrder(board.data).map((i) => i.key)
+    : view === 'board' ? board.data.columns.flatMap((c) => board.data.issues.filter((i) => i.column_id === c.id)).map((i) => i.key) : []
   // New task starts in the sprint and epic being looked at.
   const effSprint = sprint || board.data?.sprint || ''
   const newParams = new URLSearchParams()
@@ -120,8 +162,8 @@ export function ProjectPage() {
   )
 
   return (
-    <div className="flex h-full flex-col">
-      <div className="flex flex-wrap items-center gap-2 border-b border-zinc-200 px-3 py-2 md:gap-3 md:px-6 md:py-3">
+    <div ref={root} className="relative flex h-full flex-col">
+      <div className={`flex flex-wrap items-center gap-2 border-b border-zinc-200 px-3 py-2 md:gap-3 md:px-6 md:py-3 ${covered ? 'invisible' : ''}`}>
         <Link to="/boards" className="text-sm text-zinc-500 hover:underline">Boards</Link>
         <span className="text-zinc-300">/</span>
         {p && <span className="rounded px-1.5 py-0.5 font-mono text-xs font-semibold text-white" style={{ background: p.color }}>{p.key}</span>}
@@ -176,12 +218,15 @@ export function ProjectPage() {
           </form>}
         </div>
       </div>
-      <div className="min-h-0 flex-1 overflow-auto">
-        {board.isError && <p className="p-6"><FormError error={board.error} /></p>}
-        {board.data && view === 'board' && <BoardView board={board.data} queryKey={boardKey} onOpen={open} epic={epic} />}
-        {board.data && view === 'list' && <ListView board={board.data} />}
-        {board.data && view === 'epics' && <EpicsView board={board.data} onFilter={(id) => set({ view: null, epic: String(id), sprint: 'all' })} />}
-        {board.data && view === 'calendar' && <CalendarView projectId={projectId} onOpen={open} />}
+      <div className="flex min-h-0 flex-1" onClickCapture={onTaskLink}>
+        <div className={`min-w-0 flex-1 overflow-auto ${covered ? 'invisible' : ''}`}>
+          {board.isError && <p className="p-6"><FormError error={board.error} /></p>}
+          {board.data && view === 'board' && <BoardView board={board.data} queryKey={boardKey} onOpen={open} epic={epic} selected={task} />}
+          {board.data && view === 'list' && <ListView board={board.data} selected={task} />}
+          {board.data && view === 'epics' && <EpicsView board={board.data} onFilter={(id) => set({ view: null, epic: String(id), sprint: 'all' })} />}
+          {board.data && view === 'calendar' && <CalendarView projectId={projectId} onOpen={open} />}
+        </div>
+        {task && width > 0 && <TaskDrawers taskKey={task} mode={mode} order={order} onOpen={openTask} onClose={closeTask} />}
       </div>
     </div>
   )

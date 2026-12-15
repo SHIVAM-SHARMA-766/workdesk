@@ -11,7 +11,7 @@ import { bytes } from '../../lib/format'
 import { optionLabel, useTeam } from '../../lib/team'
 import type { BoardColumn, EpicRef, Issue, IssueType, Project, Sprint } from '../../lib/types'
 import { MarkdownField } from './MarkdownField'
-import { PRIORITIES, POINTS } from './TaskPage'
+import { PRIORITIES, POINTS } from './TaskParts'
 import { DateInput } from '../../components/DateInput'
 
 interface Meta { project: Project; columns: BoardColumn[]; sprints: Sprint[]; epics: EpicRef[] }

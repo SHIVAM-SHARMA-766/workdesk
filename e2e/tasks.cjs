@@ -111,7 +111,7 @@ run('tasks', async ({ browser, errs, step }) => {
     if (res.status() !== 200 || !(res.headers()['content-disposition'] || '').startsWith('attachment')) throw new Error('download: ' + res.status())
     step('files: add, download, remove')
 
-    // Board: the card shows the epic and points; the epic filter narrows; the card opens the page.
+    // Board: the card shows the epic and points; the epic filter narrows; the card opens the task beside the board.
     await page.goto(`${BASE}/boards/${board.id}?sprint=all`)
     const card = page.locator(`[data-card]:has-text("E2E task ${stamp}")`)
     await card.waitFor()
@@ -123,8 +123,9 @@ run('tasks', async ({ browser, errs, step }) => {
     await page.waitForFunction(() => document.querySelectorAll('[data-card]').length === 2)
     await page.screenshot({ path: path.join(STATE, 'task-board.png') })
     await page.locator(`[data-card]:has-text("E2E task ${stamp}")`).click()
-    await page.waitForURL(new RegExp(`/tasks/${key}$`))
-    step('board card shows epic and points; epic filter leaves its 2 issues; the card opens the task page')
+    await page.waitForURL((u) => u.searchParams.get('task') === key)
+    await page.waitForSelector('section[data-drawer] textarea[aria-label=Title]')
+    step('board card shows epic and points; epic filter leaves its 2 issues; the card opens the task beside the board')
 
     // Epics view progress; old drawer links land on the page.
     await page.goto(`${BASE}/boards/${board.id}?view=epics`)

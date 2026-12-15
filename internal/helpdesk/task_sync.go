@@ -41,32 +41,26 @@ type ThreadItem struct {
 	SentAt     time.Time `json:"sent_at"`
 }
 
-// ThreadTicket is a linked ticket in the task's thread header.
-type ThreadTicket struct {
-	ID      int64  `json:"id"`
-	Subject string `json:"subject"`
-	Status  string `json:"status"`
-}
-
 // TicketThread returns the conversation of the given tickets, oldest first,
-// limited to tickets the person may open. Notes copied from tasks are left
+// limited to tickets the person may open, with each ticket's own fields
+// (status, group, assignee, SLA) for the task's ticket card. Notes copied from tasks are left
 // out (they are the task's own comments).
-func (s *Service) TicketThread(ctx context.Context, ticketIDs []int64) ([]ThreadTicket, []ThreadItem, error) {
-	tickets, items := []ThreadTicket{}, []ThreadItem{}
+func (s *Service) TicketThread(ctx context.Context, ticketIDs []int64) ([]Ticket, []ThreadItem, error) {
+	tickets, items := []Ticket{}, []ThreadItem{}
 	if len(ticketIDs) == 0 || !access.From(ctx).Can("tickets") {
 		return tickets, items, nil
 	}
 	scope := scopeArg(ctx)
-	rows, err := s.DB.Query(ctx, `SELECT id, subject, status FROM tickets
-		WHERE id = ANY($1) AND ($2::bigint[] IS NULL OR project_id = ANY($2)) ORDER BY id`, ticketIDs, scope)
+	rows, err := s.DB.Query(ctx, ticketSelect+`
+		WHERE t.id = ANY($1) AND ($2::bigint[] IS NULL OR t.project_id = ANY($2)) ORDER BY t.id`, ticketIDs, scope)
 	if err != nil {
 		return nil, nil, err
 	}
-	if tickets, err = pgx.CollectRows(rows, pgx.RowToStructByPos[ThreadTicket]); err != nil {
+	if tickets, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (Ticket, error) { return scanTicket(row) }); err != nil {
 		return nil, nil, err
 	}
 	if len(tickets) == 0 {
-		return []ThreadTicket{}, items, nil
+		return []Ticket{}, items, nil
 	}
 	visible := make([]int64, len(tickets))
 	for i, t := range tickets {

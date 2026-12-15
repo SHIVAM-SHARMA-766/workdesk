@@ -25,7 +25,7 @@ func (f fakeTickets) TicketBrief(_ context.Context, id int64) (*helpdesk.TicketB
 
 func (f fakeTickets) AddTaskNote(context.Context, int64, int64, string) error { return nil }
 
-func (f fakeTickets) TicketThread(context.Context, []int64) ([]helpdesk.ThreadTicket, []helpdesk.ThreadItem, error) {
+func (f fakeTickets) TicketThread(context.Context, []int64) ([]helpdesk.Ticket, []helpdesk.ThreadItem, error) {
 	return nil, nil, nil
 }
 

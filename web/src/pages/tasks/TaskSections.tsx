@@ -8,6 +8,7 @@ import { IssueTypeIcon } from '../../components/IssueTypeIcon'
 import { MarkdownView } from '../../components/MarkdownView'
 import { del, get, patch, post, upload } from '../../lib/api'
 import { ago, bytes, fullTime, initials } from '../../lib/format'
+import { useDraft } from '../../lib/draft'
 import { toggleTask } from '../../lib/markdown'
 import type { BoardColumn, ChecklistItem, Issue, IssueAttachment } from '../../lib/types'
 import { MarkdownField } from './MarkdownField'
@@ -32,7 +33,7 @@ export function Section({ title, icon: Icon, count, actions, children, id }: {
 export function Description({ issue, readOnly, onSave, onAttached }: {
   issue: Issue; readOnly: boolean; onSave: (description: string) => Promise<unknown>; onAttached: () => void
 }) {
-  const [draft, setDraft] = useState<string | null>(null)
+  const [draft, setDraft] = useDraft(`description:${issue.id}`)
   const [err, setErr] = useState<unknown>(null)
   const [busy, setBusy] = useState(false)
   const save = async () => {

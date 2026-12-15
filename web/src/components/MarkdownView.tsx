@@ -17,9 +17,10 @@ export function MarkdownView({ source, missing, onToggleTask, className = '' }: 
   const [zoom, setZoom] = useState<{ src: string; alt: string } | null>(null)
   useEffect(() => {
     if (!zoom) return
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setZoom(null) }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    // Captured and marked used, so Esc closes the picture and not what is behind it.
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); setZoom(null) } }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
   }, [zoom])
 
   useEffect(() => {

@@ -459,7 +459,7 @@ export interface CalEvent { uid: string; kind: 'due'; title: string; start: stri
 
 // The emails of the tickets linked to a task (its "Ticket thread" tab).
 export interface TaskThread {
-  tickets: { id: number; subject: string; status: TicketStatus }[]
+  tickets: Ticket[]
   items: { id: number; ticket_id: number; direction: 'in' | 'out' | 'note'; from_name: string; from_email: string; author_name: string; subject: string; text: string; sent_at: string }[]
 }
 

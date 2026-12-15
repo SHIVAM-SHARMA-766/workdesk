@@ -107,6 +107,7 @@ Open (next passes, one at a time):
 - [x] Mailbox rows on phone: tiny checkboxes, trash beside AI, " · project" wraps
 - [ ] Rules list on phone: tabs wrap, five icon buttons squeeze the title
 - [ ] Projects & groups: faint tiny icons, crowded project header
+- [x] Board: a card opened a whole new page. Now the task opens beside the board (`?task=WD-12`) in two panels, Details (title, the linked ticket with status, group and SLA, properties, description, subtasks, files) and Activity (comments, history, ticket emails). The board stays usable; next/previous, Esc and Back, Activity folds away, unfinished comments are kept. One panel with a switch when there is less room, over the board on phones. `/tasks/WD-12` stays as the full page
 - [ ] Board: phone shows no tasks on the first screen; desktop hides columns without a hint; ~~WIP "1 / 3" unexplained~~ (tooltip, and explained in board settings)
 - [ ] Contacts calendar: unbounded day cells, "Due:" prefix repeats, no Today, US dates
 - [x] Contacts on phone: tabs overflow, "— ·" when no domain, "1 contacts"

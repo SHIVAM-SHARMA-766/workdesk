@@ -23,7 +23,7 @@ import (
 type TicketSource interface {
 	TicketBrief(ctx context.Context, id int64) (*helpdesk.TicketBrief, error)
 	AddTaskNote(ctx context.Context, ticketID, issueID int64, body string) error
-	TicketThread(ctx context.Context, ticketIDs []int64) ([]helpdesk.ThreadTicket, []helpdesk.ThreadItem, error)
+	TicketThread(ctx context.Context, ticketIDs []int64) ([]helpdesk.Ticket, []helpdesk.ThreadItem, error)
 }
 
 type Service struct {

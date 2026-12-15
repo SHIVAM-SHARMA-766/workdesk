@@ -92,6 +92,12 @@ func TestTicketTaskSync(t *testing.T) {
 	if !strings.Contains(string(body), `"subject":"VPN down"`) {
 		t.Fatalf("thread tickets: %s", body)
 	}
+	// The task's ticket card needs the ticket's own fields.
+	for _, f := range []string{`"group_name":`, `"status":"`, `"sla_policy_name":`, `"assignee_name":`, `"requester_email":`} {
+		if !strings.Contains(string(body), f) {
+			t.Fatalf("thread ticket misses %s: %s", f, body)
+		}
+	}
 	// The reply records who sent it.
 	_, body = owner.do("GET", "/api/tickets/"+itoa(tk)+"?peek=1", nil)
 	if !strings.Contains(string(body), `"direction":"out"`) || strings.Count(string(body), `"author_name":"Shivam"`) < 2 {

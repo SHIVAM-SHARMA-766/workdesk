@@ -45,7 +45,7 @@ export const MentionTextarea = forwardRef<HTMLTextAreaElement, Props>(function M
   useImperativeHandle(outer, () => ref.current!)
   const people = useMentionable()
   const { text, picks } = useMemo(() => decodeMentions(value), [value])
-  const [query, setQuery] = useState<{ q: string; at: number } | null>(null)
+  const [query, setQuery] = useState<{ q: string; at: number; up: boolean } | null>(null)
   const [active, setActive] = useState(0)
   const hits = query ? people.filter((p) => `${p.name} ${p.email}`.toLowerCase().includes(query.q.toLowerCase())).slice(0, 6) : []
 
@@ -54,7 +54,10 @@ export const MentionTextarea = forwardRef<HTMLTextAreaElement, Props>(function M
     if (!mentions) return setQuery(null)
     const upto = el.value.slice(0, el.selectionStart ?? el.value.length)
     const m = /(^|\s)@([^\s@]{0,30})$/.exec(upto)
-    setQuery(m ? { q: m[2], at: upto.length - m[2].length - 1 } : null)
+    // A box at the foot of the screen opens its list upwards.
+    const r = el.getBoundingClientRect()
+    const up = window.innerHeight - r.bottom < 260 && r.top > 260
+    setQuery(m ? { q: m[2], at: upto.length - m[2].length - 1, up } : null)
     setActive(0)
   }
   const pick = (p: Teammate) => {
@@ -84,7 +87,7 @@ export const MentionTextarea = forwardRef<HTMLTextAreaElement, Props>(function M
         onChange={(e) => { change(e.target.value); look(e.target) }} onClick={(e) => look(e.currentTarget)} onBlur={() => setTimeout(() => setQuery(null), 150)}
         aria-autocomplete={mentions ? 'list' : undefined} aria-expanded={!!(query && hits.length)} />
       {query && hits.length > 0 && (
-        <ul role="listbox" aria-label="Mention someone" className="absolute left-3 z-20 mt-1 w-64 overflow-hidden rounded-lg border border-zinc-200 bg-white py-1 text-sm shadow-lg">
+        <ul role="listbox" aria-label="Mention someone" className={`absolute left-3 z-20 w-64 overflow-hidden rounded-lg border border-zinc-200 bg-white py-1 text-sm shadow-lg ${query.up ? 'bottom-full mb-1' : 'mt-1'}`}>
           {hits.map((p, i) => (
             <li key={p.id} role="option" aria-selected={i === active}>
               <button type="button" className={`flex w-full items-center gap-2 px-3 py-1.5 text-left ${i === active ? 'bg-brand-50' : 'hover:bg-zinc-50'}`}
