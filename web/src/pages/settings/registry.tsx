@@ -154,7 +154,7 @@ export const GROUPS: SettingGroup[] = [
       {
         key: 'audit-log', title: 'Audit log', icon: ScrollText, keywords: 'audit trail history who changed deleted security compliance sign-ins login ip export csv',
         desc: 'Who did what and when, across the whole workspace',
-        about: 'Every recorded change: sign-ins, people and access, tickets, settings, rules, boards and pages, with who did it, when and from which IP address. Filter it, open the item, or export it as CSV. Private journal pages stay private.',
+        about: 'Who changed what, when and from which IP address. Private journal pages stay private.',
         element: () => <AuditLog />,
       },
     ],

@@ -115,7 +115,7 @@ Open (next passes, one at a time):
 - [x] Contacts on phone: tabs overflow, "— ·" when no domain, "1 contacts"
 - [x] Security: promises a device list it does not show; recovery-code button enabled while empty; solid red button. Now lists every signed-in browser (this one first) with Sign out on each, "Sign out all others", and new recovery codes only once 6 digits are in
 - [x] Data export: Start export below the explainer (starting one and the list come first, what it holds after; the intro is one line)
-- [ ] Audit log filters fill the phone screen; area badge moves with the IP
+- [x] Audit log filters fill the phone screen; area badge moves with the IP (phones fold them behind one button with a count; area and IP keep their own columns)
 - [x] SLA list says "Calendar" where the editor says "Business" (24×7) (R12)
 - [ ] Task forms: Type icon outside the box, reporter email cut, phone puts details before description
 - [ ] Sign-in: "Sign in" title vs "Continue" button, no show-password

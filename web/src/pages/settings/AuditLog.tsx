@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
-import { ChevronDown, Download, ExternalLink, Search, X, Zap } from 'lucide-react'
+import { ChevronDown, Download, ExternalLink, Filter, Search, X, Zap } from 'lucide-react'
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { FormError } from '../../auth/AuthLayout'
@@ -118,6 +118,9 @@ export function AuditLog() {
     p.set('tz', dayZone())
     return p.toString()
   }, [actor, area, action, from, to, q])
+  // Phones fold the filters behind one button that counts the ones on.
+  const [showFilters, setShowFilters] = useState(false)
+  const on = [actor, area, action, from, to].filter(Boolean).length
   const filtered = !!(actor || area || action || from || to || q)
 
   const facets = useQuery({ queryKey: ['audit-facets'], queryFn: () => get<Facets>('/api/audit/facets') })
@@ -147,18 +150,21 @@ export function AuditLog() {
   return (
     <div className="space-y-4">
       <div className="card space-y-3 p-3" role="search" aria-label="Filter the audit log">
-        <div className="flex flex-wrap gap-2">
-          <label className="relative min-w-52 flex-1">
-            <span className="sr-only">Search</span>
+        <div className="flex gap-2">
+          <label className="relative min-w-0 flex-1">
             <Search size={15} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400" />
-            <input className="input pl-8" placeholder="Search items, details, people or IP addresses" value={text} onChange={(e) => setText(e.target.value)} />
+            <input className="input pl-8" aria-label="Search items, details, people or IP addresses" placeholder="Search items, people or IP addresses" value={text} onChange={(e) => setText(e.target.value)} />
           </label>
-          <a className="btn-ghost shrink-0 border border-zinc-200" href={`/api/audit/export?${query}`} download title="Download everything these filters match (up to 50,000 events) as CSV">
-            <Download size={14} />Export CSV
+          <button className={`btn-ghost shrink-0 border px-2.5 md:hidden ${showFilters || on ? 'border-brand-200 bg-brand-50 text-brand-700' : 'border-zinc-200'}`} onClick={() => setShowFilters(!showFilters)}
+            aria-expanded={showFilters} aria-controls="audit-filters" aria-label={on ? `Filters, ${on} on` : 'Filters'}>
+            <Filter size={14} />{on > 0 && <span className="rounded-full bg-brand-600 px-1.5 text-[11px] font-semibold tabular-nums text-white">{on}</span>}
+          </button>
+          <a className="btn-ghost shrink-0 border border-zinc-200 px-2.5 md:px-3" aria-label="Export CSV" href={`/api/audit/export?${query}`} download title="Download everything these filters match (up to 50,000 events) as CSV">
+            <Download size={14} /><span className="hidden md:inline">Export CSV</span>
           </a>
         </div>
-        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-[repeat(3,minmax(0,1fr))_auto_auto]">
-          <select className="input" aria-label="Person" value={actor} onChange={(e) => set('actor', e.target.value)}>
+        <div id="audit-filters" className={`${showFilters ? 'grid' : 'hidden'} grid-cols-2 gap-2 md:grid lg:grid-cols-[repeat(3,minmax(0,1fr))_auto_auto]`}>
+          <select className="input col-span-2 md:col-span-1" aria-label="Person" value={actor} onChange={(e) => set('actor', e.target.value)}>
             <option value="">Everyone</option>
             <option value="system">workdesk (automatic)</option>
             {facets.data?.actors.filter((a) => a.id > 0).map((a) => <option key={a.id} value={a.id}>{a.name || `Person #${a.id}`} ({a.count})</option>)}
@@ -171,8 +177,8 @@ export function AuditLog() {
             <option value="">Any action</option>
             {actions.map(([a, n]) => <option key={a} value={a}>{actionLabel(a)} ({n})</option>)}
           </select>
-          <div className="flex min-w-0 items-center gap-2 text-xs text-zinc-500"><span className="w-8 shrink-0 lg:w-auto">From</span><DateInput className="min-w-0 flex-1 lg:w-40 lg:flex-none" value={from} max={to || undefined} onChange={(v) => set('from', v)} ariaLabel="From date" placeholder="Any" /></div>
-          <div className="flex min-w-0 items-center gap-2 text-xs text-zinc-500"><span className="w-8 shrink-0 lg:w-auto">To</span><DateInput className="min-w-0 flex-1 lg:w-40 lg:flex-none" value={to} min={from || undefined} onChange={(v) => set('to', v)} ariaLabel="To date" placeholder="Any" /></div>
+          <div className="min-w-0 items-center gap-2 text-xs text-zinc-500 md:flex"><span className="mb-1 block shrink-0 md:mb-0 md:w-8 lg:w-auto">From</span><DateInput className="min-w-0 flex-1 lg:w-40 lg:flex-none" value={from} max={to || undefined} onChange={(v) => set('from', v)} ariaLabel="From date" placeholder="Any" /></div>
+          <div className="min-w-0 items-center gap-2 text-xs text-zinc-500 md:flex"><span className="mb-1 block shrink-0 md:mb-0 md:w-8 lg:w-auto">To</span><DateInput className="min-w-0 flex-1 lg:w-40 lg:flex-none" value={to} min={from || undefined} onChange={(v) => set('to', v)} ariaLabel="To date" placeholder="Any" /></div>
         </div>
         {filtered && (
           <button className="flex items-center gap-1 text-xs font-medium text-brand-700 hover:underline" onClick={() => { setText(''); setSp(new URLSearchParams(), { replace: true }) }}>
@@ -190,7 +196,7 @@ export function AuditLog() {
       {items.length > 0 && (
         <ol className="card divide-y divide-zinc-100" aria-label="Audit log">
           {rows.map((r) => 'day' in r ? (
-            <li key={`d${r.day}`} className="sticky top-0 z-10 bg-zinc-50/95 px-4 py-1.5 text-xs font-semibold uppercase tracking-wide text-zinc-500 backdrop-blur">{r.day}</li>
+            <li key={`d${r.day}`} className="sticky top-0 z-10 first:rounded-t-xl bg-zinc-50/95 px-4 py-1.5 text-xs font-semibold uppercase tracking-wide text-zinc-500 backdrop-blur">{r.day}</li>
           ) : (
             <Row key={r.id} e={r} open={open === r.id} onToggle={() => setOpen(open === r.id ? null : r.id)} onPerson={(id) => set('actor', id)} />
           ))}
@@ -230,8 +236,8 @@ function Row({ e, open, onToggle, onPerson }: { e: AuditEvent; open: boolean; on
           </span>
           {details.length > 0 && !open && <span className="block truncate text-xs text-zinc-500">{details.map(([k, v]) => `${k.replaceAll('_', ' ')}: ${show(v)}`).join(' · ')}</span>}
         </span>
-        <span className="hidden shrink-0 rounded bg-zinc-100 px-1.5 py-0.5 text-[11px] text-zinc-600 sm:inline">{areaOf(e.entity_type)?.label ?? noun}</span>
-        {e.ip && <span className="hidden w-28 shrink-0 truncate text-right font-mono text-[11px] text-zinc-400 md:inline" title="IP address">{e.ip}</span>}
+        <span className="hidden w-32 shrink-0 pt-0.5 sm:block"><span className="rounded bg-zinc-100 px-1.5 py-0.5 text-[11px] text-zinc-600" data-area>{areaOf(e.entity_type)?.label ?? noun}</span></span>
+        <span className="hidden w-28 shrink-0 truncate pt-0.5 text-right font-mono text-[11px] text-zinc-500 md:block" title={e.ip ? `IP address ${e.ip}` : undefined}>{e.ip}</span>
         <ChevronDown size={14} className={`mt-0.5 shrink-0 text-zinc-400 transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
       {open && (
