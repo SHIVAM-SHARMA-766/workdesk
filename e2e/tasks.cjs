@@ -31,16 +31,16 @@ run('tasks', async ({ browser, errs, step }) => {
     await page.waitForURL(/\/tasks\//)
     const epicKey = await keyOf()
     made.push(await idOf(epicKey))
-    await page.waitForSelector('h2:has-text("Issues in this epic")')
+    await page.waitForSelector('h2:has-text("Tasks in this epic")')
     step(`epic ${epicKey} created from the Epics view and opens on its own page`)
 
-    // An issue added inline on the epic page.
+    // A task added inline on the epic page.
     await page.click('button:has-text("New task")')
-    await page.fill('input[aria-label="Title of the new issue"]', `E2E inline ${stamp}`)
+    await page.fill('input[aria-label="Title of the new task"]', `E2E inline ${stamp}`)
     await page.keyboard.press('Enter')
     await page.waitForSelector(`a:has-text("E2E inline ${stamp}")`)
     made.push((await api(page, 'GET', `/api/issues?project=${board.id}&q=${encodeURIComponent('inline ' + stamp)}`)).body.items[0].id)
-    step('an issue is added to the epic from its page')
+    step('a task is added to the epic from its page')
 
     // A full task from the board's New task button, inside the epic, with a file.
     await page.goto(`${BASE}/boards/${board.id}?sprint=all&epic=${made[0]}`)

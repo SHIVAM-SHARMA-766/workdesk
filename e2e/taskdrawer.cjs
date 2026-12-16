@@ -164,7 +164,7 @@ run('taskdrawer', async ({ browser, errs, step }) => {
     await page.goto(`${BASE}/boards/${board.id}?view=epics`)
     await page.click(`a:has-text("E2E epic ${stamp}")`)
     await at(epic.key)
-    await details.locator('h2:has-text("Issues in this epic")').waitFor()
+    await details.locator('h2:has-text("Tasks in this epic")').waitFor()
     await page.goto(`${BASE}/boards/${board.id}?task=${board.key}-999999`)
     await page.waitForSelector('section[data-drawer] >> text=not found')
     await page.click('button[aria-label="Close task"]')
