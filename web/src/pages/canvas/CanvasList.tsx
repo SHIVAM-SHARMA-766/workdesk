@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { ClearButton, Empty } from '../../components/Empty'
 import { ConfirmButton } from '../../components/ConfirmButton'
 import { FileUp, PenTool, Plus, Search, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
@@ -58,6 +59,7 @@ export function CanvasList() {
   })
   const submit = (e: FormEvent) => { e.preventDefault(); create.mutate() }
   const fresh = useThumbRepair(list.data?.items)
+  const none = list.data?.items.length === 0
 
   return (
     <Page title="Canvas" actions={
@@ -85,13 +87,9 @@ export function CanvasList() {
         <Search size={14} className="absolute left-2.5 top-2.5 text-zinc-400" />
         <input className="input pl-8" placeholder="Search titles and text in drawings" value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
-      {list.data?.items.length === 0 && !creating && (
-        <div className="card flex flex-col items-center py-16 text-center">
-          <PenTool className="text-zinc-300" size={36} />
-          <p className="mt-3 font-medium">No drawings yet</p>
-          <p className="mt-1 text-sm text-zinc-500">Sketch ideas or draw clean architecture diagrams with shapes, auto-layout and draw.io import.</p>
-        </div>
-      )}
+      {none && !creating && (q.trim()
+        ? <Empty icon={Search} title={`No drawings match “${q.trim()}”`} action={<ClearButton onClick={() => setQ('')} />}>Titles and the text inside drawings are searched.</Empty>
+        : <Empty icon={PenTool} title="No drawings yet">Sketch ideas or draw clean architecture diagrams with shapes, auto-layout and draw.io import.</Empty>)}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {list.data?.items.map((d) => (
           <div key={d.id} className="card group overflow-hidden">

@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, Archive, BookOpen, Building2, CheckCircle2, Download, FileSpreadsheet, KanbanSquare, Loader2, PenTool, Settings2, ShieldOff, Ticket, Trash2, UsersRound } from 'lucide-react'
 import { useState } from 'react'
+import { Empty } from '../../components/Empty'
 import { FormError } from '../../auth/AuthLayout'
 import { ConfirmButton } from '../../components/ConfirmButton'
 import { del, get, post } from '../../lib/api'
@@ -127,7 +128,7 @@ export function DataExport() {
       <section aria-labelledby="ex-list">
         <h3 id="ex-list" className="mb-2 text-sm font-semibold">Exports <span className="font-normal text-zinc-500">· last {d.retention_days} days are downloadable</span></h3>
         {d.items.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-zinc-300 p-5 text-center text-sm text-zinc-500">No exports yet.{d.owner && !running && ' The one you start shows here, ready to download.'}</p>
+          <Empty icon={Archive} title="No exports yet">{d.owner && !running && 'The one you start shows here, ready to download.'}</Empty>
         ) : (
           <ul className="card divide-y divide-zinc-100" aria-label="Data exports">
             {d.items.map((j) => (

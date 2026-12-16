@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { ChevronRight, Mail, Plus } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { Empty } from '../../components/Empty'
 import { get } from '../../lib/api'
 import { ago, fullTime } from '../../lib/format'
 import type { Mailbox } from '../../lib/types'
@@ -13,18 +14,15 @@ export function MailboxesSection() {
   const items = mbs.data?.items ?? []
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between gap-3">
+      {items.length > 0 && <div className="flex items-center justify-between gap-3">
         <h3 className="text-sm font-semibold">Connected <span className="font-normal text-zinc-500">· {items.length}</span></h3>
         <Link to="/settings/mailboxes/new" className="btn-primary shrink-0"><Plus size={15} />Connect mailbox</Link>
-      </div>
+      </div>}
       {mbs.isPending && <p className="text-sm text-zinc-500">Loading…</p>}
       {mbs.data && items.length === 0 && (
-        <div className="card flex flex-col items-center px-6 py-10 text-center">
-          <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-50 text-brand-600"><Mail size={22} /></span>
-          <p className="mt-3 font-medium">No mailboxes yet</p>
-          <p className="mt-1 max-w-sm text-sm text-zinc-500">Connect your support Gmail address: its mail becomes tickets and replies go out from it.</p>
-          <Link to="/settings/mailboxes/new" className="btn-primary mt-4"><Plus size={15} />Connect mailbox</Link>
-        </div>
+        <Empty icon={Mail} title="No mailboxes yet" action={<Link to="/settings/mailboxes/new" className="btn-primary"><Plus size={15} />Connect mailbox</Link>}>
+          Connect your support Gmail address: its mail becomes tickets and replies go out from it.
+        </Empty>
       )}
       {items.length > 0 && (
         <ul className="card divide-y divide-zinc-100" aria-label="Mailboxes">

@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { BookOpen, CalendarDays, ChevronDown, ChevronRight, FilePlus2, FolderPlus, ListTree, Pencil, Scissors, Search, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link, Outlet, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Empty } from '../../components/Empty'
 import { Crumbs } from '../../components/EditorPage'
 import { PageTitle } from '../Page'
 import { FormError } from '../../auth/AuthLayout'
@@ -177,7 +178,7 @@ export function KBHome() {
       {term ? (
         <section className="mt-4" aria-live="polite">
           {results.data && (results.data.items.length === 0
-            ? <p className="py-6 text-sm text-zinc-500">No published article matches "{term}". <Link className="text-brand-700 hover:underline" to={`/search?q=${encodeURIComponent(term)}`}>Search drafts and everything else</Link></p>
+            ? <Empty icon={Search} title={`No published article matches “${term}”`} action={<Link className="btn-ghost border border-zinc-200" to={`/search?q=${encodeURIComponent(term)}`}>Search drafts and everything else</Link>} />
             : (
               <>
                 <ul className="divide-y divide-zinc-100 rounded-lg border border-zinc-200 bg-white">
@@ -197,11 +198,10 @@ export function KBHome() {
       ) : (
         <>
           {o && total === 0 && (
-            <div className="mt-6 rounded-xl border border-dashed border-zinc-300 bg-white p-6 text-center">
-              <BookOpen className="mx-auto text-zinc-300" size={32} />
-              <h2 className="mt-2 font-semibold">Write your first article</h2>
-              <p className="mx-auto mt-1 max-w-md text-sm text-zinc-500">Start with the question customers ask most. You can also turn a solved ticket into an article from the ticket's menu.</p>
-              <Link className="btn-primary mt-4 inline-flex" to="/kb/new"><FilePlus2 size={15} />New article</Link>
+            <div className="mt-6">
+              <Empty icon={BookOpen} title="No articles yet" action={<Link className="btn-primary md:hidden" to="/kb/new"><FilePlus2 size={15} />New article</Link>}>
+                Start with the question customers ask most. You can also turn a solved ticket into an article from the ticket's menu.
+              </Empty>
             </div>
           )}
 
@@ -267,7 +267,8 @@ export function CategoryPage() {
           <Link className="btn-primary" to={`/kb/new?space=${c.id}`}><FilePlus2 size={15} />New article</Link>
         </div>
       ))}
-      <ul className="mt-6 divide-y divide-zinc-100 rounded-lg border border-zinc-200 bg-white text-sm">
+      {tree.isSuccess && rows.length === 0 && <div className="mt-6"><Empty icon={BookOpen} title="No articles yet">Write down an answer this category gets asked for, and reuse it in replies.</Empty></div>}
+      {rows.length > 0 && <ul className="mt-6 divide-y divide-zinc-100 rounded-lg border border-zinc-200 bg-white text-sm">
         {rows.map(({ node, depth }) => (
           <li key={node.id}>
             <Link to={`/kb/${node.id}`} className="flex items-center gap-2 py-2.5 pr-4 hover:bg-zinc-50" style={{ paddingLeft: 16 + depth * 20 }}>
@@ -277,8 +278,7 @@ export function CategoryPage() {
             </Link>
           </li>
         ))}
-        {tree.isSuccess && rows.length === 0 && <li className="px-4 py-6 text-center text-zinc-500">No articles yet. <Link className="text-brand-700 hover:underline" to={`/kb/new?space=${sid}`}>Write the first one</Link></li>}
-      </ul>
+      </ul>}
     </div>
   )
 }

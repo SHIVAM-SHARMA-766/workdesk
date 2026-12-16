@@ -1,5 +1,6 @@
 import { ChevronRight, Plus, UsersRound } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
+import { Empty } from '../../../components/Empty'
 import { FormError } from '../../../auth/AuthLayout'
 import { personName, useTeam, useTeams } from '../../../lib/team'
 import type { Team } from '../../../lib/types'
@@ -33,12 +34,9 @@ export function TeamsList() {
       {teams.isPending && <p className="text-sm text-zinc-500">Loading…</p>}
       <FormError error={teams.error} />
       {teams.data?.length === 0 && (
-        <div className="card flex flex-col items-center gap-2 p-8 text-center">
-          <UsersRound size={28} className="text-zinc-300" />
-          <p className="text-sm font-medium">No teams yet</p>
-          <p className="max-w-md text-xs text-zinc-500">Make one per kind of work, like L1 support, SOC or DevOps, and say which clients or groups it covers.</p>
-          <Link to="/settings/teams/new" className="btn-primary mt-2"><Plus size={15} />New team</Link>
-        </div>
+        <Empty icon={UsersRound} title="No teams yet" action={<Link to="/settings/teams/new" className="btn-primary"><Plus size={15} />New team</Link>}>
+          Make one per kind of work, like L1 support, SOC or DevOps, and say which clients or groups it covers.
+        </Empty>
       )}
       <ul className="space-y-3">
         {(teams.data ?? []).map((t) => {

@@ -1,7 +1,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { ArrowDown, ArrowUp, Asterisk, ChevronRight, Filter, Lock, Plus, RotateCcw } from 'lucide-react'
+import { ArrowDown, ArrowUp, Asterisk, ChevronRight, ClipboardList, Filter, Lock, Plus, RotateCcw } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { Empty } from '../../../components/Empty'
 import { FormError } from '../../../auth/AuthLayout'
 import { patch, post } from '../../../lib/api'
 import { KIND_ICON, KIND_LABEL, useFields } from '../../../lib/fields'
@@ -41,11 +42,11 @@ export function FieldsList() {
       </div>
 
       <div className="card overflow-hidden">
-        <div className="hidden grid-cols-[3.5rem_minmax(0,2fr)_8rem_minmax(0,1.4fr)_7rem_1.5rem] gap-3 border-b border-zinc-200 bg-zinc-50 px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-zinc-500 md:grid">
+        <div className={`hidden grid-cols-[3.5rem_minmax(0,2fr)_8rem_minmax(0,1.4fr)_7rem_1.5rem] gap-3 border-b border-zinc-200 bg-zinc-50 px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-zinc-500 ${all.data && active.length === 0 ? '' : 'md:grid'}`}>
           <span>Order</span><span>Field</span><span>Kind</span><span>Clients</span><span>Used on</span><span />
         </div>
         {all.isPending && <p className="px-4 py-6 text-sm text-zinc-500">Loading…</p>}
-        {all.data && active.length === 0 && <p className="px-4 py-8 text-center text-sm text-zinc-500">No fields yet. Add one for what your team needs to record: environment, account ID, region…</p>}
+        {all.data && active.length === 0 && <Empty card={false} icon={ClipboardList} title="No fields yet">Add one for what your team needs to record: environment, account ID, region…</Empty>}
         <ul>
           {active.map((f, i) => {
             const Icon = KIND_ICON[f.kind]

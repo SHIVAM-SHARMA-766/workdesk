@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { BookOpen, Building2, CheckCircle2, KanbanSquare, Mail, PenTool, Search, Settings, UserRound } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { ClearButton, Empty } from '../components/Empty'
 import { PageTitle } from '../pages/Page'
 import { get } from '../lib/api'
 import { ago, fullTime } from '../lib/format'
@@ -151,11 +152,10 @@ export function SearchPage() {
               </Group>
             )}
             {!loading && !(type ? one.isFetching : all.isFetching) && shown === 0 && (
-              <div className="card px-6 py-10 text-center">
-                <Search size={22} className="mx-auto text-zinc-300" />
-                <p className="mt-2 text-sm font-medium">Nothing matches “{term}”</p>
-                <p className="mt-1 text-sm text-zinc-500">{type ? <>Try <button className="text-brand-600 hover:underline" onClick={() => setURL({ type: null })}>all types</button>, or fewer words.</> : 'Try fewer or shorter words: each word matches the start of a word, so “inv” finds “invoice”.'}</p>
-              </div>
+              <Empty icon={Search} title={`Nothing matches “${term}”`}
+                action={type ? <ClearButton onClick={() => setURL({ type: null })}>Search all types</ClearButton> : undefined}>
+                Try fewer or shorter words: each word matches the start of a word, so “inv” finds “invoice”.
+              </Empty>
             )}
           </div>
         </>

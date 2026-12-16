@@ -1,5 +1,6 @@
-import { AlertTriangle } from 'lucide-react'
+import { AlertTriangle, Gauge } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { Empty } from '../../components/Empty'
 import { useAccess } from '../../lib/access'
 import { PRIORITY_LABEL } from '../tickets/shared'
 import { C, Card, Chart, Delta, Meter, SortTable } from './charts'
@@ -30,11 +31,9 @@ export function SlaTab({ data }: { data: SLAReport }) {
 
   if (s.with_policy === 0 && data.no_policy > 0) {
     return (
-      <div className="card p-8 text-center">
-        <p className="text-sm font-medium text-zinc-900">No ticket in this period had an SLA policy</p>
-        <p className="mt-1 text-sm text-zinc-500">{num(data.no_policy)} tickets were created without targets.</p>
-        {isAdmin && <Link to="/settings/sla-policies" className="btn-primary mt-4 inline-flex">Set up SLA policies</Link>}
-      </div>
+      <Empty icon={Gauge} title="No ticket in this period had an SLA policy" action={isAdmin && <Link to="/settings/sla-policies" className="btn-primary">Set up SLA policies</Link>}>
+        {num(data.no_policy)} {data.no_policy === 1 ? 'ticket was' : 'tickets were'} created without targets.
+      </Empty>
     )
   }
 

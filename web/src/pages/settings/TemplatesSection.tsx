@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { ChevronRight, MessageSquareText, Plus } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { Empty } from '../../components/Empty'
 import { FormError } from '../../auth/AuthLayout'
 import { get } from '../../lib/api'
 import type { ReplyTemplate } from '../../lib/types'
@@ -27,22 +28,15 @@ export function TemplatesSection() {
       {list.isPending && <p className="text-sm text-zinc-500">Loading…</p>}
       <FormError error={list.error} />
       {list.data && items.length === 0 && (
-        <section className="card p-6">
-          <div className="flex flex-col items-center gap-2 text-center">
-            <MessageSquareText size={28} className="text-zinc-300" />
-            <p className="text-sm font-medium">No templates yet</p>
-            <p className="max-w-md text-xs text-zinc-500">Start from one of these and make it yours, or write your own.</p>
-          </div>
-          <div className="mt-5 grid gap-3 sm:grid-cols-2">
-            {STARTERS.map((s) => (
-              <Link key={s.name} to="/settings/templates/new" state={{ starter: s }} className="rounded-lg border border-zinc-200 p-3 text-left hover:border-brand-300 hover:bg-brand-50/40">
-                <span className="block text-sm font-medium">{s.name}</span>
-                <span className="mt-1 line-clamp-3 whitespace-pre-line text-xs text-zinc-500">{s.body.replace('{{requester.first_name}}', 'Priya')}</span>
-              </Link>
-            ))}
-          </div>
-          <div className="mt-4 text-center"><Link to="/settings/templates/new" className="btn-primary"><Plus size={15} />Write your own</Link></div>
-        </section>
+        <Empty icon={MessageSquareText} title="No templates yet" action={<Link to="/settings/templates/new" className="btn-primary"><Plus size={15} />Write your own</Link>}
+          extra={STARTERS.map((s) => (
+            <Link key={s.name} to="/settings/templates/new" state={{ starter: s }} className="rounded-lg border border-zinc-200 p-3 hover:border-brand-400">
+              <span className="block text-sm font-medium">{s.name}</span>
+              <span className="mt-1 line-clamp-3 whitespace-pre-line text-xs text-zinc-500">{s.body.replace('{{requester.first_name}}', 'Priya')}</span>
+            </Link>
+          ))}>
+          Start from one of these and make it yours, or write your own.
+        </Empty>
       )}
       {items.length > 0 && (
         <ul className="card divide-y divide-zinc-100 overflow-hidden">

@@ -90,7 +90,7 @@ Open (next passes, one at a time):
 
 - [x] Settings pages change width (max-w-6xl vs 4xl) and lay out lists/actions differently (one width on every settings page)
 - [x] Settings explanations repeated 2–3 times (Teams, customer notifications, calendar feed, tags, templates); two "New team" buttons. Every settings page now says each thing once: the line under the title says what it is, the tips hold only what the page does not say, the status line stays on the hub cards (checked on all 22 pages by `e2e/settings.cjs`). Deleting a tag asks first
-- [ ] Empty states uneven (plain grey text vs the Teams/Scenarios pattern)
+- [x] Empty states uneven (plain grey text vs the Teams/Scenarios pattern). One block for every empty list (`components/Empty.tsx`): icon, what is missing, a line of help, one thing to do. “Nothing yet” and “nothing matches” are told apart, and a search or filter without results can be cleared from there. Small blocks inside a form or panel keep a plain line
 - [ ] "Project" means board and ticket project (ticket side now says client everywhere in Settings); tasks called issues/cards/tasks
 - [x] Settings nav: "Shortcuts" group holds Scenarios; "Board settings ↗" leaves Settings; breadcrumb names the group, not the page (P12 areas; board settings are a page per board)
 - [x] Desktop vs phone labels (My Day/Today, Knowledge/Notes, Contacts/People); phone header says "workdesk", desktop the org

@@ -1,4 +1,6 @@
+import { Search, SquareCheckBig } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { ClearButton, Empty } from '../../components/Empty'
 import { IssueTypeIcon } from '../../components/IssueTypeIcon'
 import type { Board } from '../../lib/types'
 import { DueTag, PriorityTag, TaskStatus } from '../tasks/colors'
@@ -8,10 +10,25 @@ import { Avatar, fmtPoints } from '../tasks/TaskSections'
 export const listOrder = (board: Board) => [...board.issues].sort((a, b) =>
   Number(!!a.completed_at) - Number(!!b.completed_at) || (a.due_date ?? '9999').localeCompare(b.due_date ?? '9999') || b.id - a.id)
 
-export function ListView({ board, selected }: { board: Board; selected?: string }) {
+export function ListView({ board, selected, filtered, onClear, onAll }: {
+  board: Board; selected?: string; filtered: boolean
+  onClear: () => void
+  onAll: () => void // every sprint and the backlog
+}) {
   const sprintName = new Map(board.sprints.map((s) => [s.id, s.name]))
   const rows = listOrder(board)
-  if (rows.length === 0) return <p className="p-6 text-sm text-zinc-500">No tasks match.</p>
+  if (rows.length === 0) {
+    const oneSprint = /^\d+$/.test(board.sprint)
+    return (
+      <div className="p-3 md:p-6">
+        {filtered ? <Empty icon={Search} title="No tasks match these filters" action={<ClearButton onClick={onClear}>Clear filters</ClearButton>} />
+          : oneSprint || board.sprint === 'backlog'
+            ? <Empty icon={SquareCheckBig} title={oneSprint ? `No tasks in ${sprintName.get(Number(board.sprint)) ?? 'this sprint'} yet` : 'The backlog is empty'}
+                action={<ClearButton onClick={onAll}>Show all tasks</ClearButton>}>{oneSprint ? 'Tasks join a sprint from their own page, or when you add them here.' : 'Tasks outside every sprint show here.'}</Empty>
+            : <Empty icon={SquareCheckBig} title="No tasks yet">What you add to this board shows here, the ones due first on top.</Empty>}
+      </div>
+    )
+  }
   const points = rows.reduce((n, r) => n + (r.story_points ?? 0), 0)
   const open = rows.filter((r) => !r.completed_at).reduce((n, r) => n + (r.story_points ?? 0), 0)
   return (

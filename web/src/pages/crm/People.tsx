@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowDown, ArrowUp, ArrowUpDown, Building2, Plus, Search, UserRound, X } from 'lucide-react'
 import { useState } from 'react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom'
+import { ClearButton, Empty } from '../../components/Empty'
 import { FormError } from '../../auth/AuthLayout'
 import { get, post } from '../../lib/api'
 import { ago, fmtNum, fullTime } from '../../lib/format'
@@ -62,7 +63,7 @@ export function People() {
           </Link>
         ))}
       </div>
-      <table className="card hidden w-full overflow-hidden text-sm md:table">
+      <table className={`card hidden w-full overflow-hidden text-sm ${list.data?.items.length === 0 ? '' : 'md:table'}`}>
         <thead className="bg-zinc-50 text-left text-xs text-zinc-500"><tr>{['Name', 'Company', 'Email', 'Tickets', 'Last touch'].map((h) => <th key={h} className="px-3 py-2 font-medium">{h}</th>)}</tr></thead>
         <tbody className="divide-y divide-zinc-100">
           {list.data?.items.map((c) => (
@@ -76,7 +77,10 @@ export function People() {
           ))}
         </tbody>
       </table>
-      {list.data?.items.length === 0 && <p className="mt-6 text-center text-sm text-zinc-500">{q.trim() ? `No contacts match “${q.trim()}”.` : companyId ? `No one at ${companyName ?? 'this company'} yet.` : 'No contacts yet. Customers who email you are added here on their own; you can also add one by hand.'}</p>}
+      {list.data?.items.length === 0 && (q.trim()
+        ? <Empty icon={Search} title={`No contacts match “${q.trim()}”`} action={<ClearButton onClick={() => setQ('')} />}>{companyId > 0 && <>Only people at {companyName ?? 'this company'} are searched.</>}</Empty>
+        : companyId ? <Empty icon={UserRound} title={`No one at ${companyName ?? 'this company'} yet`} action={<ClearButton onClick={clearCompany}>Show everyone</ClearButton>}>People writing from its domains join on their own.</Empty>
+          : <Empty icon={UserRound} title="No contacts yet">Customers who email you are added here on their own. You can also add one by hand.</Empty>)}
     </div>
   )
 }
@@ -128,7 +132,7 @@ export function Companies() {
           </Link>
         ))}
       </div>
-      <table className="card hidden w-full overflow-hidden text-sm md:table">
+      <table className={`card hidden w-full overflow-hidden text-sm ${list.isSuccess && items.length === 0 ? '' : 'md:table'}`}>
         <thead className="bg-zinc-50 text-left text-xs text-zinc-500"><tr>
           <SortTh k="name" sort={sort} onSort={setSort}>Company</SortTh><th className="px-3 py-2 font-medium">Domains</th>
           <SortTh k="contacts" sort={sort} onSort={setSort} right>People</SortTh><SortTh k="open_tickets" sort={sort} onSort={setSort} right>Open tickets</SortTh>
@@ -152,7 +156,9 @@ export function Companies() {
           ))}
         </tbody>
       </table>
-      {list.isSuccess && items.length === 0 && <p className="mt-6 text-center text-sm text-zinc-500">{q.trim() ? `No companies match “${q.trim()}”.` : 'No companies yet. Add one above, or give a contact a company name. Add email domains to a company so its people and tickets join it on their own.'}</p>}
+      {list.isSuccess && items.length === 0 && (q.trim()
+        ? <Empty icon={Search} title={`No companies match “${q.trim()}”`} action={<ClearButton onClick={() => setQ('')} />} />
+        : <Empty icon={Building2} title="No companies yet">Add one above, or give a contact a company name. With its email domains filled in, people and tickets join it on their own.</Empty>)}
     </div>
   )
 }

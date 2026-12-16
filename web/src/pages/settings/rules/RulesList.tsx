@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowDown, ArrowUp, Copy, MoreHorizontal, Pencil, Play, Plus, Trash2, Zap } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { Empty } from '../../../components/Empty'
 import { FormError } from '../../../auth/AuthLayout'
 import { ConfirmButton } from '../../../components/ConfirmButton'
 import { del, get, patch, post } from '../../../lib/api'
@@ -84,18 +85,14 @@ export function RulesList() {
       <FormError error={toggle.error || remove.error || duplicate.error || run.error || move.error} />
 
       {rules.data && items.length === 0 && (
-        <div className="card p-8 text-center">
-          <Zap size={28} className="mx-auto text-amber-500" />
-          <p className="mt-3 font-medium">No rules yet</p>
-          <p className="mt-1 text-sm text-zinc-500">{trigger === 'email' ? 'Rules sort and prioritise mail as it arrives.' : trigger === 'update' ? 'Rules react when a ticket changes.' : 'Rules that keep tickets moving on their own.'} Start from a template:</p>
-          <div className="mx-auto mt-5 grid max-w-xl gap-2 sm:grid-cols-2">
-            {templates.map((t) => (
-              <Link key={t.name} to={`/settings/rules/new?template=${t.i}`} className="rounded-lg border border-zinc-200 p-3 text-left hover:border-brand-400">
-                <span className="block text-sm font-medium">{t.name}</span><span className="block text-xs text-zinc-500">{t.about}</span>
-              </Link>
-            ))}
-          </div>
-        </div>
+        <Empty icon={Zap} title="No rules yet"
+          extra={templates.map((t) => (
+            <Link key={t.name} to={`/settings/rules/new?template=${t.i}`} className="rounded-lg border border-zinc-200 p-3 hover:border-brand-400">
+              <span className="block text-sm font-medium">{t.name}</span><span className="block text-xs text-zinc-500">{t.about}</span>
+            </Link>
+          ))}>
+          Start from a template, or make your own.
+        </Empty>
       )}
 
       <ol className="space-y-2" aria-label="Automation rules">

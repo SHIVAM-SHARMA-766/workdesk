@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CalendarDays, Columns3, Layers, List, Plus, Search, Settings2, Filter } from 'lucide-react'
+import { CalendarDays, Columns3, KanbanSquare, Layers, List, Plus, Search, Settings2, Filter } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react'
+import { Empty } from '../../components/Empty'
 import { personName, useTeam } from '../../lib/team'
 import { useAccess } from '../../lib/access'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
@@ -21,10 +22,16 @@ export function BoardsHome() {
   const projects = useQuery({ queryKey: ['projects'], queryFn: () => get<{ items: Project[] }>('/api/projects') })
   const [creating, setCreating] = useState(false)
   const nav = useNavigate()
-  useEffect(() => { if (projects.data?.items.length === 0) setCreating(true) }, [projects.data])
+  const { readOnly } = useAccess()
+  const none = projects.data?.items.length === 0
   return (
-    <Page title="Boards" actions={!creating && <button className="btn-primary" onClick={() => setCreating(true)}><Plus size={14} />New board</button>}>
+    <Page title="Boards" actions={!creating && !none && !readOnly && <button className="btn-primary" onClick={() => setCreating(true)}><Plus size={14} />New board</button>}>
       {creating && <NewProject onDone={(p) => { setCreating(false); if (p) nav(`/boards/${p.id}`) }} nextColor={COLORS[(projects.data?.items.length ?? 0) % COLORS.length]} />}
+      {none && !creating && (
+        <Empty icon={KanbanSquare} title="No boards yet" action={!readOnly && <button className="btn-primary" onClick={() => setCreating(true)}><Plus size={14} />New board</button>}>
+          A board tracks work that takes more than a reply: tasks in columns, with sprints and epics when you need them.
+        </Empty>
+      )}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {projects.data?.items.map((p) => (
           <Link key={p.id} to={`/boards/${p.id}`} className="card p-4 hover:border-brand-500">
@@ -214,7 +221,8 @@ export function ProjectPage() {
         <div className={`min-w-0 flex-1 overflow-auto ${covered ? 'invisible' : ''}`}>
           {board.isError && <p className="p-6"><FormError error={board.error} /></p>}
           {board.data && view === 'board' && <BoardView board={board.data} queryKey={boardKey} onOpen={open} epic={epic} selected={task} />}
-          {board.data && view === 'list' && <ListView board={board.data} selected={task} />}
+          {board.data && view === 'list' && <ListView board={board.data} selected={task} filtered={!!(epic || assignee || q)}
+            onClear={() => { setSearch(''); set({ epic: null, assignee: null, q: null }) }} onAll={() => set({ sprint: 'all' })} />}
           {board.data && view === 'epics' && <EpicsView board={board.data} onFilter={(id) => set({ view: null, epic: String(id), sprint: 'all' })} />}
           {board.data && view === 'calendar' && <CalendarView projectId={projectId} filters={{ q, assignee, epic }} month={params.get('month') ?? ''} selected={task} newHref={newOn} onMonth={(v) => set({ month: v })} onOpen={open} onOrder={setCalOrder} />}
         </div>

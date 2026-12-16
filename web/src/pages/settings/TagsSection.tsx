@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Trash2 } from 'lucide-react'
+import { Tags, Trash2 } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
+import { Empty } from '../../components/Empty'
 import { FormError } from '../../auth/AuthLayout'
 import { ConfirmButton } from '../../components/ConfirmButton'
 import { del, get, post } from '../../lib/api'
@@ -46,8 +47,8 @@ export function TagsSection() {
             </ConfirmButton>
           </span>
         ))}
-        {tags.data?.items.length === 0 && <span className="text-sm text-zinc-500">No tags yet.</span>}
       </div>
+      {tags.data?.items.length === 0 && <Empty card={false} icon={Tags} title="No tags yet">Add one above, or type a new name on any ticket.</Empty>}
     </section>
   )
 }

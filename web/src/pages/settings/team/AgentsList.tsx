@@ -1,6 +1,7 @@
+import { ClearButton, Empty } from '../../../components/Empty'
 import { Segmented } from '../../../components/Segmented'
 import { useQuery } from '@tanstack/react-query'
-import { ChevronRight, Search, ShieldAlert, ShieldCheck, UserPlus } from 'lucide-react'
+import { ChevronRight, Search, ShieldAlert, ShieldCheck, UserPlus, UserRound, UserX } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { get } from '../../../lib/api'
@@ -74,14 +75,16 @@ export function AgentsList() {
       )}
 
       <div className="card mt-4 overflow-hidden">
-        <div className="hidden grid-cols-[minmax(0,2fr)_6rem_minmax(0,1.6fr)_minmax(0,1.2fr)_1.5rem] gap-4 border-b border-zinc-200 bg-zinc-50 px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-zinc-500 md:grid">
+        <div className={`hidden grid-cols-[minmax(0,2fr)_6rem_minmax(0,1.6fr)_minmax(0,1.2fr)_1.5rem] gap-4 border-b border-zinc-200 bg-zinc-50 px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-zinc-500 ${list.data && rows.length === 0 ? '' : 'md:grid'}`}>
           <span>Name</span><span>Role</span><span>Access</span><span>{tab === 'invited' ? 'Invitation' : 'Last sign-in'}</span><span />
         </div>
         {list.isPending && <p className="px-4 py-6 text-sm text-zinc-500">Loading…</p>}
         {list.data && rows.length === 0 && (
-          <p className="px-4 py-10 text-center text-sm text-zinc-500">
-            {needle ? `Nobody matches “${q.trim()}”.` : tab === 'invited' ? 'No pending invitations.' : tab === 'deactivated' ? 'Nobody is deactivated.' : 'No agents yet.'}
-          </p>
+          needle
+            ? <Empty card={false} icon={Search} title={`Nobody matches “${q.trim()}”`} action={<ClearButton onClick={() => setQ('')} />}>{`Only ${tab} people are searched here.`}</Empty>
+            : tab === 'invited' ? <Empty card={false} icon={UserPlus} title="No pending invitations">People you invite wait here until they set a password.</Empty>
+              : tab === 'deactivated' ? <Empty card={false} icon={UserX} title="Nobody is deactivated">People who left keep their history and show here.</Empty>
+                : <Empty card={false} icon={UserRound} title="No agents yet" />
         )}
         <ul>
           {rows.map((a) => {

@@ -1,7 +1,8 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
-import { ChevronDown, Download, ExternalLink, Filter, Search, X, Zap } from 'lucide-react'
+import { ChevronDown, Download, ExternalLink, Filter, ScrollText, Search, X, Zap } from 'lucide-react'
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { ClearButton, Empty } from '../../components/Empty'
 import { FormError } from '../../auth/AuthLayout'
 import { get } from '../../lib/api'
 import { dayZone, fmtDate, fmtTime, fullTime, initials, ymd } from '../../lib/format'
@@ -122,6 +123,7 @@ export function AuditLog() {
   const [showFilters, setShowFilters] = useState(false)
   const on = [actor, area, action, from, to].filter(Boolean).length
   const filtered = !!(actor || area || action || from || to || q)
+  const clear = () => { setText(''); setSp(new URLSearchParams(), { replace: true }) }
 
   const facets = useQuery({ queryKey: ['audit-facets'], queryFn: () => get<Facets>('/api/audit/facets') })
   const log = useInfiniteQuery({
@@ -181,7 +183,7 @@ export function AuditLog() {
           <div className="min-w-0 items-center gap-2 text-xs text-zinc-500 md:flex"><span className="mb-1 block shrink-0 md:mb-0 md:w-8 lg:w-auto">To</span><DateInput className="min-w-0 flex-1 lg:w-40 lg:flex-none" value={to} min={from || undefined} onChange={(v) => set('to', v)} ariaLabel="To date" placeholder="Any" /></div>
         </div>
         {filtered && (
-          <button className="flex items-center gap-1 text-xs font-medium text-brand-700 hover:underline" onClick={() => { setText(''); setSp(new URLSearchParams(), { replace: true }) }}>
+          <button className="flex items-center gap-1 text-xs font-medium text-brand-700 hover:underline" onClick={clear}>
             <X size={12} />Clear filters
           </button>
         )}
@@ -190,7 +192,8 @@ export function AuditLog() {
       {(log.error || facets.error) && <FormError error={log.error || facets.error} />}
       {log.isPending && <p className="text-sm text-zinc-500">Loading…</p>}
       {log.data && items.length === 0 && (
-        <p className="card p-6 text-center text-sm text-zinc-500">{filtered ? 'Nothing matches these filters.' : 'Nothing recorded yet.'}</p>
+        filtered ? <Empty icon={Search} title="Nothing matches these filters" action={<ClearButton onClick={clear}>Clear filters</ClearButton>} />
+          : <Empty icon={ScrollText} title="Nothing recorded yet">Sign-ins and every change people make show up here.</Empty>
       )}
 
       {items.length > 0 && (

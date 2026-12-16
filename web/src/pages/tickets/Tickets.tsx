@@ -1,9 +1,11 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   AlertCircle, Bookmark, Rows2, Rows4, Building2, BookmarkPlus, Check, CheckCircle2, ChevronDown, Download, Filter, Mail, MailOpen, Merge, PanelLeftOpen, Users, RefreshCw, ShieldOff, X, Wand2,
+  Inbox, Search,
 } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { ClearButton, Empty } from '../../components/Empty'
 import { FormError } from '../../auth/AuthLayout'
 import { get, patch, post } from '../../lib/api'
 import { ago, dayZone, fullTime, initials } from '../../lib/format'
@@ -379,7 +381,7 @@ export function Tickets() {
                 groupsByProject={groupsByProject} projects={projects.data?.items ?? []} people={people} meId={me?.id} typeField={typeField} onQuick={(body) => quick.mutate({ id: t.id, body })} />
             ))}
           </ul>
-          {!list.isPending && tickets.length === 0 && <EmptyState view={view} filtered={activeFilters > 0 || !!f.q} />}
+          {!list.isPending && tickets.length === 0 && <EmptyState view={view} filtered={activeFilters > 0} onClear={() => set(Object.fromEntries(PANEL_KEYS.map((k) => [k, ''])) as Filters)} />}
           {list.hasNextPage && (
             <div className="p-4 text-center">
               <button className="btn-ghost" onClick={() => list.fetchNextPage()} disabled={list.isFetchingNextPage}>{list.isFetchingNextPage ? 'Loading…' : 'Load more'}</button>
@@ -556,14 +558,21 @@ function RowSelect({ label, value, onChange, display, children, className = '', 
   )
 }
 
-function EmptyState({ view, filtered }: { view: string; filtered: boolean }) {
-  return (
-    <div className="flex flex-col items-center px-6 py-16 text-center">
-      <CheckCircle2 size={32} className="text-emerald-500" />
-      <p className="mt-3 font-medium">{filtered ? 'No tickets match these filters' : view === 'inbox' ? 'All caught up' : 'Nothing here'}</p>
-      <p className="mt-1 text-sm text-zinc-500">{filtered ? 'Try removing a filter.' : 'New mail turns into tickets here automatically.'}</p>
-    </div>
-  )
+// In a view you work through, empty is good news; elsewhere it just says what
+// the view would hold.
+const HOLDS: Record<string, string> = {
+  watching: 'Unresolved tickets you watch show here.', snoozed: 'Tickets you hide until a set time wait here.', updates: 'Newsletters and other automated mail land here.',
+  resolved: 'Resolved and closed tickets show here.', spam: 'Tickets marked as spam show here.', all: 'Every ticket except spam shows here.',
+  mine: 'New, open and waiting tickets you own show here.', unassigned: 'Tickets nobody owns yet show here.', overdue: 'Tickets past a response target show here.',
+  pending: 'Tickets where you replied and wait for an answer show here.', active: 'New, open and waiting tickets show here.',
+}
+const TO_DO = ['inbox', 'mine', 'unassigned', 'overdue', 'pending', 'active']
+function EmptyState({ view, filtered, onClear }: { view: string; filtered: boolean; onClear: () => void }) {
+  if (filtered) return <Empty card={false} icon={Search} title="No tickets match these filters" action={<ClearButton onClick={onClear}>Clear filters</ClearButton>} />
+  if (view === 'inbox') return <Empty card={false} icon={CheckCircle2} good title="All caught up">New mail turns into tickets here on its own.</Empty>
+  const v = VIEWS.find((x) => x.key === view)
+  const todo = TO_DO.includes(view)
+  return <Empty card={false} icon={todo ? CheckCircle2 : v?.icon ?? Inbox} good={todo} title={v ? `Nothing in ${v.label}` : 'No tickets here'}>{HOLDS[view]}</Empty>
 }
 
 function ActiveChips({ f, set, tags, mailboxes, projectName, groupName }: {

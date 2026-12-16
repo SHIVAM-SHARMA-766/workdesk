@@ -2,6 +2,7 @@ import { useMutation } from '@tanstack/react-query'
 import { Archive, ChevronRight, FolderKanban, Mail, Plus, Settings2 } from 'lucide-react'
 import { useEffect } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { Empty } from '../../../components/Empty'
 import { FormError } from '../../../auth/AuthLayout'
 import { patch } from '../../../lib/api'
 import type { Mailbox, ProjectCount, TicketGroup } from '../../../lib/types'
@@ -24,12 +25,9 @@ export function ClientsList() {
       {clients.isPending && <p className="text-sm text-zinc-500">Loading…</p>}
       <FormError error={clients.error || groups.error} />
       {clients.data && items.length === 0 && (
-        <div className="card flex flex-col items-center gap-2 p-8 text-center">
-          <FolderKanban size={28} className="text-zinc-300" />
-          <p className="text-sm font-medium">No clients yet</p>
-          <p className="max-w-md text-xs text-zinc-500">Connecting a mailbox makes one for you. Add more to keep tickets of different customers or departments apart.</p>
-          <Link to="/settings/projects/new" className="btn-primary mt-2"><Plus size={15} />New client</Link>
-        </div>
+        <Empty icon={FolderKanban} title="No clients yet" action={<Link to="/settings/projects/new" className="btn-primary"><Plus size={15} />New client</Link>}>
+          Connecting a mailbox makes one for you. Add more to keep tickets of different customers or departments apart.
+        </Empty>
       )}
       {items.map((p) => (
         <ClientCard key={p.project_id} p={p} focus={focus === p.project_id} mailboxes={feeds(p.project_id)}

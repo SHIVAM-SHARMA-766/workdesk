@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AtSign, Bell, CheckCheck, Inbox, KanbanSquare, MessageSquareReply, Ticket, Timer, Zap } from 'lucide-react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { ClearButton, Empty } from '../components/Empty'
 import { Segmented } from '../components/Segmented'
 import { get, post } from '../lib/api'
 import { ago, fullTime } from '../lib/format'
@@ -68,11 +69,10 @@ export function Notifications() {
       <div className="card overflow-hidden">
         {list.isPending && <p className="p-6 text-sm text-zinc-500">Loading…</p>}
         {list.data && items.length === 0 && (
-          <div className="flex flex-col items-center px-6 py-14 text-center">
-            <Bell size={28} className="text-zinc-300" />
-            <p className="mt-3 font-medium">{onlyUnread ? 'No unread notifications' : 'Nothing yet'}</p>
-            <p className="mt-1 text-sm text-zinc-500">Assignments, customer replies, new tickets for your teams and @mentions show up here. Choose which ones in <Link to="/settings/profile#notifications" className="text-brand-600 hover:underline">your profile</Link>.</p>
-          </div>
+          <Empty card={false} icon={Bell} title={onlyUnread ? 'No unread notifications' : 'No notifications yet'}
+            action={onlyUnread ? <ClearButton onClick={() => setParams({}, { replace: true })}>Show all</ClearButton> : undefined}>
+            Assignments, customer replies, new tickets for your teams and @mentions show up here. Choose which ones in <Link to="/settings/profile#notifications" className="text-brand-600 hover:underline">your profile</Link>.
+          </Empty>
         )}
         <ul>
           {items.map((n) => {

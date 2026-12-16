@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
-import { Layers } from 'lucide-react'
+import { CheckCircle2, Layers } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import { ClearButton, Empty } from '../../components/Empty'
 import { FormError } from '../../auth/AuthLayout'
 import { get } from '../../lib/api'
 import type { Board, Issue } from '../../lib/types'
@@ -24,11 +25,8 @@ export function EpicsView({ board, onFilter }: { board: Board; onFilter: (id: nu
 
   if (all.length === 0) {
     return (
-      <div className="mx-auto max-w-lg p-10 text-center">
-        <Layers size={28} className="mx-auto text-violet-500" />
-        <h2 className="mt-3 font-semibold">No epics yet</h2>
-        <p className="mt-1 text-sm text-zinc-600">An epic groups the tasks of one bigger goal (a feature, a launch) and shows how far along it is.</p>
-        <Link to={`/boards/${board.project.id}/new?type=epic`} className="btn-primary mt-4">New epic</Link>
+      <div className="p-3 md:p-6">
+        <Empty icon={Layers} title="No epics yet">An epic groups the tasks of one bigger goal (a feature, a launch) and shows how far along it is.</Empty>
       </div>
     )
   }
@@ -40,7 +38,7 @@ export function EpicsView({ board, onFilter }: { board: Board; onFilter: (id: nu
           <label className="flex items-center gap-1.5 text-zinc-600"><input type="checkbox" checked={showDone} onChange={(e) => setShowDone(e.target.checked)} />Show done epics</label>
         )}
       </div>
-      {items.length === 0 && <p className="text-sm text-zinc-500">Every epic is done.</p>}
+      {items.length === 0 && <Empty icon={CheckCircle2} good title="Every epic is done" action={<ClearButton onClick={() => setShowDone(true)}>Show done epics</ClearButton>} />}
       <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
         {items.map((e) => {
           const pct = e.epic_total ? Math.round((e.epic_done / e.epic_total) * 100) : 0

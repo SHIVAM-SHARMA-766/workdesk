@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Copy, Pencil, Plus, Trash2, Wand2 } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { Empty } from '../../../components/Empty'
 import { FormError } from '../../../auth/AuthLayout'
 import { ConfirmButton } from '../../../components/ConfirmButton'
 import { useAccess } from '../../../lib/access'
@@ -77,18 +78,14 @@ export function ScenariosList() {
       </div>
       <FormError error={remove.error || copy.error} />
       {list.data && items.length === 0 && (
-        <div className="card p-8 text-center">
-          <Wand2 size={28} className="mx-auto text-violet-500" />
-          <p className="mt-3 font-medium">No scenarios yet</p>
-          <p className="mt-1 text-sm text-zinc-500">Bundle the clicks you repeat into one. Start from one of these:</p>
-          <div className="mx-auto mt-5 grid max-w-xl gap-2 sm:grid-cols-2">
-            {SCENARIO_TEMPLATES.map((t, i) => (
-              <Link key={t.name} to={`/settings/scenarios/new?template=${i}`} className="rounded-lg border border-zinc-200 p-3 text-left hover:border-brand-400">
-                <span className="block text-sm font-medium">{t.name}</span><span className="block text-xs text-zinc-500">{t.description}</span>
-              </Link>
-            ))}
-          </div>
-        </div>
+        <Empty icon={Wand2} title="No scenarios yet"
+          extra={SCENARIO_TEMPLATES.map((t, i) => (
+            <Link key={t.name} to={`/settings/scenarios/new?template=${i}`} className="rounded-lg border border-zinc-200 p-3 hover:border-brand-400">
+              <span className="block text-sm font-medium">{t.name}</span><span className="block text-xs text-zinc-500">{t.description}</span>
+            </Link>
+          ))}>
+          Bundle the clicks you repeat into one. Start from one of these, or make your own.
+        </Empty>
       )}
       {items.length > 0 && (
         <>
