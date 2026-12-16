@@ -2,13 +2,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, Pause, Play, Tags, Trash2 } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { PALETTE } from '../../../components/ColorPicker'
 import { FormError } from '../../../auth/AuthLayout'
 import { EditorHeader, SaveBar } from '../../../components/EditorPage'
 import { del, get, patch, post } from '../../../lib/api'
 import type { CustomStatus } from '../../../lib/types'
 import { STATUS_LABEL } from '../../tickets/shared'
 
-const COLORS = ['#6366f1', '#0ea5e9', '#10b981', '#f59e0b', '#ef4444', '#ec4899', '#8b5cf6', '#64748b']
 const BUILT_IN = ['new', 'open', 'pending', 'waiting on them', 'snoozed', 'resolved', 'closed', 'spam']
 
 interface Draft { name: string; base: 'open' | 'pending' | ''; color: string; sla: CustomStatus['sla'] }
@@ -21,7 +21,7 @@ export function StatusEditor() {
   const qc = useQueryClient()
   const existing = useQuery({ queryKey: ['ticket-status', statusId], queryFn: () => get<CustomStatus>(`/api/ticket-statuses/${statusId}`), enabled: !isNew })
   const cur = existing.data
-  const [d, setD] = useState<Draft>({ name: '', base: '', color: COLORS[0], sla: 'base' })
+  const [d, setD] = useState<Draft>({ name: '', base: '', color: PALETTE[0], sla: 'base' })
   const [saved, setSaved] = useState(false)
   useEffect(() => { if (cur) setD({ name: cur.name, base: cur.base, color: cur.color, sla: cur.sla }) }, [cur?.id]) // eslint-disable-line react-hooks/exhaustive-deps
   const set = (p: Partial<Draft>) => setD((x) => ({ ...x, ...p }))
@@ -64,7 +64,7 @@ export function StatusEditor() {
             <div>
               <p className="label">Colour</p>
               <div className="flex gap-1.5 pt-1" role="radiogroup" aria-label="Colour">
-                {COLORS.map((c) => (
+                {PALETTE.map((c) => (
                   <button key={c} type="button" role="radio" aria-checked={d.color === c} aria-label={c} onClick={() => set({ color: c })}
                     className={`flex h-7 w-7 items-center justify-center rounded-full ${d.color === c ? 'ring-2 ring-zinc-900 ring-offset-2' : ''}`} style={{ background: c }}>
                     {d.color === c && <Check size={13} className="text-white" />}

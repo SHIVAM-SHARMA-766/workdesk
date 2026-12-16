@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useMutation } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { shortcut, noKeyboard } from '../../lib/keys'
 import { FormError } from '../../auth/AuthLayout'
 import { ConfirmButton } from '../../components/ConfirmButton'
 import { MarkdownView } from '../../components/MarkdownView'
@@ -115,7 +116,7 @@ function Comments({ id, items, readOnly, linked, onChange, panel }: { id: number
             onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && body.trim()) { e.preventDefault(); add.mutate() } }} />
           <div className="mt-2 flex items-center gap-2">
             <button className="btn-primary py-1" disabled={!body.trim() || add.isPending} onClick={() => add.mutate()}>{add.isPending ? 'Posting…' : 'Comment'}</button>
-            <span className="text-[11px] text-zinc-400">Ctrl+Enter</span>
+            {!noKeyboard && <span className="text-[11px] text-zinc-400">{shortcut('Ctrl+Enter')}</span>}
             {linked && <span className="text-[11px] text-zinc-500">Also added to the linked ticket as a private note.</span>}
           </div>
           <FormError error={add.error} />

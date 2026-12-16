@@ -236,9 +236,11 @@ export function ProfileSection() {
         <h3 className="font-semibold">Role and access</h3>
         <p className="mt-2"><span className="text-zinc-500">Role:</span> {ROLE_LABEL[user.role]}</p>
         <p className="mt-1 text-zinc-500">You can open:</p>
-        <div className="mt-1.5 flex flex-wrap gap-1.5">
-          {MODULES.filter((m) => user.modules.includes(m.key)).map((m) => <span key={m.key} className="rounded bg-zinc-100 px-2 py-0.5 text-xs text-zinc-700">{m.label}</span>)}
-        </div>
+        <ul className="mt-2 grid gap-x-6 gap-y-2 sm:grid-cols-2" aria-label="What you can open">
+          {MODULES.filter((m) => user.modules.includes(m.key)).map((m) => (
+            <li key={m.key} className="flex items-start gap-2"><Check size={15} className="mt-0.5 shrink-0 text-emerald-600" /><span>{m.label}<span className="block text-xs text-zinc-500">{m.hint}</span></span></li>
+          ))}
+        </ul>
         <p className="mt-3 text-xs text-zinc-500">Only an admin can change your role or access. Password and two-factor live in <Link to="/settings/security" className="text-brand-600 hover:underline">Security</Link>.</p>
       </section>
     </div>

@@ -115,6 +115,7 @@ export const GROUPS: SettingGroup[] = [
       {
         key: 'business-hours', title: 'Business hours', icon: Clock, keywords: 'working hours office time zone holidays calendar weekend sla',
         desc: 'Working days, hours and holidays for SLA clocks',
+        about: 'When your team works. SLA clocks set to business hours run only inside these hours and skip the holidays.',
         element: () => <BusinessHoursList />,
       },
       {

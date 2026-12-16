@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { keyCaps } from '../../lib/keys'
 
 const SHORTCUTS: { group: string; keys: [string[], string][] }[] = [
   { group: 'Everywhere', keys: [
@@ -46,10 +47,10 @@ export function ShortcutsSection() {
         <div key={g.group} className="p-6">
           <h3 className="mb-3 text-xs font-semibold uppercase tracking-wide text-zinc-500">{g.group}</h3>
           <dl className="space-y-2">
-            {g.keys.map(([keys, what]) => (
+            {g.keys.map(([combo, what]) => (
               <div key={what} className="flex items-center justify-between gap-4 text-sm">
                 <dt>{what}</dt>
-                <dd className="flex shrink-0 gap-1">{keys.map((k) => <kbd key={k} className="kbd">{k}</kbd>)}</dd>
+                <dd className="flex shrink-0 gap-1">{keyCaps(combo).map((k) => <kbd key={k} className="kbd">{k}</kbd>)}</dd>
               </div>
             ))}
           </dl>

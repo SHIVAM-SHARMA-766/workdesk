@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Check, ChevronDown, Filter, RotateCcw, Search, X } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { shortcut } from '../../lib/keys'
 import { get } from '../../lib/api'
 import type { Mailbox, Tag, TicketField } from '../../lib/types'
 import { useFields } from '../../lib/fields'
@@ -172,7 +173,7 @@ export function FilterPanel({ f, set, onClose, mailboxes, tags, fieldKeys = [] }
           <div className="space-y-2">
             <p className="h-4 text-xs text-zinc-500" aria-live="polite">{settled ? <>{preview.data!.total} ticket{preview.data!.total === 1 ? '' : 's'} match</> : 'Counting…'}</p>
             <div className="flex items-center gap-2">
-              <button className="btn-primary flex-1" onClick={apply} title="Ctrl+Enter"><Check size={14} />Apply</button>
+              <button className="btn-primary flex-1" onClick={apply} title={shortcut('Ctrl+Enter')}><Check size={14} />Apply</button>
               <button className="btn-ghost" onClick={() => { setD(fromUrl()); setCustom(presetOf(f.from, f.to) === 'custom') }} title="Undo changes not applied yet"><RotateCcw size={14} />Reset</button>
             </div>
           </div>

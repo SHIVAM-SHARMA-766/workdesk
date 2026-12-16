@@ -6,7 +6,7 @@ export const MODULES: { key: Module; label: string; hint: string }[] = [
   { key: 'boards', label: 'Boards', hint: 'Tasks, epics and sprints' },
   { key: 'kb', label: 'Knowledge', hint: 'Pages, runbooks and articles' },
   { key: 'canvas', label: 'Canvas', hint: 'Diagrams and whiteboards' },
-  { key: 'contacts', label: 'Contacts', hint: 'People, companies and the calendar' },
+  { key: 'contacts', label: 'Contacts', hint: 'People and companies' },
   { key: 'journal', label: 'Journal', hint: 'Private daily log in Knowledge' },
 ]
 

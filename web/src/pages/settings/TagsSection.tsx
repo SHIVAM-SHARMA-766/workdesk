@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Tags, Trash2 } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
+import { ColorPicker, PALETTE } from '../../components/ColorPicker'
 import { Empty } from '../../components/Empty'
 import { FormError } from '../../auth/AuthLayout'
 import { ConfirmButton } from '../../components/ConfirmButton'
@@ -11,7 +12,7 @@ export function TagsSection() {
   const qc = useQueryClient()
   const tags = useQuery({ queryKey: ['tags'], queryFn: () => get<{ items: Tag[] }>('/api/tags') })
   const [name, setName] = useState('')
-  const [color, setColor] = useState('#6366f1')
+  const [color, setColor] = useState(PALETTE[0])
   const create = useMutation({
     mutationFn: () => post<Tag>('/api/tags', { name, color }),
     onSuccess: () => {
@@ -29,11 +30,12 @@ export function TagsSection() {
   }
   return (
     <section className="card p-6">
-      <form onSubmit={submit} className="flex max-w-md gap-2">
-        <input type="color" aria-label="Tag color" className="h-9 w-10 cursor-pointer rounded border border-zinc-300"
-          value={color} onChange={(e) => setColor(e.target.value)} />
-        <input className="input" placeholder="New tag" required maxLength={64} value={name} onChange={(e) => setName(e.target.value)} />
-        <button className="btn-primary shrink-0" disabled={create.isPending}>Add</button>
+      <form onSubmit={submit} className="max-w-md space-y-3">
+        <div className="flex gap-2">
+          <input className="input" placeholder="New tag" aria-label="New tag" required maxLength={64} value={name} onChange={(e) => setName(e.target.value)} />
+          <button className="btn-primary shrink-0" disabled={create.isPending}>Add</button>
+        </div>
+        <ColorPicker colors={PALETTE} value={color} onChange={setColor} />
       </form>
       <div className="mt-2"><FormError error={create.error || remove.error} /></div>
       <div className="mt-4 flex flex-wrap gap-2">

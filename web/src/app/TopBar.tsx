@@ -2,6 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { BookOpen, CalendarDays, ChevronDown, KanbanSquare, PenTool, Plus, Search, Ticket } from 'lucide-react'
 import { useState, type RefObject } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
+import { keyCaps } from '../lib/keys'
 import { get, post } from '../lib/api'
 import type { KBSpace } from '../lib/types'
 import { useAccess } from '../lib/access'
@@ -23,7 +24,7 @@ export function TopBar({ searchRef }: { searchRef: RefObject<HTMLInputElement | 
         <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" />
         <input ref={searchRef} className="input h-8 bg-zinc-50 py-1 pl-9 pr-16 text-sm" placeholder="Search tickets, tasks, pages, contacts…"
           aria-label="Search everything" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') { setQ(''); e.currentTarget.blur() } }} />
-        <span className="pointer-events-none absolute right-2 top-1/2 flex -translate-y-1/2 gap-0.5"><kbd className="kbd">Ctrl</kbd><kbd className="kbd">K</kbd></span>
+        <span className="pointer-events-none absolute right-2 top-1/2 flex -translate-y-1/2 gap-0.5">{keyCaps(['Ctrl', 'K']).map((k) => <kbd key={k} className="kbd">{k}</kbd>)}</span>
       </form>}
       <div className="ml-auto flex items-center gap-2"><NotificationBell /><NewMenuIfAllowed /></div>
     </header>

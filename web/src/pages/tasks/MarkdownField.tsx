@@ -1,5 +1,6 @@
 import { Bold, Code, Italic, Link2, List, ListChecks, Paperclip } from 'lucide-react'
 import { useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from 'react'
+import { shortcut } from '../../lib/keys'
 import { FormError } from '../../auth/AuthLayout'
 import { decodeMentions, encodeMentions, MentionTextarea } from '../../components/Mentions'
 import { MarkdownView } from '../../components/MarkdownView'
@@ -103,8 +104,8 @@ export function MarkdownField({ value, onChange, issueId, onAttached, placeholde
               className={`rounded px-2 py-0.5 text-xs capitalize ${tab === t ? 'bg-zinc-100 font-medium text-zinc-900' : 'text-zinc-500 hover:text-zinc-800'}`}>{t}</button>
           ))}
         </div>
-        {tool('Bold (Ctrl+B)', Bold, () => wrap('**'))}
-        {tool('Italic (Ctrl+I)', Italic, () => wrap('_'))}
+        {tool(`Bold (${shortcut('Ctrl+B')})`, Bold, () => wrap('**'))}
+        {tool(`Italic (${shortcut('Ctrl+I')})`, Italic, () => wrap('_'))}
         {tool('Code', Code, () => wrap('`'))}
         {tool('Link', Link2, () => wrap('[', '](https://)', 'link text'))}
         {tool('Bulleted list', List, () => linePrefix('- '))}

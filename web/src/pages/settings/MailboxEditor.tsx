@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertCircle, Check, CheckCircle2, Mail, RefreshCw, Trash2 } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { PALETTE } from '../../components/ColorPicker'
 import { PasswordInput } from '../../components/PasswordInput'
 import { FormError } from '../../auth/AuthLayout'
 import { EditorHeader, SaveBar } from '../../components/EditorPage'
@@ -10,7 +11,6 @@ import { ago, fullTime } from '../../lib/format'
 import type { Mailbox } from '../../lib/types'
 import { useProjectCounts } from '../tickets/shared'
 
-export const MAILBOX_COLORS = ['#6366f1', '#0ea5e9', '#10b981', '#f59e0b', '#ef4444', '#ec4899', '#8b5cf6', '#64748b']
 
 interface Draft { email: string; display_name: string; color: string; signature: string; project_id: number; enabled: boolean; ai_enabled: boolean; import_days: number; password: string }
 
@@ -23,7 +23,7 @@ export function MailboxEditor() {
   const list = useQuery({ queryKey: ['mailboxes'], queryFn: () => get<{ items: Mailbox[] }>('/api/mailboxes') })
   const projects = useProjectCounts()
   const cur = list.data?.items.find((m) => String(m.id) === mailboxId)
-  const blank: Draft = { email: '', display_name: '', color: MAILBOX_COLORS[(list.data?.items.length ?? 0) % MAILBOX_COLORS.length], signature: '', project_id: 0, enabled: true, ai_enabled: false, import_days: 14, password: '' }
+  const blank: Draft = { email: '', display_name: '', color: PALETTE[(list.data?.items.length ?? 0) % PALETTE.length], signature: '', project_id: 0, enabled: true, ai_enabled: false, import_days: 14, password: '' }
   const [d, setD] = useState<Draft>(blank)
   const [saved, setSaved] = useState(false)
   useEffect(() => {
@@ -86,7 +86,7 @@ export function MailboxEditor() {
             <div>
               <span className="label" id="mb-color">Colour</span>
               <div className="flex flex-wrap gap-2 pt-1" role="radiogroup" aria-labelledby="mb-color">
-                {MAILBOX_COLORS.map((c) => (
+                {PALETTE.map((c) => (
                   <button key={c} type="button" role="radio" aria-checked={d.color === c} aria-label={c} onClick={() => set({ color: c })}
                     className={`flex h-7 w-7 items-center justify-center rounded-full ring-offset-2 ${d.color === c ? 'ring-2 ring-zinc-900' : ''}`} style={{ background: c }}>
                     {d.color === c && <Check size={14} className="text-white" />}

@@ -2,6 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { CheckCircle2, Paperclip, Send, X } from 'lucide-react'
 import { useDeferredValue, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { keyCaps, shortcut, noKeyboard } from '../../lib/keys'
 import { EditorHeader, SaveBar } from '../../components/EditorPage'
 import { useAccess } from '../../lib/access'
 import { ApiError, get, post, upload } from '../../lib/api'
@@ -207,7 +208,7 @@ export function NewTicket() {
               <button type="button" className="btn-ghost" onClick={() => fileRef.current?.click()} disabled={addFiles.isPending}>
                 <Paperclip size={14} />{addFiles.isPending ? 'Uploading…' : 'Attach files'}
               </button>
-              <span className="text-xs text-zinc-500">The mailbox signature is added automatically. Their reply lands in this ticket.<span className="hidden lg:inline"> <kbd className="kbd">Ctrl</kbd> <kbd className="kbd">Enter</kbd> sends.</span></span>
+              <span className="text-xs text-zinc-500">The mailbox signature is added automatically. Their reply lands in this ticket.{!noKeyboard && <span className="hidden lg:inline"> {keyCaps(['Ctrl', 'Enter']).map((k) => <kbd key={k} className="kbd mr-1">{k}</kbd>)}sends.</span>}</span>
             </div>
           </div>
         </div>
@@ -272,7 +273,7 @@ export function NewTicket() {
         </aside>
         </form>
         <SaveBar form="new-ticket-form" label={<><Send size={14} />{confirmed ? 'Send anyway' : 'Send'}</>} pending={send.isPending} pendingLabel="Sending…"
-          disabled={addFiles.isPending || enabled.length === 0} saveClass={confirmed ? 'btn-danger' : 'btn-primary'} saveTitle="Ctrl+Enter"
+          disabled={addFiles.isPending || enabled.length === 0} saveClass={confirmed ? 'btn-danger' : 'btn-primary'} saveTitle={shortcut('Ctrl+Enter')}
           note={keep ? note : ''} onDiscard={keep && !send.isPending ? () => { dropDraft(); nav('/tickets') } : undefined} cancelTo="/tickets"
           error={(bouncedError ? null : send.error) || addFiles.error} />
       </div>

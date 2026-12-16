@@ -29,9 +29,9 @@ export function StatusesList() {
   )
   const custom = (base: 'open' | 'pending') => {
     const list = items.filter((s) => s.base === base)
+    if (list.length === 0) return null
     return (
       <li className="bg-zinc-50/60 px-4 py-2" aria-label={`Statuses like ${STATUS_LABEL[base]}`}>
-        {list.length === 0 && <p className="py-1 pl-[9.75rem] text-xs text-zinc-400">No statuses of yours behave like {STATUS_LABEL[base]} yet.</p>}
         <ul className="space-y-1">
           {list.map((s, i) => (
             <li key={s.id} className="flex items-center gap-3 rounded-lg bg-white px-2 py-1.5 shadow-sm ring-1 ring-zinc-200" data-status={s.id}>
@@ -61,7 +61,7 @@ export function StatusesList() {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-3">
-        <h3 className="text-sm font-semibold">Ticket workflow <span className="font-normal text-zinc-500">· {items.length} of yours</span></h3>
+        <h3 className="text-sm font-semibold">Ticket workflow {items.length > 0 && <span className="font-normal text-zinc-500">· {items.length} of yours</span>}</h3>
         <Link to="/settings/ticket-statuses/new" className="btn-primary"><Plus size={15} />New status</Link>
       </div>
       {all.isPending && <p className="text-sm text-zinc-500">Loading…</p>}

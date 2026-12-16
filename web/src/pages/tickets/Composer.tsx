@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { CornerUpLeft, Forward, Paperclip, PenLine, StickyNote, X } from 'lucide-react'
 import { useDeferredValue, useEffect, useRef, useState } from 'react'
+import { shortcut, noKeyboard } from '../../lib/keys'
 import { FormError } from '../../auth/AuthLayout'
 import { ConfirmButton } from '../../components/ConfirmButton'
 import { ApiError, get, patch, post, upload } from '../../lib/api'
@@ -242,11 +243,11 @@ export function Composer({ ticket, messages = [], others = [], forwardOf, bounce
       {note
         ? <MentionTextarea ref={ref} aria-label="Note" mentions
           className="block min-h-36 w-full resize-y border-0 bg-transparent px-4 py-3 text-sm outline-none placeholder:text-zinc-400"
-          placeholder="Only your team can see notes. Type @ to mention someone. Ctrl+Enter to add."
+          placeholder={`Only your team can see notes. Type @ to mention someone.${noKeyboard ? '' : ` ${shortcut('Ctrl+Enter')} to add.`}`}
           value={body} onChange={setBody}
           onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && canSend) { e.preventDefault(); trySend(e.shiftKey) } }} />
         : <MailEditor ref={ref} ariaLabel={forward ? 'Message above the forward' : 'Reply'} mailboxId={ticket.mailbox_id}
-          placeholder={forward ? 'Add a message above the forwarded email (optional). Ctrl+Enter to forward.' : 'Write your reply. Ctrl+Enter to send, Ctrl+Shift+Enter to send and resolve.'}
+          placeholder={forward ? `Add a message above the forwarded email (optional).${noKeyboard ? '' : ` ${shortcut('Ctrl+Enter')} to forward.`}` : `Write your reply.${noKeyboard ? '' : ` ${shortcut('Ctrl+Enter')} to send, ${shortcut('Ctrl+Shift+Enter')} to send and resolve.`}`}
           value={decodeMentions(body).text} onChange={setBody}
           fillTemplate={(b) => renderTemplate(b, ticket)} suggestFor={ticket.subject}
           onPasteFiles={(f) => addFiles.mutate(f)}
@@ -287,11 +288,11 @@ export function Composer({ ticket, messages = [], others = [], forwardOf, bounce
       )}
 
       <div className={`flex flex-wrap items-center gap-2 border-t px-3 py-2 ${note ? 'border-amber-200' : 'border-zinc-100'}`}>
-        <button className={anyway ? 'btn-danger' : 'btn-primary'} disabled={!canSend} onClick={() => trySend(false)} title="Ctrl+Enter">
+        <button className={anyway ? 'btn-danger' : 'btn-primary'} disabled={!canSend} onClick={() => trySend(false)} title={shortcut('Ctrl+Enter')}>
           {send.isPending ? 'Sending…' : note ? 'Add note' : anyway ? (forward ? 'Forward anyway' : 'Send anyway') : forward ? 'Forward' : 'Send'}
         </button>
         {!forward && (
-          <button className="btn-ghost border border-zinc-200" disabled={!canSend} onClick={() => trySend(true)} title="Ctrl+Shift+Enter">
+          <button className="btn-ghost border border-zinc-200" disabled={!canSend} onClick={() => trySend(true)} title={shortcut('Ctrl+Shift+Enter')}>
             {note ? 'Add and resolve' : anyway ? 'Send anyway and resolve' : 'Send and resolve'}
           </button>
         )}

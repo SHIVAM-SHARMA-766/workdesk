@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Search, Trash2, UsersRound } from 'lucide-react'
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ColorPicker } from '../../../components/ColorPicker'
+import { ColorPicker, PALETTE } from '../../../components/ColorPicker'
 import { EditorHeader, SaveBar } from '../../../components/EditorPage'
 import { del, patch, post } from '../../../lib/api'
 import { personName, useTeam, useTeams } from '../../../lib/team'
@@ -10,10 +10,9 @@ import type { Team } from '../../../lib/types'
 import { useGroups, useProjectCounts } from '../../tickets/shared'
 import { Avatar } from './AgentsList'
 
-const COLORS = ['#6366f1', '#0ea5e9', '#10b981', '#f59e0b', '#ef4444', '#ec4899', '#8b5cf6', '#64748b']
 
 interface Draft { name: string; description: string; color: string; lead: number; members: number[]; projects: number[]; groups: number[]; auto: boolean }
-const blank: Draft = { name: '', description: '', color: COLORS[0], lead: 0, members: [], projects: [], groups: [], auto: false }
+const blank: Draft = { name: '', description: '', color: PALETTE[0], lead: 0, members: [], projects: [], groups: [], auto: false }
 
 function Section({ title, hint, children }: { title: string; hint?: ReactNode; children: ReactNode }) {
   return (
@@ -85,7 +84,7 @@ export function TeamEditor() {
           </div>
           <div>
             <p className="label">Colour</p>
-            <ColorPicker colors={COLORS} value={d.color} onChange={(color) => set({ color })} />
+            <ColorPicker colors={PALETTE} value={d.color} onChange={(color) => set({ color })} />
           </div>
 
           <Section title="Members" hint={`${d.members.length} picked. Viewers cannot take tickets and are not listed.`}>

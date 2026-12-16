@@ -6,6 +6,7 @@ import { EditorView, keymap, placeholder } from '@codemirror/view'
 import { tags as t } from '@lezer/highlight'
 import { Bold, Code, Heading2, ImagePlus, Italic, Link2, ListChecks, Network, SquareDashed } from 'lucide-react'
 import { useEffect, useRef } from 'react'
+import { shortcut } from '../../lib/keys'
 import { isImageFile } from '../../lib/images'
 
 const highlight = HighlightStyle.define([
@@ -158,11 +159,11 @@ export default function Editor({ value, onChange, autoFocus, onUpload, onUploadE
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-0.5 border-b border-zinc-200 px-2 py-1">
         {btn('Heading', Heading2, (v) => linePrefix(v, '## '))}
-        {btn('Bold (Ctrl+B)', Bold, (v) => wrap(v, '**'))}
-        {btn('Italic (Ctrl+I)', Italic, (v) => wrap(v, '_'))}
+        {btn(`Bold (${shortcut('Ctrl+B')})`, Bold, (v) => wrap(v, '**'))}
+        {btn(`Italic (${shortcut('Ctrl+I')})`, Italic, (v) => wrap(v, '_'))}
         {btn('Inline code', Code, (v) => wrap(v, '`'))}
         {btn('Checklist item', ListChecks, (v) => linePrefix(v, '- [ ] '))}
-        {btn('Wiki link (Ctrl+K)', Link2, (v) => wrap(v, '[[', ']]', 'Page'))}
+        {btn(`Page link (${shortcut('Ctrl+K')})`, Link2, (v) => wrap(v, '[[', ']]', 'Page'))}
         {btn('Code block', SquareDashed, (v) => wrap(v, '\n```bash\n', '\n```\n', 'command'))}
         {btn('Mermaid diagram', Network, (v) => wrap(v, '\n```mermaid\n', '\n```\n', 'flowchart LR\n  A[User] --> B[Caddy] --> C[workdesk]'))}
         {onUpload && btn('Image (or paste / drop one)', ImagePlus, () => fileInput.current?.click())}

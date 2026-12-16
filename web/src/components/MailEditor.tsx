@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Bold, BookOpen, Code, Eye, Italic, Link2, List, ListOrdered, MessageSquareText, PenLine, Quote, Search, X } from 'lucide-react'
 import { forwardRef, useDeferredValue, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
+import { shortcut } from '../lib/keys'
 import { get, post } from '../lib/api'
 import type { KBPageDetail, ReplyTemplate } from '../lib/types'
 import { MailFrame } from '../pages/tickets/Conversation'
@@ -151,7 +152,7 @@ export const MailEditor = forwardRef<HTMLTextAreaElement, Props>(function MailEd
 
   const tool = 'rounded p-1.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900 disabled:opacity-40'
   const Btn = ({ label, keys: k, onClick, children, wide }: { label: string; keys?: string; onClick: () => void; children: ReactNode; wide?: boolean }) => (
-    <button type="button" className={`${tool} ${wide ? 'hidden sm:block' : ''}`} onMouseDown={(e) => e.preventDefault()} onClick={onClick} disabled={preview} aria-label={label} title={k ? `${label} (${k})` : label}>{children}</button>
+    <button type="button" className={`${tool} ${wide ? 'hidden sm:block' : ''}`} onMouseDown={(e) => e.preventDefault()} onClick={onClick} disabled={preview} aria-label={label} title={k ? `${label} (${shortcut(k)})` : label}>{children}</button>
   )
   return (
     <div>

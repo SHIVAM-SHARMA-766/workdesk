@@ -29,8 +29,7 @@ export function BusinessHoursList() {
   const calendars = useCalendars()
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-zinc-600">SLA clocks set to business hours run only inside these hours, skipping holidays.</p>
+      <div className="flex justify-end">
         <Link to="/settings/business-hours/new" className="btn-primary"><Plus size={15} />New business hours</Link>
       </div>
       <ul className="card divide-y divide-zinc-100">

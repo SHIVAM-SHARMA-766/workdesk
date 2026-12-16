@@ -12,6 +12,8 @@ import { FormError } from '../../auth/AuthLayout'
 import { ApiError, del, get, patch, post } from '../../lib/api'
 import { dataURLToBlob, fullTime } from '../../lib/format'
 import type { Drawing, DrawingPage, DrawingVersion } from '../../lib/types'
+import { shortcut } from '../../lib/keys'
+import { Popover } from '../tickets/shared'
 import { toDrawio, type Skeleton } from './drawio'
 import { autoLayout } from './layout'
 import { loadFiles, putThumb, renderThumb as drawThumb } from './thumb'
@@ -58,7 +60,7 @@ export default function CanvasEditor() {
   const setState = useCallback((s: SaveState) => { stateRef.current = s; setStateRaw(s) }, [])
   const [saveError, setSaveError] = useState<unknown>(null)
   const [panel, setPanel] = useState<'shapes' | 'props' | 'history' | null>(null)
-  const [menu, setMenu] = useState<'export' | 'mermaid' | null>(null)
+  const [menu, setMenu] = useState<'mermaid' | null>(null)
   const [selection, setSelection] = useState<any[]>([])
   const [renaming, setRenaming] = useState<number | null>(null)
   const [delArmed, setDelArmed] = useState<number | null>(null)
@@ -292,7 +294,6 @@ export default function CanvasEditor() {
   const exportAs = async (kind: 'png' | 'svg' | 'excalidraw' | 'drawio') => {
     const api = apiRef.current
     if (!api || !drawing.data) return
-    setMenu(null)
     const name = safeName(drawing.data.title)
     const elements = api.getSceneElements()
     const appState = { ...api.getAppState(), exportBackground: true }
@@ -380,11 +381,12 @@ export default function CanvasEditor() {
           ))}
           <button className="btn-ghost p-1" onClick={() => addPage.mutate()} aria-label="Add page" title="Add page"><Plus size={14} /></button>
         </div>
-        <div className="ml-auto flex items-center gap-1">
+        <div className="ml-auto flex w-full flex-wrap items-center gap-1 lg:w-auto">
           <span className={`mr-1 text-xs ${state === 'conflict' || state === 'error' ? 'text-red-600' : 'text-zinc-400'}`}>{status}</span>
           <div className="flex rounded-md border border-zinc-200 p-0.5" role="group" aria-label="Style">
             {(['sketch', 'clean'] as const).map((m) => (
               <button key={m} className={`rounded px-2 py-0.5 text-xs capitalize ${mode === m ? 'bg-zinc-200 font-medium' : 'text-zinc-500'}`}
+                title={m === 'sketch' ? 'New shapes look hand-drawn' : 'New shapes have straight, even lines'} aria-pressed={mode === m}
                 onClick={() => { if (mode !== m) { setMode(m, false); setRestyle(m) } }}>{m}</button>
             ))}
           </div>
@@ -396,21 +398,27 @@ export default function CanvasEditor() {
             </span>
           )}
           <Tool active={panel === 'shapes'} onClick={() => setPanel(panel === 'shapes' ? null : 'shapes')} icon={Shapes} label="Shapes" />
-          <Tool onClick={() => runLayout('RIGHT')} icon={ArrowRight} label="Layout →" disabled={layoutBusy} title="Auto-layout left to right (selection, or whole page)" />
-          <Tool onClick={() => runLayout('DOWN')} icon={ArrowDown} label="↓" disabled={layoutBusy} title="Auto-layout top to bottom" />
-          <Tool active={panel === 'props'} onClick={() => setPanel(panel === 'props' ? null : 'props')} icon={SlidersHorizontal} label="Arrange" />
-          <Tool active={menu === 'mermaid'} onClick={() => setMenu(menu === 'mermaid' ? null : 'mermaid')} icon={Sparkles} label="Mermaid" />
-          <div className="relative">
-            <Tool active={menu === 'export'} onClick={() => setMenu(menu === 'export' ? null : 'export')} icon={Download} label="Export" />
-            {menu === 'export' && (
-              <div className="card absolute right-0 top-9 z-50 w-48 p-1 shadow-lg">
+          <Popover align="right" width="w-56" button={(open, toggle) => <Tool active={open} onClick={toggle} icon={LayoutGrid} label="Layout" disabled={layoutBusy} title="Line shapes up automatically" />}>
+            {(close) => (
+              <div role="menu" className="text-sm">
+                <button role="menuitem" className={ITEM} onClick={() => { close(); runLayout('RIGHT') }}><ArrowRight size={14} />Left to right</button>
+                <button role="menuitem" className={ITEM} onClick={() => { close(); runLayout('DOWN') }}><ArrowDown size={14} />Top to bottom</button>
+                <p className="border-t border-zinc-100 px-2 pb-1 pt-2 text-xs text-zinc-500">Moves the selected shapes, or the whole page when none is selected.</p>
+              </div>
+            )}
+          </Popover>
+          <Tool active={panel === 'props'} onClick={() => setPanel(panel === 'props' ? null : 'props')} icon={SlidersHorizontal} label="Arrange" title="Size, position and order of the selected shapes" />
+          <Tool active={menu === 'mermaid'} onClick={() => setMenu(menu === 'mermaid' ? null : 'mermaid')} icon={Sparkles} label="From text" title="Make a diagram from Mermaid text" />
+          <Popover align="right" width="w-48" button={(open, toggle) => <Tool active={open} onClick={toggle} icon={Download} label="Export" />}>
+            {(close) => (
+              <div role="menu" className="text-sm">
                 {([['png', 'PNG image'], ['svg', 'SVG image'], ['excalidraw', '.excalidraw file'], ['drawio', '.drawio (all pages)']] as const).map(([k, l]) => (
-                  <button key={k} className="block w-full rounded px-2 py-1.5 text-left hover:bg-zinc-100" onClick={() => exportAs(k)}>{l}</button>
+                  <button key={k} role="menuitem" className={ITEM} onClick={() => { close(); exportAs(k) }}>{l}</button>
                 ))}
               </div>
             )}
-          </div>
-          <Tool active={panel === 'history'} onClick={() => setPanel(panel === 'history' ? null : 'history')} icon={History} label="" title="Page history" />
+          </Popover>
+          <Tool active={panel === 'history'} onClick={() => setPanel(panel === 'history' ? null : 'history')} icon={History} label="History" title="Earlier versions of this page" />
         </div>
       </div>
 
@@ -461,11 +469,14 @@ export default function CanvasEditor() {
   )
 }
 
+const ITEM = 'flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-zinc-100'
+
+// Every tool has its name under (narrow) or beside (wide) its icon.
 function Tool({ icon: Icon, label, onClick, active, disabled, title }: { icon: typeof Shapes; label: string; onClick: () => void; active?: boolean; disabled?: boolean; title?: string }) {
   return (
-    <button onClick={onClick} disabled={disabled} title={title ?? label} aria-label={title ?? label}
-      className={`btn px-2 py-1 ${active ? 'bg-brand-50 text-brand-700' : 'text-zinc-600 hover:bg-zinc-100'}`}>
-      <Icon size={15} />{label && <span className="hidden lg:inline">{label}</span>}
+    <button onClick={onClick} disabled={disabled} title={title ?? label}
+      className={`btn flex-col gap-0.5 px-2 py-1 text-[11px] lg:flex-row lg:gap-1.5 lg:text-sm ${active ? 'bg-brand-50 text-brand-700' : 'text-zinc-600 hover:bg-zinc-100'}`}>
+      <Icon size={15} /><span>{label}</span>
     </button>
   )
 }
@@ -567,7 +578,7 @@ function HistoryPanel({ pageId, onRestore, onClose }: { pageId: number; onRestor
   return (
     <aside className="absolute inset-y-0 right-0 z-20 w-64 shrink-0 overflow-y-auto border-l border-zinc-200 bg-white p-3 text-sm shadow-xl md:static md:shadow-none">
       <div className="mb-3 flex items-center justify-between"><h3 className="font-semibold">Page history</h3><button onClick={onClose} aria-label="Close history"><X size={14} /></button></div>
-      <p className="mb-2 text-xs text-zinc-500">Restoring replaces the canvas (undo with Ctrl+Z) and saves as a new version.</p>
+      <p className="mb-2 text-xs text-zinc-500">Restoring replaces the canvas (undo with {shortcut('Ctrl+Z')}) and saves as a new version.</p>
       <ul className="space-y-1">
         {versions.data?.items.map((v, i) => (
           <li key={v.id} className="flex items-center justify-between rounded px-2 py-1.5 hover:bg-zinc-50">

@@ -2,6 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { CheckSquare, Download, FileText, Layers, ListTree, Paperclip, Pencil, Plus, Search, X } from 'lucide-react'
 import { useState, type DragEvent, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
+import { shortcut, noKeyboard } from '../../lib/keys'
 import { FormError } from '../../auth/AuthLayout'
 import { ConfirmButton } from '../../components/ConfirmButton'
 import { IssueTypeIcon } from '../../components/IssueTypeIcon'
@@ -59,7 +60,7 @@ export function Description({ issue, readOnly, onSave, onAttached }: {
           <div className="mt-2 flex items-center gap-2">
             <button className="btn-primary py-1" onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
             <button className="btn-ghost py-1" onClick={() => { setDraft(null); setErr(null) }}>Cancel</button>
-            <span className="text-[11px] text-zinc-400">Ctrl+Enter saves · Esc cancels</span>
+            {!noKeyboard && <span className="text-[11px] text-zinc-400">{shortcut('Ctrl+Enter')} saves · Esc cancels</span>}
           </div>
           <FormError error={err} />
         </div>
