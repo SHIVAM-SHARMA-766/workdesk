@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Trash2 } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { FormError } from '../../auth/AuthLayout'
+import { ConfirmButton } from '../../components/ConfirmButton'
 import { del, get, post } from '../../lib/api'
 import type { Tag } from '../../lib/types'
 
@@ -33,15 +34,16 @@ export function TagsSection() {
         <input className="input" placeholder="New tag" required maxLength={64} value={name} onChange={(e) => setName(e.target.value)} />
         <button className="btn-primary shrink-0" disabled={create.isPending}>Add</button>
       </form>
-      <div className="mt-2"><FormError error={create.error} /></div>
+      <div className="mt-2"><FormError error={create.error || remove.error} /></div>
       <div className="mt-4 flex flex-wrap gap-2">
         {tags.data?.items.map((t) => (
           <span key={t.id} className="group inline-flex items-center gap-1.5 rounded-full border border-zinc-200 py-1 pl-2.5 pr-1.5 text-sm">
             <span className="h-2.5 w-2.5 rounded-full" style={{ background: t.color }} />
             {t.name}
-            <button className="rounded p-0.5 text-zinc-400 hover:text-red-600" aria-label={`Delete ${t.name}`} onClick={() => remove.mutate(t.id)}>
+            <ConfirmButton className="rounded p-0.5 text-zinc-400 hover:text-red-600" ariaLabel={`Delete ${t.name}`} title="Delete" disabled={remove.isPending}
+              confirmLabel="Delete and take it off everything?" onConfirm={() => remove.mutate(t.id)}>
               <Trash2 size={12} />
-            </button>
+            </ConfirmButton>
           </span>
         ))}
         {tags.data?.items.length === 0 && <span className="text-sm text-zinc-500">No tags yet.</span>}

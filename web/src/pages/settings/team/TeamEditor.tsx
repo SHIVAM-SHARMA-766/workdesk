@@ -172,7 +172,7 @@ export function TeamEditor() {
             <ul className="list-disc space-y-1 pl-4">
               <li>Members are told about new tickets it covers, unless a rule already gave the ticket to someone.</li>
               <li>A customer reply on a ticket nobody owns goes to the team.</li>
-              <li>With “Share new tickets in turn” on, new tickets go to members one by one, skipping anyone away. A rule can do the same for a narrower set of tickets (Automation rules → “Share among a team”).</li>
+              <li>To share only some tickets in turn, use a rule instead: Automation rules → “Share among a team”.</li>
               <li>Members show first in a ticket's agent list, and “My teams” filters the ticket list.</li>
             </ul>
           </section>

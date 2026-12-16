@@ -202,7 +202,6 @@ export function SettingsPage() {
   const { key } = useParams()
   const { items: ITEMS, find: findItem } = useSettings()
   const item = findItem(key)
-  const statuses = useStatuses()
   useEffect(() => { if (item && !item.href) pushRecent(item.key) }, [item])
   if (!item || !item.element) return <Navigate to={item?.href ?? '/settings'} replace />
 
@@ -211,7 +210,6 @@ export function SettingsPage() {
   const pages = ITEMS.filter((i) => !i.href && !!i.group.personal === !!item.group.personal)
   const idx = pages.findIndex((i) => i.key === item.key)
   const prev = pages[idx - 1], next = pages[idx + 1]
-  const status = statuses[item.key]
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-5 md:px-8 md:py-8">
@@ -229,7 +227,6 @@ export function SettingsPage() {
         <div className="min-w-0">
           <h1 className="text-xl font-semibold tracking-tight md:text-2xl">{item.title}</h1>
           <p className="mt-1 max-w-2xl text-sm text-zinc-500">{item.about ?? item.desc}</p>
-          {status && <StatusLine s={status} />}
         </div>
       </header>
       {/* Narrower screens: help folds into a bar above the content. */}

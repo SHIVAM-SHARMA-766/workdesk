@@ -28,7 +28,7 @@ export function ClipperSection() {
   return (
     <section className="card p-6">
       <p className="text-sm text-zinc-500">
-        Drag this button to your browser's bookmarks bar. On any page, select some text (optional) and click it to save the link and selection to <b>Knowledge → Clipped</b>.
+        Drag this button to your browser's bookmarks bar. On any page, select some text if you want to keep it, then click the button. The clip is in <b>Knowledge → Clipped</b>.
       </p>
       <a ref={ref} onClick={(e) => e.preventDefault()} draggable
         className="btn-primary mt-4 inline-flex cursor-grab" title="Drag me to the bookmarks bar">

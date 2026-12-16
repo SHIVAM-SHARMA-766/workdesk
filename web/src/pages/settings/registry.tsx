@@ -38,8 +38,11 @@ export interface SettingItem {
   key: string
   title: string
   desc: string // one line, shown on the card and in search
-  about?: ReactNode // longer help shown at the top of the setting's page
-  help?: { title: string; points: ReactNode[] } // side panel: how-to and tips
+  // A page explains each thing once: `about` says what the setting is, `help`
+  // holds only how-to and tips that neither `about` nor the page itself says
+  // (e2e/settings.cjs checks this).
+  about?: ReactNode
+  help?: { title: string; points: ReactNode[] }
   icon: LucideIcon
   keywords?: string
   element?: () => ReactNode
@@ -59,15 +62,15 @@ export const GROUPS: SettingGroup[] = [
     key: 'channels', title: 'Channels', desc: 'Where tickets come from and what customers receive', icon: Mail, admin: true,
     items: [
       {
-        key: 'mailboxes', help: { title: 'Connecting Gmail', points: [<>Turn on 2-Step Verification for the Google account.</>, <>Google Account → Security → App passwords → create one named “workdesk”.</>, <>Paste the 16-letter password here. Mail stays in Gmail; workdesk keeps a copy for search.</>, <>Each mailbox feeds a default client. Change it any time; untransferred tickets move along.</>] }, title: 'Mailboxes', icon: Mail, keywords: 'gmail imap smtp app password sla signature sync email account',
+        key: 'mailboxes', help: { title: 'Connecting Gmail', points: [<>Turn on 2-Step Verification for the Google account.</>, <>Google Account → Security → App passwords → create one named “workdesk”.</>, <>Choose Connect mailbox and paste the 16-letter password.</>, <>Pick the client its mail goes to. Change it any time; tickets you have not moved go along.</>] }, title: 'Mailboxes', icon: Mail, keywords: 'gmail imap smtp app password sla signature sync email account',
         desc: 'Connect Gmail accounts; each one feeds a client',
-        about: <>Gmail accounts connected over IMAP/SMTP with an app password (Google Account → Security → App passwords). Mail stays in Gmail and is never marked read here.</>,
+        about: 'Gmail accounts whose mail becomes tickets. Mail stays in Gmail and is never marked read; workdesk keeps a copy for search.',
         element: () => <MailboxesSection />,
       },
       {
         key: 'customer-notifications', title: 'Customer notifications', icon: MailCheck, keywords: 'auto acknowledgement auto reply autoresponder email template resolved closed notify customer bounce',
         desc: 'Automatic emails to customers: acknowledgement, resolved, closed',
-        about: 'Emails workdesk sends to the customer by itself when a ticket opens, is resolved or is closed. Each mailbox can use the default wording, its own, or none.',
+        about: 'Emails customers get without anyone writing them. Each mailbox can use the default wording, its own, or none.',
         help: { title: 'Good automatic emails', points: [<>Keep them short: say you received it, give the ticket number, set expectations.</>, <>Give a client’s mailbox its own wording when they expect their name or terms.</>, <>Bounced addresses, spam and automated mail never get these emails.</>, <>They do not stop the SLA clock: only a real reply counts.</>] },
         element: () => <NoticesList />,
       },
@@ -77,9 +80,9 @@ export const GROUPS: SettingGroup[] = [
     key: 'workflow', title: 'Ticket workflow', desc: 'How tickets are sorted, tracked, timed and answered', icon: Workflow, admin: true,
     items: [
       {
-        key: 'projects', help: { title: 'How routing works', points: [<>A new mail becomes a ticket in its mailbox's default client.</>, <>Rules can move it into a group (or another client) as it arrives.</>, <>Anything no rule matched stays “Ungrouped”: sort those by hand or add a rule.</>, <>Boards are separate. Any ticket can still become a board issue from its page.</>] }, title: 'Clients & groups', icon: FolderKanban, keywords: 'client project group queue routing github security team',
+        key: 'projects', help: { title: 'How routing works', points: [<>New mail becomes a ticket in its mailbox’s default client. One client is enough for most teams.</>, <>Rules can move it into a group, or another client, as it arrives.</>, <>Anything no rule matched stays “Ungrouped”: sort those by hand or add a rule.</>, <>Boards are separate. Any ticket can still become a board task from its page.</>] }, title: 'Clients & groups', icon: FolderKanban, keywords: 'client project group queue routing github security team',
         desc: 'Where tickets live: clients, and groups inside each one',
-        about: 'Every mailbox feeds a default client (one is enough for most teams). Inside a client, groups sort tickets: Billing, Security, Bugs. Rules or a manual move put tickets in a group; anything else stays ungrouped.',
+        about: 'A client keeps one customer’s or department’s tickets apart. Groups sort the tickets inside it: Billing, Security, Bugs.',
         element: () => <ClientsList />,
       },
       {
@@ -92,21 +95,21 @@ export const GROUPS: SettingGroup[] = [
       {
         key: 'ticket-fields', title: 'Ticket fields', icon: ClipboardList, keywords: 'custom fields type dropdown form properties environment required category',
         desc: 'Type and your own fields on every ticket',
-        about: 'Fields agents fill in on a ticket: the built-in Type and your own (dropdowns, text, dates, checkboxes…). They show in the ticket’s fields panel, in filters and in rules.',
+        about: 'Fields agents fill in on a ticket: the built-in Type and your own (dropdowns, text, dates, checkboxes…). You can filter tickets and write rules by them.',
         help: { title: 'Good fields', points: [<>Prefer dropdowns: they filter and report cleanly; free text does not.</>, <>Mark a field <b>Required when resolving</b> when a ticket is not done without it.</>, <>Limit a field to some clients when only one needs it.</>, <>Renaming a choice keeps it on tickets; removing one clears it.</>, <>Archive a field you no longer use: its values stay and it can come back.</>] },
         element: () => <FieldsList />,
       },
       {
-        key: 'rules', help: { title: 'Writing good rules', points: [<>Order matters: rules run top to bottom. Put specific rules above broad ones.</>, <>Tick “Stop” on routing rules so a later, broader rule cannot override them.</>, <>Use “contains any of” with commas: github.com, gitlab.com.</>, <>Click Preview before saving to see which tickets match.</>, <>Scheduled rules act once per ticket, and again only after the ticket stopped matching.</>, <>Check the preview of a scheduled rule that emails customers: it acts on every match within 5 minutes.</>] }, title: 'Automation rules', icon: Workflow, keywords: 'automation filter triage priority status tag condition action trigger update scheduled time reminder escalate chase close',
+        key: 'rules', help: { title: 'Writing good rules', points: [<>Put specific rules above broad ones.</>, <>Tick “Stop” on routing rules so a later, broader rule cannot override them.</>, <>Use “contains any of” with commas: github.com, gitlab.com.</>, <>Click Preview before saving to see which tickets match.</>, <>Scheduled rules act once per ticket, and again only after the ticket stopped matching.</>, <>Check the preview of a scheduled rule that emails customers: it acts on every match within 5 minutes.</>] }, title: 'Automation rules', icon: Workflow, keywords: 'automation filter triage priority status tag condition action trigger update scheduled time reminder escalate chase close',
         desc: 'On new email, on ticket updates and on a schedule',
-        about: 'Three kinds of rules: when an email arrives (sort and route it), when a ticket is updated (react to a status change, a reply, a new owner), and on a schedule (chase quiet customers, escalate stale tickets, close resolved ones). Each kind runs top to bottom.',
+        about: 'Work that happens by itself: sort and route new mail, react to changes on a ticket, chase quiet customers and close what is done.',
         element: () => <RulesList />,
       },
       {
         key: 'sla-policies', title: 'SLA policies', icon: Gauge, keywords: 'sla service level response resolution due overdue escalation reminder targets priority',
         desc: 'Response and resolution targets, reminders and escalation',
-        about: 'How fast tickets must be answered and resolved, per priority, for each client or kind of ticket. The first matching policy applies; the default covers the rest.',
-        help: { title: 'Setting good targets', points: [<>Start with the default policy; add one per client only when a client has different terms.</>, <>Order matters: put narrow policies (one client, one type) above broad ones.</>, <>Use business hours for office-hours support and calendar hours for 24×7 promises.</>, <>Keep “Pause while waiting” on so time spent waiting on the customer does not count.</>, <>Add an escalation to a lead so missed targets never go unseen.</>] },
+        about: 'How fast tickets must be answered and resolved, per priority, for each client or kind of ticket.',
+        help: { title: 'Setting good targets', points: [<>Start with the default policy; add one per client only when a client has different terms.</>, <>Put narrow policies (one client, one type) above broad ones.</>, <>Use business hours for office-hours support and calendar hours for 24×7 promises.</>, <>Keep “Pause while waiting” on so time spent waiting on the customer does not count.</>, <>Add an escalation to a lead so missed targets never go unseen.</>] },
         element: () => <PoliciesList />,
       },
       {
@@ -115,21 +118,22 @@ export const GROUPS: SettingGroup[] = [
         element: () => <BusinessHoursList />,
       },
       {
-        key: 'templates', help: { title: 'Replies you send often', points: [<>Insert a template from the reply box in any ticket.</>, <>Variables like {'{{requester.first_name}}'} are filled from the ticket.</>, <>Keep one template per situation: confirm a slot, ask for details, close the loop.</>] }, title: 'Reply templates', icon: MessageSquareText, keywords: 'canned responses snippets macros reply',
+        key: 'templates', help: { title: 'Good templates', points: [<>Add variables such as First name while writing one; each reply fills them in for its customer.</>, <>Keep one template per situation: confirm a slot, ask for details, close the loop.</>] }, title: 'Reply templates', icon: MessageSquareText, keywords: 'canned responses snippets macros reply',
         desc: 'Reusable replies you insert from the reply box',
-        about: 'Pick a template from the reply box in any conversation. Variables are filled from the ticket and contact.',
+        about: 'Replies you send often, ready to insert from the reply box on any ticket.',
         element: () => <TemplatesSection />,
       },
       {
         key: 'scenarios', admin: false, title: 'Scenarios', icon: Wand2, keywords: 'scenario macro one click bulk actions escalate close shortcut',
         desc: 'Several ticket changes in one click',
-        about: 'A scenario sets status, priority, group, agent, fields and tags, adds a note or notifies people, all in one click from a ticket or from the ticket list. Admins share scenarios with everyone; anyone can keep their own.',
-        help: { title: 'Good scenarios', points: [<>Name it for the situation: “Escalate to L2”, not “Priority urgent + team”.</>, <>Use “Assign to: Me” so a shared scenario works for whoever runs it.</>, <>Placeholders like {'{{requester.first_name}}'} work in notes.</>, <>Select tickets in the list to run a scenario on all of them.</>] },
+        about: 'A scenario sets status, priority, group, agent, fields and tags, adds a note or notifies people, all in one click. Admins share scenarios with everyone; anyone can keep their own.',
+        help: { title: 'Good scenarios', points: [<>Name it for the situation: “Escalate to L2”, not “Priority urgent + team”.</>, <>Use “Assign to: Me” so a shared scenario works for whoever runs it.</>, <>Placeholders like {'{{requester.first_name}}'} work in notes.</>] },
         element: () => <ScenariosList />,
       },
       {
-        key: 'tags', help: { title: 'Tags vs groups', points: [<>A ticket lives in one group; it can carry many tags.</>, <>Use groups for where work belongs (GitHub, Security) and tags for cross-cutting labels (invoice, follow-up).</>, <>Tags are shared with issues, pages, boards and contacts.</>] }, title: 'Tags', icon: Tags, keywords: 'labels colors categories',
+        key: 'tags', help: { title: 'Tags vs groups', points: [<>A ticket lives in one group; it can carry many tags.</>, <>Use groups for where work belongs (GitHub, Security) and tags for cross-cutting labels (invoice, follow-up).</>] }, title: 'Tags', icon: Tags, keywords: 'labels colors categories',
         desc: 'Shared tags for tickets, tasks, pages, boards and contacts',
+        about: 'One set of labels, shared by tickets, tasks, pages, boards and contacts.',
         element: () => <TagsSection />,
       },
     ],
@@ -140,15 +144,15 @@ export const GROUPS: SettingGroup[] = [
       {
         key: 'agents', title: 'Agents', icon: UsersRound, keywords: 'users team people invite roles permissions access admin viewer deactivate members staff',
         desc: 'Invite people, set their role and the modules they can open',
-        about: 'Everyone who signs in to this workdesk. Invite by email; each person gets a role (admin, agent or viewer) and access to the modules you pick. Two-factor sign-in is required for everyone.',
+        about: 'Everyone who signs in to this workdesk. Invite them by email and choose what each one can open and change. Two-factor sign-in is required for everyone.',
         help: { title: 'Roles at a glance', points: [<><b>Owner</b>: you. Everything, including other admins.</>, <><b>Admin</b>: agents, mailboxes, rules and every module.</>, <><b>Agent</b>: works in the modules you pick; no workspace settings.</>, <><b>Viewer</b>: read-only in the modules you pick — clients, auditors.</>, <>Deactivate someone who leaves: sign-in stops at once and their history stays.</>] },
         element: () => <AgentsList />,
       },
       {
         key: 'teams', title: 'Teams', icon: UsersRound, keywords: 'agent groups l1 l2 soc devops queue round robin members lead cover availability',
         desc: 'Groups of agents, what they cover and who leads them',
-        about: 'A team covers clients or groups. Members are told about new tickets there, replies on unowned tickets go to them, and rules can share tickets among those who are available.',
-        help: { title: 'Setting up teams', points: [<>One team per kind of work: L1 support, SOC, DevOps.</>, <>Cover a whole client or only some groups inside it.</>, <>Use the rule action <b>Share among a team</b> to hand out tickets in turn; away members are skipped.</>, <>People can be on several teams.</>] },
+        about: 'A team looks after some clients or groups: its members hear about new tickets there, and about replies on tickets nobody owns.',
+        help: { title: 'Setting up teams', points: [<>Cover a whole client, or only some groups inside it.</>, <>Turn on <b>Share new tickets in turn</b> in a team to hand them out one by one; away members are skipped.</>, <>People can be on several teams.</>] },
         element: () => <TeamsList />,
       },
       {
@@ -174,13 +178,13 @@ export const GROUPS: SettingGroup[] = [
         element: () => <DataExport />,
       },
       {
-        key: 'calendar-feed', help: { title: 'Subscribing', points: [<>Create the link and copy it once; it is not shown again.</>, <>Google Calendar → Other calendars → From URL → paste.</>, <>Google refreshes subscribed calendars every few hours.</>, <>Anyone with the link can read the schedule: turn it off or make a new one if it leaks.</>] }, title: 'Calendar feed', icon: CalendarClock, keywords: 'ics google calendar due dates tasks subscribe url',
+        key: 'calendar-feed', help: { title: 'Subscribing', points: [<>Create the link and copy it.</>, <>Paste it in Google Calendar → Other calendars → From URL.</>, <>Changes take a few hours to show: Google decides when it refreshes.</>, <>If the link leaks, make a new one.</>] }, title: 'Calendar feed', icon: CalendarClock, keywords: 'ics google calendar due dates tasks subscribe url',
         desc: 'Subscribe to task due dates in Google Calendar',
-        about: 'A private ICS link. Google Calendar → Other calendars → From URL.',
-        element: () => <FeedPanel bare />,
+        about: 'A private link that shows your task due dates in Google Calendar, or any calendar that takes ICS links.',
+        element: () => <FeedPanel />,
       },
       {
-        key: 'clipper', help: { title: 'Using the clipper', points: [<>Drag the button to your bookmarks bar.</>, <>On any page, optionally select text, then click it.</>, <>The page and your selection land in Knowledge → Clipped.</>] }, title: 'Web clipper', icon: Scissors, keywords: 'bookmarklet clip save web page browser',
+        key: 'clipper', title: 'Web clipper', icon: Scissors, keywords: 'bookmarklet clip save web page browser',
         desc: 'Save any web page and selection to Knowledge',
         element: () => <ClipperSection />,
       },
