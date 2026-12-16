@@ -86,7 +86,7 @@ export function MergeTickets() {
               if (!t) return (
                 <li key={id} className="flex items-center gap-3 px-4 py-3 text-sm text-zinc-500">
                   <span className="font-mono">#{id}</span>
-                  <span className="flex-1">{loaded[i]?.isError ? 'Not found, or not in your projects.' : 'Loading…'}</span>
+                  <span className="flex-1">{loaded[i]?.isError ? 'Not found, or not in your clients.' : 'Loading…'}</span>
                   <RemoveBtn id={id} onClick={() => setIds(ids.filter((x) => x !== id))} />
                 </li>
               )

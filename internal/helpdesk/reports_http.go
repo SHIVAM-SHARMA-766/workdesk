@@ -106,7 +106,7 @@ func (s *Service) ExportTickets(ctx context.Context, f ListFilter, loc *time.Loc
 	}
 	defer rows.Close()
 	cw := csv.NewWriter(w)
-	head := []string{"ID", "Subject", "Requester", "Requester email", "Status", "Priority", "Mailbox", "Project", "Group", "Agent", "Tags"}
+	head := []string{"ID", "Subject", "Requester", "Requester email", "Status", "Priority", "Mailbox", "Client", "Group", "Agent", "Tags"}
 	for _, fd := range fields {
 		head = append(head, fd.Label)
 	}

@@ -108,7 +108,7 @@ export default function Editor({ value, onChange, autoFocus, onUpload, onUploadE
           markdown(),
           syntaxHighlighting(highlight),
           EditorView.lineWrapping,
-          placeholder('Write in Markdown…  [[Page]] links pages, [[ticket:12]] / [[issue:WD-3]] mention work'),
+          placeholder('Write in Markdown…  [[Page]] links pages, [[ticket:12]] / [[task:WD-3]] mention work'),
           keymap.of([
             { key: 'Mod-b', run: (vw) => { wrap(vw, '**'); return true } },
             { key: 'Mod-i', run: (vw) => { wrap(vw, '_'); return true } },

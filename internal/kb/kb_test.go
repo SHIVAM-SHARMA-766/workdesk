@@ -49,7 +49,7 @@ func TestKB(t *testing.T) {
 
 	k8s, _ := svc.CreatePage(ctx, PageInput{SpaceID: &notes, Title: sp("Kubernetes"), Body: sp("Cluster notes")})
 	ingress, err := svc.CreatePage(ctx, PageInput{SpaceID: &notes, ParentID: &k8s.ID, Title: sp("Ingress"),
-		Body: sp("See [[kubernetes]], [[Helm|charts]], [[ticket:7]], [[ticket:999]], [[issue:WD-1]].\n```\n[[Not A Link]]\n```")})
+		Body: sp("See [[kubernetes]], [[Helm|charts]], [[ticket:7]], [[ticket:999]], [[task:WD-1]], [[issue:WD-1|same task, older spelling]].\n```\n[[Not A Link]]\n```")})
 	if err != nil {
 		t.Fatal(err)
 	}

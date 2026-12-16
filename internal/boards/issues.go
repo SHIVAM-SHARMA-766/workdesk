@@ -453,7 +453,7 @@ func (s *Service) createIssueTx(ctx context.Context, tx pgx.Tx, projectID int64,
 	var number int
 	if err := tx.QueryRow(ctx, `UPDATE projects SET issue_seq = issue_seq + 1 WHERE id=$1 AND NOT archived RETURNING issue_seq`, projectID).Scan(&number); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return 0, invalid("project not found or archived")
+			return 0, invalid("board not found or archived")
 		}
 		return 0, err
 	}
@@ -461,7 +461,7 @@ func (s *Service) createIssueTx(ctx context.Context, tx pgx.Tx, projectID int64,
 	var colID int64
 	if in.ColumnID != nil {
 		if err := tx.QueryRow(ctx, `SELECT id FROM board_columns WHERE id=$1 AND project_id=$2`, *in.ColumnID, projectID).Scan(&colID); err != nil {
-			return 0, invalid("column does not belong to this project")
+			return 0, invalid("column does not belong to this board")
 		}
 	} else if err := tx.QueryRow(ctx, `SELECT id FROM board_columns WHERE project_id=$1
 		ORDER BY (category = 'todo' AND lower(name) <> 'backlog') DESC, position LIMIT 1`, projectID).Scan(&colID); err != nil {
@@ -568,19 +568,19 @@ func checkParent(ctx context.Context, tx pgx.Tx, projectID, parentID, selfID int
 	var grand *int64
 	var pType string
 	if err := tx.QueryRow(ctx, `SELECT project_id, parent_id, type FROM issues WHERE id=$1`, parentID).Scan(&pProject, &grand, &pType); err != nil {
-		return invalid("parent issue not found")
+		return invalid("parent task not found")
 	}
 	if pProject != projectID {
-		return invalid("parent must be in the same project")
+		return invalid("parent must be on the same board")
 	}
 	if grand != nil {
 		return invalid("subtasks cannot have subtasks")
 	}
 	if pType == "epic" {
-		return invalid("an epic holds issues rather than subtasks: add it to the epic instead")
+		return invalid("an epic holds tasks rather than subtasks: add it to the epic instead")
 	}
 	if parentID == selfID {
-		return invalid("an issue cannot be its own parent")
+		return invalid("a task cannot be its own parent")
 	}
 	if selfID != 0 {
 		var kids int
@@ -588,7 +588,7 @@ func checkParent(ctx context.Context, tx pgx.Tx, projectID, parentID, selfID int
 			return err
 		}
 		if kids > 0 {
-			return invalid("an issue with subtasks cannot become a subtask")
+			return invalid("a task with subtasks cannot become a subtask")
 		}
 	}
 	return nil
@@ -605,10 +605,10 @@ func checkEpic(ctx context.Context, tx pgx.Tx, projectID, epicID, selfID int64) 
 		return invalid("epic not found")
 	}
 	if eProject != projectID {
-		return invalid("the epic must be in the same project")
+		return invalid("the epic must be on the same board")
 	}
 	if eType != "epic" {
-		return invalid("that issue is not an epic")
+		return invalid("that task is not an epic")
 	}
 	return nil
 }
@@ -619,7 +619,7 @@ func checkSprint(ctx context.Context, tx pgx.Tx, projectID, sprintID int64) erro
 		return err
 	}
 	if !ok {
-		return invalid("sprint must be an open sprint in this project")
+		return invalid("sprint must be an open sprint on this board")
 	}
 	return nil
 }
@@ -703,7 +703,7 @@ func (s *Service) UpdateIssue(ctx context.Context, id int64, in IssueInput) (Iss
 				return err
 			}
 			if n > 0 {
-				return invalid("this epic holds %d issue%s; take them out of the epic before changing its type", n, plural(n))
+				return invalid("this epic holds %d task%s; take them out of the epic before changing its type", n, plural(n))
 			}
 		}
 		if typ == "epic" && curType != "epic" {
@@ -712,7 +712,7 @@ func (s *Service) UpdateIssue(ctx context.Context, id int64, in IssueInput) (Iss
 				return err
 			}
 			if kids > 0 {
-				return invalid("an issue with subtasks cannot become an epic")
+				return invalid("a task with subtasks cannot become an epic")
 			}
 		}
 		if epic != nil {
@@ -862,7 +862,7 @@ func (s *Service) moveTx(ctx context.Context, tx pgx.Tx, id int64, in MoveInput)
 	var wipLimit *int
 	if err := tx.QueryRow(ctx, `SELECT category, wip_limit FROM board_columns WHERE id=$1 AND project_id=$2`, in.ColumnID, projectID).
 		Scan(&category, &wipLimit); err != nil {
-		return false, invalid("column does not belong to this project")
+		return false, invalid("column does not belong to this board")
 	}
 	neighbour := func(nid int64) (*float64, error) {
 		if nid == 0 || nid == id {
@@ -870,7 +870,7 @@ func (s *Service) moveTx(ctx context.Context, tx pgx.Tx, id int64, in MoveInput)
 		}
 		var pos float64
 		if err := tx.QueryRow(ctx, `SELECT position FROM issues WHERE id=$1 AND column_id=$2`, nid, in.ColumnID).Scan(&pos); err != nil {
-			return nil, invalid("neighbour card is not in the target column")
+			return nil, invalid("neighbour task is not in the target column")
 		}
 		return &pos, nil
 	}

@@ -828,7 +828,7 @@ function describeEvent(ev: ActivityEvent): string | null {
       const parts: string[] = []
       if (d.status) parts.push(`status → ${STATUS_LABEL[d.status as keyof typeof STATUS_LABEL] ?? String(d.status)}`)
       if (d.priority) parts.push(`priority → ${PRIORITY_LABEL[d.priority as keyof typeof PRIORITY_LABEL] ?? String(d.priority)}`)
-      if ('project' in d) parts.push(`moved to project ${String(d.project)}`)
+      if ('project' in d) parts.push(`moved to client ${String(d.project)}`)
       if ('group' in d) parts.push(d.group ? `moved to group ${String(d.group)}` : 'removed from its group')
       if (d.fields && typeof d.fields === 'object') {
         for (const [label, v] of Object.entries(d.fields as Record<string, string>)) parts.push(v ? `${label} → ${v}` : `${label} cleared`)
@@ -852,7 +852,7 @@ function describeEvent(ev: ActivityEvent): string | null {
     case 'tag_added': return `Tagged “${String(d.tag ?? '')}”`
     case 'tag_removed': return `Tag “${String(d.tag ?? '')}” removed`
     case 'unsubscribed': return d.method === 'link' ? 'Opened the sender’s unsubscribe page' : d.method === 'email' ? 'Unsubscribe email sent' : 'Unsubscribed from this sender'
-    case 'issue_created': return 'Board issue created from this ticket'
+    case 'issue_created': return 'Board task made from this ticket'
     case 'article_created': return 'Knowledge article drafted from this ticket'
     case 'follow_up_due': return 'Follow-up time reached; reopened'
     case 'snooze_ended': return 'Snooze ended; back in the queue'

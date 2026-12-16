@@ -34,7 +34,7 @@ const SHORTCUTS: { group: string; keys: [string[], string][] }[] = [
     [['Tab'], 'Indent'],
   ] },
   { group: 'Boards', keys: [
-    [['Enter'], 'Add the card you are typing'],
+    [['Enter'], 'Add the task you are typing'],
     [['Ctrl', 'Enter'], 'Post a comment'],
   ] },
 ]

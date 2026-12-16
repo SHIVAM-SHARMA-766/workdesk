@@ -183,7 +183,7 @@ func (s *Service) checkPolicyRefs(ctx context.Context, in *PolicyInput) error {
 			return err
 		}
 		if n != len(ids) {
-			return slaErr("Some of the picked " + map[string]string{"ticket_projects": "projects", "ticket_groups": "groups", "users": "people", "business_calendars": "business hours"}[table] + " no longer exist.")
+			return slaErr("Some of the picked " + map[string]string{"ticket_projects": "clients", "ticket_groups": "groups", "users": "people", "business_calendars": "business hours"}[table] + " no longer exist.")
 		}
 		return nil
 	}
@@ -275,7 +275,7 @@ func (s *Service) CreatePolicy(ctx context.Context, in PolicyInput) (Policy, err
 		return Policy{}, err
 	}
 	if nilIfEmpty(in.ProjectIDs) == nil && nilIfEmpty(in.GroupIDs) == nil && nilIfEmpty(in.TypeIDs) == nil {
-		return Policy{}, slaErr("Pick at least one condition (projects, groups or types). The default policy covers everything else.")
+		return Policy{}, slaErr("Pick at least one condition (clients, groups or types). The default policy covers everything else.")
 	}
 	if err := s.checkPolicyRefs(ctx, &in); err != nil {
 		return Policy{}, err
@@ -361,7 +361,7 @@ func (s *Service) UpdatePolicy(ctx context.Context, id int64, in PolicyInput) (P
 		types = nilIfEmpty(in.TypeIDs)
 	}
 	if !cur.IsDefault && projects == nil && groups == nil && types == nil {
-		return Policy{}, slaErr("Pick at least one condition (projects, groups or types).")
+		return Policy{}, slaErr("Pick at least one condition (clients, groups or types).")
 	}
 	active, pause, remind, cal, esc := cur.Active, cur.PauseOnWaiting, cur.RemindBefore, cur.CalendarID, cur.Escalations
 	if in.Active != nil {

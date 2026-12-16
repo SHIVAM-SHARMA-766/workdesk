@@ -229,7 +229,7 @@ export function KBHome() {
               <ArticleList items={o.recent} names={names} />
             </section>
           )}
-          <p className="mt-10 text-xs text-zinc-400">Tip: link to another article with <code>[[Article title]]</code>, and mention work with <code>[[ticket:12]]</code> or <code>[[issue:WD-3]]</code>.</p>
+          <p className="mt-10 text-xs text-zinc-400">Tip: link to another article with <code>[[Article title]]</code>, and mention work with <code>[[ticket:12]]</code> or <code>[[task:WD-3]]</code>.</p>
         </>
       )}
     </div>
@@ -390,7 +390,7 @@ export function WikiResolve() {
   )
 }
 
-// /go/issue/:key — [[issue:WD-3]] mention target.
+// /go/issue/:key — [[task:WD-3]] mention target.
 export function GoIssue() {
   const { key = '' } = useParams()
   const nav = useNavigate()

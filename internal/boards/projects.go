@@ -124,12 +124,12 @@ func (in *ProjectInput) normalise(create bool) error {
 	in.Name = strings.TrimSpace(in.Name)
 	if create || in.Key != "" {
 		if !keyRe.MatchString(in.Key) {
-			return invalid("project key must be 2–10 letters/digits starting with a letter, e.g. WD")
+			return invalid("board key must be 2–10 letters/digits starting with a letter, e.g. WD")
 		}
 	}
 	if create || in.Name != "" {
 		if in.Name == "" || len([]rune(in.Name)) > 100 {
-			return invalid("project name must be 1–100 characters")
+			return invalid("board name must be 1–100 characters")
 		}
 	}
 	if in.Color != "" && !colorRe.MatchString(in.Color) {
@@ -155,7 +155,7 @@ func (s *Service) CreateProject(ctx context.Context, in ProjectInput) (Project, 
 		if err := tx.QueryRow(ctx, `INSERT INTO projects (key, name, description, color) VALUES ($1,$2,$3,$4) RETURNING id`,
 			in.Key, in.Name, desc, in.Color).Scan(&id); err != nil {
 			if strings.Contains(err.Error(), "projects_key_key") {
-				return fmt.Errorf("%w: project key %s is taken", ErrConflict, in.Key)
+				return fmt.Errorf("%w: the key %s is already used by another board", ErrConflict, in.Key)
 			}
 			return err
 		}
@@ -177,7 +177,7 @@ func (s *Service) CreateProject(ctx context.Context, in ProjectInput) (Project, 
 // (they are baked into issue ids people write down).
 func (s *Service) UpdateProject(ctx context.Context, id int64, in ProjectInput) (Project, error) {
 	if in.Key != "" {
-		return Project{}, invalid("project keys cannot be changed")
+		return Project{}, invalid("board keys cannot be changed")
 	}
 	if err := in.normalise(false); err != nil {
 		return Project{}, err
@@ -276,10 +276,10 @@ func (s *Service) DeleteColumn(ctx context.Context, id int64) error {
 			return err
 		}
 		if issues > 0 {
-			return fmt.Errorf("%w: move the %d issue(s) out of this column first", ErrConflict, issues)
+			return fmt.Errorf("%w: move the %d task%s out of this column first", ErrConflict, issues, map[bool]string{true: "", false: "s"}[issues == 1])
 		}
 		if cols <= 1 {
-			return fmt.Errorf("%w: a project needs at least one column", ErrConflict)
+			return fmt.Errorf("%w: a board needs at least one column", ErrConflict)
 		}
 		_, err := tx.Exec(ctx, `DELETE FROM board_columns WHERE id=$1`, id)
 		return err
@@ -404,7 +404,7 @@ func (s *Service) UpdateSprint(ctx context.Context, id int64, in SprintInput) (S
 						return err
 					}
 					if !ok {
-						return invalid("move_to must be a planned sprint in this project")
+						return invalid("move_to must be a planned sprint on this board")
 					}
 				}
 				if _, err := tx.Exec(ctx, `UPDATE issues SET sprint_id=$2, updated_at=now() WHERE sprint_id=$1 AND completed_at IS NULL`, id, in.MoveTo); err != nil {

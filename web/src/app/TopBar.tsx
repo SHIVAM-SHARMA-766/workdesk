@@ -62,7 +62,7 @@ export function NewMenu() {
       {(close) => (
         <div role="menu">
           {can('tickets') && <button role="menuitem" className={item} onClick={() => { close(); navigate('/tickets/new') }}><Ticket size={15} className="text-zinc-500" />Ticket (send an email)</button>}
-          {can('boards') && <button role="menuitem" className={item} onClick={() => { close(); navigate('/boards') }}><KanbanSquare size={15} className="text-zinc-500" />Board issue</button>}
+          {can('boards') && <button role="menuitem" className={item} onClick={() => { close(); navigate('/boards') }}><KanbanSquare size={15} className="text-zinc-500" />Board task</button>}
           {can('kb') && <button role="menuitem" className={item} disabled={page.isPending} onClick={() => { close(); page.mutate() }}><BookOpen size={15} className="text-zinc-500" />Knowledge page</button>}
           {can('canvas') && <button role="menuitem" className={item} disabled={drawing.isPending} onClick={() => { close(); drawing.mutate() }}><PenTool size={15} className="text-zinc-500" />Drawing</button>}
           {can('journal') && <button role="menuitem" className={item} onClick={() => { close(); today.mutate() }}><CalendarDays size={15} className="text-zinc-500" />Today's log</button>}

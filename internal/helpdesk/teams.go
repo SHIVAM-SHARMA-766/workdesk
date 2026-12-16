@@ -165,7 +165,7 @@ func (s *Service) SaveTeam(ctx context.Context, id int64, in TeamInput) (Team, e
 			return err
 		}
 		if n != len(cur.ProjectIDs) {
-			return teamErr("A project no longer exists. Reload and try again.")
+			return teamErr("A client no longer exists. Reload and try again.")
 		}
 		if err := tx.QueryRow(ctx, `SELECT count(*) FROM ticket_groups WHERE id = ANY($1)`, cur.GroupIDs).Scan(&n); err != nil {
 			return err

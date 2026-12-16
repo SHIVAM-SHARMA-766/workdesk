@@ -851,11 +851,11 @@ func transfer(ctx context.Context, tx pgx.Tx, id int64, projectID, groupID *int6
 	newProject, newGroup := curProject, curGroup
 	if projectID != nil {
 		if *projectID <= 0 {
-			return fmt.Errorf("%w: a ticket always belongs to a project", ErrInvalidPatch)
+			return fmt.Errorf("%w: a ticket always belongs to a client", ErrInvalidPatch)
 		}
 		var name string
 		if err := tx.QueryRow(ctx, `SELECT name FROM ticket_projects WHERE id=$1`, *projectID).Scan(&name); err != nil || !access.AllowsIn(ctx, access.Tickets, *projectID) {
-			return fmt.Errorf("%w: unknown project", ErrInvalidPatch)
+			return fmt.Errorf("%w: unknown client", ErrInvalidPatch)
 		}
 		newProject = projectID
 		if changedID(curProject, newProject) {

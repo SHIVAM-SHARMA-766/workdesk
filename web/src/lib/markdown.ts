@@ -37,8 +37,9 @@ marked.use({
       if (low.startsWith('user:')) {
         return `<span class="mention">@${esc(alias || 'someone')}</span>`
       }
-      if (low.startsWith('issue:')) {
-        const key = target.slice(6).trim().toUpperCase()
+      // [[issue:WD-3]] is the older spelling; pages written with it keep working.
+      if (low.startsWith('task:') || low.startsWith('issue:')) {
+        const key = target.slice(target.indexOf(':') + 1).trim().toUpperCase()
         return `<a class="mention" href="/go/issue/${encodeURIComponent(key)}">${esc(alias || key)}</a>`
       }
       return `<a class="wiki" data-title="${esc(target)}" href="/kb/w/${encodeURIComponent(target)}">${esc(alias || target)}</a>`

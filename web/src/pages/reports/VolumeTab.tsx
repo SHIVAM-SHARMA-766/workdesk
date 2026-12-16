@@ -27,7 +27,7 @@ export function VolumeTab({ data }: { data: VolumeReport }) {
 
   const mailboxes: BarItem[] = data.mailboxes.map((x) => ({ key: x.key, label: x.label, count: x.count, color: x.color, sub: sub(x), to: tickets({ mailbox: x.key }, created) }))
   const priorities: BarItem[] = data.priorities.map((x) => ({ key: x.key, label: PRIORITY_LABEL[x.key as keyof typeof PRIORITY_LABEL] ?? x.key, count: x.count, color: PRIORITY_COLOR[x.key], sub: sub(x), to: tickets({ priority: x.key }, created) }))
-  const projects: BarItem[] = data.projects.map((x) => ({ key: x.key, label: x.label || 'No project', italic: !x.label, count: x.count, color: x.color || undefined, sub: sub(x), to: x.key !== '0' ? tickets({ projects: x.key }, created) : undefined }))
+  const projects: BarItem[] = data.projects.map((x) => ({ key: x.key, label: x.label || 'No client', italic: !x.label, count: x.count, color: x.color || undefined, sub: sub(x), to: x.key !== '0' ? tickets({ projects: x.key }, created) : undefined }))
   const groups: BarItem[] = data.groups.map((x) => ({ key: x.key, label: x.label || 'Ungrouped', italic: !x.label, count: x.count, color: x.color || undefined, sub: sub(x), to: tickets({ groups: x.key === '0' ? 'none' : x.key }, created) }))
   const tags: BarItem[] = data.tags.map((x) => ({ key: x.key, label: x.label, count: x.count, color: x.color, sub: sub(x), to: tickets({ tag: x.key }, created) }))
   const customers: BarItem[] = data.customers.map((x) => ({ key: x.key, label: x.label, count: x.count, sub: x.label !== x.key ? x.key : undefined, to: tickets({ q: x.key }, created) }))
@@ -72,7 +72,7 @@ export function VolumeTab({ data }: { data: VolumeReport }) {
             <BarList items={fieldItems} />
           </Card>
         )}
-        <Card title="By project" csvName={`by-project-${fileStem}`} table={{ head: ['Project', 'Created', 'Still open'], rows: rows(data.projects, (x) => x.label || 'No project') }}>
+        <Card title="By client" csvName={`by-client-${fileStem}`} table={{ head: ['Client', 'Created', 'Still open'], rows: rows(data.projects, (x) => x.label || 'No client') }}>
           <BarList items={projects} />
         </Card>
         <Card title="By group" csvName={`by-group-${fileStem}`} table={{ head: ['Group', 'Created', 'Still open'], rows: rows(data.groups, (x) => x.label || 'Ungrouped') }}>

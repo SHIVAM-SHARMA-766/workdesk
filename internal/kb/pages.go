@@ -168,8 +168,8 @@ func parseLinks(body string) parsedLinks {
 				if _, err := fmt.Sscanf(strings.TrimSpace(target[8:]), "%d", &id); err == nil && id > 0 {
 					out.drawings = append(out.drawings, id)
 				}
-			case strings.HasPrefix(low, "issue:"):
-				out.issues = append(out.issues, strings.ToUpper(strings.TrimSpace(target[6:])))
+			case strings.HasPrefix(low, "task:"), strings.HasPrefix(low, "issue:"): // issue: is the older spelling
+				out.issues = append(out.issues, strings.ToUpper(strings.TrimSpace(target[strings.Index(target, ":")+1:])))
 			default:
 				out.titles = append(out.titles, target)
 			}

@@ -73,7 +73,7 @@ How to confirm it worked.
 How to undo.
 
 ## Related
-<!-- Link pages with [[Page title]], work with [[ticket:12]] or [[issue:WD-3]]. -->
+<!-- Link pages with [[Page title]], work with [[ticket:12]] or [[task:WD-3]]. -->
 `, "team"},
 	{"postmortem", "Postmortem", "Blameless incident review", `# {{title}}
 
@@ -100,7 +100,7 @@ Who/what was affected and for how long.
 
 ## Action items
 - [ ] …
-<!-- Track each action as an issue and mention it here, e.g. [[issue:WD-3]]. -->
+<!-- Track each action as a task and mention it here, e.g. [[task:WD-3]]. -->
 `, "team"},
 	{"adr", "ADR", "Architecture decision record", `# {{title}}
 

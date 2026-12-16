@@ -628,7 +628,7 @@ func (m *maker) ticketsCSV(ctx context.Context) error {
 		return err
 	}
 	cw := csv.NewWriter(w)
-	_ = cw.Write([]string{"ID", "Subject", "Requester", "Requester email", "Status", "Priority", "Mailbox", "Project", "Group", "Agent", "Tags",
+	_ = cw.Write([]string{"ID", "Subject", "Requester", "Requester email", "Status", "Priority", "Mailbox", "Client", "Group", "Agent", "Tags",
 		"Created (UTC)", "Last message (UTC)", "Messages"})
 	for rows.Next() {
 		var (
@@ -888,7 +888,9 @@ data/<table>.jsonl Every table, one JSON object per line, with the same
                    boards and tasks, comments, knowledge pages and their
                    versions, canvas drawings, contacts, companies, people,
                    teams, rules, SLA policies, templates, notifications and
-                   the activity log.
+                   the activity log. Some tables keep older names:
+                   projects are boards, issues are board tasks and
+                   ticket_projects are clients.
 files/             Present when files were included: every attachment, page
                    image, canvas image and résumé, stored once by content as
                    files/<first two letters>/<sha256>. Tables point at them

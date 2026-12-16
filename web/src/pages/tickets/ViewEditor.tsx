@@ -14,7 +14,7 @@ type Visibility = SavedView['visibility']
 
 // What each saved filter key means, for the summary.
 const PARAM_LABEL: Record<string, string> = {
-  view: 'View', q: 'Keywords', status: 'Status', priority: 'Priority', assignee: 'Agent', projects: 'Projects', project: 'Project',
+  view: 'View', q: 'Keywords', status: 'Status', priority: 'Priority', assignee: 'Agent', projects: 'Clients', project: 'Client',
   groups: 'Groups', group: 'Group', tag: 'Tag', mailbox: 'Received in', from: 'Created from', to: 'Created until', unread: 'Unread only',
   sort: 'Sort', category: 'Gmail tab', due: 'SLA', team: 'Team',
 }

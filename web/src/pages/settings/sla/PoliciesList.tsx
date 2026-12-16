@@ -26,7 +26,7 @@ export function useConditionText() {
   return (p: SlaPolicy) => {
     if (p.is_default) return 'Every ticket no other policy covers'
     const parts: string[] = []
-    if (p.project_ids) parts.push(`Projects: ${p.project_ids.map((id) => projects.data?.items.find((x) => x.project_id === id)?.name ?? '…').join(', ')}`)
+    if (p.project_ids) parts.push(`Clients: ${p.project_ids.map((id) => projects.data?.items.find((x) => x.project_id === id)?.name ?? '…').join(', ')}`)
     if (p.group_ids) parts.push(`Groups: ${p.group_ids.map((id) => groups.data?.items.find((x) => x.id === id)?.name ?? '…').join(', ')}`)
     if (p.type_ids) parts.push(`Type: ${p.type_ids.map((id) => typeField?.choices.find((c) => c.id === id)?.label ?? id).join(', ')}`)
     return parts.join(' · ')

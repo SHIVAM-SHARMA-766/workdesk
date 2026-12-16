@@ -252,7 +252,7 @@ func TestScopes(t *testing.T) {
 	st, body = owner.do("PATCH", "/api/tickets/"+itoa(tA), map[string]any{"assignee_id": aid})
 	expect(t, st, 200, body, `"assignee_name":"A"`)
 	st, body = owner.do("PATCH", "/api/tickets/"+itoa(tB), map[string]any{"assignee_id": aid})
-	expect(t, st, 400, body, "cannot see this ticket's project")
+	expect(t, st, 400, body, "cannot see this ticket's client")
 	st, body = owner.do("PATCH", "/api/tickets/"+itoa(tB), map[string]any{"assignee_id": 999999})
 	expect(t, st, 400, body, "not on the team")
 	mustSee("/api/tickets?view=mine", "Acme zebra outage", "Globex")

@@ -66,7 +66,7 @@ func (s *Service) scan(row pgx.Row) (Entry, error) {
 
 func (s *Service) resolve(ctx context.Context, typ string, id int64) (string, string, error) {
 	if typ != "ticket" && typ != "issue" {
-		return "", "", fmt.Errorf("%w: time can be logged on tickets and issues only", ErrInvalid)
+		return "", "", fmt.Errorf("%w: time can be logged on tickets and tasks only", ErrInvalid)
 	}
 	l, u, err := s.Entities.Resolve(ctx, typ, id)
 	if err != nil {

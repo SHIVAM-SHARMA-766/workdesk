@@ -182,7 +182,7 @@ export function FieldEditor() {
               <div className="mt-2 grid gap-1 rounded-lg border border-zinc-200 p-2 sm:grid-cols-2">
                 {projects.data?.items.map((p) => (
                   <label key={p.project_id} className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-sm hover:bg-zinc-50">
-                    <input type="checkbox" checked={d.projects.includes(p.project_id)} aria-label={`Project ${p.name}`}
+                    <input type="checkbox" checked={d.projects.includes(p.project_id)} aria-label={`Client ${p.name}`}
                       onChange={() => set({ projects: d.projects.includes(p.project_id) ? d.projects.filter((x) => x !== p.project_id) : [...d.projects, p.project_id] })} />
                     <span className="h-2.5 w-2.5 rounded-sm" style={{ background: p.color }} />{p.name}
                   </label>

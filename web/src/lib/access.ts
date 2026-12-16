@@ -3,7 +3,7 @@ import type { Module, Role } from './types'
 
 export const MODULES: { key: Module; label: string; hint: string }[] = [
   { key: 'tickets', label: 'Tickets', hint: 'Mail, tickets, views and replies' },
-  { key: 'boards', label: 'Boards', hint: 'Projects, tasks and sprints' },
+  { key: 'boards', label: 'Boards', hint: 'Tasks, epics and sprints' },
   { key: 'kb', label: 'Knowledge', hint: 'Pages, runbooks and articles' },
   { key: 'canvas', label: 'Canvas', hint: 'Diagrams and whiteboards' },
   { key: 'contacts', label: 'Contacts', hint: 'People, companies and the calendar' },

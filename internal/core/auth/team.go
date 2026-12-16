@@ -875,7 +875,7 @@ func whoCan(ctx context.Context, q interface {
 			}
 		}
 		if !ok {
-			return "", httpx.NewError(http.StatusBadRequest, "invalid_assignee", name+" cannot see this "+map[string]string{access.Tickets: "ticket's project", access.Boards: "board"}[module]+".")
+			return "", httpx.NewError(http.StatusBadRequest, "invalid_assignee", name+" cannot see this "+map[string]string{access.Tickets: "ticket's client", access.Boards: "board"}[module]+".")
 		}
 	}
 	return name, nil

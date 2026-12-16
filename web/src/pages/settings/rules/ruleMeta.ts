@@ -40,7 +40,7 @@ export const TICKET_FIELDS: { key: TicketCondField; label: string; kind: 'set' |
   { key: 'priority', label: 'Priority', kind: 'set', hint: '' },
   { key: 'assignee', label: 'Agent', kind: 'set', hint: '“Nobody” matches unassigned tickets' },
   { key: 'team', label: 'Team', kind: 'set', hint: 'A team covering the ticket’s client or group' },
-  { key: 'project', label: 'Project', kind: 'set', hint: '' },
+  { key: 'project', label: 'Client', kind: 'set', hint: '' },
   { key: 'group', label: 'Group', kind: 'set', hint: '“No group” matches ungrouped tickets' },
   { key: 'tag', label: 'Tags', kind: 'set', hint: '“is” = has any of these tags' },
   { key: 'field', label: 'Ticket field', kind: 'set', hint: 'Type, or a dropdown or checkbox field' },
@@ -72,7 +72,7 @@ export const EVENTS: { key: RuleEventType; label: string; from?: 'status' | 'pri
   { key: 'priority', label: 'Priority changes', from: 'priority', to: 'priority' },
   { key: 'assignee', label: 'Agent changes', to: 'person' },
   { key: 'group', label: 'Group changes', to: 'group' },
-  { key: 'project', label: 'Project changes', to: 'project' },
+  { key: 'project', label: 'Client changes', to: 'project' },
   { key: 'tag_added', label: 'A tag is added', to: 'tag' },
   { key: 'customer_replied', label: 'The customer replies' },
   { key: 'agent_replied', label: 'An agent replies' },
@@ -91,8 +91,8 @@ export const ACTIONS: { key: RuleActionType; label: string; hint: Partial<Record
   { key: 'assign_team', label: 'Share among a team', hint: { email: 'Takes turns between the team’s members who are not away; only if nobody owns the ticket', update: 'Takes turns between the team’s members who are not away; only if nobody owns the ticket', time: 'Takes turns between the team’s members who are not away; only if nobody owns the ticket', scenario: 'Only if nobody owns the ticket yet' }, where: ['email', 'update', 'time', 'scenario'] },
   { key: 'unassign', label: 'Unassign', hint: {}, where: ['update', 'time', 'scenario'] },
   { key: 'set_group', label: 'Move to group', hint: { email: 'Only when the mail opens a new ticket' }, where: ['email', 'update', 'time', 'scenario'] },
-  { key: 'set_group_by_name', label: 'Move to group named…', hint: { email: 'Same-named group in the ticket’s own project, for every mailbox' }, where: ['email'] },
-  { key: 'set_project', label: 'Move to project', hint: { email: 'Only when the mail opens a new ticket' }, where: ['email', 'update', 'time', 'scenario'] },
+  { key: 'set_group_by_name', label: 'Move to group named…', hint: { email: 'Same-named group in the ticket’s own client, for every mailbox' }, where: ['email'] },
+  { key: 'set_project', label: 'Move to client', hint: { email: 'Only when the mail opens a new ticket' }, where: ['email', 'update', 'time', 'scenario'] },
   { key: 'set_field', label: 'Set field', hint: { email: 'Type or one of your ticket fields' }, where: ['email', 'update', 'time', 'scenario'] },
   { key: 'add_tag', label: 'Add tag', hint: {}, where: ['email', 'update', 'time', 'scenario'] },
   { key: 'remove_tag', label: 'Remove tag', hint: {}, where: ['update', 'time', 'scenario'] },
@@ -174,7 +174,7 @@ export function valueName(field: string, v: string, n: Names): string {
     case 'priority': return label(PRIORITY_VALUES, v)
     case 'assignee': case 'person': return v === '0' ? 'nobody' : who(n, v)
     case 'team': return n.teams?.find((t) => String(t.id) === v)?.name ?? '(team removed)'
-    case 'project': return n.projects.find((p) => String(p.project_id) === v)?.name ?? '(project removed)'
+    case 'project': return n.projects.find((p) => String(p.project_id) === v)?.name ?? '(client removed)'
     case 'group': {
       if (v === '0') return 'no group'
       const g = n.groups.find((x) => String(x.id) === v)
@@ -216,7 +216,7 @@ export function describeEvent(e: RuleEvent, n: Names): string {
   const ev = EVENTS.find((x) => x.key === e.type)
   if (!ev) return e.type
   const base: Record<RuleEventType, string> = {
-    status: 'status changes', priority: 'priority changes', assignee: 'the agent changes', group: 'the group changes', project: 'the project changes',
+    status: 'status changes', priority: 'priority changes', assignee: 'the agent changes', group: 'the group changes', project: 'the client changes',
     tag_added: 'a tag is added', customer_replied: 'the customer replies', agent_replied: 'an agent replies', note_added: 'a note is added',
   }
   let s = base[e.type]
@@ -232,8 +232,8 @@ export function describeNotify(v: string, n: Names): string {
 export function describeAction(a: RuleAction, n: Names): string {
   switch (a.type) {
     case 'set_group': return n.groups.some((x) => String(x.id) === a.value) ? `move to ${valueName('group', a.value, n)}` : 'move to a group (missing)'
-    case 'set_group_by_name': return `move to group “${a.value}” in its project`
-    case 'set_project': return `move to ${n.projects.find((x) => String(x.project_id) === a.value)?.name ?? 'a project (missing)'}`
+    case 'set_group_by_name': return `move to group “${a.value}” in its client`
+    case 'set_project': return `move to ${n.projects.find((x) => String(x.project_id) === a.value)?.name ?? 'a client (missing)'}`
     case 'set_priority': return `priority ${label(PRIORITY_VALUES, a.value)}`
     case 'set_status': return `status ${label(statusValuesFor(n), a.value)}`
     case 'add_tag': return `tag ${n.tags.find((t) => String(t.id) === a.value)?.name ?? '(missing)'}`

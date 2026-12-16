@@ -231,7 +231,7 @@ function useFilterOptions() {
     tag: (tags.data?.items ?? []).map((t) => ({ value: String(t.id), label: t.name, color: t.color })),
   }
   for (const f of fields) opts[`f${f.id}`] = [...f.choices.map((c) => ({ value: c.id, label: c.label })), { value: 'none', label: 'Not set', italic: true }]
-  const labels: Record<string, string> = { assignee: 'Agent', team: 'Team', projects: 'Projects', groups: 'Groups', priority: 'Priority', mailbox: 'Received in', tag: 'Tags' }
+  const labels: Record<string, string> = { assignee: 'Agent', team: 'Team', projects: 'Clients', groups: 'Groups', priority: 'Priority', mailbox: 'Received in', tag: 'Tags' }
   for (const f of fields) labels[`f${f.id}`] = f.label
   return { opts, labels, hasTeams: (teams.data?.length ?? 0) > 0 }
 }

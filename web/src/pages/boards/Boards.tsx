@@ -64,13 +64,13 @@ function NewProject({ onDone, nextColor }: { onDone: (p?: Project) => void; next
   const submit = (e: FormEvent) => { e.preventDefault(); create.mutate() }
   return (
     <form onSubmit={submit} className="card mb-6 grid gap-3 p-4 sm:grid-cols-[1fr_8rem]">
-      <input className="input" placeholder="Project name, e.g. Job hunt" required autoFocus value={name}
+      <input className="input" placeholder="Board name, e.g. Website relaunch" required autoFocus value={name}
         onChange={(e) => { setName(e.target.value); if (!keyTouched) setKey(suggest(e.target.value)) }} />
       <input className="input font-mono uppercase" placeholder="KEY" required maxLength={10} value={key}
-        onChange={(e) => { setKeyTouched(true); setKey(e.target.value.toUpperCase()) }} title="Issue prefix, e.g. JH -> JH-12" />
+        onChange={(e) => { setKeyTouched(true); setKey(e.target.value.toUpperCase()) }} title="Starts every task number on this board, e.g. WR gives WR-12" />
       <input className="input sm:col-span-2" placeholder="Description (optional)" value={description} onChange={(e) => setDescription(e.target.value)} />
       <div className="flex items-center gap-2 sm:col-span-2">
-        <button className="btn-primary" disabled={create.isPending}>Create project</button>
+        <button className="btn-primary" disabled={create.isPending}>Create board</button>
         <button type="button" className="btn-ghost" onClick={() => onDone()}>Cancel</button>
         <span className="text-xs text-zinc-500">Starts with Backlog → To do → In progress → Review → Done.</span>
         <FormError error={create.error} />

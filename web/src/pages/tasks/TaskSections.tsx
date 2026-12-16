@@ -78,7 +78,7 @@ export function Description({ issue, readOnly, onSave, onAttached }: {
   )
 }
 
-// ---- Issues in an epic ----
+// ---- Tasks in an epic ----
 
 export function EpicIssues({ epic, items, readOnly, onChange }: {
   epic: Issue; items: Issue[]; readOnly: boolean; onChange: () => void
@@ -87,7 +87,7 @@ export function EpicIssues({ epic, items, readOnly, onChange }: {
   const removeFrom = useMutation({ mutationFn: (iid: number) => patch(`/api/issues/${iid}`, { epic_id: 0 }), onSuccess: onChange })
   const pct = epic.epic_total ? Math.round((epic.epic_done / epic.epic_total) * 100) : 0
   return (
-    <Section title="Issues in this epic" icon={Layers} id="sec-epic" count={epic.epic_total ? `${epic.epic_done} of ${epic.epic_total} done` : undefined}
+    <Section title="Tasks in this epic" icon={Layers} id="sec-epic" count={epic.epic_total ? `${epic.epic_done} of ${epic.epic_total} done` : undefined}
       actions={!readOnly && (
         <>
           <button className="btn-ghost px-2 py-1 text-xs" onClick={() => setAdding(adding === 'new' ? null : 'new')} aria-expanded={adding === 'new'}><Plus size={12} />New task</button>
@@ -100,11 +100,11 @@ export function EpicIssues({ epic, items, readOnly, onChange }: {
             <div className="h-full rounded-full bg-emerald-500" style={{ width: `${pct}%` }} />
           </div>
           <p className="mt-1 text-xs text-zinc-500">
-            {pct}% of issues done{epic.epic_points > 0 && <> · {fmtPoints(epic.epic_points_done)} of {fmtPoints(epic.epic_points)} points</>}
+            {pct}% of tasks done{epic.epic_points > 0 && <> · {fmtPoints(epic.epic_points_done)} of {fmtPoints(epic.epic_points)} points</>}
           </p>
         </div>
       )}
-      {adding === 'new' && <AddLine placeholder="Title of the new issue" autoFocus onAdd={(t) => post(`/api/projects/${epic.project_id}/issues`, { title: t, epic_id: epic.id }).then(onChange)} />}
+      {adding === 'new' && <AddLine placeholder="Title of the new task" autoFocus onAdd={(t) => post(`/api/projects/${epic.project_id}/issues`, { title: t, epic_id: epic.id }).then(onChange)} />}
       {adding === 'existing' && <AddExisting epic={epic} onAdded={onChange} />}
       {items.length === 0 ? (
         <p className="rounded-lg border border-dashed border-zinc-300 px-3 py-3 text-sm text-zinc-500">No tasks yet. Add new ones here, or pick an epic on any task.</p>

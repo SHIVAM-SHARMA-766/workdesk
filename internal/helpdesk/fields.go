@@ -168,7 +168,7 @@ func (s *Service) checkProjects(ctx context.Context, ids []int64) error {
 		return err
 	}
 	if n != len(ids) {
-		return fieldErr("Some of the picked projects no longer exist.")
+		return fieldErr("Some of the picked clients no longer exist.")
 	}
 	return nil
 }

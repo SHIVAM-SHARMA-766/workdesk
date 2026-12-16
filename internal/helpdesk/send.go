@@ -503,7 +503,7 @@ func (in ComposeInput) checkProperties(ctx context.Context, s *Service, mb *Mail
 			return err
 		}
 		if !ok || !access.AllowsIn(ctx, access.Tickets, *in.ProjectID) {
-			return fmt.Errorf("%w: unknown project", ErrInvalidPatch)
+			return fmt.Errorf("%w: unknown client", ErrInvalidPatch)
 		}
 		project = in.ProjectID
 	}
@@ -585,7 +585,7 @@ func (s *Service) Compose(ctx context.Context, in ComposeInput) (int64, error) {
 		return 0, err
 	}
 	if ids, limited := access.LimitFor(ctx, access.Tickets); limited && (mb.ProjectID == nil || !slices.Contains(ids, *mb.ProjectID)) {
-		return 0, fmt.Errorf("%w: you cannot send from this mailbox; its tickets belong to a project you do not have", ErrInvalidPatch)
+		return 0, fmt.Errorf("%w: you cannot send from this mailbox; its tickets belong to a client you do not have", ErrInvalidPatch)
 	}
 	to, err := parseAddrs(in.To)
 	if err != nil {
