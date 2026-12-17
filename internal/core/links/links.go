@@ -118,6 +118,16 @@ func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// Both ends must be things the person can open.
+	for _, e := range [][2]any{{in.SrcType, in.SrcID}, {in.DstType, in.DstID}} {
+		if ok, err := h.Svc.visible(r.Context(), e[0].(string), e[1].(int64)); err != nil || !ok {
+			if err == nil {
+				err = httpx.ErrNotFound
+			}
+			httpx.Fail(w, r, err)
+			return
+		}
+	}
 	if in.SrcType == in.DstType && in.SrcID == in.DstID {
 		httpx.Fail(w, r, httpx.NewError(http.StatusBadRequest, "invalid", "A record cannot link to itself."))
 		return
@@ -135,6 +145,25 @@ func (h *Handler) delete(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		httpx.Fail(w, r, httpx.ErrNotFound)
 		return
+	}
+	// Only someone who can open both ends may remove a link.
+	var st, dt string
+	var sid, did int64
+	if err := h.Svc.DB.QueryRow(r.Context(), `SELECT src_type, src_id, dst_type, dst_id FROM links WHERE id=$1`, id).Scan(&st, &sid, &dt, &did); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			err = httpx.ErrNotFound
+		}
+		httpx.Fail(w, r, err)
+		return
+	}
+	for _, e := range [][2]any{{st, sid}, {dt, did}} {
+		if ok, err := h.Svc.visible(r.Context(), e[0].(string), e[1].(int64)); err != nil || !ok {
+			if err == nil {
+				err = httpx.ErrNotFound
+			}
+			httpx.Fail(w, r, err)
+			return
+		}
 	}
 	tag, err := h.Svc.DB.Exec(r.Context(), `DELETE FROM links WHERE id=$1`, id)
 	if err != nil {

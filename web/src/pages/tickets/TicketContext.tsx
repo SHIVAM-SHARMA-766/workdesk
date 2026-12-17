@@ -174,7 +174,7 @@ export function TicketContext({ t, bounced = [], leave, onNavigate }: { t: Ticke
     time: <TimePanel type="ticket" id={t.id} />,
     linked: nLinks
       ? <LinkedItems type="ticket" id={t.id} />
-      : <p className="text-xs text-zinc-500">Nothing linked yet. Board tasks made from this ticket show here and under <span className="font-medium">Board tasks</span> in the ticket fields.</p>,
+      : <p className="text-xs text-zinc-500">Nothing linked yet. Related tickets and board tasks show here and in the ticket fields.</p>,
     info: (
       <dl className="space-y-1.5 text-xs">
         <div className="flex justify-between gap-2"><dt className="shrink-0 text-zinc-500">Received in</dt><dd className="min-w-0 truncate" style={{ color: t.mailbox_color }}>{t.mailbox_email}</dd></div>

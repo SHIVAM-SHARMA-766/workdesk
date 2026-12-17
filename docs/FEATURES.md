@@ -4,11 +4,11 @@ Updated 2026-12-17. **Done** = shipped and tested. **Partial** = works but short
 
 ## Summary
 
-**334 items: 196 done (59%), 38 partial, 0 next, 100 later.**
+**334 items: 197 done (59%), 37 partial, 0 next, 100 later.**
 
 | Area | Items | Done | Partial | Next | Later |
 |---|---|---|---|---|---|
-| 1. Ticket management | 25 | 18 | 4 | 0 | 3 |
+| 1. Ticket management | 25 | 19 | 3 | 0 | 3 |
 | 2. Conversation and communication | 18 | 14 | 4 | 0 | 0 |
 | 3. Email integration | 18 | 15 | 2 | 0 | 1 |
 | 4. Assignment and agents | 16 | 10 | 0 | 0 | 6 |
@@ -27,7 +27,7 @@ Updated 2026-12-17. **Done** = shipped and tested. **Partial** = works but short
 | 17. AI | 15 | 0 | 0 | 0 | 15 |
 | 18. Security and compliance | 20 | 12 | 4 | 0 | 4 |
 | 19. Advanced / ITSM | 15 | 0 | 0 | 0 | 15 |
-| **Total** | **334** | **196** | **38** | **0** | **100** |
+| **Total** | **334** | **197** | **37** | **0** | **100** |
 
 ## Suggested order for “Next”
 
@@ -78,7 +78,7 @@ Agreed with the owner on 2026-12-09: these stay out until the core is complete.
 | TM-21 | Watchers | Done | Watch button (w) or add teammates (viewers too) in properties; told of replies, notes, status and owner changes; Watching view; own notification setting |
 | TM-22 | History | Done | Activity lines between messages |
 | TM-23 | Source | Partial | Email only, mailbox shown |
-| TM-24 | Related tickets | Partial | Generic links exist; no ‘link ticket’ picker on the ticket page |
+| TM-24 | Related tickets | Done | Related tickets in the ticket fields: Link ticket searches by #number, subject or email (the requester’s other tickets suggested), shows status and agent, on both tickets and in their history; unlink from either; tickets in Trash, merged ones and other clients’ (for scoped agents) stay out |
 | TM-25 | Parent-child tickets | Later |  |
 | TM-26 | List density | Done | Comfortable cards (subjects wrap to two lines) or compact one-line rows, remembered per browser; properties edited in place, chevrons and a Normal priority shown on hover; phones always get cards |
 

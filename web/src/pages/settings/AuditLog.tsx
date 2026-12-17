@@ -55,6 +55,7 @@ const VERB: Record<string, string> = {
   status: 'changed the status of', checklist_added: 'added a checklist item to', checklist_removed: 'removed a checklist item from',
   started: 'started', downloaded: 'downloaded', expired: 'expired', failed: 'failed to make',
   subtask_added: 'added a subtask to', subtask_deleted: 'deleted a subtask of', forward_replied: 'got a forward answer on',
+  ticket_linked: 'linked another ticket to', ticket_unlinked: 'unlinked another ticket from',
   trashed: 'moved to Trash', restored_from_trash: 'restored from Trash', deleted_forever: 'deleted for good',
 }
 // Actions about the person themselves read without an item.

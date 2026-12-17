@@ -299,6 +299,29 @@ func TestScopes(t *testing.T) {
 	agent.do("POST", "/api/notifications/read-all", nil)
 	mustSee("/api/notifications/unread", `"count":0`, "")
 
+	// Links: never to or from something out of reach, either way.
+	st, body = agent.do("POST", "/api/links", map[string]any{"src_type": "ticket", "src_id": tA, "dst_type": "ticket", "dst_id": tB})
+	expect(t, st, 404, body, "")
+	st, body = agent.do("POST", "/api/tickets/"+itoa(tA)+"/related", map[string]any{"ticket_id": tB})
+	expect(t, st, 400, body, "not found")
+	st, body = owner.do("POST", "/api/tickets/"+itoa(tA)+"/related", map[string]any{"ticket_id": tB})
+	if st != 204 {
+		t.Fatalf("owner link: %d %s", st, body)
+	}
+	var lid int64
+	if err := pool.QueryRow(ctx, `SELECT id FROM links WHERE src_type='ticket' AND dst_type='ticket' AND src_id=$1 AND dst_id=$2`, min(tA, tB), max(tA, tB)).Scan(&lid); err != nil {
+		t.Fatal(err)
+	}
+	st, body = agent.do("DELETE", "/api/links/"+itoa(lid), nil)
+	expect(t, st, 404, body, "")
+	_, body = agent.do("GET", "/api/tickets/"+itoa(tA)+"/related", nil)
+	if has(body, "Globex") {
+		t.Fatalf("out-of-scope related ticket shown: %s", body)
+	}
+	st, body = agent.do("DELETE", "/api/tickets/"+itoa(tA)+"/related/"+itoa(tB), nil)
+	expect(t, st, 404, body, "")
+	owner.do("DELETE", "/api/tickets/"+itoa(tA)+"/related/"+itoa(tB), nil)
+
 	// Trash: agents move their own tickets there and back; nothing else
 	// changes a ticket in Trash; only admins delete for good.
 	st, body = agent.do("POST", "/api/tickets/trash", map[string]any{"ids": []int64{tA, tB}})

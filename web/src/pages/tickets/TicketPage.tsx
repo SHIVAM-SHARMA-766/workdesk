@@ -17,6 +17,7 @@ import { MessageCard, snoozeOptions } from './Conversation'
 import { Popover, PRIORITIES, PRIORITY_DOT, PRIORITY_LABEL, ProjectChip, STATUS_DOT, STATUS_LABEL, StatusPill, statusChoices, statusKeyOf, useCustomStatuses, useGroups, useProjectCounts, useSingleProject, VIEW_LABEL } from './shared'
 import { TicketContext } from './TicketContext'
 import { TicketTasks, useTicketTasks } from './TicketTasks'
+import { RelatedTickets } from './RelatedTickets'
 import { clickedTask, drawerMode, TaskDrawers, useWidth } from '../tasks/TaskDrawers'
 import { TagPicker } from './TagPicker'
 import { FieldInput } from './FieldInput'
@@ -481,7 +482,10 @@ export function TicketPage() {
               {customFields.map(fieldRow)}
             </div>
           )}
-          {can('boards') && <div className="border-y border-zinc-100 py-4"><TicketTasks ticketId={t.id} /></div>}
+          <div className="space-y-5 border-y border-zinc-100 py-4">
+            {can('boards') && <TicketTasks ticketId={t.id} />}
+            <RelatedTickets t={t} />
+          </div>
           <CcField t={t} locked={readOnly || frozen} onSaved={refresh} />
           <WatchersField watchers={watchers} meId={me?.id} locked={readOnly || frozen} busy={setWatch.isPending}
             onSet={(uid, on) => setWatch.mutate({ uid, on })} error={setWatch.error} />
@@ -888,6 +892,8 @@ function describeEvent(ev: ActivityEvent): string | null {
     case 'tag_removed': return `Tag “${String(d.tag ?? '')}” removed`
     case 'unsubscribed': return d.method === 'link' ? 'Opened the sender’s unsubscribe page' : d.method === 'email' ? 'Unsubscribe email sent' : 'Unsubscribed from this sender'
     case 'trashed': return 'Moved to Trash'
+    case 'ticket_linked': return `Linked to #${String(d.ticket ?? '')}${d.subject ? ` ${String(d.subject)}` : ''}`
+    case 'ticket_unlinked': return `Unlinked from #${String(d.ticket ?? '')}`
     case 'restored_from_trash': return 'Restored from Trash'
     case 'issue_created': return 'Board task made from this ticket'
     case 'article_created': return 'Knowledge article drafted from this ticket'

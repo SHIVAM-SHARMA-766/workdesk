@@ -14,7 +14,8 @@ import (
 // ResolveTicket implements entity.Resolver for "ticket".
 func (s *Service) ResolveTicket(ctx context.Context, id int64) (string, string, error) {
 	var subject string
-	err := s.DB.QueryRow(ctx, `SELECT subject FROM tickets WHERE id=$1`, id).Scan(&subject)
+	// A ticket in Trash is gone for links, time and mentions until restored.
+	err := s.DB.QueryRow(ctx, `SELECT subject FROM tickets WHERE id=$1 AND deleted_at IS NULL`, id).Scan(&subject)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", "", fmt.Errorf("ticket %d: %w", id, entity.ErrNotFound)
 	}
