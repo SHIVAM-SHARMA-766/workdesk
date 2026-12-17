@@ -221,7 +221,7 @@ func run(ctx context.Context, cfg *config.Config, args []string) error {
 			return fmt.Errorf("migrate: %w", err)
 		}
 		hd := &helpdesk.Service{DB: pool, Box: box, Files: &files.Store{Dir: filepath.Join(cfg.DataDir, "files")},
-			ProxyKey: deriveKey(cfg.MasterKey, "image-proxy"), Settings: &settings.Store{DB: pool}}
+			ProxyKey: deriveKey(cfg.MasterKey, "image-proxy"), Settings: &settings.Store{DB: pool}, PublicURL: cfg.PublicURL}
 		runner := helpdesk.NewRunner(hd, time.Minute)
 		go runner.Run(ctx)
 		// Email copies of notifications, from the primary mailbox.

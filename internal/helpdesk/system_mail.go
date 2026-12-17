@@ -39,7 +39,7 @@ func (s *Service) SendSystem(ctx context.Context, to, subject, body string) erro
 	if err != nil || len(rcpt) != 1 {
 		return fmt.Errorf("invalid recipient %q", to)
 	}
-	pw, err := s.password(mb)
+	pw, err := s.password(ctx, mb)
 	if err != nil {
 		return err
 	}

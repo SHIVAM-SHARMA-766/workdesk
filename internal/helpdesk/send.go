@@ -46,7 +46,11 @@ func DefaultSMTPSender(_ context.Context, m *Mailbox, password, from string, rcp
 		return fmt.Errorf("connect %s: %w", addr, err)
 	}
 	defer c.Close()
-	if err := c.Auth(sasl.NewPlainClient("", m.Username, password)); err != nil {
+	if m.oauth() {
+		if err := c.Auth(xoauth2(m.Username, password)); err != nil {
+			return fmt.Errorf("smtp login failed (sign in with %s again): %w", oauthLabel[m.AuthMethod], err)
+		}
+	} else if err := c.Auth(sasl.NewPlainClient("", m.Username, password)); err != nil {
 		return fmt.Errorf("smtp login failed (check the app password): %w", err)
 	}
 	if err := c.SendMail(from, rcpts, bytes.NewReader(msg)); err != nil {
@@ -270,7 +274,7 @@ func (s *Service) send(ctx context.Context, o outgoing) (*sentMail, error) {
 	if len(o.to)+len(o.cc)+len(o.bcc) > 50 {
 		return nil, fmt.Errorf("%w: too many recipients", ErrInvalidPatch)
 	}
-	pw, err := s.password(o.mb)
+	pw, err := s.password(ctx, o.mb)
 	if err != nil {
 		return nil, err
 	}

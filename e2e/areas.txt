@@ -24,9 +24,10 @@
 ^web/src/pages/settings/.*[Ff]ield                          fields
 ^web/src/pages/settings/.*([Ss]la|[Hh]ours)                 sla
 ^web/src/pages/settings/.*([Cc]lient|[Gg]roup)              clients
-^web/src/pages/settings/.*([Nn]otice|[Nn]otification|[Bb]ounce|[Mm]ailbox)   notices aliases
+^web/src/pages/settings/.*([Nn]otice|[Nn]otification|[Bb]ounce|[Mm]ailbox)   notices aliases oauth
 ^web/src/pages/settings/AuditLog                            audit
 ^web/src/pages/settings/Archive                             archive
+^web/src/pages/settings/(SignInApps|OAuthCallback)          oauth
 ^web/src/pages/settings/.*[Ss]ecurity                       security
 ^web/src/pages/settings/.*([Oo]rg|[Dd]ate)                  org dates
 ^web/src/pages/settings/.*([Tt]eam|[Aa]gent|[Pp]eople|[Ii]nvite)   teams scopes assign
@@ -66,6 +67,7 @@
 ^internal/helpdesk/trash                                    trash
 ^internal/helpdesk/archive                                  archive
 ^internal/helpdesk/aliases                                  aliases
+^internal/helpdesk/oauth                                    oauth
 ^internal/helpdesk/presence                                 collision
 ^internal/helpdesk/(notify|notices|bounce)                  notices notifications
 ^internal/helpdesk/(groups|projects|clients)                clients

@@ -23,6 +23,13 @@ func DefaultIMAPDialer(_ context.Context, m *Mailbox, password string) (*imapcli
 	if err != nil {
 		return nil, fmt.Errorf("connect %s: %w", addr, err)
 	}
+	if m.oauth() {
+		if err := c.Authenticate(xoauth2(m.Username, password)); err != nil {
+			c.Close()
+			return nil, fmt.Errorf("login failed (sign in with %s again): %w", oauthLabel[m.AuthMethod], err)
+		}
+		return c, nil
+	}
 	if err := c.Login(m.Username, password).Wait(); err != nil {
 		c.Close()
 		return nil, fmt.Errorf("login failed (check the app password): %w", err)
@@ -36,7 +43,7 @@ var fullBody = &imap.FetchItemBodySection{Peek: true} // BODY.PEEK[]: does not m
 
 // TestConnection logs in and selects INBOX without importing anything.
 func (s *Service) TestConnection(ctx context.Context, m *Mailbox) (uint32, error) {
-	pw, err := s.password(m)
+	pw, err := s.password(ctx, m)
 	if err != nil {
 		return 0, err
 	}
@@ -87,7 +94,7 @@ func (s *Service) SyncMailbox(ctx context.Context, m *Mailbox) (imported int, er
 		_, _ = s.DB.Exec(context.WithoutCancel(ctx), `UPDATE mailboxes SET last_sync_at=$2, last_error=$3 WHERE id=$1`, m.ID, s.now(), msg)
 	}()
 
-	pw, err := s.password(m)
+	pw, err := s.password(ctx, m)
 	if err != nil {
 		return 0, err
 	}

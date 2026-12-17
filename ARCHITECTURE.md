@@ -106,6 +106,7 @@ lands a box, migrate by restoring the latest backup there.
 
 ### 4.2 Helpdesk (Freshdesk-like)
 - 4 mailboxes, each = one Gmail account (IMAP `imap.gmail.com:993`, SMTP `smtp.gmail.com:587`, app password).
+- A mailbox signs in with an app password or, with OAuth (`internal/helpdesk/oauth.go`), its Google or Microsoft account: XOAUTH2 over the same IMAP/SMTP. Each workspace registers its own OAuth app (Settings → Mailboxes → Sign-in apps; client secret sealed in `oauth_apps`). The refresh token sits sealed in `mailboxes.password_enc`; access tokens are cached in memory and renewed ~2 min before expiry; Microsoft's rotated refresh tokens are saved. The provider redirects to the page `/settings/mailboxes/oauth/callback`, which finishes the sign-in with a same-site POST because the session cookie is SameSite=Strict. Sign-ins in progress live in `oauth_states` (single use, PKCE, 15 min).
 - **Ingest**: poll every 60 s, IMAP IDLE later; dedupe on `X-GM-MSGID`, thread on `X-GM-THRID` + `Message-ID`/`In-Reply-To`/`References`.
 - **Ticket** = one conversation thread. Fields: mailbox, requester (→ contact), subject, status (new/open/pending/snoozed/resolved/closed), priority, tags, SLA due, linked items.
 - **Reply** from the app goes out through the same mailbox with correct threading headers; Gmail files it in Sent automatically. Internal notes never leave the app.
@@ -251,7 +252,7 @@ ai_jobs, ai_cache
 
 ## 8. Security
 
-- Gmail app passwords and Gemini keys encrypted at rest (AES-256-GCM); master key only in `/etc/workdesk/env` (mode 600), sourced from `~/shivam/creds/.env`. Never in git.
+- Gmail app passwords, OAuth refresh tokens and client secrets, and Gemini keys encrypted at rest (AES-256-GCM); master key only in `/etc/workdesk/env` (mode 600), sourced from `~/shivam/creds/.env`. Never in git.
 - TLS via Caddy; HSTS, CSP (strict, nonce-based), `X-Frame-Options`, `Referrer-Policy`.
 - 2FA mandatory for every agent; session revoke-all; login attempt lockout; deactivated or invited accounts cannot sign in and get the same error as a wrong password.
 - Role and module checks are enforced server-side in one place (`auth.Gate`); the UI only hides what the API would refuse.

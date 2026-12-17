@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"regexp"
 	"strconv"
 	"strings"
@@ -40,8 +41,14 @@ type Service struct {
 	// mail, spam or a backfill); the server uses it to file the requester
 	// as a contact.
 	OnNewTicket func(ctx context.Context, ticketID int64)
+	// PublicURL is the server's address; OAuth sign-ins come back to it.
+	PublicURL string
+	// OAuthHTTP talks to Google and Microsoft (swappable for tests).
+	OAuthHTTP *http.Client
 	// presence: who is on which ticket right now (collision detection).
 	presence presenceHub
+	// tokens: OAuth access tokens by mailbox.
+	tokens tokenCache
 }
 
 func (s *Service) now() time.Time {
@@ -71,6 +78,9 @@ type Mailbox struct {
 	LastUID         int64  `json:"-"`
 	SentFolder      string `json:"sent_folder"`
 	ProjectID       *int64 `json:"project_id"`
+	// AuthMethod: how it signs in: "password" (an app password), or
+	// "google" / "microsoft" (OAuth; see oauth.go).
+	AuthMethod string `json:"auth_method"`
 
 	SentUIDValidity int64      `json:"-"`
 	SentLastUID     int64      `json:"-"`
@@ -85,22 +95,27 @@ type Mailbox struct {
 
 const mailboxCols = `id, email, display_name, color, imap_host, imap_port, smtp_host, smtp_port, username, signature,
 	enabled, ai_enabled, import_days, uidvalidity, last_uid, last_sync_at, last_error, created_at, password_enc,
-	sent_folder, sent_uidvalidity, sent_last_uid, project_id, agent_signatures`
+	sent_folder, sent_uidvalidity, sent_last_uid, project_id, agent_signatures, auth_method`
 
 func scanMailbox(row pgx.Row) (*Mailbox, error) {
 	var m Mailbox
 	err := row.Scan(&m.ID, &m.Email, &m.DisplayName, &m.Color, &m.IMAPHost, &m.IMAPPort, &m.SMTPHost, &m.SMTPPort,
 		&m.Username, &m.Signature, &m.Enabled, &m.AIEnabled, &m.ImportDays, &m.UIDValidity, &m.LastUID,
-		&m.LastSyncAt, &m.LastError, &m.CreatedAt, &m.passwordEnc, &m.SentFolder, &m.SentUIDValidity, &m.SentLastUID, &m.ProjectID, &m.AgentSignatures)
+		&m.LastSyncAt, &m.LastError, &m.CreatedAt, &m.passwordEnc, &m.SentFolder, &m.SentUIDValidity, &m.SentLastUID, &m.ProjectID, &m.AgentSignatures, &m.AuthMethod)
 	return &m, err
 }
 
 func passwordAAD(email string) []byte { return []byte("mailbox-password:" + strings.ToLower(email)) }
 
-func (s *Service) password(m *Mailbox) (string, error) {
+// password is what the mailbox signs in to IMAP and SMTP with: its app
+// password, or for an OAuth mailbox a current access token.
+func (s *Service) password(ctx context.Context, m *Mailbox) (string, error) {
 	pt, err := s.Box.Open(m.passwordEnc, passwordAAD(m.Email))
 	if err != nil {
 		return "", fmt.Errorf("decrypt mailbox password: %w", err)
+	}
+	if m.oauth() {
+		return s.accessToken(ctx, m, string(pt))
 	}
 	return string(pt), nil
 }
@@ -162,6 +177,9 @@ type MailboxInput struct {
 	ProjectID *int64 `json:"project_id"`
 	// Aliases replaces the mailbox's aliases; nil keeps them.
 	Aliases *[]Alias `json:"aliases"`
+	// AuthMethod "password" with a Password switches an OAuth mailbox back
+	// to an app password (OAuth itself is set by signing in, see oauth.go).
+	AuthMethod string `json:"auth_method"`
 }
 
 func (in *MailboxInput) normalise() error {
@@ -219,6 +237,12 @@ func (s *Service) CreateMailbox(ctx context.Context, in MailboxInput) (*Mailbox,
 	if err != nil {
 		return nil, err
 	}
+	return s.insertMailbox(ctx, in, enc, "password")
+}
+
+// insertMailbox stores a new mailbox whose secret (app password or refresh
+// token, already sealed) signs in the given way.
+func (s *Service) insertMailbox(ctx context.Context, in MailboxInput, enc []byte, method string) (*Mailbox, error) {
 	enabled, ai := true, false
 	if in.Enabled != nil {
 		enabled = *in.Enabled
@@ -227,7 +251,7 @@ func (s *Service) CreateMailbox(ctx context.Context, in MailboxInput) (*Mailbox,
 		ai = *in.AIEnabled
 	}
 	var m *Mailbox
-	err = pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+	err := pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
 		var pid int64
 		if in.ProjectID != nil && *in.ProjectID > 0 {
 			pid = *in.ProjectID
@@ -246,10 +270,10 @@ func (s *Service) CreateMailbox(ctx context.Context, in MailboxInput) (*Mailbox,
 		}
 		var err error
 		m, err = scanMailbox(tx.QueryRow(ctx, `INSERT INTO mailboxes
-			(email, display_name, color, imap_host, imap_port, smtp_host, smtp_port, username, password_enc, signature, enabled, ai_enabled, import_days, project_id, agent_signatures)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING `+mailboxCols,
+			(email, display_name, color, imap_host, imap_port, smtp_host, smtp_port, username, password_enc, signature, enabled, ai_enabled, import_days, project_id, agent_signatures, auth_method)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING `+mailboxCols,
 			in.Email, in.DisplayName, in.Color, in.IMAPHost, in.IMAPPort, in.SMTPHost, in.SMTPPort, in.Username, enc,
-			in.Signature, enabled, ai, in.ImportDays, pid, in.AgentSignatures == nil || *in.AgentSignatures))
+			in.Signature, enabled, ai, in.ImportDays, pid, in.AgentSignatures == nil || *in.AgentSignatures, method))
 		if err != nil || in.Aliases == nil {
 			return err
 		}
@@ -276,9 +300,12 @@ func (s *Service) UpdateMailbox(ctx context.Context, id int64, in MailboxInput) 
 	if err := in.normalise(); err != nil {
 		return nil, err
 	}
-	enc := cur.passwordEnc
+	enc, method := cur.passwordEnc, cur.AuthMethod
 	switch {
+	case in.Password != nil && *in.Password != "" && cur.oauth() && in.AuthMethod != "password":
+		return nil, errors.New("this mailbox signs in with its " + oauthLabel[cur.AuthMethod] + " account; sign in again instead of entering a password")
 	case in.Password != nil && *in.Password != "":
+		method = "password"
 		if enc, err = s.Box.Seal([]byte(*in.Password), passwordAAD(in.Email)); err != nil {
 			return nil, err
 		}
@@ -312,10 +339,10 @@ func (s *Service) UpdateMailbox(ctx context.Context, id int64, in MailboxInput) 
 		var err error
 		m, err = scanMailbox(tx.QueryRow(ctx, `UPDATE mailboxes SET email=$2, display_name=$3, color=$4, imap_host=$5, imap_port=$6,
 			smtp_host=$7, smtp_port=$8, username=$9, password_enc=$10, signature=$11, enabled=$12, ai_enabled=$13, import_days=$14,
-			project_id=$15, agent_signatures=$16, last_error = CASE WHEN $10 <> password_enc THEN '' ELSE last_error END
+			project_id=$15, agent_signatures=$16, auth_method=$17, last_error = CASE WHEN $10 <> password_enc THEN '' ELSE last_error END
 			WHERE id=$1 RETURNING `+mailboxCols,
 			id, in.Email, in.DisplayName, in.Color, in.IMAPHost, in.IMAPPort, in.SMTPHost, in.SMTPPort, in.Username, enc,
-			in.Signature, enabled, ai, in.ImportDays, pid, agentSig))
+			in.Signature, enabled, ai, in.ImportDays, pid, agentSig, method))
 		if err != nil {
 			return err
 		}
@@ -338,6 +365,7 @@ func (s *Service) UpdateMailbox(ctx context.Context, id int64, in MailboxInput) 
 	if err := withAliases(ctx, s.DB, m); err != nil {
 		return nil, err
 	}
+	s.tokens.drop(id)
 	_ = activity.Record(ctx, s.DB, "mailbox", id, "updated", nil)
 	return m, nil
 }

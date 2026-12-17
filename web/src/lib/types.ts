@@ -76,7 +76,12 @@ export interface Mailbox {
   created_at: string
   // Other addresses that deliver here; their tickets are answered from them.
   aliases: MailboxAlias[]
+  // How it signs in: an app password, or its Google / Microsoft account (OAuth).
+  auth_method: MailboxAuth
 }
+
+export type MailboxAuth = 'password' | 'google' | 'microsoft'
+export interface OAuthApp { provider: 'google' | 'microsoft'; client_id: string; tenant: string; configured: boolean; updated_at: string; mailboxes: number }
 
 export interface MailboxAlias { id?: number; email: string; display_name: string; project_id: number | null }
 

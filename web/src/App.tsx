@@ -35,6 +35,8 @@ import { AgentEditor } from './pages/settings/team/AgentEditor'
 import { FieldEditor } from './pages/settings/fields/FieldEditor'
 import { StatusEditor } from './pages/settings/statuses/StatusEditor'
 import { MailboxEditor } from './pages/settings/MailboxEditor'
+import { SignInApps } from './pages/settings/SignInApps'
+import { OAuthCallback } from './pages/settings/OAuthCallback'
 import { PolicyEditor } from './pages/settings/sla/PolicyEditor'
 import { BusinessHoursEditor } from './pages/settings/sla/BusinessHours'
 import { NoticeEditor } from './pages/settings/notices/NoticeEditor'
@@ -116,6 +118,8 @@ export function App() {
           <Route path="templates/:templateId" element={<Need m="tickets"><TemplateEditor /></Need>} />
           <Route path="customer-notifications/:event" element={<AdminOnly><NoticeEditor /></AdminOnly>} />
           <Route path="mailboxes/new" element={<AdminOnly><MailboxEditor /></AdminOnly>} />
+          <Route path="mailboxes/sign-in-apps" element={<AdminOnly><SignInApps /></AdminOnly>} />
+          <Route path="mailboxes/oauth/callback" element={<AdminOnly><OAuthCallback /></AdminOnly>} />
           <Route path="mailboxes/:mailboxId" element={<AdminOnly><MailboxEditor /></AdminOnly>} />
           <Route path="ticket-statuses/new" element={<AdminOnly><StatusEditor /></AdminOnly>} />
           <Route path="ticket-statuses/:statusId" element={<AdminOnly><StatusEditor /></AdminOnly>} />

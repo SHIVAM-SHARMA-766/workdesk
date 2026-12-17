@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { ChevronRight, Mail, Plus } from 'lucide-react'
+import { ChevronRight, KeyRound, Mail, Plus } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Empty } from '../../components/Empty'
 import { get } from '../../lib/api'
@@ -16,7 +16,10 @@ export function MailboxesSection() {
     <div className="space-y-4">
       {items.length > 0 && <div className="flex items-center justify-between gap-3">
         <h3 className="text-sm font-semibold">Connected <span className="font-normal text-zinc-500">· {items.length}</span></h3>
-        <Link to="/settings/mailboxes/new" className="btn-primary shrink-0"><Plus size={15} />Connect mailbox</Link>
+        <span className="flex shrink-0 items-center gap-2">
+          <Link to="/settings/mailboxes/sign-in-apps" className="btn-ghost border border-zinc-200"><KeyRound size={14} />Sign-in apps</Link>
+          <Link to="/settings/mailboxes/new" className="btn-primary"><Plus size={15} />Connect mailbox</Link>
+        </span>
       </div>}
       {mbs.isPending && <p className="text-sm text-zinc-500">Loading…</p>}
       {mbs.data && items.length === 0 && (
@@ -43,6 +46,7 @@ export function MailboxesSection() {
                     </span>
                     <span className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-zinc-500">
                       {m.display_name && <span className="truncate">From “{m.display_name}”</span>}
+                      {m.auth_method !== 'password' && <span>{m.auth_method === 'google' ? 'Google' : 'Microsoft'} sign-in</span>}
                       <span>{project ? `Into ${project.name}` : 'No default client'}</span>
                       {m.aliases?.length > 0 && <span title={m.aliases.map((x) => x.email).join(', ')}>{m.aliases.length === 1 ? `Alias ${m.aliases[0].email}` : `${m.aliases.length} aliases`}</span>}
                       <span>{m.last_sync_at ? <span title={fullTime(m.last_sync_at)}>Synced {ago(m.last_sync_at)}</span> : 'Not synced yet'}</span>

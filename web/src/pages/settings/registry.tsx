@@ -63,7 +63,7 @@ export const GROUPS: SettingGroup[] = [
     key: 'channels', title: 'Channels', desc: 'Where tickets come from and what customers receive', icon: Mail, admin: true,
     items: [
       {
-        key: 'mailboxes', help: { title: 'Connecting Gmail', points: [<>Turn on 2-Step Verification for the Google account.</>, <>Google Account → Security → App passwords → create one named “workdesk”.</>, <>Choose Connect mailbox and paste the 16-letter password.</>, <>Pick the client its mail goes to. Change it any time; tickets you have not moved go along.</>] }, title: 'Mailboxes', icon: Mail, keywords: 'gmail imap smtp app password sla signature sync email account',
+        key: 'mailboxes', help: { title: 'Connecting a mailbox', points: [<>Simplest: an app password. Google Account → Security → App passwords (needs 2-Step Verification).</>, <>Or sign in with the Google or Microsoft account: set up your own app once under Sign-in apps. Microsoft 365 needs this; it no longer takes passwords.</>, <>Pick the client its mail goes to. Change it any time; tickets you have not moved go along.</>, <>Aliases: other addresses that land in it, each answered from its own address.</>] }, title: 'Mailboxes', icon: Mail, keywords: 'gmail imap smtp app password oauth google microsoft outlook office 365 sign in alias sla signature sync email account',
         desc: 'Connect Gmail accounts; each one feeds a client',
         about: 'Gmail accounts whose mail becomes tickets. Mail stays in Gmail and is never marked read; workdesk keeps a copy for search.',
         element: () => <MailboxesSection />,

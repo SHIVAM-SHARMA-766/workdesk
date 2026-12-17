@@ -121,7 +121,7 @@ func gmailCategorySearch(conn net.Conn, user, pw string, fromUID int64, newerDay
 // Backfill fills in Gmail tabs and unsubscribe headers for mail imported
 // before workdesk read them. Only INBOX (inbound) messages are touched.
 func (s *Service) Backfill(ctx context.Context, m *Mailbox) (categorised, unsub int, err error) {
-	pw, err := s.password(m)
+	pw, err := s.password(ctx, m)
 	if err != nil {
 		return 0, 0, err
 	}

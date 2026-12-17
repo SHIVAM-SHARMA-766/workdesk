@@ -31,6 +31,11 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 	r("DELETE /api/mailboxes/{id}", h.deleteMailbox)
 	r("POST /api/mailboxes/{id}/test", h.testMailbox)
 	r("POST /api/mailboxes/{id}/sync", h.syncMailbox)
+	r("GET /api/mailboxes/oauth-apps", h.listOAuthApps)
+	r("PUT /api/mailboxes/oauth-apps/{provider}", h.saveOAuthApp)
+	r("DELETE /api/mailboxes/oauth-apps/{provider}", h.deleteOAuthApp)
+	r("POST /api/mailboxes/oauth/start", h.startOAuth)
+	r("POST /api/mailboxes/oauth/finish", h.finishOAuth)
 
 	r("GET /api/tickets", h.listTickets)
 	r("POST /api/tickets", h.compose)
