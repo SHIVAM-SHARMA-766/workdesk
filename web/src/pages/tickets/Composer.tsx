@@ -215,7 +215,7 @@ export function Composer({ ticket, messages = [], others = [], forwardOf, bounce
             </div>
           )}
           <div className="flex items-center gap-2 text-xs text-zinc-500">
-            <span className="w-8">From</span><span style={{ color: ticket.mailbox_color }}>{ticket.mailbox_email}</span>
+            <span className="w-8">From</span><span style={{ color: ticket.mailbox_color }}>{ticket.reply_from || ticket.mailbox_email}</span>
           </div>
         </div>
       )}

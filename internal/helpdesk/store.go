@@ -77,6 +77,8 @@ type Mailbox struct {
 	LastSyncAt      *time.Time `json:"last_sync_at"`
 	LastError       string     `json:"last_error"`
 	CreatedAt       time.Time  `json:"created_at"`
+	// Aliases: other addresses that deliver here (see aliases.go).
+	Aliases []Alias `json:"aliases"`
 
 	passwordEnc []byte
 }
@@ -118,11 +120,25 @@ func (s *Service) Mailboxes(ctx context.Context) ([]*Mailbox, error) {
 		}
 		out = append(out, m)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	if err := withAliases(ctx, s.DB, out...); err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 func (s *Service) Mailbox(ctx context.Context, id int64) (*Mailbox, error) {
-	return scanMailbox(s.DB.QueryRow(ctx, `SELECT `+mailboxCols+` FROM mailboxes WHERE id=$1`, id))
+	m, err := scanMailbox(s.DB.QueryRow(ctx, `SELECT `+mailboxCols+` FROM mailboxes WHERE id=$1`, id))
+	if err != nil {
+		return nil, err
+	}
+	if err := withAliases(ctx, s.DB, m); err != nil {
+		return nil, err
+	}
+	return m, nil
 }
 
 type MailboxInput struct {
@@ -144,6 +160,8 @@ type MailboxInput struct {
 	// ProjectID: on create, nil/0 makes a new project named after the mailbox;
 	// on update, nil keeps it and a new id moves the mailbox's tickets along.
 	ProjectID *int64 `json:"project_id"`
+	// Aliases replaces the mailbox's aliases; nil keeps them.
+	Aliases *[]Alias `json:"aliases"`
 }
 
 func (in *MailboxInput) normalise() error {
@@ -174,6 +192,13 @@ func (in *MailboxInput) normalise() error {
 	}
 	if in.ImportDays <= 0 || in.ImportDays > 365 {
 		in.ImportDays = 14
+	}
+	if in.Aliases != nil {
+		list, err := normaliseAliases(in.Email, *in.Aliases)
+		if err != nil {
+			return err
+		}
+		in.Aliases = &list
 	}
 	if in.Password != nil {
 		// Google shows app passwords as "abcd efgh ijkl mnop".
@@ -225,9 +250,15 @@ func (s *Service) CreateMailbox(ctx context.Context, in MailboxInput) (*Mailbox,
 			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING `+mailboxCols,
 			in.Email, in.DisplayName, in.Color, in.IMAPHost, in.IMAPPort, in.SMTPHost, in.SMTPPort, in.Username, enc,
 			in.Signature, enabled, ai, in.ImportDays, pid, in.AgentSignatures == nil || *in.AgentSignatures))
-		return err
+		if err != nil || in.Aliases == nil {
+			return err
+		}
+		return saveAliases(ctx, tx, m.ID, *in.Aliases)
 	})
 	if err != nil {
+		return nil, err
+	}
+	if err := withAliases(ctx, s.DB, m); err != nil {
 		return nil, err
 	}
 	_ = activity.Record(ctx, s.DB, "mailbox", m.ID, "created", map[string]any{"email": m.Email})
@@ -285,8 +316,16 @@ func (s *Service) UpdateMailbox(ctx context.Context, id int64, in MailboxInput) 
 			WHERE id=$1 RETURNING `+mailboxCols,
 			id, in.Email, in.DisplayName, in.Color, in.IMAPHost, in.IMAPPort, in.SMTPHost, in.SMTPPort, in.Username, enc,
 			in.Signature, enabled, ai, in.ImportDays, pid, agentSig))
-		if err != nil || !changedID(cur.ProjectID, pid) {
+		if err != nil {
 			return err
+		}
+		if in.Aliases != nil {
+			if err := saveAliases(ctx, tx, id, *in.Aliases); err != nil {
+				return err
+			}
+		}
+		if !changedID(cur.ProjectID, pid) {
+			return nil
 		}
 		// Tickets that still sit in the old project (never transferred) follow the mailbox.
 		_, err = tx.Exec(ctx, `UPDATE tickets SET project_id=$2, group_id=NULL, updated_at=now()
@@ -294,6 +333,9 @@ func (s *Service) UpdateMailbox(ctx context.Context, id int64, in MailboxInput) 
 		return err
 	})
 	if err != nil {
+		return nil, err
+	}
+	if err := withAliases(ctx, s.DB, m); err != nil {
 		return nil, err
 	}
 	_ = activity.Record(ctx, s.DB, "mailbox", id, "updated", nil)
@@ -371,8 +413,8 @@ func (s *Service) Ingest(ctx context.Context, mb *Mailbox, uid int64, raw []byte
 	}
 
 	direction := "in"
-	if strings.EqualFold(p.From.Email, mb.Email) {
-		direction = "out" // sent from Gmail directly, or a copy of our own reply
+	if mb.owns(p.From.Email) {
+		direction = "out" // sent from Gmail directly (as the mailbox or an alias), or a copy of our own reply
 	}
 	res := &IngestResult{}
 	err = pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
@@ -442,9 +484,22 @@ func (s *Service) Ingest(ctx context.Context, mb *Mailbox, uid int64, raw []byte
 			if direction == "out" {
 				source = "outbound"
 			}
+			// Mail to (or sent from) an alias belongs to the alias's client
+			// and is answered from it.
+			al := mb.aliasFor(p)
+			if direction == "out" {
+				al = mb.alias(p.From.Email)
+			}
+			project, replyFrom := mb.ProjectID, ""
+			if al != nil {
+				replyFrom = al.Email
+				if al.ProjectID != nil {
+					project = al.ProjectID
+				}
+			}
 			if err := tx.QueryRow(ctx, `INSERT INTO tickets (mailbox_id, subject, requester_email, requester_name, status,
-				automated, unread, last_message_at, created_at, project_id, category, source) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$8,$9,$10,$11) RETURNING id`,
-				mb.ID, p.Subject, req.Email, req.Name, status, p.AutoSubmitted || p.Category != "" || bounce, direction == "in", p.Date, mb.ProjectID, p.Category, source).Scan(&ticketID); err != nil {
+				automated, unread, last_message_at, created_at, project_id, category, source, reply_from) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$8,$9,$10,$11,$12) RETURNING id`,
+				mb.ID, p.Subject, req.Email, req.Name, status, p.AutoSubmitted || p.Category != "" || bounce, direction == "in", p.Date, project, p.Category, source, replyFrom).Scan(&ticketID); err != nil {
 				return err
 			}
 			res.Created = true

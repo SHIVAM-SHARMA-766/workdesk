@@ -88,8 +88,10 @@ type Ticket struct {
 	ArchivedAt *time.Time `json:"archived_at"`
 	ArchivedBy string     `json:"archived_by"`
 	// Source: how it reached us (email, outbound, phone, chat, in_person, other).
-	Source  string     `json:"source"`
-	PurgeAt *time.Time `json:"purge_at"`
+	Source string `json:"source"`
+	// ReplyFrom: the mailbox alias its mail goes out from; "" = the mailbox.
+	ReplyFrom string     `json:"reply_from"`
+	PurgeAt   *time.Time `json:"purge_at"`
 	// Present: teammates on this ticket right now (list rows only).
 	Present []Present `json:"present,omitempty"`
 }
@@ -277,7 +279,7 @@ const ticketSelect = `SELECT t.id, t.mailbox_id, mb.email, mb.color, t.subject, 
 	t.merged_into_id, t.merged_at, t.cc_emails, t.status_id, coalesce(cs.name, ''), coalesce(cs.color, ''), co.id, coalesce(co.name, ''),
 	t.deleted_at, coalesce((SELECT coalesce(nullif(du.name, ''), du.email) FROM users du WHERE du.id = t.deleted_by), ''),
 	t.deleted_at + make_interval(days => ` + trashDaysSQL + `), t.due_at, t.source,
-	t.archived_at, coalesce((SELECT coalesce(nullif(xu.name, ''), xu.email) FROM users xu WHERE xu.id = t.archived_by), '')
+	t.archived_at, t.reply_from, coalesce((SELECT coalesce(nullif(xu.name, ''), xu.email) FROM users xu WHERE xu.id = t.archived_by), '')
 	FROM tickets t JOIN mailboxes mb ON mb.id = t.mailbox_id LEFT JOIN ticket_statuses cs ON cs.id = t.status_id
 	LEFT JOIN companies co ON co.id = company_for_email(t.requester_email)
 	LEFT JOIN ticket_projects pr ON pr.id = t.project_id LEFT JOIN ticket_groups g ON g.id = t.group_id
@@ -292,7 +294,7 @@ func scanTicket(row pgx.Row) (Ticket, error) {
 		&t.AssigneeID, &t.AssigneeName, &t.Fields,
 		&t.ResolutionDue, &t.SLAPolicyID, &t.SLAPolicyName, &t.FirstResponse, &t.FirstRespondedAt, &t.SLAPaused, &t.ResponseBreached, &t.ResolutionBreached,
 		&t.MergedIntoID, &t.MergedAt, &t.CcEmails, &t.StatusID, &t.StatusName, &t.StatusColor, &t.CompanyID, &t.CompanyName,
-		&t.DeletedAt, &t.DeletedBy, &t.PurgeAt, &t.DueAt, &t.Source, &t.ArchivedAt, &t.ArchivedBy)
+		&t.DeletedAt, &t.DeletedBy, &t.PurgeAt, &t.DueAt, &t.Source, &t.ArchivedAt, &t.ReplyFrom, &t.ArchivedBy)
 	if err == nil {
 		err = json.Unmarshal(tags, &t.Tags)
 	}
@@ -769,6 +771,8 @@ type TicketPatch struct {
 	DueAt json.RawMessage `json:"due_at"`
 	// Source corrects how the ticket reached us.
 	Source *string `json:"source"`
+	// ReplyFrom: one of the mailbox's aliases, or "" for the mailbox itself.
+	ReplyFrom *string `json:"reply_from"`
 }
 
 var (
@@ -804,11 +808,11 @@ func (s *Service) updateTicketTx(ctx context.Context, tx pgx.Tx, id int64, p Tic
 			return err
 		}
 		// An archived ticket only takes read/unread until it is unarchived.
-		if archived && !trashed && (p.Status != nil || p.Priority != nil || p.ProjectID != nil || p.GroupID != nil || p.AssigneeID != nil || len(p.Fields) > 0 || p.SnoozedUntil != nil || len(p.DueAt) > 0 || p.Source != nil) {
+		if archived && !trashed && (p.Status != nil || p.Priority != nil || p.ProjectID != nil || p.GroupID != nil || p.AssigneeID != nil || len(p.Fields) > 0 || p.SnoozedUntil != nil || len(p.DueAt) > 0 || p.Source != nil || p.ReplyFrom != nil) {
 			return ErrArchived
 		}
 		// A deleted ticket only takes read/unread until it is restored.
-		if trashed && (p.Status != nil || p.Priority != nil || p.ProjectID != nil || p.GroupID != nil || p.AssigneeID != nil || len(p.Fields) > 0 || p.SnoozedUntil != nil || len(p.DueAt) > 0 || p.Source != nil) {
+		if trashed && (p.Status != nil || p.Priority != nil || p.ProjectID != nil || p.GroupID != nil || p.AssigneeID != nil || len(p.Fields) > 0 || p.SnoozedUntil != nil || len(p.DueAt) > 0 || p.Source != nil || p.ReplyFrom != nil) {
 			return ErrTrashed
 		}
 		// A merged ticket only takes read/unread; the work lives in the other.
@@ -910,6 +914,36 @@ func (s *Service) updateTicketTx(ctx context.Context, tx pgx.Tx, id int64, p Tic
 			}
 			if tag.RowsAffected() > 0 {
 				changes["source"] = *p.Source
+			}
+		}
+		if p.ReplyFrom != nil {
+			addr := strings.ToLower(strings.TrimSpace(*p.ReplyFrom))
+			var mbEmail string
+			if err := tx.QueryRow(ctx, `SELECT mb.email FROM tickets t JOIN mailboxes mb ON mb.id = t.mailbox_id WHERE t.id=$1`, id).Scan(&mbEmail); err != nil {
+				return err
+			}
+			if strings.EqualFold(addr, mbEmail) {
+				addr = ""
+			}
+			if addr != "" {
+				if err := tx.QueryRow(ctx, `SELECT a.email FROM mailbox_aliases a JOIN tickets t ON t.mailbox_id = a.mailbox_id
+					WHERE t.id=$1 AND lower(a.email)=$2`, id, addr).Scan(&addr); err != nil {
+					if errors.Is(err, pgx.ErrNoRows) {
+						return fmt.Errorf("%w: %s is not an address of this ticket's mailbox", ErrInvalidPatch, *p.ReplyFrom)
+					}
+					return err
+				}
+			}
+			tag, err := tx.Exec(ctx, `UPDATE tickets SET reply_from=$2, updated_at=now() WHERE id=$1 AND reply_from <> $2`, id, addr)
+			if err != nil {
+				return err
+			}
+			if tag.RowsAffected() > 0 {
+				shown := addr
+				if shown == "" {
+					shown = mbEmail
+				}
+				changes["reply_from"] = shown
 			}
 		}
 		if len(changes) > 0 {

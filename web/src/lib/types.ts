@@ -74,7 +74,11 @@ export interface Mailbox {
   sent_folder: string
   project_id: number | null
   created_at: string
+  // Other addresses that deliver here; their tickets are answered from them.
+  aliases: MailboxAlias[]
 }
+
+export interface MailboxAlias { id?: number; email: string; display_name: string; project_id: number | null }
 
 export type TicketStatus = 'new' | 'open' | 'pending' | 'snoozed' | 'resolved' | 'closed' | 'spam'
 export type Priority = 'low' | 'normal' | 'high' | 'urgent'
@@ -138,6 +142,8 @@ export interface Ticket {
   due_at: string | null
   // How it reached us: an email in, an email an agent sent first, or logged by hand.
   source: TicketSource
+  // The mailbox alias its mail goes out from; '' = the mailbox's own address.
+  reply_from: string
   // In the Archive since archived_at, by archived_by ('' when automatic).
   archived_at: string | null
   archived_by: string

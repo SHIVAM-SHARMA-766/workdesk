@@ -4,13 +4,13 @@ Updated 2026-12-17. **Done** = shipped and tested. **Partial** = works but short
 
 ## Summary
 
-**336 items: 215 done (64%), 22 partial, 0 next, 99 later.**
+**336 items: 216 done (64%), 21 partial, 0 next, 99 later.**
 
 | Area | Items | Done | Partial | Next | Later |
 |---|---|---|---|---|---|
 | 1. Ticket management | 26 | 23 | 0 | 0 | 3 |
 | 2. Conversation and communication | 18 | 18 | 0 | 0 | 0 |
-| 3. Email integration | 18 | 15 | 2 | 0 | 1 |
+| 3. Email integration | 18 | 16 | 1 | 0 | 1 |
 | 4. Assignment and agents | 16 | 10 | 0 | 0 | 6 |
 | 5. SLA | 15 | 15 | 0 | 0 | 0 |
 | 6. Automation | 20 | 18 | 1 | 0 | 1 |
@@ -27,7 +27,7 @@ Updated 2026-12-17. **Done** = shipped and tested. **Partial** = works but short
 | 17. AI | 15 | 0 | 0 | 0 | 15 |
 | 18. Security and compliance | 20 | 12 | 4 | 0 | 4 |
 | 19. Advanced / ITSM | 15 | 0 | 0 | 0 | 15 |
-| **Total** | **336** | **215** | **22** | **0** | **99** |
+| **Total** | **336** | **216** | **21** | **0** | **99** |
 
 ## Suggested order for “Next”
 
@@ -117,7 +117,7 @@ Agreed with the owner on 2026-12-09: these stay out until the core is complete.
 | EM-06 | Email → group | Done | Default project + rules |
 | EM-07 | Email → agent | Done | Rule action ‘Assign to’ / round-robin |
 | EM-08 | Reply from the right address | Done | Same mailbox it came in on |
-| EM-09 | Client alias replies | Partial | Per mailbox, not per alias |
+| EM-09 | Client alias replies | Done | A mailbox's aliases (Settings → Mailboxes), each with a From name and a client: mail to an alias (To, Cc, or Bcc via the delivery headers) becomes a ticket for that client, and its replies, forwards and automatic emails go out from the alias. “Reply from” on the ticket changes it; a new email can be sent from an alias. Gmail needs each alias under “Send mail as” |
 | EM-10 | OAuth / secure auth | Partial | SMTP/IMAP with app passwords; OAuth later |
 | EM-11 | Sync | Done | Inbox and Sent |
 | EM-12 | Delivery tracking | Later |  |

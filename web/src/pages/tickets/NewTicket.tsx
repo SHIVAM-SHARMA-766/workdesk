@@ -23,7 +23,7 @@ const isEmail = (x: string) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x)
 
 // What is written so far is kept in this browser, like a reply's draft, so
 // leaving the page or reloading never loses an email.
-interface Draft { to: string; cc: string; bcc: string; subject: string; body: string; files: Upload[]; where: string; priority: string; agent: number; tags: number[]; followUp: number; mailbox: number | '' }
+interface Draft { to: string; cc: string; bcc: string; subject: string; body: string; files: Upload[]; where: string; priority: string; agent: number; tags: number[]; followUp: number; mailbox: number | ''; from?: string }
 const draftKey = (me: number) => `wd.draft.new-ticket.${me}`
 const worthKeeping = (d: Draft) => !!(d.to.trim() || d.cc.trim() || d.bcc.trim() || d.subject.trim() || d.body.trim() || d.files.length)
 function loadDraft(me: number): Draft | null {
@@ -75,6 +75,7 @@ function EmailTicket() {
   const mbs = useQuery({ queryKey: ['mailboxes'], queryFn: () => get<{ items: Mailbox[] }>('/api/mailboxes') })
   const enabled = mbs.data?.items.filter((m) => m.enabled) ?? []
   const [mailbox, setMailbox] = useState<number | ''>(defaultMailbox ?? restored?.mailbox ?? '')
+  const [from, setFrom] = useState(defaultMailbox ? '' : restored?.from ?? '') // an alias of the mailbox; '' = its own address
   const [to, setTo] = useState(restored?.to ?? '')
   const [cc, setCc] = useState(restored?.cc ?? '')
   const [bcc, setBcc] = useState(restored?.bcc ?? '')
@@ -92,6 +93,11 @@ function EmailTicket() {
   useEffect(() => {
     if (enabled.length > 0 && !enabled.some((m) => m.id === mailbox)) setMailbox(enabled[0].id)
   }, [mailbox, enabled])
+  const box = enabled.find((m) => m.id === mailbox)
+  const alias = box?.aliases.find((a) => a.email === from)
+  // An alias removed since the draft was saved: back to the mailbox.
+  useEffect(() => { if (from && box && !alias) setFrom('') }, [from, box, alias])
+  const aliasClient = alias?.project_id ? projects.data?.items.find((p) => p.project_id === alias.project_id)?.name : undefined
   useEffect(() => { toRef.current?.focus() }, [])
   // A restored draft may name a tag, agent or group that is gone by now.
   useEffect(() => { if (tagsQ.data) setTags((cur) => cur.every((id) => tagsQ.data.items.some((g) => g.id === id)) ? cur : cur.filter((id) => tagsQ.data.items.some((g) => g.id === id))) }, [tagsQ.data])
@@ -110,7 +116,7 @@ function EmailTicket() {
     },
     onSuccess: (u) => setFiles((cur) => [...cur, ...u]),
   })
-  const draft: Draft = { to, cc, bcc, subject, body, files, where, priority, agent, tags, followUp, mailbox }
+  const draft: Draft = { to, cc, bcc, subject, body, files, where, priority, agent, tags, followUp, mailbox, from }
   const draftText = JSON.stringify(draft)
   const keep = worthKeeping(draft)
   const draftNow = useRef({ text: draftText, keep, off: false })
@@ -146,7 +152,7 @@ function EmailTicket() {
 
   const send = useMutation({
     mutationFn: () => post<{ ticket_id: number; properties_saved: boolean }>('/api/tickets', {
-      mailbox_id: mailbox, to: split(to), cc: split(cc), bcc: split(bcc), subject, body,
+      mailbox_id: mailbox, from, to: split(to), cc: split(cc), bcc: split(bcc), subject, body,
       attachment_ids: files.map((f) => f.id), follow_up_days: followUp, send_to_bounced: confirmed,
       priority, assignee_id: agent, tag_ids: tags,
       ...(where.startsWith('g') ? { group_id: Number(where.slice(1)) } : where.startsWith('p') ? { project_id: Number(where.slice(1)), group_id: 0 } : {}),
@@ -198,8 +204,18 @@ function EmailTicket() {
           {mbs.isSuccess && enabled.length === 0 && <p className="text-sm text-red-600">Connect a mailbox in Settings first.</p>}
           <div className="card space-y-2 p-4">
             <Row label="From">
-              <select className="input py-1.5" value={mailbox} onChange={(e) => setMailbox(Number(e.target.value))} required>
-                {enabled.map((m) => <option key={m.id} value={m.id}>{m.display_name ? `${m.display_name} <${m.email}>` : m.email}</option>)}
+              <select className="input py-1.5" value={mailbox === '' ? '' : `${mailbox}|${from}`} required
+                onChange={(e) => { const [id, a] = e.target.value.split('|'); setMailbox(Number(id)); setFrom(a ?? '') }}>
+                {enabled.map((m) => {
+                  const own = <option key={m.id} value={`${m.id}|`}>{m.display_name ? `${m.display_name} <${m.email}>` : m.email}</option>
+                  if (!m.aliases.length) return own
+                  return (
+                    <optgroup key={m.id} label={m.email}>
+                      {own}
+                      {m.aliases.map((a) => <option key={a.email} value={`${m.id}|${a.email}`}>{`${a.display_name || m.display_name} <${a.email}>`.replace(/^ </, '<')}</option>)}
+                    </optgroup>
+                  )
+                })}
               </select>
             </Row>
             <div className="flex items-center gap-2">
@@ -240,7 +256,7 @@ function EmailTicket() {
         <aside className="card p-4 text-sm" aria-label="Ticket properties">
           <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-zinc-500">Properties</h2>
           <div className="space-y-4">
-            <TicketProps v={{ where, priority, agent, tags }} set={(p) => {
+            <TicketProps v={{ where, priority, agent, tags }} defaultLabel={alias ? (aliasClient ? `${aliasClient} (the alias’s client)` : 'The mailbox’s client') : undefined} set={(p) => {
               if (p.where !== undefined) setWhere(p.where)
               if (p.priority !== undefined) setPriority(p.priority)
               if (p.agent !== undefined) setAgent(p.agent)
@@ -270,7 +286,7 @@ function EmailTicket() {
 
 // The new ticket's properties, the same whether it is emailed or logged.
 export interface NewProps { where: string; priority: string; agent: number; tags: number[] } // where: "" = mailbox default, p<id> or g<id>
-export function TicketProps({ v, set }: { v: NewProps; set: (p: Partial<NewProps>) => void }) {
+export function TicketProps({ v, set, defaultLabel }: { v: NewProps; set: (p: Partial<NewProps>) => void; defaultLabel?: string }) {
   const { where, agent, tags, priority } = v
   const projects = useProjectCounts()
   const groups = useGroups()
@@ -285,7 +301,7 @@ export function TicketProps({ v, set }: { v: NewProps; set: (p: Partial<NewProps
       <div>
         <label className="label" htmlFor="nt-where">{single ? 'Group' : 'Client / group'}</label>
         <select id="nt-where" className="input py-1.5" value={where} onChange={(e) => set({ where: e.target.value })}>
-          <option value="">{single ? 'Ungrouped (mailbox default)' : 'The mailbox’s client'}</option>
+          <option value="">{single ? 'Ungrouped (mailbox default)' : defaultLabel ?? 'The mailbox’s client'}</option>
           {single ? projects.data?.items.flatMap((p) => (groups.data?.items ?? []).filter((g) => g.project_id === p.project_id)
             .map((g) => <option key={g.id} value={`g${g.id}`}>{g.name}</option>)) : projects.data?.items.map((p) => (
             <optgroup key={p.project_id} label={p.name}>

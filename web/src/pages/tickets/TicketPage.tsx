@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  Activity, Archive, ArchiveRestore, ArrowLeft, Bell, BookOpen, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CornerUpLeft, Eye, Forward, KanbanSquare, MailMinus,
+  Activity, Archive, ArchiveRestore, ArrowLeft, AtSign, Bell, BookOpen, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CornerUpLeft, Eye, Forward, KanbanSquare, MailMinus,
   Merge, MailOpen, MoreVertical, PanelLeftOpen, PanelRightClose, PanelRightOpen, RotateCcw, ShieldOff, StickyNote, Trash2, Wand2, X, Zap,
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
@@ -10,7 +10,7 @@ import { ConfirmButton } from '../../components/ConfirmButton'
 import { ApiError, del, get, patch, post, put } from '../../lib/api'
 import { ago, daysLeft, fmtDate, fmtDateTime, fullTime, ymd } from '../../lib/format'
 import { dueState, SlaBlock, useNow } from '../../components/Sla'
-import type { KBSpace, Priority, Project, Scenario, Tag, Teammate, Ticket, TicketDetail, TicketField, TicketSource, TicketStatus, Watcher } from '../../lib/types'
+import type { KBSpace, Mailbox, Priority, Project, Scenario, Tag, Teammate, Ticket, TicketDetail, TicketField, TicketSource, TicketStatus, Watcher } from '../../lib/types'
 import { Composer, loadDraft, type ComposeMode } from './Composer'
 import { PresenceBar, usePresence, type PresenceState } from './Presence'
 import { MessageCard, snoozeOptions } from './Conversation'
@@ -35,10 +35,11 @@ const TAB_LABEL: Record<string, string> = { updates: 'Updates', promotions: 'Pro
 interface Props { status: string; // a built-in status or s<id> for a custom one
   priority: Priority; project_id: number | null; group_id: number | null; tags: number[]; assignee_id: number | null; fields: Record<string, unknown>
   due_at: string // local "YYYY-MM-DDTHH:MM", '' for none
-  source: TicketSource }
+  source: TicketSource
+  reply_from: string }
 const propsOf = (t: Ticket): Props => ({
   status: statusKeyOf(t), priority: t.priority, project_id: t.project_id, group_id: t.group_id, tags: t.tags.map((g) => g.id).sort((a, b) => a - b),
-  assignee_id: t.assignee_id, fields: t.fields ?? {}, due_at: t.due_at ? localStamp(new Date(t.due_at)) : '', source: t.source,
+  assignee_id: t.assignee_id, fields: t.fields ?? {}, due_at: t.due_at ? localStamp(new Date(t.due_at)) : '', source: t.source, reply_from: t.reply_from ?? '',
 })
 // "YYYY-MM-DDTHH:MM" in the browser's time, as DateTimeInput takes it.
 const localStamp = (d: Date) => `${ymd(d)}T${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
@@ -104,6 +105,7 @@ export function TicketPage() {
 
   const detail = useQuery({ queryKey: ['ticket', id], queryFn: () => get<TicketDetail>(`/api/tickets/${id}`), enabled: id > 0 })
   const tags = useQuery({ queryKey: ['tags'], queryFn: () => get<{ items: Tag[] }>('/api/tags') })
+  const mailboxes = useQuery({ queryKey: ['mailboxes'], queryFn: () => get<{ items: Mailbox[] }>('/api/mailboxes') })
   const projectCounts = useProjectCounts()
   const singleProject = useSingleProject()
   const groups = useGroups()
@@ -126,7 +128,7 @@ export function TicketPage() {
   const eff: Props | null = base ? { ...base, ...(edits?.id === id ? edits.v : {}) } : null
   const changed = new Set<keyof Props>()
   if (base && eff) {
-    for (const k of ['status', 'priority', 'project_id', 'group_id', 'assignee_id', 'due_at', 'source'] as const) if (eff[k] !== base[k]) changed.add(k)
+    for (const k of ['status', 'priority', 'project_id', 'group_id', 'assignee_id', 'due_at', 'source', 'reply_from'] as const) if (eff[k] !== base[k]) changed.add(k)
     if (!sameTags(eff.tags, base.tags)) changed.add('tags')
     if (changedFields(base.fields, eff.fields).length) changed.add('fields')
   }
@@ -142,6 +144,7 @@ export function TicketPage() {
     if (changed.has('priority')) body.priority = eff.priority
     if (changed.has('assignee_id')) body.assignee_id = eff.assignee_id ?? 0
     if (changed.has('source')) body.source = eff.source
+    if (changed.has('reply_from')) body.reply_from = eff.reply_from
     if (changed.has('due_at')) body.due_at = eff.due_at ? new Date(eff.due_at).toISOString() : null
     if (changed.has('fields')) body.fields = Object.fromEntries(changedFields(base.fields, eff.fields).map((k) => [k, isEmpty(eff.fields[k]) ? null : eff.fields[k]]))
     if (changed.has('project_id') || changed.has('group_id')) {
@@ -350,6 +353,11 @@ export function TicketPage() {
   const projectGroups = (groups.data?.items ?? []).filter((g) => g.project_id === eff.project_id)
   const group = (groups.data?.items ?? []).find((g) => g.id === eff.group_id)
   const allTags = tags.data?.items ?? []
+  const mailbox = mailboxes.data?.items.find((m) => m.id === t.mailbox_id)
+  // The addresses this ticket can be answered from: the mailbox and its
+  // aliases (plus one removed since, so the field still says what it is).
+  const fromChoices = mailbox ? [{ v: '', label: mailbox.email }, ...mailbox.aliases.map((a) => ({ v: a.email, label: a.email }))] : []
+  if (mailbox && eff.reply_from && !fromChoices.some((c) => c.v === eff.reply_from)) fromChoices.push({ v: eff.reply_from, label: `${eff.reply_from} (removed, sends from ${mailbox.email})` })
 
   // ---- properties column ----
   // Only a change that failed to save is marked; others are on their way.
@@ -471,6 +479,17 @@ export function TicketPage() {
               </select>
             </div>
           </PropField>
+
+          {fromChoices.length > 1 && (
+            <PropField label="Reply from" htmlFor="prop-from" changed={mark('reply_from')}>
+              <div className="relative">
+                <AtSign className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
+                <select id="prop-from" className={`input py-1.5 pl-8 ${mark('reply_from') ? 'border-amber-400' : ''}`} value={eff.reply_from} onChange={(e) => edit({ reply_from: e.target.value })} disabled={readOnly}>
+                  {fromChoices.map((c) => <option key={c.v} value={c.v}>{c.label}</option>)}
+                </select>
+              </div>
+            </PropField>
+          )}
 
           <PropField label="Due by" htmlFor="prop-due" changed={mark('due_at')}>
             <DateTimeInput id="prop-due" ariaLabel="Due by" value={eff.due_at} onChange={(v) => edit({ due_at: v })} />
@@ -937,6 +956,7 @@ function describeEvent(ev: ActivityEvent): string | null {
       if (d.snoozed_until) parts.push(`snoozed until ${fullTime(String(d.snoozed_until))}`)
       if ('due' in d) parts.push(d.due ? `due by ${fullTime(String(d.due))}` : 'due date cleared')
       if (d.source) parts.push(`source → ${SOURCE_LABEL[d.source as keyof typeof SOURCE_LABEL] ?? String(d.source)}`)
+      if (d.reply_from) parts.push(`replies from → ${String(d.reply_from)}`)
       return parts.length ? parts.join(', ').replace(/^./, (c) => c.toUpperCase()) : null
     }
     case 'merged': {

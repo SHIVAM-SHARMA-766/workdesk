@@ -190,7 +190,8 @@ func (h *Handler) createMailbox(w http.ResponseWriter, r *http.Request) {
 	m, err := h.Svc.CreateMailbox(r.Context(), in)
 	if err != nil {
 		var pg *pgconn.PgError
-		if errors.As(err, &pg) {
+		var he *httpx.Error
+		if errors.As(err, &pg) || errors.As(err, &he) {
 			fail(w, r, err)
 		} else {
 			fail(w, r, badRequest(err.Error()))
@@ -222,7 +223,8 @@ func (h *Handler) updateMailbox(w http.ResponseWriter, r *http.Request) {
 	m, err := h.Svc.UpdateMailbox(r.Context(), id, in)
 	if err != nil {
 		var pg *pgconn.PgError
-		if errors.Is(err, pgx.ErrNoRows) || errors.As(err, &pg) {
+		var he *httpx.Error
+		if errors.Is(err, pgx.ErrNoRows) || errors.As(err, &pg) || errors.As(err, &he) {
 			fail(w, r, err)
 		} else {
 			fail(w, r, badRequest(err.Error()))

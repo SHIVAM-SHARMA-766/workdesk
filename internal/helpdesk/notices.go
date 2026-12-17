@@ -315,10 +315,10 @@ func (s *Service) SendNotices(ctx context.Context) (int, error) {
 // sendNotice sends one notice; a non-empty note means it was skipped on purpose.
 func (s *Service) sendNotice(ctx context.Context, noticeID, ticketID int64, event, org string) (string, error) {
 	var mailboxID int64
-	var subject, reqEmail, reqName, status string
+	var subject, reqEmail, reqName, status, replyFrom string
 	var automated, trashed bool
-	if err := s.DB.QueryRow(ctx, `SELECT mailbox_id, subject, requester_email, requester_name, status, automated, deleted_at IS NOT NULL FROM tickets WHERE id=$1`, ticketID).
-		Scan(&mailboxID, &subject, &reqEmail, &reqName, &status, &automated, &trashed); err != nil {
+	if err := s.DB.QueryRow(ctx, `SELECT mailbox_id, subject, requester_email, requester_name, status, automated, deleted_at IS NOT NULL, reply_from FROM tickets WHERE id=$1`, ticketID).
+		Scan(&mailboxID, &subject, &reqEmail, &reqName, &status, &automated, &trashed, &replyFrom); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return "ticket deleted", nil
 		}
@@ -364,20 +364,21 @@ func (s *Service) sendNotice(ctx context.Context, noticeID, ticketID int64, even
 	if err != nil {
 		return "", err
 	}
-	if strings.EqualFold(reqEmail, mb.Email) {
+	if mb.owns(reqEmail) {
 		return "our own address", nil
 	}
+	from := mb.fromAddress(replyFrom)
 	if org == "" {
-		org = mb.DisplayName
+		org = from.Name
 	}
-	mbName := mb.DisplayName
+	mbName := from.Name
 	if mbName == "" {
-		mbName = mb.Email
+		mbName = from.Email
 	}
 	vals := map[string]string{
 		"{{ticket.id}}": fmt.Sprint(ticketID), "{{ticket.subject}}": subject, "{{requester.name}}": reqName,
 		"{{requester.first_name}}": firstName(reqName, reqEmail), "{{requester.email}}": reqEmail,
-		"{{mailbox.name}}": mbName, "{{mailbox.email}}": mb.Email, "{{org.name}}": org,
+		"{{mailbox.name}}": mbName, "{{mailbox.email}}": from.Email, "{{org.name}}": org,
 	}
 	// Thread under the latest message so the customer's reply lands here.
 	var inReplyTo string
@@ -388,7 +389,7 @@ func (s *Service) sendNotice(ctx context.Context, noticeID, ticketID int64, even
 		refs = append(refs, inReplyTo)
 	}
 	to := []Address{{Name: reqName, Email: reqEmail}}
-	sm, err := s.send(ctx, outgoing{mb: mb, to: to, subject: fillTemplate(tsub, vals), body: fillTemplate(tbody, vals), inReplyTo: inReplyTo, refs: refs})
+	sm, err := s.send(ctx, outgoing{mb: mb, from: from, to: to, subject: fillTemplate(tsub, vals), body: fillTemplate(tbody, vals), inReplyTo: inReplyTo, refs: refs})
 	if err != nil {
 		return "", err
 	}

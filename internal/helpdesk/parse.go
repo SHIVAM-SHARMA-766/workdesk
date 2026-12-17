@@ -37,12 +37,16 @@ type Part struct {
 }
 
 type Parsed struct {
-	MessageID     string
-	InReplyTo     string
-	Refs          []string
-	From          Address
-	ReplyTo       []Address
-	To, Cc        []Address
+	MessageID string
+	InReplyTo string
+	Refs      []string
+	From      Address
+	ReplyTo   []Address
+	To, Cc    []Address
+	// DeliveredTo: addresses the receiving servers say it was delivered to
+	// (Delivered-To, X-Original-To), lower case. They name an alias the
+	// mail was Bcc'd or forwarded to.
+	DeliveredTo   []string
 	Subject       string
 	Date          time.Time
 	Text          string
@@ -138,6 +142,16 @@ func Parse(raw []byte) (*Parsed, error) {
 	}
 	if l, err := h.AddressList("Cc"); err == nil {
 		p.Cc = toAddrs(l)
+	}
+	for _, k := range []string{"Delivered-To", "X-Original-To", "X-Forwarded-To"} {
+		for _, v := range h.Values(k) {
+			for _, e := range strings.Split(v, ",") {
+				e = strings.ToLower(strings.Trim(strings.TrimSpace(e), "<>"))
+				if strings.Contains(e, "@") && len(p.DeliveredTo) < 10 {
+					p.DeliveredTo = append(p.DeliveredTo, e)
+				}
+			}
+		}
 	}
 	p.AutoSubmitted = isAutomated(h.Get, p.From.Email)
 	if lu := strings.TrimSpace(h.Get("List-Unsubscribe")); len(lu) <= 2000 {

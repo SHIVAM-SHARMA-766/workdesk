@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertCircle, Check, CheckCircle2, Mail, RefreshCw, Trash2 } from 'lucide-react'
+import { AlertCircle, AtSign, Check, CheckCircle2, Mail, Plus, RefreshCw, Trash2, X } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { PALETTE } from '../../components/ColorPicker'
@@ -8,11 +8,19 @@ import { FormError } from '../../auth/AuthLayout'
 import { EditorHeader, SaveBar } from '../../components/EditorPage'
 import { del, get, patch, post } from '../../lib/api'
 import { ago, fullTime } from '../../lib/format'
-import type { Mailbox } from '../../lib/types'
+import type { Mailbox, MailboxAlias } from '../../lib/types'
 import { useProjectCounts } from '../tickets/shared'
 
 
-interface Draft { email: string; display_name: string; color: string; signature: string; agent_signatures: boolean; project_id: number; enabled: boolean; ai_enabled: boolean; import_days: number; password: string }
+interface Draft { email: string; display_name: string; color: string; signature: string; agent_signatures: boolean; project_id: number; enabled: boolean; ai_enabled: boolean; import_days: number; password: string; aliases: AliasRow[] }
+interface AliasRow { key: number; email: string; display_name: string; project_id: number }
+
+let rowKey = 0
+const toRows = (list: MailboxAlias[] | undefined): AliasRow[] => (list ?? []).map((a) => ({ key: ++rowKey, email: a.email, display_name: a.display_name, project_id: a.project_id ?? 0 }))
+// What is saved: blank rows dropped, addresses trimmed and lower case.
+const aliasBody = (rows: AliasRow[]) => rows.filter((r) => r.email.trim()).map((r) => ({ email: r.email.trim().toLowerCase(), display_name: r.display_name.trim(), project_id: r.project_id || null }))
+const sameAliases = (rows: AliasRow[], list: MailboxAlias[] | undefined) =>
+  JSON.stringify(aliasBody(rows)) === JSON.stringify((list ?? []).map((a) => ({ email: a.email, display_name: a.display_name, project_id: a.project_id ?? null })))
 
 // Connect a Gmail mailbox, or change one, on its own page.
 export function MailboxEditor() {
@@ -23,11 +31,11 @@ export function MailboxEditor() {
   const list = useQuery({ queryKey: ['mailboxes'], queryFn: () => get<{ items: Mailbox[] }>('/api/mailboxes') })
   const projects = useProjectCounts()
   const cur = list.data?.items.find((m) => String(m.id) === mailboxId)
-  const blank: Draft = { email: '', display_name: '', color: PALETTE[(list.data?.items.length ?? 0) % PALETTE.length], signature: '', agent_signatures: true, project_id: 0, enabled: true, ai_enabled: false, import_days: 14, password: '' }
+  const blank: Draft = { email: '', display_name: '', color: PALETTE[(list.data?.items.length ?? 0) % PALETTE.length], signature: '', agent_signatures: true, project_id: 0, enabled: true, ai_enabled: false, import_days: 14, password: '', aliases: [] }
   const [d, setD] = useState<Draft>(blank)
   const [saved, setSaved] = useState(false)
   useEffect(() => {
-    if (cur) setD({ email: cur.email, display_name: cur.display_name, color: cur.color, signature: cur.signature, agent_signatures: cur.agent_signatures, project_id: cur.project_id ?? 0, enabled: cur.enabled, ai_enabled: cur.ai_enabled, import_days: cur.import_days, password: '' })
+    if (cur) setD({ email: cur.email, display_name: cur.display_name, color: cur.color, signature: cur.signature, agent_signatures: cur.agent_signatures, project_id: cur.project_id ?? 0, enabled: cur.enabled, ai_enabled: cur.ai_enabled, import_days: cur.import_days, password: '', aliases: toRows(cur.aliases) })
     else if (isNew && list.data) setD((x) => ({ ...x, color: blank.color }))
   }, [cur?.id, list.data?.items.length]) // eslint-disable-line react-hooks/exhaustive-deps
   const set = (p: Partial<Draft>) => { setSaved(false); setD((x) => ({ ...x, ...p })) }
@@ -35,10 +43,10 @@ export function MailboxEditor() {
 
   const save = useMutation({
     mutationFn: () => isNew
-      ? post<Mailbox>('/api/mailboxes', { email: d.email, display_name: d.display_name, color: d.color, signature: d.signature, agent_signatures: d.agent_signatures, password: d.password, import_days: d.import_days, ai_enabled: d.ai_enabled, project_id: d.project_id || null })
+      ? post<Mailbox>('/api/mailboxes', { email: d.email, display_name: d.display_name, color: d.color, signature: d.signature, agent_signatures: d.agent_signatures, password: d.password, import_days: d.import_days, ai_enabled: d.ai_enabled, project_id: d.project_id || null, aliases: aliasBody(d.aliases) })
       : patch<Mailbox>(`/api/mailboxes/${mailboxId}`, { display_name: d.display_name, color: d.color, signature: d.signature, agent_signatures: d.agent_signatures, enabled: d.enabled, ai_enabled: d.ai_enabled,
-          ...(d.project_id && d.project_id !== cur?.project_id ? { project_id: d.project_id } : {}), ...(d.password ? { password: d.password } : {}) }),
-    onSuccess: (m) => { after(); if (isNew) nav(`/settings/mailboxes/${m.id}`, { replace: true }); else { setSaved(true); setD((x) => ({ ...x, password: '' })) } },
+          ...(d.project_id && d.project_id !== cur?.project_id ? { project_id: d.project_id } : {}), ...(d.password ? { password: d.password } : {}), ...(sameAliases(d.aliases, cur?.aliases) ? {} : { aliases: aliasBody(d.aliases) }) }),
+    onSuccess: (m) => { after(); if (isNew) nav(`/settings/mailboxes/${m.id}`, { replace: true }); else { setSaved(true); setD((x) => ({ ...x, password: '', aliases: toRows(m.aliases) })) } },
   })
   const [test, setTest] = useState<{ ok: boolean; error?: string; inbox_messages?: number } | null>(null)
   const doTest = useMutation({ mutationFn: () => post<typeof test>(`/api/mailboxes/${mailboxId}/test`), onSuccess: setTest })
@@ -49,9 +57,9 @@ export function MailboxEditor() {
   const moving = !isNew && cur && d.project_id && d.project_id !== (cur.project_id ?? 0)
   const moveName = projects.data?.items.find((p) => p.project_id === d.project_id)?.name
   const dirty = isNew
-    ? !!(d.email.trim() || d.display_name.trim() || d.signature.trim() || !d.agent_signatures || d.password || d.project_id || d.ai_enabled || d.import_days !== blank.import_days || d.color !== blank.color)
+    ? !!(d.email.trim() || d.display_name.trim() || d.signature.trim() || !d.agent_signatures || d.password || d.project_id || d.ai_enabled || aliasBody(d.aliases).length > 0 || d.import_days !== blank.import_days || d.color !== blank.color)
     : !!cur && (d.display_name !== cur.display_name || d.color !== cur.color || d.signature !== cur.signature || d.agent_signatures !== cur.agent_signatures || d.enabled !== cur.enabled ||
-      d.ai_enabled !== cur.ai_enabled || d.project_id !== (cur.project_id ?? 0) || d.password !== '')
+      d.ai_enabled !== cur.ai_enabled || d.project_id !== (cur.project_id ?? 0) || d.password !== '' || !sameAliases(d.aliases, cur.aliases))
 
   if (!isNew && list.data && !cur) {
     return <div className="mx-auto max-w-5xl px-4 py-8 md:px-8"><p className="text-sm text-zinc-500">That mailbox does not exist. <Link className="text-brand-700 hover:underline" to="/settings/mailboxes">Back to mailboxes</Link></p></div>
@@ -106,6 +114,9 @@ export function MailboxEditor() {
               ? <p className="mt-1.5 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-900" role="status">On save, new mail goes to <b>{moveName}</b>, and this mailbox's tickets still in the old client move with it.</p>
               : <p className="mt-1 text-xs text-zinc-500">Every mail to this address becomes a ticket for this client. Rules can move tickets into groups or other clients.</p>}
           </div>
+
+          <Aliases rows={d.aliases} onChange={(aliases) => set({ aliases })} mailbox={d.email || 'this mailbox'}
+            projects={projects.data?.items.map((p) => ({ id: p.project_id, name: `${p.name} (${p.key})` })) ?? []} />
 
           <div>
             <label className="label" htmlFor="mb-sig">Signature</label>
@@ -171,6 +182,60 @@ export function MailboxEditor() {
         onDelete={!isNew && cur ? () => remove.mutate() : undefined} deleteLabel={<><Trash2 size={14} />Disconnect</>} deleteConfirm="Disconnect and delete its tickets?" deleteAriaLabel="Disconnect mailbox"
         error={save.error || remove.error} />
     </div>
+  )
+}
+
+// Aliases: other addresses that deliver into this mailbox, each with the
+// client its mail belongs to and the name replies go out under.
+function Aliases({ rows, onChange, mailbox, projects }: { rows: AliasRow[]; onChange: (r: AliasRow[]) => void; mailbox: string; projects: { id: number; name: string }[] }) {
+  const put = (key: number, p: Partial<AliasRow>) => onChange(rows.map((r) => r.key === key ? { ...r, ...p } : r))
+  const add = () => {
+    const key = ++rowKey
+    onChange([...rows, { key, email: '', display_name: '', project_id: 0 }])
+    setTimeout(() => document.getElementById(`alias-email-${key}`)?.focus())
+  }
+  return (
+    <fieldset>
+      <legend className="label flex items-center gap-1.5"><AtSign size={13} className="text-zinc-400" />Aliases</legend>
+      <p className="-mt-0.5 mb-3 text-xs text-zinc-500">
+        Other addresses that land in {mailbox}, such as billing@ or a client’s own support address. Mail to an alias goes to its client, and that ticket’s replies and automatic emails go out from the alias.
+      </p>
+      {rows.length > 0 && (
+        <ul className="mb-3 divide-y divide-zinc-100 rounded-lg border border-zinc-200" aria-label="Aliases">
+          {rows.map((r, i) => (
+            <li key={r.key} className="grid gap-2 p-3 sm:grid-cols-2">
+              <div className="flex items-end gap-2 sm:col-span-2">
+                <div className="min-w-0 flex-1">
+                  <label className="mb-1 block text-xs font-medium text-zinc-600" htmlFor={`alias-email-${r.key}`}>Address</label>
+                  <input id={`alias-email-${r.key}`} className="input" type="email" required maxLength={254} placeholder="billing@yourcompany.com"
+                    value={r.email} onChange={(e) => put(r.key, { email: e.target.value })} />
+                </div>
+                <button type="button" className="btn-ghost h-9 shrink-0 px-2 text-zinc-500 hover:text-red-600" onClick={() => onChange(rows.filter((x) => x.key !== r.key))}
+                  aria-label={`Remove alias ${r.email || i + 1}`} title="Remove alias"><X size={15} /></button>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-zinc-600" htmlFor={`alias-name-${r.key}`}>Name (From)</label>
+                <input id={`alias-name-${r.key}`} className="input" maxLength={100} placeholder="Same as the mailbox"
+                  value={r.display_name} onChange={(e) => put(r.key, { display_name: e.target.value })} />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-zinc-600" htmlFor={`alias-client-${r.key}`}>Client</label>
+                <select id={`alias-client-${r.key}`} className="input" value={r.project_id} onChange={(e) => put(r.key, { project_id: Number(e.target.value) })}>
+                  <option value={0}>Same as the mailbox</option>
+                  {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </select>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {rows.length < 50 && <button type="button" className="btn-ghost border border-zinc-200" onClick={add}><Plus size={14} />Add an alias</button>}
+      {rows.length > 0 && (
+        <p className="mt-3 rounded-md bg-zinc-50 px-3 py-2 text-xs text-zinc-600">
+          In Gmail, add each alias under Settings → Accounts → <b>Send mail as</b>, or Gmail sends replies from {mailbox} instead. Changes apply to new mail and to replies from now on.
+        </p>
+      )}
+    </fieldset>
   )
 }
 

@@ -210,7 +210,9 @@ func buildMIME(from Address, to []Address, cc []Address, subject, msgID, inReply
 
 // outgoing is one email about to leave a mailbox.
 type outgoing struct {
-	mb            *Mailbox
+	mb *Mailbox
+	// from: the From address (a ticket's alias); empty = the mailbox.
+	from          Address
 	to, cc, bcc   []Address
 	subject, body string
 	// markdown: body is the agent's own Markdown; else verbatim text.
@@ -228,6 +230,7 @@ type outgoing struct {
 
 // sentMail is what was actually delivered, ready to be recorded.
 type sentMail struct {
+	from                 Address
 	msgID, subject, text string
 	html                 string // the HTML part, as sent
 	to, cc, bcc          []Address
@@ -308,14 +311,18 @@ func (s *Service) send(ctx context.Context, o outgoing) (*sentMail, error) {
 		}
 		atts = append(atts, outAttachment{Name: u.Filename, ContentType: u.ContentType, Data: data})
 	}
-	sm := &sentMail{msgID: newMessageID(o.mb.Email), subject: o.subject, text: text, html: body, to: o.to, cc: o.cc, bcc: o.bcc,
+	from := o.from
+	if from.Email == "" {
+		from = o.mb.fromAddress("")
+	}
+	sm := &sentMail{from: from, msgID: newMessageID(from.Email), subject: o.subject, text: text, html: body, to: o.to, cc: o.cc, bcc: o.bcc,
 		inReplyTo: o.inReplyTo, refs: o.refs, uploads: uploads, at: s.now()}
-	from := Address{Name: o.mb.DisplayName, Email: o.mb.Email}
 	raw, err := buildMIME(from, o.to, o.cc, sm.subject, sm.msgID, o.inReplyTo, o.refs, text, body, sm.at, atts)
 	if err != nil {
 		return nil, err
 	}
-	// Bcc goes to the envelope only: the headers above leave it out.
+	// Bcc goes to the envelope only (and the envelope sender stays the
+	// mailbox, which is the account that signs in): the headers above leave it out.
 	var rcpts []string
 	for _, a := range append(append(append([]Address{}, o.to...), o.cc...), o.bcc...) {
 		if !slices.Contains(rcpts, a.Email) {
@@ -343,7 +350,7 @@ func recordOutbound(ctx context.Context, tx pgx.Tx, ticketID int64, mb *Mailbox,
 	if err := tx.QueryRow(ctx, `INSERT INTO messages (ticket_id, mailbox_id, direction, message_id, in_reply_to, refs,
 		from_email, from_name, to_addrs, cc_addrs, bcc_addrs, subject, text_body, html_body, sent_at, author_id)
 		VALUES ($1,$2,'out',$3,$4,$5,$6,$7,$8,$9,$15,$10,$11,$12,$13, nullif($14::bigint, 0)) RETURNING id`,
-		ticketID, mb.ID, sm.msgID, sm.inReplyTo, nonNilS(sm.refs), mb.Email, mb.DisplayName, toJ, ccJ, sm.subject,
+		ticketID, mb.ID, sm.msgID, sm.inReplyTo, nonNilS(sm.refs), sm.from.Email, sm.from.Name, toJ, ccJ, sm.subject,
 		sm.text, sm.html, sm.at, access.User(ctx), bccJ).Scan(&id); err != nil {
 		return 0, err
 	}
@@ -379,10 +386,11 @@ func (s *Service) Reply(ctx context.Context, ticketID int64, in ReplyInput) (*Me
 	var (
 		mailboxID                  int64
 		subject, reqEmail, reqName string
+		replyFrom                  string
 	)
 	var mergedInto *int64
-	if err := s.DB.QueryRow(ctx, `SELECT mailbox_id, subject, requester_email, requester_name, merged_into_id FROM tickets WHERE id=$1`, ticketID).
-		Scan(&mailboxID, &subject, &reqEmail, &reqName, &mergedInto); err != nil {
+	if err := s.DB.QueryRow(ctx, `SELECT mailbox_id, subject, requester_email, requester_name, merged_into_id, reply_from FROM tickets WHERE id=$1`, ticketID).
+		Scan(&mailboxID, &subject, &reqEmail, &reqName, &mergedInto, &replyFrom); err != nil {
 		return nil, err
 	}
 	if mergedInto != nil {
@@ -428,7 +436,7 @@ func (s *Service) Reply(ctx context.Context, ticketID int64, in ReplyInput) (*Me
 	if err != nil {
 		return nil, err
 	}
-	sm, err := s.send(ctx, outgoing{mb: mb, to: to, cc: cc, bcc: bcc,
+	sm, err := s.send(ctx, outgoing{mb: mb, from: mb.fromAddress(replyFrom), to: to, cc: cc, bcc: bcc,
 		subject: replySubject(subject), body: in.Body, markdown: true, inReplyTo: lastID, refs: refs, attachmentIDs: in.AttachmentIDs, byAgent: true})
 	if err != nil {
 		return nil, err
@@ -471,7 +479,9 @@ func (s *Service) Reply(ctx context.Context, ticketID int64, in ReplyInput) (*Me
 }
 
 type ComposeInput struct {
-	MailboxID     int64    `json:"mailbox_id"`
+	MailboxID int64 `json:"mailbox_id"`
+	// From: one of the mailbox's aliases; "" = the mailbox's own address.
+	From          string   `json:"from"`
 	To            []string `json:"to"`
 	Cc            []string `json:"cc"`
 	Bcc           []string `json:"bcc"`
@@ -593,8 +603,23 @@ func (s *Service) Compose(ctx context.Context, in ComposeInput) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	if ids, limited := access.LimitFor(ctx, access.Tickets); limited && (mb.ProjectID == nil || !slices.Contains(ids, *mb.ProjectID)) {
-		return 0, fmt.Errorf("%w: you cannot send from this mailbox; its tickets belong to a client you do not have", ErrInvalidPatch)
+	replyFrom, owner := "", mb.ProjectID
+	if in.From != "" && !strings.EqualFold(in.From, mb.Email) {
+		al := mb.alias(in.From)
+		if al == nil {
+			return 0, fmt.Errorf("%w: %s is not an address of this mailbox", ErrInvalidPatch, in.From)
+		}
+		replyFrom = al.Email
+		// Mail from a client's alias belongs to that client unless chosen otherwise.
+		if al.ProjectID != nil {
+			owner = al.ProjectID
+			if in.ProjectID == nil && in.GroupID == nil {
+				in.ProjectID = al.ProjectID
+			}
+		}
+	}
+	if ids, limited := access.LimitFor(ctx, access.Tickets); limited && (owner == nil || !slices.Contains(ids, *owner)) {
+		return 0, fmt.Errorf("%w: you cannot send from this address; its tickets belong to a client you do not have", ErrInvalidPatch)
 	}
 	to, err := parseAddrs(in.To)
 	if err != nil {
@@ -615,16 +640,16 @@ func (s *Service) Compose(ctx context.Context, in ComposeInput) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	sm, err := s.send(ctx, outgoing{mb: mb, to: to, cc: cc, bcc: bcc, subject: subject, body: in.Body, markdown: true, attachmentIDs: in.AttachmentIDs, byAgent: true})
+	sm, err := s.send(ctx, outgoing{mb: mb, from: mb.fromAddress(replyFrom), to: to, cc: cc, bcc: bcc, subject: subject, body: in.Body, markdown: true, attachmentIDs: in.AttachmentIDs, byAgent: true})
 	if err != nil {
 		return 0, err
 	}
 	var ticketID int64
 	err = pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
 		if err := tx.QueryRow(ctx, `INSERT INTO tickets (mailbox_id, subject, requester_email, requester_name, status, unread,
-			message_count, last_message_at, last_outbound_at, follow_up_at, created_at, project_id, source)
-			VALUES ($1,$2,$3,$4,'pending',false,1,$5,$5,$6,$5,$7,'outbound') RETURNING id`,
-			mb.ID, subject, to[0].Email, to[0].Name, sm.at, followUpAt(sm.at, in.FollowUpDays), mb.ProjectID).Scan(&ticketID); err != nil {
+			message_count, last_message_at, last_outbound_at, follow_up_at, created_at, project_id, source, reply_from)
+			VALUES ($1,$2,$3,$4,'pending',false,1,$5,$5,$6,$5,$7,'outbound',$8) RETURNING id`,
+			mb.ID, subject, to[0].Email, to[0].Name, sm.at, followUpAt(sm.at, in.FollowUpDays), mb.ProjectID, replyFrom).Scan(&ticketID); err != nil {
 			return err
 		}
 		if _, err := recordOutbound(ctx, tx, ticketID, mb, sm); err != nil {

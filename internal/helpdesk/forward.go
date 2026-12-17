@@ -61,8 +61,8 @@ func (s *Service) Forward(ctx context.Context, ticketID int64, in ForwardInput) 
 		return nil, err
 	}
 	var mailboxID int64
-	var subject string
-	if err := s.DB.QueryRow(ctx, `SELECT mailbox_id, subject FROM tickets WHERE id=$1`, ticketID).Scan(&mailboxID, &subject); err != nil {
+	var subject, replyFrom string
+	if err := s.DB.QueryRow(ctx, `SELECT mailbox_id, subject, reply_from FROM tickets WHERE id=$1`, ticketID).Scan(&mailboxID, &subject, &replyFrom); err != nil {
 		return nil, err
 	}
 	// The message to forward: a real email of this ticket (not a note or a
@@ -144,7 +144,7 @@ func (s *Service) Forward(ctx context.Context, ticketID int64, in ForwardInput) 
 	if len([]rune(subj)) > 300 {
 		return nil, badRequest("The subject is too long.")
 	}
-	sm, err := s.send(ctx, outgoing{mb: mb, to: to, cc: cc, bcc: bcc, subject: subj, body: in.Body, markdown: true, tail: b.String(),
+	sm, err := s.send(ctx, outgoing{mb: mb, from: mb.fromAddress(replyFrom), to: to, cc: cc, bcc: bcc, subject: subj, body: in.Body, markdown: true, tail: b.String(),
 		attachmentIDs: in.AttachmentIDs, files: files, byAgent: true})
 	if err != nil {
 		return nil, err
