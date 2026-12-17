@@ -138,6 +138,9 @@ export interface Ticket {
   due_at: string | null
   // How it reached us: an email in, an email an agent sent first, or logged by hand.
   source: TicketSource
+  // In the Archive since archived_at, by archived_by ('' when automatic).
+  archived_at: string | null
+  archived_by: string
 }
 
 export type TicketSource = 'email' | 'outbound' | 'phone' | 'chat' | 'in_person' | 'other'

@@ -56,7 +56,7 @@ const VERB: Record<string, string> = {
   started: 'started', downloaded: 'downloaded', expired: 'expired', failed: 'failed to make',
   subtask_added: 'added a subtask to', subtask_deleted: 'deleted a subtask of', forward_replied: 'got a forward answer on',
   ticket_linked: 'linked another ticket to', ticket_unlinked: 'unlinked another ticket from',
-  trashed: 'moved to Trash', restored_from_trash: 'restored from Trash', deleted_forever: 'deleted for good',
+  trashed: 'moved to Trash', archived: 'archived', unarchived: 'unarchived', restored_from_trash: 'restored from Trash', deleted_forever: 'deleted for good',
 }
 // Actions about the person themselves read without an item.
 const SELF = new Set(['login_ok', 'login_password_ok', 'login_failed', 'mfa_failed', 'locked', 'logout_all', 'logout_others', 'device_signed_out', 'joined', 'totp_enabled', 'totp_setup_failed',

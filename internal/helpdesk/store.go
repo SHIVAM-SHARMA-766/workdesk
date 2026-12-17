@@ -516,6 +516,12 @@ func (s *Service) Ingest(ctx context.Context, mb *Mailbox, uid int64, raw []byte
 			res.TicketID, res.MessageID = ticketID, msgID
 			return activity.Record(ctx, tx, "ticket", ticketID, "forward_replied", map[string]any{"from": p.From.Email})
 		}
+		// New mail on an archived ticket brings it back to the live lists.
+		if !res.Created {
+			if err := unarchiveForMail(ctx, tx, ticketID); err != nil {
+				return err
+			}
+		}
 		// A customer reply on a live conversation raises update-rule events
 		// (not mail brought in by a backfill).
 		var before *ticketState

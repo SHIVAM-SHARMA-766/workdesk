@@ -4,10 +4,10 @@
 # full. A changed or new e2e/<suite>.cjs always runs itself.
 
 # Tickets: list, filters, views
-^web/src/pages/tickets/(Tickets|TicketFilters|TicketViews|TicketListPane|ViewEditor)\.tsx    ticketlist views datefilters personal trash
+^web/src/pages/tickets/(Tickets|TicketFilters|TicketViews|TicketListPane|ViewEditor)\.tsx    ticketlist views datefilters personal trash archive
 ^web/src/pages/tickets/shared\.tsx                          ticketlist newticket statuses logticket
 # Tickets: the ticket page and the conversation
-^web/src/pages/tickets/(TicketPage|TicketContext)\.tsx      phonebars watchers related duedate collision logticket
+^web/src/pages/tickets/(TicketPage|TicketContext)\.tsx      phonebars watchers related duedate collision logticket archive trash
 ^web/src/pages/tickets/(Conversation|Composer)\.tsx         composer forward signature logticket
 ^web/src/pages/tickets/(NewTicket|LogTicket)\.tsx           newticket logticket
 ^web/src/pages/tickets/(MergeTickets)\.tsx                  merge
@@ -26,6 +26,7 @@
 ^web/src/pages/settings/.*([Cc]lient|[Gg]roup)              clients
 ^web/src/pages/settings/.*([Nn]otice|[Nn]otification|[Bb]ounce|[Mm]ailbox)   notices
 ^web/src/pages/settings/AuditLog                            audit
+^web/src/pages/settings/Archive                             archive
 ^web/src/pages/settings/.*[Ss]ecurity                       security
 ^web/src/pages/settings/.*([Oo]rg|[Dd]ate)                  org dates
 ^web/src/pages/settings/.*([Tt]eam|[Aa]gent|[Pp]eople|[Ii]nvite)   teams scopes assign
@@ -49,7 +50,7 @@
 # Server
 ^internal/helpdesk/(send|signature|imageproxy|uploads)      composer forward newticket signature
 ^internal/helpdesk/(store|sync|imap|ingest)                 notices sync
-^internal/helpdesk/(tickets|http|views|bulk)                ticketlist views datefilters trash
+^internal/helpdesk/(tickets|http|views|bulk)                ticketlist views datefilters trash archive
 ^internal/helpdesk/sla                                      sla statuses
 ^internal/helpdesk/(automation|rules|scenarios|assign)      automation assign
 ^internal/helpdesk/merge                                    merge
@@ -63,6 +64,7 @@
 ^internal/helpdesk/fields                                   fields
 ^internal/helpdesk/statuses                                 statuses
 ^internal/helpdesk/trash                                    trash
+^internal/helpdesk/archive                                  archive
 ^internal/helpdesk/presence                                 collision
 ^internal/helpdesk/(notify|notices|bounce)                  notices notifications
 ^internal/helpdesk/(groups|projects|clients)                clients

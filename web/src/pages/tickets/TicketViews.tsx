@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
-  AlarmClock, Archive, ArrowDown, ArrowUp, Bell, Bookmark, ChevronDown, Clock, Eye, Inbox as InboxIcon, Layers, Mail, MoreHorizontal, PanelLeftClose, Pencil,
+  AlarmClock, Archive, ArrowDown, ArrowUp, Bell, Bookmark, CheckCircle2, ChevronDown, Clock, Eye, Inbox as InboxIcon, Layers, Mail, MoreHorizontal, PanelLeftClose, Pencil,
   Plus, Search, Share2, ShieldOff, Trash2, UserRound, Users, UserX, type LucideIcon,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
@@ -21,8 +21,9 @@ export const VIEWS: { key: string; label: string; icon: LucideIcon; hint: string
   { key: 'snoozed', label: 'Snoozed', icon: Bell, hint: 'Hidden until a set time' },
   { key: 'updates', label: 'Updates', icon: Layers, hint: 'Newsletters, notifications, Gmail tabs' },
   { key: 'active', label: 'All active', icon: Layers, hint: 'New, open and waiting, automated included' },
-  { key: 'all', label: 'All tickets', icon: Mail, hint: 'Everything except spam and Trash' },
-  { key: 'resolved', label: 'Resolved', icon: Archive, hint: 'Resolved and closed', bottom: true },
+  { key: 'all', label: 'All tickets', icon: Mail, hint: 'Everything except spam, the Archive and Trash' },
+  { key: 'resolved', label: 'Resolved', icon: CheckCircle2, hint: 'Resolved and closed', bottom: true },
+  { key: 'archive', label: 'Archive', icon: Archive, hint: 'Resolved and closed tickets put away; a new email brings one back', bottom: true },
   { key: 'spam', label: 'Spam', icon: ShieldOff, hint: 'Marked as spam', bottom: true },
   { key: 'trash', label: 'Trash', icon: Trash2, hint: 'Deleted tickets; gone for good 30 days after deleting', bottom: true },
 ]

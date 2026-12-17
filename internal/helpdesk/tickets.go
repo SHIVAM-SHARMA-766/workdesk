@@ -83,6 +83,10 @@ type Ticket struct {
 	// DueAt: the date someone set for it to be done by (not an SLA target).
 	DueAt     *time.Time `json:"due_at"`
 	DeletedBy string     `json:"deleted_by"`
+	// ArchivedAt: put away in the Archive since then, by ArchivedBy ("" when
+	// archived automatically). Read only until unarchived.
+	ArchivedAt *time.Time `json:"archived_at"`
+	ArchivedBy string     `json:"archived_by"`
 	// Source: how it reached us (email, outbound, phone, chat, in_person, other).
 	Source  string     `json:"source"`
 	PurgeAt *time.Time `json:"purge_at"`
@@ -151,6 +155,8 @@ var views = map[string]string{
 	"unassigned": `t.status IN ('new','open','pending') AND t.assignee_id IS NULL AND (NOT t.automated OR t.priority IN ('high','urgent'))`,
 	// Deleted tickets, whatever their status; every other view leaves them out (see liveSQL).
 	"trash": `true`,
+	// Archived tickets (not deleted); every other view leaves them out too.
+	"archive": `true`,
 }
 
 // dueLateSQL: past the ticket's own due date while still being worked on
@@ -162,16 +168,24 @@ const dueLateSQL = `(t.due_at < now() AND t.status IN ('new','open','pending'))`
 const resolvedAtSQL = `coalesce((SELECT max(l.at) FROM ticket_status_log l WHERE l.ticket_id = t.id AND l.to_status IN ('resolved','closed')
 		AND (l.from_status IS NULL OR l.from_status NOT IN ('resolved','closed'))), t.status_changed_at)`
 
-// liveSQL is the condition every view but Trash adds: deleted tickets are
-// out of lists, counts and searches until restored.
-const liveSQL = `t.deleted_at IS NULL`
+// liveSQL is the condition every view but Trash and Archive adds: deleted
+// and archived tickets are out of lists and counts until brought back.
+const liveSQL = `t.deleted_at IS NULL AND t.archived_at IS NULL`
 
-// viewSQL is a view's whole condition, Trash rule included.
-func viewSQL(v string) string {
-	if v == "trash" {
+// shelfSQL is where a view looks: Trash, the Archive, or the live tickets.
+func shelfSQL(v string) string {
+	switch v {
+	case "trash":
 		return `t.deleted_at IS NOT NULL`
+	case "archive":
+		return `t.archived_at IS NOT NULL AND t.deleted_at IS NULL`
 	}
-	return `(` + views[v] + `) AND ` + liveSQL
+	return liveSQL
+}
+
+// viewSQL is a view's whole condition, Trash and Archive rules included.
+func viewSQL(v string) string {
+	return `(` + views[v] + `) AND ` + shelfSQL(v)
 }
 
 type ListFilter struct {
@@ -262,7 +276,8 @@ const ticketSelect = `SELECT t.id, t.mailbox_id, mb.email, mb.color, t.subject, 
 	t.first_responded_at IS NULL, t.first_responded_at, t.sla_paused_at IS NOT NULL, t.response_breached, t.resolution_breached,
 	t.merged_into_id, t.merged_at, t.cc_emails, t.status_id, coalesce(cs.name, ''), coalesce(cs.color, ''), co.id, coalesce(co.name, ''),
 	t.deleted_at, coalesce((SELECT coalesce(nullif(du.name, ''), du.email) FROM users du WHERE du.id = t.deleted_by), ''),
-	t.deleted_at + make_interval(days => ` + trashDaysSQL + `), t.due_at, t.source
+	t.deleted_at + make_interval(days => ` + trashDaysSQL + `), t.due_at, t.source,
+	t.archived_at, coalesce((SELECT coalesce(nullif(xu.name, ''), xu.email) FROM users xu WHERE xu.id = t.archived_by), '')
 	FROM tickets t JOIN mailboxes mb ON mb.id = t.mailbox_id LEFT JOIN ticket_statuses cs ON cs.id = t.status_id
 	LEFT JOIN companies co ON co.id = company_for_email(t.requester_email)
 	LEFT JOIN ticket_projects pr ON pr.id = t.project_id LEFT JOIN ticket_groups g ON g.id = t.group_id
@@ -277,7 +292,7 @@ func scanTicket(row pgx.Row) (Ticket, error) {
 		&t.AssigneeID, &t.AssigneeName, &t.Fields,
 		&t.ResolutionDue, &t.SLAPolicyID, &t.SLAPolicyName, &t.FirstResponse, &t.FirstRespondedAt, &t.SLAPaused, &t.ResponseBreached, &t.ResolutionBreached,
 		&t.MergedIntoID, &t.MergedAt, &t.CcEmails, &t.StatusID, &t.StatusName, &t.StatusColor, &t.CompanyID, &t.CompanyName,
-		&t.DeletedAt, &t.DeletedBy, &t.PurgeAt, &t.DueAt, &t.Source)
+		&t.DeletedAt, &t.DeletedBy, &t.PurgeAt, &t.DueAt, &t.Source, &t.ArchivedAt, &t.ArchivedBy)
 	if err == nil {
 		err = json.Unmarshal(tags, &t.Tags)
 	}
@@ -302,11 +317,7 @@ func filterSQL(f ListFilter, arg func(any) string) []string {
 		where = "true"
 	}
 	conds := []string{where}
-	if f.View == "trash" {
-		conds = append(conds, `t.deleted_at IS NOT NULL`)
-	} else {
-		conds = append(conds, liveSQL)
-	}
+	conds = append(conds, shelfSQL(f.View))
 	if f.View == "watching" { // who watches is not a status rule: it stays
 		conds = append(conds, "EXISTS (SELECT 1 FROM ticket_watchers w WHERE w.ticket_id = t.id AND w.user_id = "+arg(f.Me)+")")
 	}
@@ -581,7 +592,7 @@ func (s *Service) ListTickets(ctx context.Context, f ListFilter) (*ListResult, e
 func (s *Service) Counts(ctx context.Context) (map[string]int, error) {
 	out := map[string]int{}
 	scope := scopeArg(ctx)
-	for _, v := range []string{"inbox", "pending", "snoozed", "updates", "overdue", "active", "resolved", "all", "spam", "unassigned", "trash"} {
+	for _, v := range []string{"inbox", "pending", "snoozed", "updates", "overdue", "active", "resolved", "all", "spam", "unassigned", "trash", "archive"} {
 		var n int
 		if err := s.DB.QueryRow(ctx, `SELECT count(*) FROM tickets t WHERE `+viewSQL(v)+` AND ($1::bigint[] IS NULL OR t.project_id = ANY($1))`, scope).Scan(&n); err != nil {
 			return nil, err
@@ -788,9 +799,13 @@ func (s *Service) updateTicketTx(ctx context.Context, tx pgx.Tx, id int64, p Tic
 	{
 		var status, priority string
 		var mergedInto, statusID *int64
-		var trashed bool
-		if err := tx.QueryRow(ctx, `SELECT status, priority, merged_into_id, status_id, deleted_at IS NOT NULL FROM tickets WHERE id=$1 FOR UPDATE`, id).Scan(&status, &priority, &mergedInto, &statusID, &trashed); err != nil {
+		var trashed, archived bool
+		if err := tx.QueryRow(ctx, `SELECT status, priority, merged_into_id, status_id, deleted_at IS NOT NULL, archived_at IS NOT NULL FROM tickets WHERE id=$1 FOR UPDATE`, id).Scan(&status, &priority, &mergedInto, &statusID, &trashed, &archived); err != nil {
 			return err
+		}
+		// An archived ticket only takes read/unread until it is unarchived.
+		if archived && !trashed && (p.Status != nil || p.Priority != nil || p.ProjectID != nil || p.GroupID != nil || p.AssigneeID != nil || len(p.Fields) > 0 || p.SnoozedUntil != nil || len(p.DueAt) > 0 || p.Source != nil) {
+			return ErrArchived
 		}
 		// A deleted ticket only takes read/unread until it is restored.
 		if trashed && (p.Status != nil || p.Priority != nil || p.ProjectID != nil || p.GroupID != nil || p.AssigneeID != nil || len(p.Fields) > 0 || p.SnoozedUntil != nil || len(p.DueAt) > 0 || p.Source != nil) {

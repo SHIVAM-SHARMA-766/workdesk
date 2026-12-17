@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  Activity, ArrowLeft, Bell, BookOpen, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CornerUpLeft, Eye, Forward, KanbanSquare, MailMinus,
+  Activity, Archive, ArchiveRestore, ArrowLeft, Bell, BookOpen, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CornerUpLeft, Eye, Forward, KanbanSquare, MailMinus,
   Merge, MailOpen, MoreVertical, PanelLeftOpen, PanelRightClose, PanelRightOpen, RotateCcw, ShieldOff, StickyNote, Trash2, Wand2, X, Zap,
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
@@ -234,6 +234,9 @@ export function TicketPage() {
     onSuccess: (tid) => { setEdits(null); refresh(); const next = nextAfter(tid); if (next) go(next); else nav(back) },
   })
   const restore = useMutation({ mutationFn: () => post('/api/tickets/restore', { ids: [id] }), onSuccess: refresh })
+  // Archiving stays on the ticket (the banner offers Unarchive).
+  const archive = useMutation({ mutationFn: () => post('/api/tickets/archive', { ids: [id] }), onSuccess: () => { setEdits(null); refresh() } })
+  const unarchive = useMutation({ mutationFn: () => post('/api/tickets/unarchive', { ids: [id] }), onSuccess: refresh })
   const purge = useMutation({
     mutationFn: () => post('/api/tickets/purge', { ids: [id] }),
     onSuccess: () => { ['tickets', 'tickets-fresh', 'ticket-counts', 'project-counts'].forEach((k) => qc.invalidateQueries({ queryKey: [k] })); qc.removeQueries({ queryKey: ['ticket', id] }); nav(back) },
@@ -341,7 +344,9 @@ export function TicketPage() {
   const mergedInto = t.merged_into_id
   // In Trash: read it, restore it, or (admins) delete it for good.
   const trashed = t.deleted_at != null
-  const frozen = mergedInto != null || trashed
+  // In the Archive: read it, or unarchive it to work on it again.
+  const archived = t.archived_at != null && !trashed
+  const frozen = mergedInto != null || trashed || archived
   const projectGroups = (groups.data?.items ?? []).filter((g) => g.project_id === eff.project_id)
   const group = (groups.data?.items ?? []).find((g) => g.id === eff.group_id)
   const allTags = tags.data?.items ?? []
@@ -681,8 +686,11 @@ export function TicketPage() {
                   {!readOnly && !frozen && t.status !== 'spam' && (
                     <MenuItem icon={<Merge size={14} />} onClick={() => { close(); leave(() => nav(`/tickets/merge?ids=${t.id}`, { state: { back: `/tickets/${t.id}` } })) }}>Merge with other tickets…</MenuItem>
                   )}
+                  {!readOnly && !frozen && (t.status === 'resolved' || t.status === 'closed') && (
+                    <MenuItem icon={<Archive size={14} />} onClick={() => { close(); archive.mutate() }}>Archive</MenuItem>
+                  )}
                   {!readOnly && !trashed && <MenuConfirm icon={<Trash2 size={14} />} danger confirm="Click again: move to Trash and open the next ticket" onConfirm={() => { close(); trash.mutate(id) }}>Delete</MenuConfirm>}
-                  {!trashed && <>
+                  {!trashed && !archived && <>
                   <p className="mt-1 border-t border-zinc-100 px-2 pb-1 pt-2 text-[11px] font-medium uppercase tracking-wide text-zinc-400">Create board task in</p>
                   {boards.data?.items.filter((p) => !p.archived).map((p) => (
                     <MenuItem key={p.id} icon={<KanbanSquare size={14} />} disabled={toIssue.isPending} onClick={() => { close(); leave(() => toIssue.mutate(p.id)) }}>
@@ -754,6 +762,15 @@ export function TicketPage() {
             )}
           </div>
         )}
+        {archived && (
+          <div className="flex flex-wrap items-center gap-2 border-b border-zinc-200 bg-zinc-50 px-4 py-2.5 text-sm text-zinc-800 md:px-6" role="status" data-testid="archived-banner">
+            <span className="flex min-w-0 basis-full items-start gap-2 sm:basis-0 sm:flex-1">
+              <Archive size={15} className="mt-0.5 shrink-0 text-zinc-500" />
+              <span className="min-w-0">Archived {t.archived_by ? <>by {t.archived_by} </> : 'automatically '}<span title={fullTime(t.archived_at!)}>{ago(t.archived_at!)}</span>. Read only until unarchived; a new email from the customer brings it back on its own.</span>
+            </span>
+            {!readOnly && <button className="btn-primary ml-6 py-1 text-xs sm:ml-0" onClick={() => unarchive.mutate()} disabled={unarchive.isPending}><ArchiveRestore size={13} />{unarchive.isPending ? 'Unarchiving…' : 'Unarchive'}</button>}
+          </div>
+        )}
         {notice?.id === id && (
           <div className="flex items-center gap-2 border-b border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-900 md:px-6" role="status">
             <Check size={14} /><span className="flex-1">{notice.text}</span>
@@ -767,8 +784,8 @@ export function TicketPage() {
             <button className="p-1" onClick={() => setRan(null)} aria-label="Dismiss"><X size={14} /></button>
           </div>
         )}
-        {(update.error || closeOut.error || unsubscribe.error || markUnread.error || toIssue.error || toArticle.error || runScenario.error || trash.error || restore.error || purge.error) && (
-          <div className="border-b border-red-200 px-4 py-2 md:px-6"><FormError error={update.error || closeOut.error || unsubscribe.error || markUnread.error || toIssue.error || toArticle.error || runScenario.error || trash.error || restore.error || purge.error} /></div>
+        {(update.error || closeOut.error || unsubscribe.error || markUnread.error || toIssue.error || toArticle.error || runScenario.error || trash.error || restore.error || purge.error || archive.error || unarchive.error) && (
+          <div className="border-b border-red-200 px-4 py-2 md:px-6"><FormError error={update.error || closeOut.error || unsubscribe.error || markUnread.error || toIssue.error || toArticle.error || runScenario.error || trash.error || restore.error || purge.error || archive.error || unarchive.error} /></div>
         )}
 
         <div ref={row} className="flex min-h-0 flex-1" onClickCapture={onTaskLink}>
@@ -800,6 +817,8 @@ export function TicketPage() {
                 <div className="sm:pl-11">
                 {trashed
                   ? <p className="rounded-xl border border-dashed border-zinc-300 px-4 py-3 text-sm text-zinc-500">Restore this ticket to reply or add notes.</p>
+                  : archived
+                  ? <p className="rounded-xl border border-dashed border-zinc-300 px-4 py-3 text-sm text-zinc-500">Unarchive this ticket to reply or add notes.</p>
                   : mergedInto != null
                   ? <p className="rounded-xl border border-dashed border-zinc-300 px-4 py-3 text-sm text-zinc-500">Replies and notes go on <Link to={`/tickets/${mergedInto}`} className="font-medium text-brand-600 hover:underline">#{mergedInto}</Link>.</p>
                   : composeMode
@@ -935,6 +954,8 @@ function describeEvent(ev: ActivityEvent): string | null {
     case 'tag_removed': return `Tag “${String(d.tag ?? '')}” removed`
     case 'unsubscribed': return d.method === 'link' ? 'Opened the sender’s unsubscribe page' : d.method === 'email' ? 'Unsubscribe email sent' : 'Unsubscribed from this sender'
     case 'trashed': return 'Moved to Trash'
+    case 'archived': return d.auto ? `Archived automatically (closed for ${String(d.days)} days)` : 'Archived'
+    case 'unarchived': return d.by_mail ? 'Unarchived: a new email arrived' : 'Unarchived'
     case 'ticket_linked': return `Linked to #${String(d.ticket ?? '')}${d.subject ? ` ${String(d.subject)}` : ''}`
     case 'ticket_unlinked': return `Unlinked from #${String(d.ticket ?? '')}`
     case 'restored_from_trash': return 'Restored from Trash'

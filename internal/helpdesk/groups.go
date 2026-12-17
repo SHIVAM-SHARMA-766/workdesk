@@ -260,6 +260,9 @@ func (s *Service) bulk(ctx context.Context, in BulkInput, res *BulkResult) (int,
 			if errors.Is(err, ErrTrashed) {
 				continue // in Trash: restore it first
 			}
+			if errors.Is(err, ErrArchived) {
+				continue // archived: unarchive it first
+			}
 			return n, fmt.Errorf("ticket %d: %w", id, err)
 		}
 		if in.AddTag > 0 {

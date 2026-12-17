@@ -44,6 +44,21 @@ type Settings struct {
 	SystemFromName string `json:"system_from_name"`
 	// Logo is the file (sha256) of the company logo; set through /api/settings/logo.
 	Logo string `json:"logo"`
+	// ArchiveAfterDays archives resolved and closed tickets that many days
+	// after they were closed; 0 never does (one of ArchiveChoices).
+	ArchiveAfterDays int `json:"archive_after_days"`
+}
+
+// ArchiveChoices are the auto-archive delays offered, in days (0 = off).
+var ArchiveChoices = map[int]bool{0: true, 30: true, 60: true, 90: true, 180: true, 365: true}
+
+// ArchiveAfter is the auto-archive delay in days, 0 when off.
+func (s *Store) ArchiveAfter(ctx context.Context) int {
+	st, err := s.Get(ctx)
+	if err != nil || !ArchiveChoices[st.ArchiveAfterDays] {
+		return 0
+	}
+	return st.ArchiveAfterDays
 }
 
 // Location is the workspace's time zone (UTC when unset or unknown).
@@ -151,7 +166,7 @@ func (s *Store) handlePatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	known := map[string]bool{"load_remote_images": true, "org_name": true, "system_mailbox_id": true, "journal_enabled": true, "canvas_enabled": true, "clipper_enabled": true, "locale": true,
-		"timezone": true, "system_from_name": true}
+		"timezone": true, "system_from_name": true, "archive_after_days": true}
 	for k, v := range in {
 		if !known[k] {
 			httpx.Fail(w, r, httpx.NewError(http.StatusBadRequest, "unknown_setting", "Unknown setting "+k+"."))
@@ -176,6 +191,10 @@ func (s *Store) handlePatch(w http.ResponseWriter, r *http.Request) {
 				httpx.Fail(w, r, httpx.NewError(http.StatusBadRequest, "invalid_setting", "Pick a time zone from the list."))
 				return
 			}
+		}
+		if k == "archive_after_days" && !ArchiveChoices[probe.ArchiveAfterDays] {
+			httpx.Fail(w, r, httpx.NewError(http.StatusBadRequest, "invalid_setting", "Pick how long from the list."))
+			return
 		}
 		if k == "locale" && !Locales[probe.Locale] {
 			httpx.Fail(w, r, httpx.NewError(http.StatusBadRequest, "invalid_setting", "Pick a date format from the list."))

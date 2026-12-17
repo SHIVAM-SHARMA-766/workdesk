@@ -12,6 +12,7 @@ import { AuditLog } from './AuditLog'
 import { DataExport } from './DataExport'
 import { StatusesList } from './statuses/StatusesList'
 import { ClipperSection } from './ClipperSection'
+import { ArchiveSection } from './ArchiveSection'
 import { MailboxesSection } from './MailboxesSection'
 import { ClientsList } from './clients/ClientsList'
 import { RulesList } from './rules/RulesList'
@@ -98,6 +99,13 @@ export const GROUPS: SettingGroup[] = [
         about: 'Fields agents fill in on a ticket: the built-in Type and your own (dropdowns, text, dates, checkboxes…). You can filter tickets and write rules by them.',
         help: { title: 'Good fields', points: [<>Prefer dropdowns: they filter and report cleanly; free text does not.</>, <>Mark a field <b>Required when resolving</b> when a ticket is not done without it.</>, <>Limit a field to some clients when only one needs it.</>, <>Renaming a choice keeps it on tickets; removing one clears it.</>, <>Archive a field you no longer use: its values stay and it can come back.</>] },
         element: () => <FieldsList />,
+      },
+      {
+        key: 'archive', title: 'Archive', icon: Archive, keywords: 'archive old closed resolved tickets auto archive clean up declutter retention unarchive',
+        desc: 'Put old resolved and closed tickets away on their own',
+        about: 'Archived tickets leave the ticket lists and counts but stay in reports, search and contact history. They are read only until someone unarchives them, and a new email from the customer brings one back.',
+        help: { title: 'Choosing a delay', points: [<>Pick a delay longer than customers usually take to come back about the same problem.</>, <>Agents can archive a ticket by hand from its menu, or several from the list.</>] },
+        element: () => <ArchiveSection />,
       },
       {
         key: 'rules', help: { title: 'Writing good rules', points: [<>Put specific rules above broad ones.</>, <>Tick “Stop” on routing rules so a later, broader rule cannot override them.</>, <>Use “contains any of” with commas: github.com, gitlab.com.</>, <>Click Preview before saving to see which tickets match.</>, <>Scheduled rules act once per ticket, and again only after the ticket stopped matching.</>, <>Check the preview of a scheduled rule that emails customers: it acts on every match within 5 minutes.</>] }, title: 'Automation rules', icon: Workflow, keywords: 'automation filter triage priority status tag condition action trigger update scheduled time reminder escalate chase close',

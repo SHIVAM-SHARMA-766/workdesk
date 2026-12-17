@@ -4,11 +4,11 @@ Updated 2026-12-17. **Done** = shipped and tested. **Partial** = works but short
 
 ## Summary
 
-**336 items: 213 done (63%), 24 partial, 0 next, 99 later.**
+**336 items: 214 done (64%), 23 partial, 0 next, 99 later.**
 
 | Area | Items | Done | Partial | Next | Later |
 |---|---|---|---|---|---|
-| 1. Ticket management | 26 | 22 | 1 | 0 | 3 |
+| 1. Ticket management | 26 | 23 | 0 | 0 | 3 |
 | 2. Conversation and communication | 18 | 17 | 1 | 0 | 0 |
 | 3. Email integration | 18 | 15 | 2 | 0 | 1 |
 | 4. Assignment and agents | 16 | 10 | 0 | 0 | 6 |
@@ -27,7 +27,7 @@ Updated 2026-12-17. **Done** = shipped and tested. **Partial** = works but short
 | 17. AI | 15 | 0 | 0 | 0 | 15 |
 | 18. Security and compliance | 20 | 12 | 4 | 0 | 4 |
 | 19. Advanced / ITSM | 15 | 0 | 0 | 0 | 15 |
-| **Total** | **336** | **213** | **24** | **0** | **99** |
+| **Total** | **336** | **214** | **23** | **0** | **99** |
 
 ## Suggested order for “Next”
 
@@ -73,7 +73,7 @@ Agreed with the owner on 2026-12-09: these stay out until the core is complete.
 | TM-16 | Split | Later |  |
 | TM-17 | Clone | Later |  |
 | TM-18 | Delete | Done | Delete (ticket menu or bulk, with Undo) moves to Trash: out of every view, count, report, search and job, read only; admins delete for good (one, several, Empty trash), and Trash empties itself after 30 days. Deleting for good removes the conversation, attachments no one else uses, tags, time, links, history and notifications, keeps one audit line, and a mailbox resync does not bring the mail back |
-| TM-19 | Archive | Partial | Resolved/Closed act as the archive |
+| TM-19 | Archive | Done | Archive resolved/closed tickets from the ticket menu or in bulk (others left out, with Undo); Settings → Archive puts them away on their own 30 days to a year after closing, with a preview of how many go. Archived tickets leave lists, counts and views but Archive, stay in reports, search and contact history, are read only until unarchived (banner, bulk), and a new email brings one back |
 | TM-20 | Restore | Done | Restore from Trash (banner, bulk, or Undo) brings the ticket back as it was; reopen from Resolved/Spam |
 | TM-21 | Watchers | Done | Watch button (w) or add teammates (viewers too) in properties; told of replies, notes, status and owner changes; Watching view; own notification setting |
 | TM-22 | History | Done | Activity lines between messages |

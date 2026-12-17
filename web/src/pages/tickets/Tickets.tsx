@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  AlertCircle, Bookmark, Rows2, Rows4, Building2, BookmarkPlus, Check, CheckCircle2, ChevronDown, Download, Filter, Mail, MailOpen, Merge, PanelLeftOpen, Users, RefreshCw, RotateCcw, ShieldOff, Trash2, X, Wand2,
+  AlertCircle, Archive, ArchiveRestore, Bookmark, Rows2, Rows4, Building2, BookmarkPlus, Check, CheckCircle2, ChevronDown, Download, Filter, Mail, MailOpen, Merge, PanelLeftOpen, Users, RefreshCw, RotateCcw, ShieldOff, Trash2, X, Wand2,
   Inbox, Search,
 } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
@@ -131,15 +131,28 @@ export function Tickets() {
     },
   })
   // Trash: deleting is undoable from the note it leaves; deleting for good is admin work.
-  const [undo, setUndo] = useState<number[] | null>(null)
+  const [undo, setUndo] = useState<{ act: 'restore' | 'unarchive'; ids: number[] } | null>(null)
   const plural = (n: number) => `${n} ticket${n === 1 ? '' : 's'}`
   const trashAct = useMutation({
     mutationFn: ({ act, ids }: { act: 'trash' | 'restore' | 'purge' | 'empty-trash'; ids: number[] }) =>
       post<{ changed: number }>(`/api/tickets/${act}`, act === 'empty-trash' ? undefined : { ids }).then((r) => ({ act, ids, n: r.changed })),
     onSuccess: ({ act, ids, n }) => {
       setSelected(new Set())
-      setUndo(act === 'trash' && n > 0 ? ids : null)
+      setUndo(act === 'trash' && n > 0 ? { act: 'restore', ids } : null)
       setBulkNote(act === 'trash' ? `Moved ${plural(n)} to Trash.` : act === 'restore' ? `Restored ${plural(n)}.` : `Deleted ${plural(n)} for good.`)
+      refreshAll()
+    },
+  })
+  // Archive: only resolved and closed tickets go; the note says how many
+  // were left out and offers Undo.
+  const archAct = useMutation({
+    mutationFn: ({ act, ids }: { act: 'archive' | 'unarchive'; ids: number[] }) =>
+      post<{ changed: number; skipped: number }>(`/api/tickets/${act}`, { ids }).then((r) => ({ act, ids, ...r })),
+    onSuccess: ({ act, ids, changed, skipped }) => {
+      setSelected(new Set())
+      setUndo(act === 'archive' && changed > 0 ? { act: 'unarchive', ids } : null)
+      setBulkNote((act === 'archive' ? `Archived ${plural(changed)}.` : `Unarchived ${plural(changed)}.`) +
+        (act === 'archive' && skipped > 0 ? ` ${plural(skipped)} not resolved or closed ${skipped === 1 ? 'was' : 'were'} left as ${skipped === 1 ? 'it was' : 'they were'}.` : ''))
       refreshAll()
     },
   })
@@ -329,15 +342,32 @@ export function Tickets() {
             )}
           </div>
         )}
+        {view === 'archive' && (
+          <div className="flex flex-wrap items-center gap-2 border-b border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-600 md:px-5">
+            <Archive size={14} className="shrink-0 text-zinc-400" />
+            <span className="flex-1">Resolved and closed tickets put away. They stay in reports, search and contact history; a new email from the customer brings one back.</span>
+            {isAdmin && <Link to="/settings/archive" className="text-xs font-medium text-brand-600 hover:underline">Archive settings</Link>}
+          </div>
+        )}
         {/* Result of the last bulk action, once nothing is selected any more */}
         {selected.size === 0 && bulkNote && (
           <div className="flex items-center gap-2 border-b border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900 md:px-5" role="status">
             <Check size={14} /><span className="flex-1">{bulkNote}</span>
-            {undo && <button className="text-xs font-medium underline" disabled={trashAct.isPending} onClick={() => trashAct.mutate({ act: 'restore', ids: undo })}>Undo</button>}
+            {undo && <button className="text-xs font-medium underline" disabled={trashAct.isPending || archAct.isPending}
+              onClick={() => undo.act === 'restore' ? trashAct.mutate({ act: 'restore', ids: undo.ids }) : archAct.mutate({ act: 'unarchive', ids: undo.ids })}>Undo</button>}
             <button className="p-1" onClick={() => { setBulkNote(null); setUndo(null) }} aria-label="Dismiss"><X size={14} /></button>
           </div>
         )}
         {/* Bulk bar */}
+        {selected.size > 0 && view === 'archive' && (
+          <div className="flex flex-wrap items-center gap-1.5 border-b border-brand-200 bg-brand-50 px-3 py-2 text-sm md:px-5" role="toolbar" aria-label="Bulk actions">
+            <span className="mr-2 font-medium">{selected.size} selected</span>
+            {!readOnly && <button className="btn-ghost py-1" disabled={archAct.isPending} onClick={() => archAct.mutate({ act: 'unarchive', ids: [...selected] })}><ArchiveRestore size={14} />Unarchive</button>}
+            {!readOnly && <button className="btn-ghost py-1 text-red-600" disabled={trashAct.isPending} onClick={() => trashAct.mutate({ act: 'trash', ids: [...selected] })} title="Move to Trash (restore within 30 days)"><Trash2 size={14} />Delete</button>}
+            <button className="btn-ghost ml-auto py-1" onClick={() => setSelected(new Set())}><X size={14} />Clear</button>
+            <FormError error={archAct.error || trashAct.error} />
+          </div>
+        )}
         {selected.size > 0 && view === 'trash' && (
           <div className="flex flex-wrap items-center gap-1.5 border-b border-brand-200 bg-brand-50 px-3 py-2 text-sm md:px-5" role="toolbar" aria-label="Bulk actions">
             <span className="mr-2 font-medium">{selected.size} selected</span>
@@ -350,7 +380,7 @@ export function Tickets() {
             <FormError error={trashAct.error} />
           </div>
         )}
-        {selected.size > 0 && view !== 'trash' && (
+        {selected.size > 0 && view !== 'trash' && view !== 'archive' && (
           <div className="flex flex-wrap items-center gap-1.5 border-b border-brand-200 bg-brand-50 px-3 py-2 text-sm md:px-5" role="toolbar" aria-label="Bulk actions">
             <span className="mr-2 font-medium">{selected.size} selected</span>
             <select className="input w-auto py-1 text-sm" value="" onChange={(e) => e.target.value && bulk.mutate({ patch: { status: e.target.value } })} aria-label="Set status">
@@ -383,6 +413,7 @@ export function Tickets() {
               <button className="btn-ghost py-1" title="Merge the selected tickets into one"
                 onClick={() => nav(`/tickets/merge?ids=${[...selected].join(',')}`, { state: { back: `/tickets${location.search}` } })}><Merge size={14} />Merge</button>
             )}
+            {!readOnly && <button className="btn-ghost py-1" disabled={archAct.isPending} onClick={() => archAct.mutate({ act: 'archive', ids: [...selected] })} title="Archive the resolved and closed ones"><Archive size={14} />Archive</button>}
             <button className="btn-ghost py-1 text-red-600" onClick={() => bulk.mutate({ patch: { status: 'spam' } })}><ShieldOff size={14} />Spam</button>
             {!readOnly && <button className="btn-ghost py-1 text-red-600" disabled={trashAct.isPending} onClick={() => trashAct.mutate({ act: 'trash', ids: [...selected] })} title="Move to Trash (restore within 30 days)"><Trash2 size={14} />Delete</button>}
             {(scenarios.data?.length ?? 0) > 0 && (armedScenario ? (
@@ -398,7 +429,7 @@ export function Tickets() {
               </select>
             ))}
             <button className="btn-ghost ml-auto py-1" onClick={() => { setSelected(new Set()); setArmedScenario(null) }}><X size={14} />Clear</button>
-            <FormError error={bulk.error || bulkScenario.error || trashAct.error} />
+            <FormError error={bulk.error || bulkScenario.error || trashAct.error || archAct.error} />
             {bulkNote && <p className="w-full text-xs text-amber-800" role="status">{bulkNote}</p>}
           </div>
         )}
@@ -457,6 +488,7 @@ function TicketRow({ t, index, active, selected, compact, onToggle, onOpen, grou
   const typeText = typeField ? fieldText(typeField, t.fields?.[String(typeField.id)]) : ''
   // In Trash: nothing to edit in place; when it goes for good matters instead.
   const trashed = t.deleted_at != null
+  const locked = trashed || t.archived_at != null // read only in Trash and the Archive
   const left = t.purge_at ? Math.max(0, Math.ceil((new Date(t.purge_at).getTime() - now) / 86400000)) : 0
 
   const statusSel = (
@@ -527,7 +559,7 @@ function TicketRow({ t, index, active, selected, compact, onToggle, onOpen, grou
           <span className="shrink-0 font-mono text-[11px] text-zinc-400">#{t.id}</span>
           <PresenceDots others={t.present} />
         </span>
-        <fieldset disabled={trashed} className="grid w-60 shrink-0 grid-cols-2 gap-x-1 @5xl:w-[34rem] @5xl:grid-cols-[1fr_1fr_6rem_1.4fr]" onClick={stop}>
+        <fieldset disabled={locked} className="grid w-60 shrink-0 grid-cols-2 gap-x-1 @5xl:w-[34rem] @5xl:grid-cols-[1fr_1fr_6rem_1.4fr]" onClick={stop}>
           {statusSel}{agentSel}{prioritySel('hidden @5xl:flex')}{groupSel('hidden @5xl:flex')}
         </fieldset>
         {trashed && t.purge_at ? (
@@ -581,7 +613,7 @@ function TicketRow({ t, index, active, selected, compact, onToggle, onOpen, grou
         </Meta>
       </div>
       {/* Properties, editable in place */}
-      <fieldset disabled={trashed} className="hidden w-40 shrink-0 grid-cols-1 gap-x-1 md:grid @xl:w-64 @xl:grid-cols-2 @4xl:w-80" onClick={stop}>
+      <fieldset disabled={locked} className="hidden w-40 shrink-0 grid-cols-1 gap-x-1 md:grid @xl:w-64 @xl:grid-cols-2 @4xl:w-80" onClick={stop}>
         {statusSel}{agentSel}{prioritySel()}{groupSel()}
       </fieldset>
     </li>
@@ -610,8 +642,9 @@ function RowSelect({ label, value, onChange, display, children, className = '', 
 // the view would hold.
 const HOLDS: Record<string, string> = {
   watching: 'Unresolved tickets you watch show here.', snoozed: 'Tickets you hide until a set time wait here.', updates: 'Newsletters and other automated mail land here.',
-  resolved: 'Resolved and closed tickets show here.', spam: 'Tickets marked as spam show here.', all: 'Every ticket except spam and Trash shows here.',
+  resolved: 'Resolved and closed tickets show here.', spam: 'Tickets marked as spam show here.', all: 'Every ticket except spam, the Archive and Trash shows here.',
   trash: 'Deleted tickets wait here for 30 days. Restore one to bring it back as it was.',
+  archive: 'Archived tickets wait here. A new email from the customer brings one back.',
   mine: 'New, open and waiting tickets you own show here.', unassigned: 'Tickets nobody owns yet show here.', overdue: 'Tickets past a response target or their due date show here.',
   pending: 'Tickets where you replied and wait for an answer show here.', active: 'New, open and waiting tickets show here.',
 }

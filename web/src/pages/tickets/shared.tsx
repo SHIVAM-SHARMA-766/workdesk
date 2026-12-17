@@ -21,7 +21,7 @@ export const STATUS_DOT: Record<TicketStatus, string> = {
 }
 export const VIEW_LABEL: Record<string, string> = {
   mine: 'Assigned to me', watching: 'Watching', unassigned: 'Unassigned', inbox: 'Inbox', overdue: 'Overdue', pending: 'Waiting on them', snoozed: 'Snoozed', updates: 'Updates',
-  active: 'All active', resolved: 'Resolved', all: 'All tickets', spam: 'Spam', trash: 'Trash',
+  active: 'All active', resolved: 'Resolved', archive: 'Archive', all: 'All tickets', spam: 'Spam', trash: 'Trash',
 }
 export const PRIORITY_LABEL: Record<Priority, string> = { low: 'Low', normal: 'Normal', high: 'High', urgent: 'Urgent' }
 export const PRIORITY_DOT: Record<Priority, string> = { low: 'bg-zinc-400', normal: 'bg-sky-500', high: 'bg-amber-500', urgent: 'bg-red-600' }

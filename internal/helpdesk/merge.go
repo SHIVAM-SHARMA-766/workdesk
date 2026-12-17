@@ -82,9 +82,9 @@ func (s *Service) Merge(ctx context.Context, primary int64, in MergeInput) (*Mer
 			project              *int64
 			merged               *int64
 			cc                   []string
-			trashed              bool
+			trashed, archived    bool
 		}
-		rows, err := tx.Query(ctx, `SELECT id, subject, lower(requester_email), status, project_id, merged_into_id, cc_emails, deleted_at IS NOT NULL
+		rows, err := tx.Query(ctx, `SELECT id, subject, lower(requester_email), status, project_id, merged_into_id, cc_emails, deleted_at IS NOT NULL, archived_at IS NOT NULL
 			FROM tickets WHERE id = ANY($1) ORDER BY id FOR UPDATE`, all)
 		if err != nil {
 			return err
@@ -92,7 +92,7 @@ func (s *Service) Merge(ctx context.Context, primary int64, in MergeInput) (*Mer
 		got := map[int64]row{}
 		for rows.Next() {
 			var r row
-			if err := rows.Scan(&r.id, &r.subject, &r.req, &r.status, &r.project, &r.merged, &r.cc, &r.trashed); err != nil {
+			if err := rows.Scan(&r.id, &r.subject, &r.req, &r.status, &r.project, &r.merged, &r.cc, &r.trashed, &r.archived); err != nil {
 				rows.Close()
 				return err
 			}
@@ -121,6 +121,9 @@ func (s *Service) Merge(ctx context.Context, primary int64, in MergeInput) (*Mer
 		if p.trashed {
 			return ErrTrashed
 		}
+		if p.archived {
+			return ErrArchived
+		}
 		for _, id := range ids {
 			r, ok := got[id]
 			if !ok {
@@ -131,6 +134,9 @@ func (s *Service) Merge(ctx context.Context, primary int64, in MergeInput) (*Mer
 			}
 			if r.trashed {
 				return badRequestf("Ticket #%d is in Trash. Restore it first.", id)
+			}
+			if r.archived {
+				return badRequestf("Ticket #%d is archived. Unarchive it first.", id)
 			}
 		}
 

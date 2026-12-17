@@ -220,12 +220,15 @@ func (s *Service) RunScenario(ctx context.Context, ticketID, scenarioID int64) (
 }
 
 func (s *Service) runScenarioTx(ctx context.Context, tx pgx.Tx, ticketID int64, sc Scenario) error {
-	var trashed bool
-	if err := tx.QueryRow(ctx, `SELECT deleted_at IS NOT NULL FROM tickets WHERE id=$1`, ticketID).Scan(&trashed); err != nil {
+	var trashed, archived bool
+	if err := tx.QueryRow(ctx, `SELECT deleted_at IS NOT NULL, archived_at IS NOT NULL FROM tickets WHERE id=$1`, ticketID).Scan(&trashed, &archived); err != nil {
 		return err
 	}
 	if trashed {
 		return ErrTrashed // notes and tags too, not only the patch
+	}
+	if archived {
+		return ErrArchived
 	}
 	var extra []Event
 	if slices.ContainsFunc(sc.Actions, func(a Action) bool { return a.Type == "add_note" }) {
@@ -322,7 +325,7 @@ func (s *Service) BulkScenario(ctx context.Context, ids []int64, scenarioID int6
 		}
 		err := pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error { return s.runScenarioTx(ctx, tx, id, sc) })
 		switch {
-		case errors.Is(err, pgx.ErrNoRows), errors.Is(err, ErrTrashed):
+		case errors.Is(err, pgx.ErrNoRows), errors.Is(err, ErrTrashed), errors.Is(err, ErrArchived):
 			continue
 		case errors.As(err, new(*ErrRequiredFields)):
 			res.NeedsFields = append(res.NeedsFields, id)

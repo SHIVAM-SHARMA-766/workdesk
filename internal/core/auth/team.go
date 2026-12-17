@@ -112,6 +112,7 @@ var adminPaths = regexp.MustCompile(`^/api/(projects|projects/\d+|projects/\d+/c
 var ticketWork = regexp.MustCompile(`^/api/tickets/(\d+)/([a-z-]+)`)
 
 var errTrashed = httpx.NewError(http.StatusConflict, "trashed", "This ticket is in Trash. Restore it to change it.")
+var errArchived = httpx.NewError(http.StatusConflict, "archived", "This ticket is archived. Unarchive it to change it.")
 
 // itemRoute finds the ticket project, board or space behind a by-id API path,
 // so out-of-scope items are refused in one place for every endpoint.
@@ -201,15 +202,19 @@ func (h *Handler) Gate(next http.Handler) http.Handler {
 			return
 		}
 		if m := ticketWork.FindStringSubmatch(r.URL.Path); write && m != nil && m[2] != "presence" {
-			var trashed bool
+			var trashed, archived bool
 			id, _ := strconv.ParseInt(m[1], 10, 64)
-			err := h.Svc.DB.QueryRow(r.Context(), `SELECT deleted_at IS NOT NULL FROM tickets WHERE id=$1`, id).Scan(&trashed)
+			err := h.Svc.DB.QueryRow(r.Context(), `SELECT deleted_at IS NOT NULL, archived_at IS NOT NULL FROM tickets WHERE id=$1`, id).Scan(&trashed, &archived)
 			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 				httpx.Fail(w, r, err)
 				return
 			}
 			if trashed {
 				httpx.Fail(w, r, errTrashed)
+				return
+			}
+			if archived {
+				httpx.Fail(w, r, errArchived)
 				return
 			}
 		}
