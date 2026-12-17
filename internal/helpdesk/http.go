@@ -306,11 +306,12 @@ func filterFromValues(q url.Values) ListFilter {
 		}
 		return out
 	}
-	// Dates are days in the browser's zone (?tz=), else the server's.
+	// Dates are days in the browser's zone (?tz=), else the server's: a
+	// date, or one relative to today (saved views keep rolling).
 	loc := locFrom(q)
 	day := func(k string, plus int) *time.Time {
-		t, err := time.ParseInLocation("2006-01-02", q.Get(k), loc)
-		if err != nil {
+		t, ok := parseDay(q.Get(k), loc, time.Now())
+		if !ok {
 			return nil
 		}
 		t = t.AddDate(0, 0, plus)
@@ -319,7 +320,9 @@ func filterFromValues(q url.Values) ListFilter {
 	return ListFilter{
 		View: q.Get("view"), MailboxIDs: ids(split("mailbox")), TagIDs: ids(split("tag")), Query: q.Get("q"), Cursor: q.Get("cursor"), Limit: limit,
 		ProjectID: project, GroupID: group, Statuses: split("status"), Priorities: split("priority"), Companies: ids(split("company")),
-		CreatedGTE: day("from", 0), CreatedLT: day("to", 1), Unread: q.Get("unread") == "1", Auto: q.Get("auto"), Sort: q.Get("sort"),
+		CreatedGTE: day("from", 0), CreatedLT: day("to", 1),
+		ActiveGTE: day("active_from", 0), ActiveLT: day("active_to", 1), ResolvedGTE: day("resolved_from", 0), ResolvedLT: day("resolved_to", 1),
+		DueGTE: day("due_from", 0), DueLT: day("due_to", 1), Unread: q.Get("unread") == "1", Auto: q.Get("auto"), Sort: q.Get("sort"),
 		ProjectIDs: ids(split("projects")), GroupIDs: ids(split("groups")), Categories: split("category"), Due: q.Get("due"),
 		Assignees: assignees(split("assignee")), Fields: fieldFilters(q), Teams: teamFilter(split("team")),
 	}
@@ -574,4 +577,33 @@ func teamFilter(vs []string) []int64 {
 		}
 	}
 	return out
+}
+
+// parseDay reads a filter day: "2026-12-17", "today", or days from today
+// such as "-6d" and "+1d" (at most ten years either way). It returns the
+// start of that day in loc.
+func parseDay(v string, loc *time.Location, now time.Time) (time.Time, bool) {
+	if t, err := time.ParseInLocation("2006-01-02", v, loc); err == nil {
+		return t, true
+	}
+	if strings.HasPrefix(v, " ") { // a "+" in a hand-typed URL arrives as a space
+		v = "+" + v[1:]
+	}
+	n := 0
+	switch {
+	case v == "today":
+	case len(v) >= 3 && (v[0] == '-' || v[0] == '+') && v[len(v)-1] == 'd':
+		k, err := strconv.Atoi(v[1 : len(v)-1])
+		if err != nil || k < 0 || k > 3660 {
+			return time.Time{}, false
+		}
+		n = k
+		if v[0] == '-' {
+			n = -k
+		}
+	default:
+		return time.Time{}, false
+	}
+	d := now.In(loc)
+	return time.Date(d.Year(), d.Month(), d.Day()+n, 0, 0, 0, 0, loc), true
 }

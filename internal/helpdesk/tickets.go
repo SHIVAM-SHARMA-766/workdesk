@@ -155,6 +155,11 @@ var views = map[string]string{
 // (waiting on the customer included: the date is a promise, not an SLA).
 const dueLateSQL = `(t.due_at < now() AND t.status IN ('new','open','pending'))`
 
+// resolvedAtSQL: when the ticket last moved into resolved/closed (as in
+// Reports), falling back to its last status change.
+const resolvedAtSQL = `coalesce((SELECT max(l.at) FROM ticket_status_log l WHERE l.ticket_id = t.id AND l.to_status IN ('resolved','closed')
+		AND (l.from_status IS NULL OR l.from_status NOT IN ('resolved','closed'))), t.status_changed_at)`
+
 // liveSQL is the condition every view but Trash adds: deleted tickets are
 // out of lists, counts and searches until restored.
 const liveSQL = `t.deleted_at IS NULL`
@@ -181,12 +186,18 @@ type ListFilter struct {
 	Companies  []int64 // the requester's company is one of these
 	CreatedGTE *time.Time
 	CreatedLT  *time.Time
-	Unread     bool
-	Auto       string // hide | only: automated mail (newsletters, alerts)
-	Sort       string // activity (default) | created | due | priority
-	Query      string
-	TagID      int64
-	MailboxIDs []int64 // any of these mailboxes
+	// Other date ranges, each [GTE, LT): last activity (last message),
+	// resolution (last move into resolved/closed, still there) and the
+	// manual due date.
+	ActiveGTE, ActiveLT     *time.Time
+	ResolvedGTE, ResolvedLT *time.Time
+	DueGTE, DueLT           *time.Time
+	Unread                  bool
+	Auto                    string // hide | only: automated mail (newsletters, alerts)
+	Sort                    string // activity (default) | created | due | priority
+	Query                   string
+	TagID                   int64
+	MailboxIDs              []int64 // any of these mailboxes
 	// Assignees: any of these people; 0 = unassigned, -1 = the caller ("me").
 	Assignees []int64
 	// Me is the caller (set from the request context by ListTickets and
@@ -415,6 +426,20 @@ func filterSQL(f ListFilter, arg func(any) string) []string {
 	}
 	if f.CreatedLT != nil {
 		conds = append(conds, "t.created_at < "+arg(*f.CreatedLT))
+	}
+	between := func(col string, gte, lt *time.Time) {
+		if gte != nil {
+			conds = append(conds, col+" >= "+arg(*gte))
+		}
+		if lt != nil {
+			conds = append(conds, col+" < "+arg(*lt))
+		}
+	}
+	between("t.last_message_at", f.ActiveGTE, f.ActiveLT)
+	between("t.due_at", f.DueGTE, f.DueLT)
+	if f.ResolvedGTE != nil || f.ResolvedLT != nil {
+		conds = append(conds, "t.status IN ('resolved','closed')")
+		between(resolvedAtSQL, f.ResolvedGTE, f.ResolvedLT)
 	}
 	if f.Unread {
 		conds = append(conds, "t.unread")

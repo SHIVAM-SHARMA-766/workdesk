@@ -4,7 +4,7 @@ Updated 2026-12-17. **Done** = shipped and tested. **Partial** = works but short
 
 ## Summary
 
-**334 items: 200 done (60%), 34 partial, 0 next, 100 later.**
+**334 items: 201 done (60%), 33 partial, 0 next, 100 later.**
 
 | Area | Items | Done | Partial | Next | Later |
 |---|---|---|---|---|---|
@@ -14,7 +14,7 @@ Updated 2026-12-17. **Done** = shipped and tested. **Partial** = works but short
 | 4. Assignment and agents | 16 | 10 | 0 | 0 | 6 |
 | 5. SLA | 15 | 15 | 0 | 0 | 0 |
 | 6. Automation | 20 | 18 | 1 | 0 | 1 |
-| 7. Views, search, filtering | 22 | 20 | 2 | 0 | 0 |
+| 7. Views, search, filtering | 22 | 21 | 1 | 0 | 0 |
 | 8. Customers and contacts | 15 | 4 | 6 | 0 | 5 |
 | 9. Knowledge base and portal | 20 | 8 | 2 | 0 | 10 |
 | 10. Notifications | 17 | 15 | 0 | 0 | 2 |
@@ -27,7 +27,7 @@ Updated 2026-12-17. **Done** = shipped and tested. **Partial** = works but short
 | 17. AI | 15 | 0 | 0 | 0 | 15 |
 | 18. Security and compliance | 20 | 12 | 4 | 0 | 4 |
 | 19. Advanced / ITSM | 15 | 0 | 0 | 0 | 15 |
-| **Total** | **334** | **200** | **34** | **0** | **100** |
+| **Total** | **334** | **201** | **33** | **0** | **100** |
 
 ## Suggested order for “Next”
 
@@ -213,7 +213,7 @@ Agreed with the owner on 2026-12-09: these stay out until the core is complete.
 | VW-13 | By email | Done |  |
 | VW-14 | By subject | Done |  |
 | VW-15 | By tags | Done |  |
-| VW-16 | Date filters | Partial | Created only |
+| VW-16 | Date filters | Done | Created, last activity, resolved and due date; presets (rolling in saved views) or a custom range |
 | VW-17 | AND/OR conditions | Partial | AND across fields, OR within a field |
 | VW-18 | Sorting | Done |  |
 | VW-19 | Bulk select | Done |  |

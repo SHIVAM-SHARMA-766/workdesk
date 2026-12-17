@@ -11,13 +11,15 @@ import { Popover, PRIORITIES, PRIORITY_DOT, PRIORITY_LABEL, STATUS_LABEL, STATUS
 import { DateInput } from '../../components/DateInput'
 
 // URL params that make up a filter (and a saved view).
-export const FILTER_KEYS = ['view', 'projects', 'groups', 'status', 'priority', 'category', 'mailbox', 'tag', 'q', 'from', 'to', 'due', 'unread', 'auto', 'sort', 'assignee', 'team', 'company'] as const
+export const FILTER_KEYS = ['view', 'projects', 'groups', 'status', 'priority', 'category', 'mailbox', 'tag', 'q', 'from', 'to', 'due', 'unread', 'auto', 'sort', 'assignee', 'team', 'company',
+  'active_from', 'active_to', 'resolved_from', 'resolved_to', 'due_from', 'due_to'] as const
 // Filter values by URL key; ticket-field filters use keys like "f12".
 export type Filters = Partial<Record<string, string>>
 export const isFieldKey = (k: string) => /^f\d+$/.test(k)
 // Ticket fields that can be filtered on (dropdowns, multi-selects, checkboxes).
 export const filterable = (fs: TicketField[]) => fs.filter((f) => f.in_filters && (f.kind === 'dropdown' || f.kind === 'multi' || f.kind === 'checkbox'))
-export const BASE_PANEL_KEYS = ['q', 'assignee', 'team', 'company', 'projects', 'groups', 'status', 'priority', 'category', 'mailbox', 'tag', 'from', 'to', 'due', 'unread', 'auto'] as const
+export const BASE_PANEL_KEYS = ['q', 'assignee', 'team', 'company', 'projects', 'groups', 'status', 'priority', 'category', 'mailbox', 'tag', 'from', 'to', 'due', 'unread', 'auto',
+  'active_from', 'active_to', 'resolved_from', 'resolved_to', 'due_from', 'due_to'] as const
 
 export const CATEGORIES = [['primary', 'Primary'], ['updates', 'Updates'], ['promotions', 'Promotions'], ['social', 'Social'], ['forums', 'Forums']] as const
 export const AUTO_OPTS: Option[] = [{ value: '', label: 'Show' }, { value: 'hide', label: 'Hide' }, { value: 'only', label: 'Only automated' }]
@@ -26,13 +28,42 @@ export const DUE_LABEL: Record<string, string> = {
   today: 'Due today', breached: 'Missed a target', none: 'No target or due date',
 }
 
-const CREATED_PRESETS: { key: string; label: string; days?: number }[] = [
-  { key: '', label: 'Any time' }, { key: 'today', label: 'Today', days: 0 }, { key: '7', label: 'Last 7 days', days: 7 },
-  { key: '30', label: 'Last 30 days', days: 30 }, { key: '90', label: 'Last 90 days', days: 90 }, { key: 'custom', label: 'Custom range' },
+// Date filters. A day is "2026-12-17" or relative to today ("today",
+// "-6d", "+1d"), so a saved "Last 7 days" view keeps rolling.
+type DatePreset = { key: string; label: string; from: string; to: string }
+const PAST: DatePreset[] = [
+  { key: 'today', label: 'Today', from: 'today', to: '' }, { key: 'yesterday', label: 'Yesterday', from: '-1d', to: '-1d' },
+  { key: '7', label: 'Last 7 days', from: '-6d', to: '' }, { key: '30', label: 'Last 30 days', from: '-29d', to: '' }, { key: '90', label: 'Last 90 days', from: '-89d', to: '' },
+]
+const NEXT: DatePreset[] = [
+  { key: 'today', label: 'Today', from: 'today', to: 'today' }, { key: 'tomorrow', label: 'Tomorrow', from: '+1d', to: '+1d' },
+  { key: '7', label: 'Next 7 days', from: 'today', to: '+6d' }, { key: '30', label: 'Next 30 days', from: 'today', to: '+29d' },
+  { key: 'later', label: 'More than 30 days away', from: '+30d', to: '' },
+]
+export type DateFilter = { id: string; label: string; from: string; to: string; presets: DatePreset[]; hint?: string }
+export const DATE_FILTERS: DateFilter[] = [
+  { id: 'created', label: 'Created', from: 'from', to: 'to', presets: PAST },
+  { id: 'active', label: 'Last activity', from: 'active_from', to: 'active_to', presets: PAST, hint: 'When the last email or note came in or went out' },
+  { id: 'resolved', label: 'Resolved', from: 'resolved_from', to: 'resolved_to', presets: PAST, hint: 'Resolved or closed tickets, by when they were resolved' },
+  { id: 'due', label: 'Due date', from: 'due_from', to: 'due_to', presets: NEXT, hint: 'The due date set on a ticket, not SLA targets' },
 ]
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-const presetOf = (from?: string, to?: string) =>
-  !from && !to ? '' : CREATED_PRESETS.find((p) => p.days !== undefined && from === ymd(new Date(Date.now() - p.days * 86400_000)) && !to)?.key ?? 'custom'
+// The calendar day a filter value stands for ('' stays '').
+export const dayOf = (v?: string) => {
+  const m = /^([+-])(\d+)d$/.exec(v ?? '')
+  if (v === 'today' || m) { const d = new Date(); d.setDate(d.getDate() + (m ? (m[1] === '-' ? -1 : 1) * Number(m[2]) : 0)); return ymd(d) }
+  return v ?? ''
+}
+export const presetOf = (df: DateFilter, from?: string, to?: string) =>
+  !from && !to ? '' : df.presets.find((p) => p.from === (from ?? '') && p.to === (to ?? ''))?.key ?? 'custom'
+const shortDay = (v: string) => new Date(dayOf(v) + 'T00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: dayOf(v).slice(0, 4) === String(new Date().getFullYear()) ? undefined : 'numeric' })
+// "Created: Last 7 days", "Due date: 3 Jan → 9 Jan".
+export const dateChip = (df: DateFilter, from?: string, to?: string) => {
+  const p = df.presets.find((x) => x.from === (from ?? '') && x.to === (to ?? ''))
+  if (p) return `${df.label}: ${p.label}`
+  if (from && to) return `${df.label}: ${from === to ? shortDay(from) : `${shortDay(from)} → ${shortDay(to)}`}`
+  return `${df.label}: ${from ? `from ${shortDay(from)}` : `until ${shortDay(to!)}`}`
+}
 
 export type Option = { value: string; label: string; color?: string; square?: boolean; dotClass?: string; count?: number; section?: string; italic?: boolean }
 
@@ -52,13 +83,15 @@ export function FilterPanel({ f, set, onClose, mailboxes, tags, fieldKeys = [] }
   const fromUrl = () => Object.fromEntries(PANEL_KEYS.map((k) => [k, f[k] ?? ''])) as Filters
   const [d, setD] = useState<Filters>(fromUrl)
   const urlKey = PANEL_KEYS.map((k) => f[k] ?? '').join('|')
-  useEffect(() => { setD(fromUrl()); setCustom(presetOf(f.from, f.to) === 'custom') }, [urlKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  const customOf = (x: Filters) => Object.fromEntries(DATE_FILTERS.map((df) => [df.id, presetOf(df, x[df.from], x[df.to]) === 'custom']))
+  useEffect(() => { setD(fromUrl()); setCustom(customOf(f)) }, [urlKey]) // eslint-disable-line react-hooks/exhaustive-deps
   const dirty = PANEL_KEYS.some((k) => (d[k] ?? '') !== (f[k] ?? ''))
-  const [custom, setCustom] = useState(presetOf(f.from, f.to) === 'custom')
+  const [custom, setCustom] = useState<Record<string, boolean>>(() => customOf(f))
   const put = (k: string) => (v: string) => setD((x) => ({ ...x, [k]: v }))
   const apply = () => { if (dirty) set(d) }
   const empty = Object.fromEntries(PANEL_KEYS.map((k) => [k, ''])) as Filters
-  const active = PANEL_KEYS.filter((k) => d[k] && !(k === 'to' && d.from)).length
+  // A date range counts once.
+  const active = PANEL_KEYS.filter((k) => d[k] && !DATE_FILTERS.some((df) => k === df.to && d[df.from])).length
 
   // How many tickets the staged filters match (debounced, only while editing).
   const previewQs = (() => {
@@ -103,7 +136,6 @@ export function FilterPanel({ f, set, onClose, mailboxes, tags, fieldKeys = [] }
   })
   const priorityOpts: Option[] = PRIORITIES.map((p) => ({ value: p, label: PRIORITY_LABEL[p], dotClass: PRIORITY_DOT[p] }))
   const dueOpts: Option[] = [{ value: '', label: 'Any' }, ...Object.entries(DUE_LABEL).map(([value, label]) => ({ value, label }))]
-  const createdOpts: Option[] = CREATED_PRESETS.map((p) => ({ value: p.key, label: p.label }))
   const tagOpts: Option[] = tags.map((t) => ({ value: String(t.id), label: t.name, color: t.color }))
   const mailboxOpts: Option[] = mailboxes.map((m) => ({ value: String(m.id), label: m.display_name || m.email, color: m.color }))
   const categoryOpts: Option[] = CATEGORIES.map(([value, label]) => ({ value, label }))
@@ -137,21 +169,27 @@ export function FilterPanel({ f, set, onClose, mailboxes, tags, fieldKeys = [] }
           hint={d.status ? 'Picked statuses replace the view’s own rule' : undefined} />
         <Field label="Priority" options={priorityOpts} value={d.priority ?? ''} onChange={put('priority')} placeholder="Any priority" />
         <Field label="SLA" options={dueOpts} value={d.due ?? ''} onChange={put('due')} single />
-        <div>
-          <Field label="Created" options={createdOpts} value={custom ? 'custom' : presetOf(d.from, d.to)} single
-            onChange={(v) => {
-              const p = CREATED_PRESETS.find((x) => x.key === v)!
-              if (p.key === 'custom') { setCustom(true); return }
-              setCustom(false)
-              setD((x) => ({ ...x, from: p.days === undefined ? '' : ymd(new Date(Date.now() - p.days * 86400_000)), to: '' }))
-            }} />
-          {custom && (
-            <div className="mt-2 grid grid-cols-2 gap-2">
-              <div className="text-[11px] text-zinc-500">From<DateInput className="mt-0.5 py-1 text-sm" ariaLabel="Created from" placeholder="Any" value={d.from ?? ''} max={d.to || undefined} onChange={(v) => put('from')(v)} /></div>
-              <div className="text-[11px] text-zinc-500">To<DateInput className="mt-0.5 py-1 text-sm" ariaLabel="Created to" placeholder="Any" value={d.to ?? ''} min={d.from || undefined} onChange={(v) => put('to')(v)} /></div>
+        {DATE_FILTERS.map((df) => {
+          const from = d[df.from] ?? '', to = d[df.to] ?? ''
+          const opts: Option[] = [{ value: '', label: 'Any time' }, ...df.presets.map((p) => ({ value: p.key, label: p.label })), { value: 'custom', label: 'Custom range' }]
+          return (
+            <div key={df.id} data-date-filter={df.id}>
+              <Field label={df.label} options={opts} value={custom[df.id] ? 'custom' : presetOf(df, from, to)} single hint={df.hint}
+                onChange={(v) => {
+                  if (v === 'custom') { setCustom((c) => ({ ...c, [df.id]: true })); setD((x) => ({ ...x, [df.from]: dayOf(x[df.from]), [df.to]: dayOf(x[df.to]) })); return }
+                  setCustom((c) => ({ ...c, [df.id]: false }))
+                  const p = df.presets.find((x) => x.key === v)
+                  setD((x) => ({ ...x, [df.from]: p?.from ?? '', [df.to]: p?.to ?? '' }))
+                }} />
+              {custom[df.id] && (
+                <div className="mt-2 grid grid-cols-[2.5rem_1fr] items-center gap-x-2 gap-y-1.5 text-[11px] text-zinc-500">
+                  <span>From</span><DateInput className="py-1 text-sm" ariaLabel={`${df.label} from`} placeholder="Any" value={dayOf(from)} max={dayOf(to) || undefined} onChange={(v) => put(df.from)(v)} />
+                  <span>To</span><DateInput className="py-1 text-sm" ariaLabel={`${df.label} to`} placeholder="Any" value={dayOf(to)} min={dayOf(from) || undefined} onChange={(v) => put(df.to)(v)} />
+                </div>
+              )}
             </div>
-          )}
-        </div>
+          )
+        })}
         {fieldDefs.map((fd) => fd.kind === 'checkbox'
           ? <Field key={fd.id} label={fd.label} options={[{ value: '', label: 'Any' }, { value: 'yes', label: 'Yes' }, { value: 'no', label: 'No' }]} value={d[`f${fd.id}`] ?? ''} onChange={put(`f${fd.id}`)} single />
           : <Field key={fd.id} label={fd.label} options={[...fd.choices.map((c) => ({ value: c.id, label: c.label })), { value: 'none', label: 'Not set', italic: true }]}
@@ -174,13 +212,13 @@ export function FilterPanel({ f, set, onClose, mailboxes, tags, fieldKeys = [] }
             <p className="h-4 text-xs text-zinc-500" aria-live="polite">{settled ? <>{preview.data!.total} ticket{preview.data!.total === 1 ? '' : 's'} match</> : 'Counting…'}</p>
             <div className="flex items-center gap-2">
               <button className="btn-primary flex-1" onClick={apply} title={shortcut('Ctrl+Enter')}><Check size={14} />Apply</button>
-              <button className="btn-ghost" onClick={() => { setD(fromUrl()); setCustom(presetOf(f.from, f.to) === 'custom') }} title="Undo changes not applied yet"><RotateCcw size={14} />Reset</button>
+              <button className="btn-ghost" onClick={() => { setD(fromUrl()); setCustom(customOf(f)) }} title="Undo changes not applied yet"><RotateCcw size={14} />Reset</button>
             </div>
           </div>
         ) : (
           <div className="flex h-9 items-center justify-between gap-2 text-xs text-zinc-500" aria-live="polite">
             <span>{active ? `${active} filter${active === 1 ? '' : 's'} on` : 'Pick filters, then apply'}</span>
-            {active > 0 && <button className="btn-ghost py-1 text-xs" onClick={() => { setD(empty); setCustom(false); set(empty) }}>Clear all</button>}
+            {active > 0 && <button className="btn-ghost py-1 text-xs" onClick={() => { setD(empty); setCustom({}); set(empty) }}>Clear all</button>}
           </div>
         )}
       </div>

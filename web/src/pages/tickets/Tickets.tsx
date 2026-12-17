@@ -16,7 +16,7 @@ import type { Mailbox, SavedView, Scenario, Tag, Teammate, Ticket, TicketField, 
 import { useScenarios } from '../settings/scenarios/ScenariosList'
 import { optionLabel, personName, useTeam, useTeams } from '../../lib/team'
 import { useAccess } from '../../lib/access'
-import { BASE_PANEL_KEYS, DUE_LABEL, FILTER_KEYS as BASE_FILTER_KEYS, FilterPanel, filterable, isFieldKey, type Filters } from './TicketFilters'
+import { BASE_PANEL_KEYS, DATE_FILTERS, dateChip, DUE_LABEL, FILTER_KEYS as BASE_FILTER_KEYS, FilterPanel, filterable, isFieldKey, type Filters } from './TicketFilters'
 import { fieldText, useFields } from '../../lib/fields'
 import { ViewsColumn, VIEWS } from './TicketViews'
 import {
@@ -206,7 +206,7 @@ export function Tickets() {
 
   const vdef = VIEWS.find((v) => v.key === view) ?? VIEWS[0]
   const total = list.data?.pages[0]?.total ?? 0
-  const activeFilters = PANEL_KEYS.filter((k) => f[k] && !(k === 'to' && f.from)).length
+  const activeFilters = PANEL_KEYS.filter((k) => f[k] && !DATE_FILTERS.some((df) => k === df.to && f[df.from])).length
   const failing = mailboxes.data?.items.filter((m) => m.enabled && m.last_error) ?? []
   const groupsByProject = useMemo(() => {
     const m = new Map<number, TicketGroup[]>()
@@ -645,7 +645,7 @@ function ActiveChips({ f, set, tags, mailboxes, projectName, groupName }: {
   if (f.due) chips.push(['due', DUE_LABEL[f.due] ?? f.due, { due: '' }])
   if (f.mailbox) chips.push(['mailbox', 'Mailbox: ' + many(f.mailbox, (id) => mailboxes.find((m) => String(m.id) === id)?.email ?? id), { mailbox: '' }])
   if (f.tag) chips.push(['tag', (f.tag.includes(',') ? 'Tags: ' : 'Tag: ') + many(f.tag, (id) => tags.find((t) => String(t.id) === id)?.name ?? id), { tag: '' }])
-  if (f.from || f.to) chips.push(['date', `Created ${f.from || '…'} → ${f.to || 'now'}`, { from: '', to: '' }])
+  for (const df of DATE_FILTERS) if (f[df.from] || f[df.to]) chips.push([`date-${df.id}`, dateChip(df, f[df.from], f[df.to]), { [df.from]: '', [df.to]: '' }])
   if (f.unread) chips.push(['unread', 'Unread', { unread: '' }])
   if (f.auto) chips.push(['auto', f.auto === 'only' ? 'Automated mail only' : 'Automated mail hidden', { auto: '' }])
   if (f.q) chips.push(['q', `“${f.q}”`, { q: '' }])
