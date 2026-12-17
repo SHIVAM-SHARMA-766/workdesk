@@ -204,8 +204,8 @@ export const GROUPS: SettingGroup[] = [
     key: 'account', title: 'Your account', desc: 'Profile, security and shortcuts', icon: CircleUser, personal: true,
     items: [
       {
-        key: 'profile', title: 'Profile', icon: CircleUser, keywords: 'name me my account role access',
-        desc: 'Your name, role and what you can open',
+        key: 'profile', title: 'Profile', icon: CircleUser, keywords: 'name me my account role access signature email signature',
+        desc: 'Your name, email signature, role and what you can open',
         element: () => <ProfileSection />,
       },
       {

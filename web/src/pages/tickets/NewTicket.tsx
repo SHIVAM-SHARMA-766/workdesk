@@ -208,7 +208,7 @@ export function NewTicket() {
               <button type="button" className="btn-ghost" onClick={() => fileRef.current?.click()} disabled={addFiles.isPending}>
                 <Paperclip size={14} />{addFiles.isPending ? 'Uploading…' : 'Attach files'}
               </button>
-              <span className="text-xs text-zinc-500">The mailbox signature is added automatically. Their reply lands in this ticket.{!noKeyboard && <span className="hidden lg:inline"> {keyCaps(['Ctrl', 'Enter']).map((k) => <kbd key={k} className="kbd mr-1">{k}</kbd>)}sends.</span>}</span>
+              <span className="text-xs text-zinc-500">Your signature and the mailbox one are added automatically. Their reply lands in this ticket.{!noKeyboard && <span className="hidden lg:inline"> {keyCaps(['Ctrl', 'Enter']).map((k) => <kbd key={k} className="kbd mr-1">{k}</kbd>)}sends.</span>}</span>
             </div>
           </div>
         </div>

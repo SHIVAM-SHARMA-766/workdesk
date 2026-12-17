@@ -221,6 +221,9 @@ type outgoing struct {
 	refs          []string
 	attachmentIDs []int64
 	files         []Upload // stored files sent again (a forward's attachments)
+	// byAgent: written by the signed-in person, so their own signature goes
+	// in; automatic mail leaves it false.
+	byAgent bool
 }
 
 // sentMail is what was actually delivered, ready to be recorded.
@@ -268,7 +271,13 @@ func (s *Service) send(ctx context.Context, o outgoing) (*sentMail, error) {
 	if err != nil {
 		return nil, err
 	}
-	text, body := mailParts(o.body, o.markdown, o.tail, o.mb.Signature)
+	var who *sender
+	if o.byAgent {
+		if who, err = s.senderOf(ctx); err != nil {
+			return nil, err
+		}
+	}
+	text, body := mailParts(o.body, o.markdown, o.tail, signatureFor(o.mb, who))
 	uploads, err := s.loadUploads(ctx, o.attachmentIDs)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrInvalidPatch, err)
@@ -420,7 +429,7 @@ func (s *Service) Reply(ctx context.Context, ticketID int64, in ReplyInput) (*Me
 		return nil, err
 	}
 	sm, err := s.send(ctx, outgoing{mb: mb, to: to, cc: cc, bcc: bcc,
-		subject: replySubject(subject), body: in.Body, markdown: true, inReplyTo: lastID, refs: refs, attachmentIDs: in.AttachmentIDs})
+		subject: replySubject(subject), body: in.Body, markdown: true, inReplyTo: lastID, refs: refs, attachmentIDs: in.AttachmentIDs, byAgent: true})
 	if err != nil {
 		return nil, err
 	}
@@ -606,7 +615,7 @@ func (s *Service) Compose(ctx context.Context, in ComposeInput) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	sm, err := s.send(ctx, outgoing{mb: mb, to: to, cc: cc, bcc: bcc, subject: subject, body: in.Body, markdown: true, attachmentIDs: in.AttachmentIDs})
+	sm, err := s.send(ctx, outgoing{mb: mb, to: to, cc: cc, bcc: bcc, subject: subject, body: in.Body, markdown: true, attachmentIDs: in.AttachmentIDs, byAgent: true})
 	if err != nil {
 		return 0, err
 	}

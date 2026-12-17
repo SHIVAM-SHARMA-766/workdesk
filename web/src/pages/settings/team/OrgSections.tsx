@@ -4,13 +4,14 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { FormError } from '../../../auth/AuthLayout'
 import { useRefreshMe } from '../../../auth/useMe'
-import { ApiError, del, get, patch } from '../../../lib/api'
+import { ApiError, del, get, patch, post } from '../../../lib/api'
 import { MODULES, ROLE_LABEL, useAccess } from '../../../lib/access'
 import type { Mailbox, NotifyEvent, NotifyPrefs } from '../../../lib/types'
 import { AvailabilityPanel } from '../../../components/Availability'
 import { browserZone, LOCALES } from '../../../lib/format'
 import { ConfirmButton } from '../../../components/ConfirmButton'
 import { logoURL } from '../../../components/Brand'
+import { MailFrame } from '../../tickets/Conversation'
 
 interface AppSettings { org_name: string; system_mailbox_id: number; journal_enabled: boolean; canvas_enabled: boolean; clipper_enabled: boolean; load_remote_images: boolean; locale: string; timezone: string; system_from_name: string; logo: string }
 type ModuleKey = 'canvas_enabled' | 'journal_enabled' | 'clipper_enabled'
@@ -226,6 +227,7 @@ export function ProfileSection() {
           <Saved show={saved} />
         </div>
       </form>
+      {user.modules.includes('tickets') && user.role !== 'viewer' && <SignatureCard />}
       <section className="card p-5" aria-label="Availability">
         <h3 className="mb-3 text-sm font-semibold">Availability</h3>
         <AvailabilityPanel away={user.away} until={user.away_until} note={user.away_note} />
@@ -244,6 +246,70 @@ export function ProfileSection() {
         <p className="mt-3 text-xs text-zinc-500">Only an admin can change your role or access. Password and two-factor live in <Link to="/settings/security" className="text-brand-600 hover:underline">Security</Link>.</p>
       </section>
     </div>
+  )
+}
+
+// Your own email signature, with the end of an email as a customer sees it
+// from the mailbox picked.
+function SignatureCard() {
+  const { user } = useAccess()
+  const refresh = useRefreshMe()
+  const qc = useQueryClient()
+  const [sig, setSig] = useState(user?.signature ?? '')
+  const [saved, setSaved] = useState(false)
+  const [mailboxId, setMailboxId] = useState(0)
+  useEffect(() => { setSig(user?.signature ?? '') }, [user?.signature])
+  const boxes = useQuery({ queryKey: ['mailboxes'], queryFn: () => get<{ items: Mailbox[] }>('/api/mailboxes') })
+  const list = boxes.data?.items ?? []
+  const box = list.find((m) => m.id === mailboxId) ?? list[0]
+  // Preview what is typed, a moment after typing stops.
+  const [shown, setShown] = useState(sig)
+  useEffect(() => { const t = setTimeout(() => setShown(sig), 400); return () => clearTimeout(t) }, [sig])
+  const preview = useQuery({
+    queryKey: ['signature-preview', shown, box?.id ?? 0],
+    queryFn: () => post<{ html: string }>('/api/tickets/mail-preview', { body: 'Thanks for waiting, your refund is on its way.', mailbox_id: box?.id ?? 0, own_signature: shown }),
+    placeholderData: (prev) => prev,
+  })
+  const save = useMutation({
+    mutationFn: () => patch('/api/auth/profile', { signature: sig }),
+    onSuccess: () => { refresh(); qc.invalidateQueries({ queryKey: ['mail-preview'] }); setSaved(true); setTimeout(() => setSaved(false), 2500) },
+  })
+  if (!user) return null
+  const dirty = sig.trim() !== (user.signature ?? '').trim()
+  return (
+    <form className="card space-y-4 p-5" aria-label="Email signature" onSubmit={(e) => { e.preventDefault(); save.mutate() }}>
+      <div>
+        <h3 className="text-sm font-semibold">Email signature</h3>
+        <p className="mt-0.5 text-xs text-zinc-500">Goes under the replies, new emails and forwards you send, above the mailbox signature. Automatic emails leave it out.</p>
+      </div>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <div>
+          <label className="label" htmlFor="pf-sig">Your signature</label>
+          <textarea id="pf-sig" className="input min-h-32" maxLength={2000} value={sig} onChange={(e) => { setSaved(false); setSig(e.target.value) }}
+            placeholder={`${user.name || 'Your name'}\nCustomer success · +91 98765 43210`} />
+          <p className="mt-1 text-xs text-zinc-500">Plain text. {sig.length > 1800 ? `${2000 - sig.length} characters left.` : 'Leave it empty to send the mailbox signature only.'}</p>
+        </div>
+        <div className="min-w-0">
+          <div className="mb-1 flex items-center justify-between gap-2">
+            <span className="label mb-0">Preview</span>
+            {list.length > 1 && (
+              <select className="input h-8 w-auto max-w-[60%] py-0 text-xs" aria-label="Preview from mailbox" value={box?.id ?? 0} onChange={(e) => setMailboxId(Number(e.target.value))}>
+                {list.map((m) => <option key={m.id} value={m.id}>{m.display_name || m.email}</option>)}
+              </select>
+            )}
+          </div>
+          <div className="overflow-hidden rounded-lg border border-zinc-200 bg-white" data-testid="signature-preview">
+            {preview.data ? <MailFrame html={preview.data.html} /> : <p className="px-3 py-6 text-sm text-zinc-500">{preview.isError ? 'Could not load the preview.' : 'Loading preview…'}</p>}
+          </div>
+          {box && !box.agent_signatures && <p className="mt-1 text-xs text-amber-700">{box.display_name || box.email} sends its own signature only; an admin turned personal signatures off there.</p>}
+        </div>
+      </div>
+      <FormError error={save.error} />
+      <div className="flex items-center gap-3">
+        <button className="btn-primary" disabled={save.isPending || !dirty}>{save.isPending ? 'Saving…' : 'Save signature'}</button>
+        <Saved show={saved} />
+      </div>
+    </form>
   )
 }
 

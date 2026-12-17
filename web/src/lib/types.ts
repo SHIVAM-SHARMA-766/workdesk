@@ -31,7 +31,7 @@ export interface InviteResult { agent: Agent; invite_url: string; mail_sent: boo
 
 export interface Me {
   state: AuthState
-  user?: { id: number; email: string; name: string; role: Role; modules: Module[]; totp_enabled: boolean; scopes: Scopes; notify_email: boolean; away: boolean; away_until: string | null; away_note: string }
+  user?: { id: number; email: string; name: string; role: Role; modules: Module[]; totp_enabled: boolean; scopes: Scopes; notify_email: boolean; away: boolean; away_until: string | null; away_note: string; signature: string }
   recovery_codes_remaining?: number
 }
 
@@ -65,6 +65,7 @@ export interface Mailbox {
   smtp_port: number
   username: string
   signature: string
+  agent_signatures: boolean
   enabled: boolean
   ai_enabled: boolean
   import_days: number

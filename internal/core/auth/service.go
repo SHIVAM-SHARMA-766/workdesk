@@ -63,6 +63,8 @@ type User struct {
 	Away      bool       `json:"away"`
 	AwayUntil *time.Time `json:"away_until"`
 	AwayNote  string     `json:"away_note"`
+	// Signature is their own email signature, added to the replies they send.
+	Signature string `json:"signature"`
 	// Scopes narrows modules to some items (ticket projects, boards, spaces);
 	// a module not in the map is unrestricted.
 	Scopes map[string][]int64 `json:"scopes"`
@@ -246,11 +248,11 @@ func (s *Service) Lookup(ctx context.Context, token string) (*Session, error) {
 	var status string
 	var scoped []string
 	err := s.DB.QueryRow(ctx, `SELECT s.id, s.user_id, s.mfa_passed, s.last_seen_at, s.expires_at, u.email, u.totp_enabled,
-		u.name, u.role, u.modules, u.status, u.scoped, u.notify_email, u.away, u.away_until, u.away_note
+		u.name, u.role, u.modules, u.status, u.scoped, u.notify_email, u.away, u.away_until, u.away_note, u.signature
 		FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash=$1`, h[:]).
 		Scan(&sess.ID, &sess.UserID, &sess.MFAPassed, &lastSeen, &expires, &sess.User.Email, &sess.User.TOTPEnabled,
 			&sess.User.Name, &sess.User.Role, &sess.User.Modules, &status, &scoped, &sess.User.NotifyEmail,
-			&sess.User.Away, &sess.User.AwayUntil, &sess.User.AwayNote)
+			&sess.User.Away, &sess.User.AwayUntil, &sess.User.AwayNote, &sess.User.Signature)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}

@@ -145,7 +145,7 @@ func (s *Service) Forward(ctx context.Context, ticketID int64, in ForwardInput) 
 		return nil, badRequest("The subject is too long.")
 	}
 	sm, err := s.send(ctx, outgoing{mb: mb, to: to, cc: cc, bcc: bcc, subject: subj, body: in.Body, markdown: true, tail: b.String(),
-		attachmentIDs: in.AttachmentIDs, files: files})
+		attachmentIDs: in.AttachmentIDs, files: files, byAgent: true})
 	if err != nil {
 		return nil, err
 	}

@@ -367,24 +367,30 @@ func (h *Handler) updateTicket(w http.ResponseWriter, r *http.Request) {
 }
 
 // mailPreview shows an email as the customer will get it: the agent's words
-// rendered, and the mailbox signature.
+// rendered, and the signature (the sender's own plus the mailbox one).
+// own_signature previews an unsaved personal signature.
 func (h *Handler) mailPreview(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Body      string `json:"body"`
-		MailboxID int64  `json:"mailbox_id"`
+		Body         string  `json:"body"`
+		MailboxID    int64   `json:"mailbox_id"`
+		OwnSignature *string `json:"own_signature"`
 	}
 	if err := httpx.DecodeLimit(w, r, &in, 1<<20); err != nil {
 		fail(w, r, err)
 		return
 	}
-	sig := ""
+	var mb *Mailbox
 	if in.MailboxID > 0 {
-		mb, err := h.Svc.Mailbox(r.Context(), in.MailboxID)
-		if err != nil {
+		var err error
+		if mb, err = h.Svc.Mailbox(r.Context(), in.MailboxID); err != nil {
 			fail(w, r, err)
 			return
 		}
-		sig = mb.Signature
+	}
+	sig, err := h.Svc.SignaturePreview(r.Context(), mb, in.OwnSignature)
+	if err != nil {
+		fail(w, r, err)
+		return
 	}
 	text, html := mailParts(in.Body, true, "", sig)
 	httpx.JSON(w, http.StatusOK, map[string]string{"text": text, "html": html})

@@ -12,7 +12,7 @@ import type { Mailbox } from '../../lib/types'
 import { useProjectCounts } from '../tickets/shared'
 
 
-interface Draft { email: string; display_name: string; color: string; signature: string; project_id: number; enabled: boolean; ai_enabled: boolean; import_days: number; password: string }
+interface Draft { email: string; display_name: string; color: string; signature: string; agent_signatures: boolean; project_id: number; enabled: boolean; ai_enabled: boolean; import_days: number; password: string }
 
 // Connect a Gmail mailbox, or change one, on its own page.
 export function MailboxEditor() {
@@ -23,11 +23,11 @@ export function MailboxEditor() {
   const list = useQuery({ queryKey: ['mailboxes'], queryFn: () => get<{ items: Mailbox[] }>('/api/mailboxes') })
   const projects = useProjectCounts()
   const cur = list.data?.items.find((m) => String(m.id) === mailboxId)
-  const blank: Draft = { email: '', display_name: '', color: PALETTE[(list.data?.items.length ?? 0) % PALETTE.length], signature: '', project_id: 0, enabled: true, ai_enabled: false, import_days: 14, password: '' }
+  const blank: Draft = { email: '', display_name: '', color: PALETTE[(list.data?.items.length ?? 0) % PALETTE.length], signature: '', agent_signatures: true, project_id: 0, enabled: true, ai_enabled: false, import_days: 14, password: '' }
   const [d, setD] = useState<Draft>(blank)
   const [saved, setSaved] = useState(false)
   useEffect(() => {
-    if (cur) setD({ email: cur.email, display_name: cur.display_name, color: cur.color, signature: cur.signature, project_id: cur.project_id ?? 0, enabled: cur.enabled, ai_enabled: cur.ai_enabled, import_days: cur.import_days, password: '' })
+    if (cur) setD({ email: cur.email, display_name: cur.display_name, color: cur.color, signature: cur.signature, agent_signatures: cur.agent_signatures, project_id: cur.project_id ?? 0, enabled: cur.enabled, ai_enabled: cur.ai_enabled, import_days: cur.import_days, password: '' })
     else if (isNew && list.data) setD((x) => ({ ...x, color: blank.color }))
   }, [cur?.id, list.data?.items.length]) // eslint-disable-line react-hooks/exhaustive-deps
   const set = (p: Partial<Draft>) => { setSaved(false); setD((x) => ({ ...x, ...p })) }
@@ -35,8 +35,8 @@ export function MailboxEditor() {
 
   const save = useMutation({
     mutationFn: () => isNew
-      ? post<Mailbox>('/api/mailboxes', { email: d.email, display_name: d.display_name, color: d.color, signature: d.signature, password: d.password, import_days: d.import_days, ai_enabled: d.ai_enabled, project_id: d.project_id || null })
-      : patch<Mailbox>(`/api/mailboxes/${mailboxId}`, { display_name: d.display_name, color: d.color, signature: d.signature, enabled: d.enabled, ai_enabled: d.ai_enabled,
+      ? post<Mailbox>('/api/mailboxes', { email: d.email, display_name: d.display_name, color: d.color, signature: d.signature, agent_signatures: d.agent_signatures, password: d.password, import_days: d.import_days, ai_enabled: d.ai_enabled, project_id: d.project_id || null })
+      : patch<Mailbox>(`/api/mailboxes/${mailboxId}`, { display_name: d.display_name, color: d.color, signature: d.signature, agent_signatures: d.agent_signatures, enabled: d.enabled, ai_enabled: d.ai_enabled,
           ...(d.project_id && d.project_id !== cur?.project_id ? { project_id: d.project_id } : {}), ...(d.password ? { password: d.password } : {}) }),
     onSuccess: (m) => { after(); if (isNew) nav(`/settings/mailboxes/${m.id}`, { replace: true }); else { setSaved(true); setD((x) => ({ ...x, password: '' })) } },
   })
@@ -49,8 +49,8 @@ export function MailboxEditor() {
   const moving = !isNew && cur && d.project_id && d.project_id !== (cur.project_id ?? 0)
   const moveName = projects.data?.items.find((p) => p.project_id === d.project_id)?.name
   const dirty = isNew
-    ? !!(d.email.trim() || d.display_name.trim() || d.signature.trim() || d.password || d.project_id || d.ai_enabled || d.import_days !== blank.import_days || d.color !== blank.color)
-    : !!cur && (d.display_name !== cur.display_name || d.color !== cur.color || d.signature !== cur.signature || d.enabled !== cur.enabled ||
+    ? !!(d.email.trim() || d.display_name.trim() || d.signature.trim() || !d.agent_signatures || d.password || d.project_id || d.ai_enabled || d.import_days !== blank.import_days || d.color !== blank.color)
+    : !!cur && (d.display_name !== cur.display_name || d.color !== cur.color || d.signature !== cur.signature || d.agent_signatures !== cur.agent_signatures || d.enabled !== cur.enabled ||
       d.ai_enabled !== cur.ai_enabled || d.project_id !== (cur.project_id ?? 0) || d.password !== '')
 
   if (!isNew && list.data && !cur) {
@@ -109,8 +109,12 @@ export function MailboxEditor() {
 
           <div>
             <label className="label" htmlFor="mb-sig">Signature</label>
-            <textarea id="mb-sig" className="input min-h-24" value={d.signature} onChange={(e) => set({ signature: e.target.value })} placeholder={'Acme Support\nhttps://acme.com/help'} />
-            <p className="mt-1 text-xs text-zinc-500">Added under every reply sent from this mailbox.</p>
+            <textarea id="mb-sig" className="input min-h-24" maxLength={2000} value={d.signature} onChange={(e) => set({ signature: e.target.value })} placeholder={'Acme Support\nhttps://acme.com/help'} />
+            <p className="mt-1 text-xs text-zinc-500">Added under every email sent from this mailbox. <code className="rounded bg-zinc-100 px-1">{'{{agent.name}}'}</code> puts in the sender’s name, <code className="rounded bg-zinc-100 px-1">{'{{agent.signature}}'}</code> places their own signature; a line left empty is dropped in automatic emails.</p>
+            <label className="mt-3 flex cursor-pointer items-start gap-2 text-sm">
+              <input type="checkbox" className="mt-0.5" checked={d.agent_signatures} onChange={(e) => set({ agent_signatures: e.target.checked })} />
+              <span>Add the sender’s own signature<span className="block text-xs text-zinc-500">Each agent sets theirs in Settings → Profile. It goes above this one unless placed with {'{{agent.signature}}'}. Turn off for one house signature.</span></span>
+            </label>
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">

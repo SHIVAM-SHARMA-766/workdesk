@@ -810,9 +810,34 @@ func (s *Service) SetAvailability(ctx context.Context, by *Session, userID int64
 	return activity.Record(ctx, s.DB, "user", userID, "availability", data)
 }
 
-// UpdateProfile lets anyone change their own name and email notifications;
-// fields left nil stay as they are.
-func (s *Service) UpdateProfile(ctx context.Context, sess *Session, name *string, notifyEmail *bool, prefs map[string]map[string]bool) error {
+// ProfilePatch is what anyone may change about themselves; nil fields stay.
+type ProfilePatch struct {
+	Name        *string                    `json:"name"`
+	NotifyEmail *bool                      `json:"notify_email"`
+	NotifyPrefs map[string]map[string]bool `json:"notify_prefs"`
+	Signature   *string                    `json:"signature"`
+}
+
+// MaxSignature caps a personal email signature, in characters.
+const MaxSignature = 2000
+
+// UpdateProfile lets anyone change their own name, email notifications and
+// email signature; fields left nil stay as they are.
+func (s *Service) UpdateProfile(ctx context.Context, sess *Session, p ProfilePatch) error {
+	name, notifyEmail, prefs := p.Name, p.NotifyEmail, p.NotifyPrefs
+	if p.Signature != nil {
+		sig := strings.TrimSpace(strings.ReplaceAll(*p.Signature, "\r\n", "\n"))
+		if len([]rune(sig)) > MaxSignature {
+			return httpx.NewError(http.StatusBadRequest, "invalid_signature", "The signature is too long (2,000 characters at most).")
+		}
+		tag, err := s.DB.Exec(ctx, `UPDATE users SET signature=$2, updated_at=now() WHERE id=$1 AND signature <> $2`, sess.UserID, sig)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() > 0 {
+			_ = activity.Record(ctx, s.DB, "user", sess.UserID, "signature", map[string]any{"set": sig != ""})
+		}
+	}
 	if prefs != nil {
 		for k, v := range prefs {
 			if !slices.ContainsFunc(notify.Events, func(e notify.Event) bool { return e.Key == k }) {

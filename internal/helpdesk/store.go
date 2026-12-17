@@ -62,13 +62,15 @@ type Mailbox struct {
 	SMTPPort    int    `json:"smtp_port"`
 	Username    string `json:"username"`
 	Signature   string `json:"signature"`
-	Enabled     bool   `json:"enabled"`
-	AIEnabled   bool   `json:"ai_enabled"`
-	ImportDays  int    `json:"import_days"`
-	UIDValidity int64  `json:"-"`
-	LastUID     int64  `json:"-"`
-	SentFolder  string `json:"sent_folder"`
-	ProjectID   *int64 `json:"project_id"`
+	// AgentSignatures adds the sender's own signature to replies.
+	AgentSignatures bool   `json:"agent_signatures"`
+	Enabled         bool   `json:"enabled"`
+	AIEnabled       bool   `json:"ai_enabled"`
+	ImportDays      int    `json:"import_days"`
+	UIDValidity     int64  `json:"-"`
+	LastUID         int64  `json:"-"`
+	SentFolder      string `json:"sent_folder"`
+	ProjectID       *int64 `json:"project_id"`
 
 	SentUIDValidity int64      `json:"-"`
 	SentLastUID     int64      `json:"-"`
@@ -81,13 +83,13 @@ type Mailbox struct {
 
 const mailboxCols = `id, email, display_name, color, imap_host, imap_port, smtp_host, smtp_port, username, signature,
 	enabled, ai_enabled, import_days, uidvalidity, last_uid, last_sync_at, last_error, created_at, password_enc,
-	sent_folder, sent_uidvalidity, sent_last_uid, project_id`
+	sent_folder, sent_uidvalidity, sent_last_uid, project_id, agent_signatures`
 
 func scanMailbox(row pgx.Row) (*Mailbox, error) {
 	var m Mailbox
 	err := row.Scan(&m.ID, &m.Email, &m.DisplayName, &m.Color, &m.IMAPHost, &m.IMAPPort, &m.SMTPHost, &m.SMTPPort,
 		&m.Username, &m.Signature, &m.Enabled, &m.AIEnabled, &m.ImportDays, &m.UIDValidity, &m.LastUID,
-		&m.LastSyncAt, &m.LastError, &m.CreatedAt, &m.passwordEnc, &m.SentFolder, &m.SentUIDValidity, &m.SentLastUID, &m.ProjectID)
+		&m.LastSyncAt, &m.LastError, &m.CreatedAt, &m.passwordEnc, &m.SentFolder, &m.SentUIDValidity, &m.SentLastUID, &m.ProjectID, &m.AgentSignatures)
 	return &m, err
 }
 
@@ -134,9 +136,11 @@ type MailboxInput struct {
 	SMTPPort    int     `json:"smtp_port"`
 	Username    string  `json:"username"`
 	Signature   string  `json:"signature"`
-	Enabled     *bool   `json:"enabled"`
-	AIEnabled   *bool   `json:"ai_enabled"`
-	ImportDays  int     `json:"import_days"`
+	// AgentSignatures: nil keeps it (on by default for a new mailbox).
+	AgentSignatures *bool `json:"agent_signatures"`
+	Enabled         *bool `json:"enabled"`
+	AIEnabled       *bool `json:"ai_enabled"`
+	ImportDays      int   `json:"import_days"`
 	// ProjectID: on create, nil/0 makes a new project named after the mailbox;
 	// on update, nil keeps it and a new id moves the mailbox's tickets along.
 	ProjectID *int64 `json:"project_id"`
@@ -146,6 +150,9 @@ func (in *MailboxInput) normalise() error {
 	in.Email = strings.ToLower(strings.TrimSpace(in.Email))
 	if !strings.Contains(in.Email, "@") {
 		return errors.New("a valid email is required")
+	}
+	if len([]rune(in.Signature)) > maxSignature {
+		return errors.New("the signature is too long (2,000 characters at most)")
 	}
 	if in.Username == "" {
 		in.Username = in.Email
@@ -214,10 +221,10 @@ func (s *Service) CreateMailbox(ctx context.Context, in MailboxInput) (*Mailbox,
 		}
 		var err error
 		m, err = scanMailbox(tx.QueryRow(ctx, `INSERT INTO mailboxes
-			(email, display_name, color, imap_host, imap_port, smtp_host, smtp_port, username, password_enc, signature, enabled, ai_enabled, import_days, project_id)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING `+mailboxCols,
+			(email, display_name, color, imap_host, imap_port, smtp_host, smtp_port, username, password_enc, signature, enabled, ai_enabled, import_days, project_id, agent_signatures)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING `+mailboxCols,
 			in.Email, in.DisplayName, in.Color, in.IMAPHost, in.IMAPPort, in.SMTPHost, in.SMTPPort, in.Username, enc,
-			in.Signature, enabled, ai, in.ImportDays, pid))
+			in.Signature, enabled, ai, in.ImportDays, pid, in.AgentSignatures == nil || *in.AgentSignatures))
 		return err
 	})
 	if err != nil {
@@ -247,7 +254,10 @@ func (s *Service) UpdateMailbox(ctx context.Context, id int64, in MailboxInput) 
 	case !strings.EqualFold(in.Email, cur.Email):
 		return nil, errors.New("changing the email needs the app password again")
 	}
-	enabled, ai := cur.Enabled, cur.AIEnabled
+	enabled, ai, agentSig := cur.Enabled, cur.AIEnabled, cur.AgentSignatures
+	if in.AgentSignatures != nil {
+		agentSig = *in.AgentSignatures
+	}
 	if in.Enabled != nil {
 		enabled = *in.Enabled
 	}
@@ -271,10 +281,10 @@ func (s *Service) UpdateMailbox(ctx context.Context, id int64, in MailboxInput) 
 		var err error
 		m, err = scanMailbox(tx.QueryRow(ctx, `UPDATE mailboxes SET email=$2, display_name=$3, color=$4, imap_host=$5, imap_port=$6,
 			smtp_host=$7, smtp_port=$8, username=$9, password_enc=$10, signature=$11, enabled=$12, ai_enabled=$13, import_days=$14,
-			project_id=$15, last_error = CASE WHEN $10 <> password_enc THEN '' ELSE last_error END
+			project_id=$15, agent_signatures=$16, last_error = CASE WHEN $10 <> password_enc THEN '' ELSE last_error END
 			WHERE id=$1 RETURNING `+mailboxCols,
 			id, in.Email, in.DisplayName, in.Color, in.IMAPHost, in.IMAPPort, in.SMTPHost, in.SMTPPort, in.Username, enc,
-			in.Signature, enabled, ai, in.ImportDays, pid))
+			in.Signature, enabled, ai, in.ImportDays, pid, agentSig))
 		if err != nil || !changedID(cur.ProjectID, pid) {
 			return err
 		}
