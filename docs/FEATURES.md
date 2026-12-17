@@ -1,14 +1,14 @@
 # Feature status against a Freshdesk-style checklist
 
-Updated 2026-12-11. **Done** = shipped and tested. **Partial** = works but short of the item. **Next** = planned soon. **Later** = deliberately dropped for now (not needed for one company on one server, or needs customer-facing pages / paid services).
+Updated 2026-12-17. **Done** = shipped and tested. **Partial** = works but short of the item. **Next** = planned soon. **Later** = deliberately dropped for now (not needed for one company on one server, or needs customer-facing pages / paid services).
 
 ## Summary
 
-**334 items: 194 done (58%), 40 partial, 0 next, 100 later.**
+**334 items: 196 done (59%), 38 partial, 0 next, 100 later.**
 
 | Area | Items | Done | Partial | Next | Later |
 |---|---|---|---|---|---|
-| 1. Ticket management | 25 | 16 | 6 | 0 | 3 |
+| 1. Ticket management | 25 | 18 | 4 | 0 | 3 |
 | 2. Conversation and communication | 18 | 14 | 4 | 0 | 0 |
 | 3. Email integration | 18 | 15 | 2 | 0 | 1 |
 | 4. Assignment and agents | 16 | 10 | 0 | 0 | 6 |
@@ -27,7 +27,7 @@ Updated 2026-12-11. **Done** = shipped and tested. **Partial** = works but short
 | 17. AI | 15 | 0 | 0 | 0 | 15 |
 | 18. Security and compliance | 20 | 12 | 4 | 0 | 4 |
 | 19. Advanced / ITSM | 15 | 0 | 0 | 0 | 15 |
-| **Total** | **334** | **194** | **40** | **0** | **100** |
+| **Total** | **334** | **196** | **38** | **0** | **100** |
 
 ## Suggested order for “Next”
 
@@ -72,9 +72,9 @@ Agreed with the owner on 2026-12-09: these stay out until the core is complete.
 | TM-15 | Merge | Done | Own page (ticket menu or 2+ selected): pick the primary, search to add; conversation, time, links, tags move; others close pointing at it; requesters as Cc on replies |
 | TM-16 | Split | Later |  |
 | TM-17 | Clone | Later |  |
-| TM-18 | Delete | Partial | Spam only; no permanent delete |
+| TM-18 | Delete | Done | Delete (ticket menu or bulk, with Undo) moves to Trash: out of every view, count, report, search and job, read only; admins delete for good (one, several, Empty trash), and Trash empties itself after 30 days. Deleting for good removes the conversation, attachments no one else uses, tags, time, links, history and notifications, keeps one audit line, and a mailbox resync does not bring the mail back |
 | TM-19 | Archive | Partial | Resolved/Closed act as the archive |
-| TM-20 | Restore | Partial | Reopen from Resolved/Spam |
+| TM-20 | Restore | Done | Restore from Trash (banner, bulk, or Undo) brings the ticket back as it was; reopen from Resolved/Spam |
 | TM-21 | Watchers | Done | Watch button (w) or add teammates (viewers too) in properties; told of replies, notes, status and owner changes; Watching view; own notification setting |
 | TM-22 | History | Done | Activity lines between messages |
 | TM-23 | Source | Partial | Email only, mailbox shown |

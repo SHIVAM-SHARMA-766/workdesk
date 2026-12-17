@@ -316,13 +316,16 @@ func (s *Service) SendNotices(ctx context.Context) (int, error) {
 func (s *Service) sendNotice(ctx context.Context, noticeID, ticketID int64, event, org string) (string, error) {
 	var mailboxID int64
 	var subject, reqEmail, reqName, status string
-	var automated bool
-	if err := s.DB.QueryRow(ctx, `SELECT mailbox_id, subject, requester_email, requester_name, status, automated FROM tickets WHERE id=$1`, ticketID).
-		Scan(&mailboxID, &subject, &reqEmail, &reqName, &status, &automated); err != nil {
+	var automated, trashed bool
+	if err := s.DB.QueryRow(ctx, `SELECT mailbox_id, subject, requester_email, requester_name, status, automated, deleted_at IS NOT NULL FROM tickets WHERE id=$1`, ticketID).
+		Scan(&mailboxID, &subject, &reqEmail, &reqName, &status, &automated, &trashed); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return "ticket deleted", nil
 		}
 		return "", err
+	}
+	if trashed {
+		return "ticket is in Trash", nil
 	}
 	if status == "spam" {
 		return "ticket is spam", nil

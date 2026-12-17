@@ -615,7 +615,7 @@ func (m *maker) ticketsCSV(ctx context.Context) error {
 		coalesce(pr.name, ''), coalesce(g.name, ''), coalesce(nullif(au.name, ''), au.email, ''),
 		coalesce((SELECT string_agg(tg.name, '; ' ORDER BY lower(tg.name)) FROM entity_tags et JOIN tags tg ON tg.id = et.tag_id
 		          WHERE et.entity_type = 'ticket' AND et.entity_id = t.id), ''),
-		t.created_at, t.last_message_at, t.message_count
+		t.created_at, t.last_message_at, t.message_count, t.deleted_at
 		FROM tickets t LEFT JOIN mailboxes mb ON mb.id = t.mailbox_id LEFT JOIN ticket_statuses cs ON cs.id = t.status_id
 		LEFT JOIN ticket_projects pr ON pr.id = t.project_id LEFT JOIN ticket_groups g ON g.id = t.group_id
 		LEFT JOIN users au ON au.id = t.assignee_id ORDER BY t.id`)
@@ -629,23 +629,27 @@ func (m *maker) ticketsCSV(ctx context.Context) error {
 	}
 	cw := csv.NewWriter(w)
 	_ = cw.Write([]string{"ID", "Subject", "Requester", "Requester email", "Status", "Priority", "Mailbox", "Client", "Group", "Agent", "Tags",
-		"Created (UTC)", "Last message (UTC)", "Messages"})
+		"Created (UTC)", "Last message (UTC)", "Messages", "Deleted (UTC)"})
 	for rows.Next() {
 		var (
 			id                                                         int64
 			subj, rname, remail, status, prio, mb, proj, grp, ag, tags string
 			created                                                    time.Time
-			last                                                       *time.Time
+			last, deleted                                              *time.Time
 			msgs                                                       int
 		)
-		if err := rows.Scan(&id, &subj, &rname, &remail, &status, &prio, &mb, &proj, &grp, &ag, &tags, &created, &last, &msgs); err != nil {
+		if err := rows.Scan(&id, &subj, &rname, &remail, &status, &prio, &mb, &proj, &grp, &ag, &tags, &created, &last, &msgs, &deleted); err != nil {
 			return err
 		}
 		lastS := ""
 		if last != nil {
 			lastS = last.UTC().Format(time.RFC3339)
 		}
-		rec := []string{strconv.FormatInt(id, 10), subj, rname, remail, status, prio, mb, proj, grp, ag, tags, created.UTC().Format(time.RFC3339), lastS, strconv.Itoa(msgs)}
+		deletedS := "" // in Trash since then
+		if deleted != nil {
+			deletedS = deleted.UTC().Format(time.RFC3339)
+		}
+		rec := []string{strconv.FormatInt(id, 10), subj, rname, remail, status, prio, mb, proj, grp, ag, tags, created.UTC().Format(time.RFC3339), lastS, strconv.Itoa(msgs), deletedS}
 		for i := range rec {
 			rec[i] = csvSafe(rec[i])
 		}

@@ -1,14 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Activity, ArrowLeft, Bell, BookOpen, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CornerUpLeft, Eye, Forward, KanbanSquare, Mail, MailMinus,
-  Merge, MailOpen, MoreVertical, PanelLeftOpen, PanelRightClose, PanelRightOpen, RotateCcw, ShieldOff, StickyNote, Wand2, X, Zap,
+  Merge, MailOpen, MoreVertical, PanelLeftOpen, PanelRightClose, PanelRightOpen, RotateCcw, ShieldOff, StickyNote, Trash2, Wand2, X, Zap,
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { FormError } from '../../auth/AuthLayout'
 import { ConfirmButton } from '../../components/ConfirmButton'
 import { ApiError, del, get, patch, post, put } from '../../lib/api'
-import { ago, fmtDateTime, fullTime, ymd } from '../../lib/format'
+import { ago, daysLeft, fmtDate, fmtDateTime, fullTime, ymd } from '../../lib/format'
 import { SlaBlock } from '../../components/Sla'
 import type { KBSpace, Priority, Project, Scenario, Tag, Teammate, Ticket, TicketDetail, TicketField, TicketStatus, Watcher } from '../../lib/types'
 import { Composer, loadDraft, type ComposeMode } from './Composer'
@@ -46,7 +46,7 @@ const changedFields = (a: Record<string, unknown>, b: Record<string, unknown>) =
 // with an inline reply editor in the middle, properties on the right.
 export function TicketPage() {
   const { people } = useTeam()
-  const { user: me, readOnly, can } = useAccess()
+  const { user: me, readOnly, can, isAdmin } = useAccess()
   const allTeams = useTeams()
   const fieldsQ = useFields()
   const customStatuses = useCustomStatuses()
@@ -218,6 +218,16 @@ export function TicketPage() {
     mutationFn: () => patch(`/api/tickets/${id}`, { unread: true }),
     onSuccess: () => { setEdits(null); refresh(); nav(back) },
   })
+  // Trash: moving there opens the next ticket, as spam does; restoring stays.
+  const trash = useMutation({
+    mutationFn: (tid: number) => post('/api/tickets/trash', { ids: [tid] }).then(() => tid),
+    onSuccess: (tid) => { setEdits(null); refresh(); const next = nextAfter(tid); if (next) go(next); else nav(back) },
+  })
+  const restore = useMutation({ mutationFn: () => post('/api/tickets/restore', { ids: [id] }), onSuccess: refresh })
+  const purge = useMutation({
+    mutationFn: () => post('/api/tickets/purge', { ids: [id] }),
+    onSuccess: () => { ['tickets', 'tickets-fresh', 'ticket-counts', 'project-counts'].forEach((k) => qc.invalidateQueries({ queryKey: [k] })); qc.removeQueries({ queryKey: ['ticket', id] }); nav(back) },
+  })
   const [notice, setNotice] = useState<{ id: number; text: string } | null>(null)
   const [ran, setRan] = useState<{ id: number; name: string } | null>(null)
   const runScenario = useMutation({
@@ -293,7 +303,8 @@ export function TicketPage() {
         return
       }
       if ((e.target as HTMLElement).closest('input, textarea, select, [contenteditable], [data-drawer]') || e.metaKey || e.ctrlKey || e.altKey) return
-      const isMerged = detail.data?.ticket.merged_into_id != null
+      // Merged or in Trash: read only.
+      const isMerged = detail.data?.ticket.merged_into_id != null || detail.data?.ticket.deleted_at != null
       if (e.key === 'r' && !isMerged) { e.preventDefault(); startCompose('reply') }
       if (e.key === 'n' && !isMerged) { e.preventDefault(); startCompose('note') }
       if (e.key === 'f' && !isMerged) { e.preventDefault(); startCompose('forward') }
@@ -318,6 +329,9 @@ export function TicketPage() {
   const done = t.status === 'resolved' || t.status === 'closed'
   // A merged ticket is a pointer: read it, but the work happens in the other.
   const mergedInto = t.merged_into_id
+  // In Trash: read it, restore it, or (admins) delete it for good.
+  const trashed = t.deleted_at != null
+  const frozen = mergedInto != null || trashed
   const projectGroups = (groups.data?.items ?? []).filter((g) => g.project_id === eff.project_id)
   const group = (groups.data?.items ?? []).find((g) => g.id === eff.group_id)
   const allTags = tags.data?.items ?? []
@@ -350,7 +364,7 @@ export function TicketPage() {
   }
   const properties = (
     <section className="flex flex-col xl:h-full" aria-label="Properties">
-      <fieldset disabled={mergedInto != null} className="min-w-0 flex-1 xl:overflow-y-auto">
+      <fieldset disabled={frozen} className="min-w-0 flex-1 xl:overflow-y-auto">
         <div className="border-b border-zinc-200 px-4 py-3">
           <div className="flex items-center justify-between gap-2">
             <p className="flex min-w-0 items-center gap-2 text-lg font-semibold">
@@ -468,8 +482,8 @@ export function TicketPage() {
             </div>
           )}
           {can('boards') && <div className="border-y border-zinc-100 py-4"><TicketTasks ticketId={t.id} /></div>}
-          <CcField t={t} locked={readOnly || mergedInto != null} onSaved={refresh} />
-          <WatchersField watchers={watchers} meId={me?.id} locked={readOnly || mergedInto != null} busy={setWatch.isPending}
+          <CcField t={t} locked={readOnly || frozen} onSaved={refresh} />
+          <WatchersField watchers={watchers} meId={me?.id} locked={readOnly || frozen} busy={setWatch.isPending}
             onSet={(uid, on) => setWatch.mutate({ uid, on })} error={setWatch.error} />
         </div>
       </fieldset>
@@ -504,7 +518,7 @@ export function TicketPage() {
         </button>) })
       return
     }
-    thread.push({ at: m.sent_at, node: <div key={m.id} data-message={m.id} className="scroll-mt-24"><MessageCard m={m} first={m.id === firstInbound} onForward={mergedInto == null ? (mid) => startCompose('forward', mid) : undefined} /></div> })
+    thread.push({ at: m.sent_at, node: <div key={m.id} data-message={m.id} className="scroll-mt-24"><MessageCard m={m} first={m.id === firstInbound} onForward={!frozen ? (mid) => startCompose('forward', mid) : undefined} /></div> })
   })
   if (showActivity) {
     for (const ev of activity.data?.items ?? []) {
@@ -563,7 +577,7 @@ export function TicketPage() {
             {!listOpen && <button className="btn-ghost hidden shrink-0 p-1.5 lg:flex" onClick={toggleList} aria-label="Show ticket list" title="Show ticket list"><PanelLeftOpen size={16} /></button>}
             <button className="btn-ghost shrink-0 p-1.5" onClick={() => leave(() => nav(back))} aria-label="Back to tickets" title="Back to tickets (Esc)"><ArrowLeft size={17} /></button>
             <span className="mx-0.5 h-5 w-px shrink-0 bg-zinc-200" />
-            {mergedInto == null && <>
+            {!frozen && <>
             <button className={barBtn} onClick={() => startCompose('reply')} title="Reply (r)"><CornerUpLeft size={14} />Reply</button>
             <button className={`${barBtn} hidden md:flex`} onClick={() => startCompose('note')} title="Add an internal note (n)" aria-label="Note"><StickyNote size={14} /><span className="hidden @md:inline">Note</span></button>
             <button className={`${barBtn} hidden md:flex`} onClick={() => startCompose('forward')} title="Forward an email of this ticket to someone else (f)" aria-label="Forward"><Forward size={14} /><span className={lbl1}>Forward</span></button>
@@ -605,7 +619,7 @@ export function TicketPage() {
                 </div>
               ) : (
                 <div className="max-h-[70vh] overflow-y-auto text-sm" role="menu">
-                  {mergedInto == null && (
+                  {!frozen && (
                     <div className="border-b border-zinc-100 pb-1 md:hidden">
                       <MenuItem icon={<StickyNote size={14} />} onClick={() => { close(); startCompose('note') }}>Add a note</MenuItem>
                       <MenuItem icon={<Bell size={14} />} onClick={() => go('snooze')}>Snooze…</MenuItem>
@@ -617,11 +631,13 @@ export function TicketPage() {
                       )}
                     </div>
                   )}
-                  {mergedInto == null && t.status !== 'spam' && <MenuConfirm icon={<ShieldOff size={14} />} danger confirm="Click again: mark as spam and open the next ticket" onConfirm={() => { close(); closeOut.mutate({ status: 'spam', tid: id }) }}>Mark as spam</MenuConfirm>}
+                  {!frozen && t.status !== 'spam' && <MenuConfirm icon={<ShieldOff size={14} />} danger confirm="Click again: mark as spam and open the next ticket" onConfirm={() => { close(); closeOut.mutate({ status: 'spam', tid: id }) }}>Mark as spam</MenuConfirm>}
                   <MenuItem icon={<MailOpen size={14} />} onClick={() => { close(); leave(() => markUnread.mutate()) }}>Mark as unread and go back</MenuItem>
-                  {!readOnly && mergedInto == null && t.status !== 'spam' && (
+                  {!readOnly && !frozen && t.status !== 'spam' && (
                     <MenuItem icon={<Merge size={14} />} onClick={() => { close(); leave(() => nav(`/tickets/merge?ids=${t.id}`, { state: { back: `/tickets/${t.id}` } })) }}>Merge with other tickets…</MenuItem>
                   )}
+                  {!readOnly && !trashed && <MenuConfirm icon={<Trash2 size={14} />} danger confirm="Click again: move to Trash and open the next ticket" onConfirm={() => { close(); trash.mutate(id) }}>Delete</MenuConfirm>}
+                  {!trashed && <>
                   <p className="mt-1 border-t border-zinc-100 px-2 pb-1 pt-2 text-[11px] font-medium uppercase tracking-wide text-zinc-400">Create board task in</p>
                   {boards.data?.items.filter((p) => !p.archived).map((p) => (
                     <MenuItem key={p.id} icon={<KanbanSquare size={14} />} disabled={toIssue.isPending} onClick={() => { close(); leave(() => toIssue.mutate(p.id)) }}>
@@ -635,6 +651,7 @@ export function TicketPage() {
                       <span className="h-2 w-2 rounded-full" style={{ background: s.color }} />{s.name}
                     </MenuItem>
                   ))}
+                  </>}
                 </div>
               )}</Stepped>}
             </Popover>
@@ -676,6 +693,22 @@ export function TicketPage() {
             <Link to={`/tickets/${mergedInto}`} className="btn-primary py-1 text-xs">Open #{mergedInto}</Link>
           </div>
         )}
+        {trashed && (
+          <div className="flex flex-wrap items-center gap-2 border-b border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-900 md:px-6" role="status">
+            <span className="flex min-w-0 basis-full items-start gap-2 sm:basis-0 sm:flex-1">
+              <Trash2 size={15} className="mt-0.5 shrink-0" />
+              <span className="min-w-0">In Trash{t.deleted_by && <> · deleted by {t.deleted_by}</>} <span title={fullTime(t.deleted_at!)}>{ago(t.deleted_at!)}</span>.
+              {t.purge_at && <> Deleted for good on <span title={fullTime(t.purge_at)}>{fmtDate(t.purge_at)}</span> ({daysLeft(t.purge_at)}) unless restored.</>}</span>
+            </span>
+            {!readOnly && <button className="btn-primary ml-6 py-1 text-xs sm:ml-0" onClick={() => restore.mutate()} disabled={restore.isPending}><RotateCcw size={13} />{restore.isPending ? 'Restoring…' : 'Restore'}</button>}
+            {isAdmin && (
+              <ConfirmButton className="btn py-1 text-xs text-red-700 hover:bg-red-100" onConfirm={() => purge.mutate()} disabled={purge.isPending}
+                confirmLabel="Delete forever? This cannot be undone" title="Delete the ticket, its conversation and attachments for good">
+                <Trash2 size={13} />{purge.isPending ? 'Deleting…' : 'Delete forever'}
+              </ConfirmButton>
+            )}
+          </div>
+        )}
         {notice?.id === id && (
           <div className="flex items-center gap-2 border-b border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-900 md:px-6" role="status">
             <Check size={14} /><span className="flex-1">{notice.text}</span>
@@ -689,8 +722,8 @@ export function TicketPage() {
             <button className="p-1" onClick={() => setRan(null)} aria-label="Dismiss"><X size={14} /></button>
           </div>
         )}
-        {(update.error || closeOut.error || unsubscribe.error || markUnread.error || toIssue.error || toArticle.error || runScenario.error) && (
-          <div className="border-b border-red-200 px-4 py-2 md:px-6"><FormError error={update.error || closeOut.error || unsubscribe.error || markUnread.error || toIssue.error || toArticle.error || runScenario.error} /></div>
+        {(update.error || closeOut.error || unsubscribe.error || markUnread.error || toIssue.error || toArticle.error || runScenario.error || trash.error || restore.error || purge.error) && (
+          <div className="border-b border-red-200 px-4 py-2 md:px-6"><FormError error={update.error || closeOut.error || unsubscribe.error || markUnread.error || toIssue.error || toArticle.error || runScenario.error || trash.error || restore.error || purge.error} /></div>
         )}
 
         <div ref={row} className="flex min-h-0 flex-1" onClickCapture={onTaskLink}>
@@ -720,7 +753,9 @@ export function TicketPage() {
               <div className="mt-5 space-y-4">
                 {shown}
                 <div className="sm:pl-11">
-                {mergedInto != null
+                {trashed
+                  ? <p className="rounded-xl border border-dashed border-zinc-300 px-4 py-3 text-sm text-zinc-500">Restore this ticket to reply or add notes.</p>
+                  : mergedInto != null
                   ? <p className="rounded-xl border border-dashed border-zinc-300 px-4 py-3 text-sm text-zinc-500">Replies and notes go on <Link to={`/tickets/${mergedInto}`} className="font-medium text-brand-600 hover:underline">#{mergedInto}</Link>.</p>
                   : composeMode
                   ? <Composer key={id} ticket={t} messages={messages} others={others} forwardOf={compose?.id === id ? compose.fwd : undefined} bounced={detail.data.bounced ?? []} mode={composeMode}
@@ -852,6 +887,8 @@ function describeEvent(ev: ActivityEvent): string | null {
     case 'tag_added': return `Tagged “${String(d.tag ?? '')}”`
     case 'tag_removed': return `Tag “${String(d.tag ?? '')}” removed`
     case 'unsubscribed': return d.method === 'link' ? 'Opened the sender’s unsubscribe page' : d.method === 'email' ? 'Unsubscribe email sent' : 'Unsubscribed from this sender'
+    case 'trashed': return 'Moved to Trash'
+    case 'restored_from_trash': return 'Restored from Trash'
     case 'issue_created': return 'Board task made from this ticket'
     case 'article_created': return 'Knowledge article drafted from this ticket'
     case 'follow_up_due': return 'Follow-up time reached; reopened'

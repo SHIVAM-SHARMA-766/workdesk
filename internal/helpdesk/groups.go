@@ -44,8 +44,8 @@ type GroupInput struct {
 var hexColor = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
 
 const groupCols = `g.id, g.project_id, g.name, g.color, g.description, g.position, g.auto_resolve_days,
-	(SELECT count(*) FROM tickets t WHERE t.group_id = g.id AND t.status IN ('new','open'))::int,
-	(SELECT count(*) FROM tickets t WHERE t.group_id = g.id AND t.status <> 'spam')::int`
+	(SELECT count(*) FROM tickets t WHERE t.group_id = g.id AND t.status IN ('new','open') AND t.deleted_at IS NULL)::int,
+	(SELECT count(*) FROM tickets t WHERE t.group_id = g.id AND t.status <> 'spam' AND t.deleted_at IS NULL)::int`
 
 func scanGroup(row pgx.Row) (Group, error) {
 	var g Group
@@ -193,8 +193,8 @@ func (s *Service) ProjectCounts(ctx context.Context) ([]ProjectCount, error) {
 // projectCounts lists the live clients, or the archived ones.
 func (s *Service) projectCounts(ctx context.Context, archived bool) ([]ProjectCount, error) {
 	rows, err := s.DB.Query(ctx, `SELECT p.id, p.key, p.name, p.color,
-		(SELECT count(*) FROM tickets t WHERE t.project_id = p.id AND t.status IN ('new','open'))::int,
-		(SELECT count(*) FROM tickets t WHERE t.project_id = p.id AND t.group_id IS NULL AND t.status IN ('new','open'))::int,
+		(SELECT count(*) FROM tickets t WHERE t.project_id = p.id AND t.status IN ('new','open') AND t.deleted_at IS NULL)::int,
+		(SELECT count(*) FROM tickets t WHERE t.project_id = p.id AND t.group_id IS NULL AND t.status IN ('new','open') AND t.deleted_at IS NULL)::int,
 		(SELECT count(*) FROM mailboxes m WHERE m.project_id = p.id)::int
 		FROM ticket_projects p WHERE p.archived = $2 AND ($1::bigint[] IS NULL OR p.id = ANY($1)) ORDER BY lower(p.name)`, scopeArg(ctx), archived)
 	if err != nil {
@@ -256,6 +256,9 @@ func (s *Service) bulk(ctx context.Context, in BulkInput, res *BulkResult) (int,
 			}
 			if _, merged := isMerged(err); merged {
 				continue // merged into another ticket: nothing to change
+			}
+			if errors.Is(err, ErrTrashed) {
+				continue // in Trash: restore it first
 			}
 			return n, fmt.Errorf("ticket %d: %w", id, err)
 		}
@@ -520,7 +523,7 @@ func (h *Handler) deleteProject(w http.ResponseWriter, r *http.Request) {
 // Newsletters after 7 days), so those queues stay empty without effort.
 func (s *Service) AutoResolve(ctx context.Context) (int, error) {
 	rows, err := s.DB.Query(ctx, `WITH due AS (SELECT t.id, t.status, g.name, g.auto_resolve_days FROM tickets t JOIN ticket_groups g ON g.id = t.group_id
-		WHERE g.auto_resolve_days IS NOT NULL AND t.status IN ('new','open','pending')
+		WHERE g.auto_resolve_days IS NOT NULL AND t.status IN ('new','open','pending') AND t.deleted_at IS NULL
 		  AND t.last_message_at < $1::timestamptz - make_interval(days => g.auto_resolve_days) FOR UPDATE OF t)
 		UPDATE tickets t SET status='resolved', snoozed_until=NULL, updated_at=now()
 		FROM due WHERE t.id = due.id

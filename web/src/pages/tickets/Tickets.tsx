@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  AlertCircle, Bookmark, Rows2, Rows4, Building2, BookmarkPlus, Check, CheckCircle2, ChevronDown, Download, Filter, Mail, MailOpen, Merge, PanelLeftOpen, Users, RefreshCw, ShieldOff, X, Wand2,
+  AlertCircle, Bookmark, Rows2, Rows4, Building2, BookmarkPlus, Check, CheckCircle2, ChevronDown, Download, Filter, Mail, MailOpen, Merge, PanelLeftOpen, Users, RefreshCw, RotateCcw, ShieldOff, Trash2, X, Wand2,
   Inbox, Search,
 } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
@@ -8,7 +8,8 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-do
 import { ClearButton, Empty } from '../../components/Empty'
 import { FormError } from '../../auth/AuthLayout'
 import { get, patch, post } from '../../lib/api'
-import { ago, dayZone, fullTime, initials } from '../../lib/format'
+import { ago, dayZone, daysLeft, fullTime, initials } from '../../lib/format'
+import { ConfirmButton } from '../../components/ConfirmButton'
 import { Meta, MetaItem } from '../../components/Meta'
 import { dueState, useNow } from '../../components/Sla'
 import type { Mailbox, SavedView, Scenario, Tag, Teammate, Ticket, TicketField, TicketGroup } from '../../lib/types'
@@ -37,7 +38,7 @@ const avatarColor = (s: string) => AVATAR[[...s].reduce((a, c) => a + c.charCode
 
 export function Tickets() {
   const { people } = useTeam()
-  const { user: me, readOnly } = useAccess()
+  const { user: me, readOnly, isAdmin } = useAccess()
   const [params, setParams] = useSearchParams()
   const location = useLocation()
   const nav = useNavigate()
@@ -124,8 +125,21 @@ export function Tickets() {
     // Tickets that could not be resolved (required fields empty) stay selected.
     onSuccess: (r) => {
       const held = r.needs_fields ?? []
-      setSelected(new Set(held))
+      setSelected(new Set(held)); setUndo(null)
       setBulkNote(held.length ? `${r.updated} updated. ${held.length} ticket${held.length === 1 ? '' : 's'} need${held.length === 1 ? 's' : ''} required fields filled in before resolving; still selected.` : null)
+      refreshAll()
+    },
+  })
+  // Trash: deleting is undoable from the note it leaves; deleting for good is admin work.
+  const [undo, setUndo] = useState<number[] | null>(null)
+  const plural = (n: number) => `${n} ticket${n === 1 ? '' : 's'}`
+  const trashAct = useMutation({
+    mutationFn: ({ act, ids }: { act: 'trash' | 'restore' | 'purge' | 'empty-trash'; ids: number[] }) =>
+      post<{ changed: number }>(`/api/tickets/${act}`, act === 'empty-trash' ? undefined : { ids }).then((r) => ({ act, ids, n: r.changed })),
+    onSuccess: ({ act, ids, n }) => {
+      setSelected(new Set())
+      setUndo(act === 'trash' && n > 0 ? ids : null)
+      setBulkNote(act === 'trash' ? `Moved ${plural(n)} to Trash.` : act === 'restore' ? `Restored ${plural(n)}.` : `Deleted ${plural(n)} for good.`)
       refreshAll()
     },
   })
@@ -135,7 +149,7 @@ export function Tickets() {
     mutationFn: (sc: Scenario) => post<{ updated: number; needs_fields: number[] }>('/api/tickets/bulk-scenario', { ids: [...selected], scenario_id: sc.id }).then((r) => ({ r, sc })),
     onSuccess: ({ r, sc }) => {
       const held = r.needs_fields ?? []
-      setSelected(new Set(held)); setArmedScenario(null)
+      setSelected(new Set(held)); setArmedScenario(null); setUndo(null)
       setBulkNote(`Ran “${sc.name}” on ${r.updated} ticket${r.updated === 1 ? '' : 's'}.${held.length ? ` ${held.length} need${held.length === 1 ? 's' : ''} required fields filled in first; still selected.` : ''}`)
       refreshAll(); qc.invalidateQueries({ queryKey: ['scenarios'] })
     },
@@ -305,15 +319,38 @@ export function Tickets() {
             groupName={(id) => id === 'none' ? 'Ungrouped' : groups.data?.items.find((g) => String(g.id) === id)?.name ?? id} />
         </div>
 
+        {view === 'trash' && (
+          <div className="flex flex-wrap items-center gap-2 border-b border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-600 md:px-5">
+            <Trash2 size={14} className="shrink-0 text-zinc-400" />
+            <span className="flex-1">Deleted tickets stay here for 30 days, then they are deleted for good with their conversation and attachments.</span>
+            {isAdmin && total > 0 && (
+              <ConfirmButton className="btn-ghost py-1 text-xs text-red-700" onConfirm={() => trashAct.mutate({ act: 'empty-trash', ids: [] })} disabled={trashAct.isPending}
+                confirmLabel={`Delete all ${total} for good? This cannot be undone`}>Empty trash</ConfirmButton>
+            )}
+          </div>
+        )}
         {/* Result of the last bulk action, once nothing is selected any more */}
         {selected.size === 0 && bulkNote && (
           <div className="flex items-center gap-2 border-b border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900 md:px-5" role="status">
             <Check size={14} /><span className="flex-1">{bulkNote}</span>
-            <button className="p-1" onClick={() => setBulkNote(null)} aria-label="Dismiss"><X size={14} /></button>
+            {undo && <button className="text-xs font-medium underline" disabled={trashAct.isPending} onClick={() => trashAct.mutate({ act: 'restore', ids: undo })}>Undo</button>}
+            <button className="p-1" onClick={() => { setBulkNote(null); setUndo(null) }} aria-label="Dismiss"><X size={14} /></button>
           </div>
         )}
         {/* Bulk bar */}
-        {selected.size > 0 && (
+        {selected.size > 0 && view === 'trash' && (
+          <div className="flex flex-wrap items-center gap-1.5 border-b border-brand-200 bg-brand-50 px-3 py-2 text-sm md:px-5" role="toolbar" aria-label="Bulk actions">
+            <span className="mr-2 font-medium">{selected.size} selected</span>
+            {!readOnly && <button className="btn-ghost py-1" disabled={trashAct.isPending} onClick={() => trashAct.mutate({ act: 'restore', ids: [...selected] })}><RotateCcw size={14} />Restore</button>}
+            {isAdmin && (
+              <ConfirmButton className="btn-ghost py-1 text-red-600" disabled={trashAct.isPending} onConfirm={() => trashAct.mutate({ act: 'purge', ids: [...selected] })}
+                confirmLabel={`Delete ${plural(selected.size)} for good? This cannot be undone`}><Trash2 size={14} />Delete forever</ConfirmButton>
+            )}
+            <button className="btn-ghost ml-auto py-1" onClick={() => setSelected(new Set())}><X size={14} />Clear</button>
+            <FormError error={trashAct.error} />
+          </div>
+        )}
+        {selected.size > 0 && view !== 'trash' && (
           <div className="flex flex-wrap items-center gap-1.5 border-b border-brand-200 bg-brand-50 px-3 py-2 text-sm md:px-5" role="toolbar" aria-label="Bulk actions">
             <span className="mr-2 font-medium">{selected.size} selected</span>
             <select className="input w-auto py-1 text-sm" value="" onChange={(e) => e.target.value && bulk.mutate({ patch: { status: e.target.value } })} aria-label="Set status">
@@ -347,6 +384,7 @@ export function Tickets() {
                 onClick={() => nav(`/tickets/merge?ids=${[...selected].join(',')}`, { state: { back: `/tickets${location.search}` } })}><Merge size={14} />Merge</button>
             )}
             <button className="btn-ghost py-1 text-red-600" onClick={() => bulk.mutate({ patch: { status: 'spam' } })}><ShieldOff size={14} />Spam</button>
+            {!readOnly && <button className="btn-ghost py-1 text-red-600" disabled={trashAct.isPending} onClick={() => trashAct.mutate({ act: 'trash', ids: [...selected] })} title="Move to Trash (restore within 30 days)"><Trash2 size={14} />Delete</button>}
             {(scenarios.data?.length ?? 0) > 0 && (armedScenario ? (
               <span className="flex items-center gap-1.5 rounded-md bg-violet-50 px-2 py-0.5 text-sm text-violet-900" role="group" aria-label="Confirm scenario">
                 <Wand2 size={14} />Run “{armedScenario.name}” on {selected.size}?
@@ -360,7 +398,7 @@ export function Tickets() {
               </select>
             ))}
             <button className="btn-ghost ml-auto py-1" onClick={() => { setSelected(new Set()); setArmedScenario(null) }}><X size={14} />Clear</button>
-            <FormError error={bulk.error || bulkScenario.error} />
+            <FormError error={bulk.error || bulkScenario.error || trashAct.error} />
             {bulkNote && <p className="w-full text-xs text-amber-800" role="status">{bulkNote}</p>}
           </div>
         )}
@@ -415,6 +453,9 @@ function TicketRow({ t, index, active, selected, compact, onToggle, onOpen, grou
   const stop = (e: React.SyntheticEvent) => e.stopPropagation()
   const subject = t.subject || '(no subject)'
   const typeText = typeField ? fieldText(typeField, t.fields?.[String(typeField.id)]) : ''
+  // In Trash: nothing to edit in place; when it goes for good matters instead.
+  const trashed = t.deleted_at != null
+  const left = t.purge_at ? Math.max(0, Math.ceil((new Date(t.purge_at).getTime() - now) / 86400000)) : 0
 
   const statusSel = (
     <RowSelect key="status" label={`Status of ticket ${t.id}`} value={t.status === 'snoozed' ? '' : statusKeyOf(t)} onChange={(v) => onQuick({ status: v })}
@@ -484,13 +525,15 @@ function TicketRow({ t, index, active, selected, compact, onToggle, onOpen, grou
           <span className="shrink-0 font-mono text-[11px] text-zinc-400">#{t.id}</span>
           <PresenceDots others={t.present} />
         </span>
-        <div className="grid w-60 shrink-0 grid-cols-2 gap-x-1 @5xl:w-[34rem] @5xl:grid-cols-[1fr_1fr_6rem_1.4fr]" onClick={stop}>
+        <fieldset disabled={trashed} className="grid w-60 shrink-0 grid-cols-2 gap-x-1 @5xl:w-[34rem] @5xl:grid-cols-[1fr_1fr_6rem_1.4fr]" onClick={stop}>
           {statusSel}{agentSel}{prioritySel('hidden @5xl:flex')}{groupSel('hidden @5xl:flex')}
-        </div>
-        <span className={`w-16 shrink-0 text-right text-xs tabular-nums ${res || resp ? dueTone((res?.level === 'overdue' ? res : resp ?? res)?.level) || 'text-zinc-500' : 'text-zinc-500'}`}
+        </fieldset>
+        {trashed && t.purge_at ? (
+          <span className="w-16 shrink-0 text-right text-xs tabular-nums text-red-600" title={`Deleted ${fullTime(t.deleted_at!)}${t.deleted_by ? ` by ${t.deleted_by}` : ''}; deleted for good ${daysLeft(t.purge_at)}`}>{left}d left</span>
+        ) : <span className={`w-16 shrink-0 text-right text-xs tabular-nums ${res || resp ? dueTone((res?.level === 'overdue' ? res : resp ?? res)?.level) || 'text-zinc-500' : 'text-zinc-500'}`}
           title={`Updated ${fullTime(t.last_message_at)}${resp ? ` · ${t.first_response ? 'First response' : 'Response'} ${resp.text}` : ''}${res ? ` · Resolution ${res.text}` : ''}`}>
           {ago(t.last_message_at).replace(' ago', '').replace(/^on /, '')}
-        </span>
+        </span>}
       </li>
     )
   }
@@ -529,13 +572,14 @@ function TicketRow({ t, index, active, selected, compact, onToggle, onOpen, grou
           {t.last_message_at !== t.created_at && <span className="whitespace-nowrap" title={fullTime(t.last_message_at)}>Updated {ago(t.last_message_at)}</span>}
           {resp && <span className={`whitespace-nowrap ${dueTone(resp.level)}`}>{t.first_response ? 'First response' : 'Response'} {resp.text}</span>}
           {res && <span className={`whitespace-nowrap ${dueTone(res.level)}`}>Resolution {res.text}</span>}
+          {trashed && t.purge_at && <span className="min-w-0 text-red-600 [overflow-wrap:anywhere]" title={fullTime(t.purge_at)}>Deleted {ago(t.deleted_at!)}{t.deleted_by && ` by ${t.deleted_by}`} · gone for good {daysLeft(t.purge_at)}</span>}
           <MetaItem className="whitespace-nowrap md:hidden">{t.status_name || STATUS_LABEL[t.status]}</MetaItem>
         </Meta>
       </div>
       {/* Properties, editable in place */}
-      <div className="hidden w-40 shrink-0 grid-cols-1 gap-x-1 md:grid @xl:w-64 @xl:grid-cols-2 @4xl:w-80" onClick={stop}>
+      <fieldset disabled={trashed} className="hidden w-40 shrink-0 grid-cols-1 gap-x-1 md:grid @xl:w-64 @xl:grid-cols-2 @4xl:w-80" onClick={stop}>
         {statusSel}{agentSel}{prioritySel()}{groupSel()}
-      </div>
+      </fieldset>
     </li>
   )
 }
@@ -562,7 +606,8 @@ function RowSelect({ label, value, onChange, display, children, className = '', 
 // the view would hold.
 const HOLDS: Record<string, string> = {
   watching: 'Unresolved tickets you watch show here.', snoozed: 'Tickets you hide until a set time wait here.', updates: 'Newsletters and other automated mail land here.',
-  resolved: 'Resolved and closed tickets show here.', spam: 'Tickets marked as spam show here.', all: 'Every ticket except spam shows here.',
+  resolved: 'Resolved and closed tickets show here.', spam: 'Tickets marked as spam show here.', all: 'Every ticket except spam and Trash shows here.',
+  trash: 'Deleted tickets wait here for 30 days. Restore one to bring it back as it was.',
   mine: 'New, open and waiting tickets you own show here.', unassigned: 'Tickets nobody owns yet show here.', overdue: 'Tickets past a response target show here.',
   pending: 'Tickets where you replied and wait for an answer show here.', active: 'New, open and waiting tickets show here.',
 }

@@ -38,7 +38,7 @@ func humanMinutes(m int) string {
 func (s *Service) SLAAlerts(ctx context.Context) (int, error) {
 	now := s.now()
 	rows, err := s.DB.Query(ctx, `SELECT t.id, t.subject, t.assignee_id, t.sla_due_at, t.resolution_due, t.first_responded_at IS NULL, t.sla_alerts, t.sla_policy_id
-		FROM tickets t WHERE t.status IN ('new','open') AND t.sla_policy_id IS NOT NULL
+		FROM tickets t WHERE t.status IN ('new','open') AND t.deleted_at IS NULL AND t.sla_policy_id IS NOT NULL
 		  AND (t.sla_due_at IS NOT NULL OR t.resolution_due IS NOT NULL)`)
 	if err != nil {
 		return 0, err

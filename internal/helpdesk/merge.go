@@ -82,8 +82,9 @@ func (s *Service) Merge(ctx context.Context, primary int64, in MergeInput) (*Mer
 			project              *int64
 			merged               *int64
 			cc                   []string
+			trashed              bool
 		}
-		rows, err := tx.Query(ctx, `SELECT id, subject, lower(requester_email), status, project_id, merged_into_id, cc_emails
+		rows, err := tx.Query(ctx, `SELECT id, subject, lower(requester_email), status, project_id, merged_into_id, cc_emails, deleted_at IS NOT NULL
 			FROM tickets WHERE id = ANY($1) ORDER BY id FOR UPDATE`, all)
 		if err != nil {
 			return err
@@ -91,7 +92,7 @@ func (s *Service) Merge(ctx context.Context, primary int64, in MergeInput) (*Mer
 		got := map[int64]row{}
 		for rows.Next() {
 			var r row
-			if err := rows.Scan(&r.id, &r.subject, &r.req, &r.status, &r.project, &r.merged, &r.cc); err != nil {
+			if err := rows.Scan(&r.id, &r.subject, &r.req, &r.status, &r.project, &r.merged, &r.cc, &r.trashed); err != nil {
 				rows.Close()
 				return err
 			}
@@ -117,6 +118,9 @@ func (s *Service) Merge(ctx context.Context, primary int64, in MergeInput) (*Mer
 		if p.merged != nil {
 			return &ErrMerged{Into: *p.merged}
 		}
+		if p.trashed {
+			return ErrTrashed
+		}
 		for _, id := range ids {
 			r, ok := got[id]
 			if !ok {
@@ -124,6 +128,9 @@ func (s *Service) Merge(ctx context.Context, primary int64, in MergeInput) (*Mer
 			}
 			if r.merged != nil {
 				return badRequestf("Ticket #%d was already merged into #%d.", id, *r.merged)
+			}
+			if r.trashed {
+				return badRequestf("Ticket #%d is in Trash. Restore it first.", id)
 			}
 		}
 

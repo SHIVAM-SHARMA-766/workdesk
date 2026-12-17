@@ -93,7 +93,7 @@ type Company struct {
 const companyTickets = `(SELECT company_for_email(e.email) AS cid, sum(e.n)::int AS n, sum(e.open)::int AS open, max(e.last_at) AS last_at
 	FROM (SELECT lower(trim(t.requester_email)) AS email, count(*) AS n,
 		count(*) FILTER (WHERE t.status IN ('new','open','pending')) AS open, max(t.last_message_at) AS last_at
-		FROM tickets t WHERE t.status <> 'spam' GROUP BY 1) e GROUP BY 1)`
+		FROM tickets t WHERE t.status <> 'spam' AND t.deleted_at IS NULL GROUP BY 1) e GROUP BY 1)`
 
 const companySelect = `SELECT c.id, c.name, c.domain, c.website, c.location, c.notes, c.created_at, c.updated_at,
 	(SELECT count(*) FROM contacts x WHERE x.company_id = c.id),
@@ -281,7 +281,7 @@ const contactSelect = `SELECT x.id, x.company_id, coalesce(c.name, ''), x.name,
 	x.title, x.phone, x.linkedin, x.source, x.notes, x.created_at, x.updated_at,
 	GREATEST((SELECT max(i.at) FROM interactions i WHERE i.contact_id = x.id), tk.last_at), coalesce(tk.n, 0)::int
 	FROM contacts x LEFT JOIN LATERAL (SELECT max(t.last_message_at) AS last_at, count(*) AS n FROM tickets t
-		WHERE lower(t.requester_email) IN (SELECT e.email FROM contact_emails e WHERE e.contact_id = x.id) AND t.status <> 'spam') tk ON true LEFT JOIN companies c ON c.id = x.company_id`
+		WHERE lower(t.requester_email) IN (SELECT e.email FROM contact_emails e WHERE e.contact_id = x.id) AND t.status <> 'spam' AND t.deleted_at IS NULL) tk ON true LEFT JOIN companies c ON c.id = x.company_id`
 
 func scanContact(row pgx.Row) (Contact, error) {
 	var c Contact
@@ -514,7 +514,7 @@ func (s *Service) FromTicket(ctx context.Context, ticketID int64) (Contact, bool
 // requesterTickets picks, per customer address with no contact yet, its
 // latest real ticket (not automated mail or spam).
 const requesterTickets = `SELECT DISTINCT ON (lower(t.requester_email)) t.id FROM tickets t
-	WHERE NOT t.automated AND t.status <> 'spam' AND t.requester_email LIKE '%_@_%'
+	WHERE NOT t.automated AND t.status <> 'spam' AND t.deleted_at IS NULL AND t.requester_email LIKE '%_@_%'
 	AND NOT EXISTS (SELECT 1 FROM contact_emails ce WHERE ce.email = lower(t.requester_email))
 	AND NOT EXISTS (SELECT 1 FROM mailboxes m WHERE lower(m.email) = lower(t.requester_email))
 	ORDER BY lower(t.requester_email), t.created_at DESC, t.id DESC`

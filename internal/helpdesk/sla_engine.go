@@ -244,7 +244,7 @@ func slaNewOutboundTicket(ctx context.Context, tx pgx.Tx, id int64, at time.Time
 // RecomputeOpenSLA re-times every ticket still in play (after a policy or
 // calendar changes).
 func (s *Service) RecomputeOpenSLA(ctx context.Context) error {
-	rows, err := s.DB.Query(ctx, `SELECT id FROM tickets WHERE status IN ('new','open','pending','snoozed')`)
+	rows, err := s.DB.Query(ctx, `SELECT id FROM tickets WHERE status IN ('new','open','pending','snoozed') AND deleted_at IS NULL`)
 	if err != nil {
 		return err
 	}

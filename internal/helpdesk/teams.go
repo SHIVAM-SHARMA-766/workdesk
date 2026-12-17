@@ -54,8 +54,8 @@ const teamCols = `tm.id, tm.name, tm.description, tm.color, tm.lead_id, tm.auto_
 	coalesce((SELECT array_agg(p.project_id ORDER BY p.project_id) FROM team_projects p WHERE p.team_id = tm.id), '{}'),
 	coalesce((SELECT array_agg(g.group_id ORDER BY g.group_id) FROM team_groups g WHERE g.team_id = tm.id), '{}'),
 	(SELECT count(*) FROM team_members m JOIN users u ON u.id = m.user_id WHERE m.team_id = tm.id AND u.status = 'active' AND NOT ` + auth.AwaySQL + `)::int,
-	(SELECT count(*) FROM tickets t WHERE t.status IN ('new','open','pending') AND ` + "%[1]s" + `)::int,
-	(SELECT count(*) FROM tickets t WHERE t.status IN ('new','open','pending') AND t.assignee_id IS NULL AND ` + "%[1]s" + `)::int`
+	(SELECT count(*) FROM tickets t WHERE t.status IN ('new','open','pending') AND t.deleted_at IS NULL AND ` + "%[1]s" + `)::int,
+	(SELECT count(*) FROM tickets t WHERE t.status IN ('new','open','pending') AND t.deleted_at IS NULL AND t.assignee_id IS NULL AND ` + "%[1]s" + `)::int`
 
 func teamSelect() string { return fmt.Sprintf("SELECT "+teamCols+" FROM teams tm", covers("tm.id")) }
 

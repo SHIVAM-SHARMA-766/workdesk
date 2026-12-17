@@ -299,6 +299,31 @@ func TestScopes(t *testing.T) {
 	agent.do("POST", "/api/notifications/read-all", nil)
 	mustSee("/api/notifications/unread", `"count":0`, "")
 
+	// Trash: agents move their own tickets there and back; nothing else
+	// changes a ticket in Trash; only admins delete for good.
+	st, body = agent.do("POST", "/api/tickets/trash", map[string]any{"ids": []int64{tA, tB}})
+	expect(t, st, 200, body, `"changed":1`)
+	mustSee("/api/tickets?view=trash", "Acme zebra outage", "")
+	st, body = agent.do("POST", "/api/tickets/"+itoa(tA)+"/notes", map[string]any{"body": "still here?"})
+	expect(t, st, 409, body, "trashed")
+	st, body = agent.do("PATCH", "/api/tickets/"+itoa(tA), map[string]any{"status": "resolved"})
+	expect(t, st, 409, body, "trashed")
+	st, body = agent.do("PATCH", "/api/tickets/"+itoa(tA), map[string]any{"unread": false})
+	expect(t, st, 200, body, `"deleted_at"`)
+	if st, _ := agent.do("PUT", "/api/tickets/"+itoa(tA)+"/presence", map[string]any{"state": "viewing"}); st >= 400 {
+		t.Fatalf("presence on a trashed ticket: %d", st)
+	}
+	st, body = agent.do("POST", "/api/tickets/purge", map[string]any{"ids": []int64{tA}})
+	expect(t, st, 403, body, "admin_only")
+	st, body = agent.do("POST", "/api/tickets/empty-trash", nil)
+	expect(t, st, 403, body, "admin_only")
+	st, body = agent.do("POST", "/api/tickets/restore", map[string]any{"ids": []int64{tA}})
+	expect(t, st, 200, body, `"changed":1`)
+	st, body = agent.do("POST", "/api/tickets/"+itoa(tA)+"/notes", map[string]any{"body": "back again"})
+	if st >= 400 {
+		t.Fatalf("note after restore: %d %s", st, body)
+	}
+
 	// Widening to all ticket projects takes effect on the next request.
 	st, body = owner.do("PATCH", "/api/agents/"+itoa(inv.Agent.ID), map[string]any{"name": "A", "role": "agent",
 		"modules": []string{"tickets", "boards", "kb"}, "scopes": map[string][]int64{"boards": {b1.ID}, "kb": {s1.ID}}})

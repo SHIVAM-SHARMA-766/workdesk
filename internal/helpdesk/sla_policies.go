@@ -84,7 +84,7 @@ func (p *Policy) matches(project, group *int64, typ string) bool {
 
 const policyCols = `p.id, p.name, p.description, p.position, p.active, p.is_default, p.calendar_id, p.project_ids, p.group_ids, p.type_ids,
 	p.targets, p.pause_on_waiting, p.remind_before, p.escalations,
-	(SELECT count(*) FROM tickets t WHERE t.sla_policy_id = p.id AND t.status IN ('new','open','pending','snoozed'))::int, p.updated_at`
+	(SELECT count(*) FROM tickets t WHERE t.sla_policy_id = p.id AND t.status IN ('new','open','pending','snoozed') AND t.deleted_at IS NULL)::int, p.updated_at`
 
 type rowQuerier interface {
 	QueryRow(context.Context, string, ...any) pgx.Row

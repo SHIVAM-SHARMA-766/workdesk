@@ -164,7 +164,7 @@ func (s *Service) ruleCandidates(ctx context.Context, where string) ([]ruleCand,
 	rows, err := s.DB.Query(ctx, `SELECT t.id, t.mailbox_id, mb.email, m.from_name, m.from_email, m.to_addrs, m.cc_addrs, m.subject, m.text_body, m.gmail_category
 		FROM tickets t JOIN mailboxes mb ON mb.id = t.mailbox_id
 		JOIN LATERAL (SELECT * FROM messages WHERE ticket_id = t.id AND direction = 'in' ORDER BY sent_at, id LIMIT 1) m ON true
-		WHERE true `+where+` ORDER BY t.id DESC LIMIT 5000`)
+		WHERE t.deleted_at IS NULL `+where+` ORDER BY t.id DESC LIMIT 5000`)
 	if err != nil {
 		return nil, err
 	}

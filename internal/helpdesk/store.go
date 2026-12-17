@@ -387,8 +387,10 @@ func (s *Service) Ingest(ctx context.Context, mb *Mailbox, uid int64, raw []byte
 		var ticketID int64
 		var parentKind string
 		if len(candidates) > 0 {
-			err := tx.QueryRow(ctx, `SELECT ticket_id, kind FROM messages WHERE mailbox_id=$1 AND message_id = ANY($2)
-				ORDER BY sent_at DESC LIMIT 1`, mb.ID, candidates).Scan(&ticketID, &parentKind)
+			// A reply to a ticket in Trash starts a new ticket, as after it is deleted for good.
+			err := tx.QueryRow(ctx, `SELECT m.ticket_id, m.kind FROM messages m JOIN tickets t ON t.id = m.ticket_id
+				WHERE m.mailbox_id=$1 AND m.message_id = ANY($2) AND t.deleted_at IS NULL
+				ORDER BY m.sent_at DESC LIMIT 1`, mb.ID, candidates).Scan(&ticketID, &parentKind)
 			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 				return err
 			}
@@ -622,7 +624,7 @@ func nullUID(uid int64) *int64 {
 // WakeSnoozed reopens tickets whose snooze time has passed.
 func (s *Service) WakeSnoozed(ctx context.Context) (int64, error) {
 	rows, err := s.DB.Query(ctx, `UPDATE tickets SET status='open', unread=true, snoozed_until=NULL, updated_at=now()
-		WHERE status='snoozed' AND snoozed_until <= $1 RETURNING id`, s.now())
+		WHERE status='snoozed' AND snoozed_until <= $1 AND deleted_at IS NULL RETURNING id`, s.now())
 	if err != nil {
 		return 0, err
 	}
@@ -640,7 +642,7 @@ func (s *Service) WakeSnoozed(ctx context.Context) (int64, error) {
 // DueFollowUps reopens tickets where we asked to be reminded and the other
 // side has not replied since. (An inbound reply clears follow_up_at.)
 func (s *Service) DueFollowUps(ctx context.Context) (int64, error) {
-	rows, err := s.DB.Query(ctx, `WITH due AS (SELECT id, status FROM tickets WHERE follow_up_at <= $1 FOR UPDATE)
+	rows, err := s.DB.Query(ctx, `WITH due AS (SELECT id, status FROM tickets WHERE follow_up_at <= $1 AND deleted_at IS NULL FOR UPDATE)
 		UPDATE tickets t SET status='open', unread=true, follow_up_at=NULL, snoozed_until=NULL, updated_at=now()
 		FROM due WHERE t.id = due.id RETURNING t.id, due.status`, s.now())
 	if err != nil {

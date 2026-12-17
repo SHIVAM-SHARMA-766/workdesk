@@ -431,7 +431,7 @@ func (s *Service) RunTimeRules(ctx context.Context) (int, error) {
 	if len(rules) == 0 {
 		return 0, nil
 	}
-	facts, err := loadTicketFacts(ctx, s.DB, `WHERE t.status NOT IN ('closed','spam') ORDER BY t.id`)
+	facts, err := loadTicketFacts(ctx, s.DB, `WHERE t.status NOT IN ('closed','spam') AND t.deleted_at IS NULL ORDER BY t.id`)
 	if err != nil {
 		return 0, err
 	}
@@ -491,7 +491,7 @@ func (s *Service) RunTimeRules(ctx context.Context) (int, error) {
 // conditions now; for a saved time rule, also those it already acted on.
 func (s *Service) PreviewTicketRule(ctx context.Context, r Rule) (int, []TicketRef, error) {
 	r.Enabled = true
-	facts, err := loadTicketFacts(ctx, s.DB, `WHERE t.status NOT IN ('closed','spam') ORDER BY t.last_message_at DESC`)
+	facts, err := loadTicketFacts(ctx, s.DB, `WHERE t.status NOT IN ('closed','spam') AND t.deleted_at IS NULL ORDER BY t.last_message_at DESC`)
 	if err != nil {
 		return 0, nil, err
 	}
@@ -520,7 +520,7 @@ func (s *Service) PreviewTicketRule(ctx context.Context, r Rule) (int, []TicketR
 func (s *Service) alreadyActed(ctx context.Context, ruleID int64) (int, error) {
 	var n int
 	err := s.DB.QueryRow(ctx, `SELECT count(*) FROM automation_runs a JOIN tickets t ON t.id = a.ticket_id
-		WHERE a.rule_id=$1 AND t.status NOT IN ('closed','spam')`, ruleID).Scan(&n)
+		WHERE a.rule_id=$1 AND t.status NOT IN ('closed','spam') AND t.deleted_at IS NULL`, ruleID).Scan(&n)
 	return n, err
 }
 

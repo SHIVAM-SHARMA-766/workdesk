@@ -55,11 +55,12 @@ const VERB: Record<string, string> = {
   status: 'changed the status of', checklist_added: 'added a checklist item to', checklist_removed: 'removed a checklist item from',
   started: 'started', downloaded: 'downloaded', expired: 'expired', failed: 'failed to make',
   subtask_added: 'added a subtask to', subtask_deleted: 'deleted a subtask of', forward_replied: 'got a forward answer on',
+  trashed: 'moved to Trash', restored_from_trash: 'restored from Trash', deleted_forever: 'deleted for good',
 }
 // Actions about the person themselves read without an item.
 const SELF = new Set(['login_ok', 'login_password_ok', 'login_failed', 'mfa_failed', 'locked', 'logout_all', 'logout_others', 'device_signed_out', 'joined', 'totp_enabled', 'totp_setup_failed',
   'recovery_codes_regenerated', 'password_reset', 'password_reset_requested', 'availability', 'notify_email', 'tickets_exported', 'audit_exported'])
-const RISKY = new Set(['deleted', 'deactivated', 'locked', 'login_failed', 'mfa_failed', 'totp_setup_failed', 'logout_all', 'password_reset_cli', 'tickets_exported', 'audit_exported', 'downloaded'])
+const RISKY = new Set(['deleted', 'trashed', 'deleted_forever', 'deactivated', 'locked', 'login_failed', 'mfa_failed', 'totp_setup_failed', 'logout_all', 'password_reset_cli', 'tickets_exported', 'audit_exported', 'downloaded'])
 
 const actionLabel = (a: string) => (VERB[a] ?? a.replaceAll('_', ' ')).replace(/^./, (c) => c.toUpperCase())
 

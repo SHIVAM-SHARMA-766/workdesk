@@ -67,7 +67,8 @@ func (s *Service) MailWith(ctx context.Context, emails []string, limit int) ([]M
 	rows, err := s.DB.Query(ctx, `SELECT m.ticket_id, m.direction, m.subject, left(regexp_replace(m.text_body, '\s+', ' ', 'g'), 200),
 		mb.email, m.sent_at
 		FROM messages m JOIN mailboxes mb ON mb.id = m.mailbox_id
-		WHERE m.direction <> 'note' AND (lower(m.from_email) = ANY($1)
+		WHERE m.direction <> 'note' AND NOT EXISTS (SELECT 1 FROM tickets t WHERE t.id = m.ticket_id AND t.deleted_at IS NOT NULL)
+		  AND (lower(m.from_email) = ANY($1)
 		   OR EXISTS (SELECT 1 FROM jsonb_array_elements(m.to_addrs || m.cc_addrs) a WHERE lower(a->>'email') = ANY($1)))
 		ORDER BY m.sent_at DESC LIMIT $2`, emails, limit)
 	if err != nil {

@@ -21,9 +21,10 @@ export const VIEWS: { key: string; label: string; icon: LucideIcon; hint: string
   { key: 'snoozed', label: 'Snoozed', icon: Bell, hint: 'Hidden until a set time' },
   { key: 'updates', label: 'Updates', icon: Layers, hint: 'Newsletters, notifications, Gmail tabs' },
   { key: 'active', label: 'All active', icon: Layers, hint: 'New, open and waiting, automated included' },
-  { key: 'all', label: 'All tickets', icon: Mail, hint: 'Everything except spam' },
+  { key: 'all', label: 'All tickets', icon: Mail, hint: 'Everything except spam and Trash' },
   { key: 'resolved', label: 'Resolved', icon: Archive, hint: 'Resolved and closed', bottom: true },
   { key: 'spam', label: 'Spam', icon: ShieldOff, hint: 'Marked as spam', bottom: true },
+  { key: 'trash', label: 'Trash', icon: Trash2, hint: 'Deleted tickets; gone for good 30 days after deleting', bottom: true },
 ]
 
 function useFold(id: string) {

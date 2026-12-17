@@ -13,11 +13,19 @@ import (
 	"path/filepath"
 	"regexp"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
 type Exec interface {
 	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+}
+
+// DB is what Prune needs: a pool or a connection, not a transaction (each
+// delete stands alone, so one file still in use does not undo the others).
+type DB interface {
+	Exec
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
 type Store struct{ Dir string }
@@ -75,4 +83,52 @@ func (s *Store) Open(sum string) (*os.File, error) {
 		return nil, errors.New("bad file hash")
 	}
 	return os.Open(s.path(sum))
+}
+
+// Prune removes files nothing points at any more (after their ticket was
+// deleted for good). A file still used elsewhere (the same attachment on
+// another ticket, a task or an article) is kept: its foreign keys refuse the
+// delete. The blob is moved aside before it goes, so a Put of the same bytes
+// racing with this keeps a file on disk.
+func (s *Store) Prune(ctx context.Context, db DB, sums []string) (int, error) {
+	n := 0
+	for _, sum := range sums {
+		if !shaRe.MatchString(sum) {
+			continue
+		}
+		tag, err := db.Exec(ctx, `DELETE FROM files WHERE sha256=$1`, sum)
+		if err != nil {
+			var pe *pgconn.PgError
+			if errors.As(err, &pe) && pe.Code == "23503" {
+				continue // still used
+			}
+			return n, err
+		}
+		if tag.RowsAffected() == 0 {
+			continue
+		}
+		p := s.path(sum)
+		gone := p + ".gone"
+		if err := os.Rename(p, gone); err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				n++
+				continue
+			}
+			return n, err
+		}
+		var back bool
+		if err := db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM files WHERE sha256=$1)`, sum).Scan(&back); err != nil || back {
+			// Stored again meanwhile: put the bytes back.
+			_ = os.Rename(gone, p)
+			if err != nil {
+				return n, err
+			}
+			continue
+		}
+		if err := os.Remove(gone); err != nil {
+			return n, err
+		}
+		n++
+	}
+	return n, nil
 }

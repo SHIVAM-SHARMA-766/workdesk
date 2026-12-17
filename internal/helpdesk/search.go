@@ -24,7 +24,7 @@ func (s *Service) Search(ctx context.Context, q string, limit int) ([]search.Res
 		LEFT JOIN LATERAL (SELECT ts_rank(m.search, to_tsquery('simple', $1)) AS rank, left(m.text_body, 20000) AS body
 			FROM messages m WHERE m.ticket_id = t.id AND m.search @@ to_tsquery('simple', $1)
 			ORDER BY 1 DESC, m.id DESC LIMIT 1) m ON true
-		WHERE t.status <> 'spam' AND ($3::bigint[] IS NULL OR t.project_id = ANY($3)) AND (t.search @@ to_tsquery('simple', $1) OR m.body IS NOT NULL)
+		WHERE t.status <> 'spam' AND t.deleted_at IS NULL AND ($3::bigint[] IS NULL OR t.project_id = ANY($3)) AND (t.search @@ to_tsquery('simple', $1) OR m.body IS NOT NULL)
 		ORDER BY 4 DESC, t.last_message_at DESC LIMIT $2`, tq, limit, scopeArg(ctx))
 	if err != nil {
 		return nil, err

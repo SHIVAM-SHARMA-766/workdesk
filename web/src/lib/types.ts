@@ -129,6 +129,10 @@ export interface Ticket {
   status_color: string
   company_id: number | null
   company_name: string
+  // In Trash since deleted_at (by deleted_by); deleted for good at purge_at.
+  deleted_at: string | null
+  deleted_by: string
+  purge_at: string | null
 }
 
 // An admin's own status (Settings → Statuses).

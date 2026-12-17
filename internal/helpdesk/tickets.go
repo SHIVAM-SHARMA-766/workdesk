@@ -77,6 +77,11 @@ type Ticket struct {
 	// owns their email domain.
 	CompanyID   *int64 `json:"company_id"`
 	CompanyName string `json:"company_name"`
+	// DeletedAt: the ticket is in Trash since then (by DeletedBy); it goes for
+	// good at PurgeAt unless restored first.
+	DeletedAt *time.Time `json:"deleted_at"`
+	DeletedBy string     `json:"deleted_by"`
+	PurgeAt   *time.Time `json:"purge_at"`
 	// Present: teammates on this ticket right now (list rows only).
 	Present []Present `json:"present,omitempty"`
 }
@@ -139,6 +144,20 @@ var views = map[string]string{
 	// Work nobody has picked up yet; automated mail (Updates) is not work
 	// unless a rule raised it. ("mine" needs the person: see filterSQL.)
 	"unassigned": `t.status IN ('new','open','pending') AND t.assignee_id IS NULL AND (NOT t.automated OR t.priority IN ('high','urgent'))`,
+	// Deleted tickets, whatever their status; every other view leaves them out (see liveSQL).
+	"trash": `true`,
+}
+
+// liveSQL is the condition every view but Trash adds: deleted tickets are
+// out of lists, counts and searches until restored.
+const liveSQL = `t.deleted_at IS NULL`
+
+// viewSQL is a view's whole condition, Trash rule included.
+func viewSQL(v string) string {
+	if v == "trash" {
+		return `t.deleted_at IS NOT NULL`
+	}
+	return `(` + views[v] + `) AND ` + liveSQL
 }
 
 type ListFilter struct {
@@ -220,7 +239,9 @@ const ticketSelect = `SELECT t.id, t.mailbox_id, mb.email, mb.color, t.subject, 
 	t.assignee_id, coalesce(nullif(au.name, ''), au.email, ''), t.fields,
 	t.resolution_due, t.sla_policy_id, coalesce((SELECT sp.name FROM sla_policies sp WHERE sp.id = t.sla_policy_id), ''),
 	t.first_responded_at IS NULL, t.first_responded_at, t.sla_paused_at IS NOT NULL, t.response_breached, t.resolution_breached,
-	t.merged_into_id, t.merged_at, t.cc_emails, t.status_id, coalesce(cs.name, ''), coalesce(cs.color, ''), co.id, coalesce(co.name, '')
+	t.merged_into_id, t.merged_at, t.cc_emails, t.status_id, coalesce(cs.name, ''), coalesce(cs.color, ''), co.id, coalesce(co.name, ''),
+	t.deleted_at, coalesce((SELECT coalesce(nullif(du.name, ''), du.email) FROM users du WHERE du.id = t.deleted_by), ''),
+	t.deleted_at + make_interval(days => ` + trashDaysSQL + `)
 	FROM tickets t JOIN mailboxes mb ON mb.id = t.mailbox_id LEFT JOIN ticket_statuses cs ON cs.id = t.status_id
 	LEFT JOIN companies co ON co.id = company_for_email(t.requester_email)
 	LEFT JOIN ticket_projects pr ON pr.id = t.project_id LEFT JOIN ticket_groups g ON g.id = t.group_id
@@ -234,7 +255,8 @@ func scanTicket(row pgx.Row) (Ticket, error) {
 		&t.Snippet, &tags, &t.ProjectID, &t.ProjectKey, &t.ProjectName, &t.ProjectColor, &t.GroupID, &t.GroupName, &t.GroupColor, &t.Category,
 		&t.AssigneeID, &t.AssigneeName, &t.Fields,
 		&t.ResolutionDue, &t.SLAPolicyID, &t.SLAPolicyName, &t.FirstResponse, &t.FirstRespondedAt, &t.SLAPaused, &t.ResponseBreached, &t.ResolutionBreached,
-		&t.MergedIntoID, &t.MergedAt, &t.CcEmails, &t.StatusID, &t.StatusName, &t.StatusColor, &t.CompanyID, &t.CompanyName)
+		&t.MergedIntoID, &t.MergedAt, &t.CcEmails, &t.StatusID, &t.StatusName, &t.StatusColor, &t.CompanyID, &t.CompanyName,
+		&t.DeletedAt, &t.DeletedBy, &t.PurgeAt)
 	if err == nil {
 		err = json.Unmarshal(tags, &t.Tags)
 	}
@@ -259,6 +281,11 @@ func filterSQL(f ListFilter, arg func(any) string) []string {
 		where = "true"
 	}
 	conds := []string{where}
+	if f.View == "trash" {
+		conds = append(conds, `t.deleted_at IS NOT NULL`)
+	} else {
+		conds = append(conds, liveSQL)
+	}
 	if f.View == "watching" { // who watches is not a status rule: it stays
 		conds = append(conds, "EXISTS (SELECT 1 FROM ticket_watchers w WHERE w.ticket_id = t.id AND w.user_id = "+arg(f.Me)+")")
 	}
@@ -513,22 +540,22 @@ func (s *Service) ListTickets(ctx context.Context, f ListFilter) (*ListResult, e
 func (s *Service) Counts(ctx context.Context) (map[string]int, error) {
 	out := map[string]int{}
 	scope := scopeArg(ctx)
-	for _, v := range []string{"inbox", "pending", "snoozed", "updates", "overdue", "active", "resolved", "all", "spam", "unassigned"} {
+	for _, v := range []string{"inbox", "pending", "snoozed", "updates", "overdue", "active", "resolved", "all", "spam", "unassigned", "trash"} {
 		var n int
-		if err := s.DB.QueryRow(ctx, `SELECT count(*) FROM tickets t WHERE (`+views[v]+`) AND ($1::bigint[] IS NULL OR t.project_id = ANY($1))`, scope).Scan(&n); err != nil {
+		if err := s.DB.QueryRow(ctx, `SELECT count(*) FROM tickets t WHERE `+viewSQL(v)+` AND ($1::bigint[] IS NULL OR t.project_id = ANY($1))`, scope).Scan(&n); err != nil {
 			return nil, err
 		}
 		out[v] = n
 	}
 	var mine int
 	if err := s.DB.QueryRow(ctx, `SELECT count(*) FROM tickets t WHERE t.status IN ('new','open','pending') AND t.assignee_id = $2
-		AND ($1::bigint[] IS NULL OR t.project_id = ANY($1))`, scope, access.User(ctx)).Scan(&mine); err != nil {
+		AND `+liveSQL+` AND ($1::bigint[] IS NULL OR t.project_id = ANY($1))`, scope, access.User(ctx)).Scan(&mine); err != nil {
 		return nil, err
 	}
 	out["mine"] = mine
 	var watching int
 	if err := s.DB.QueryRow(ctx, `SELECT count(*) FROM tickets t JOIN ticket_watchers w ON w.ticket_id = t.id AND w.user_id = $2
-		WHERE t.status NOT IN ('resolved','closed','spam') AND ($1::bigint[] IS NULL OR t.project_id = ANY($1))`, scope, access.User(ctx)).Scan(&watching); err != nil {
+		WHERE t.status NOT IN ('resolved','closed','spam') AND `+liveSQL+` AND ($1::bigint[] IS NULL OR t.project_id = ANY($1))`, scope, access.User(ctx)).Scan(&watching); err != nil {
 		return nil, err
 	}
 	out["watching"] = watching
@@ -536,7 +563,7 @@ func (s *Service) Counts(ctx context.Context) (map[string]int, error) {
 	// from me or from anyone (mine or unowned); attention_overdue turns it red.
 	var att, attLate int
 	if err := s.DB.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE `+views["overdue"]+`) FROM tickets t
-		WHERE (`+views["inbox"]+`) AND (t.assignee_id = $2 OR t.assignee_id IS NULL)
+		WHERE `+viewSQL("inbox")+` AND (t.assignee_id = $2 OR t.assignee_id IS NULL)
 		AND ($1::bigint[] IS NULL OR t.project_id = ANY($1))`, scope, access.User(ctx)).Scan(&att, &attLate); err != nil {
 		return nil, err
 	}
@@ -712,8 +739,13 @@ func (s *Service) updateTicketTx(ctx context.Context, tx pgx.Tx, id int64, p Tic
 	{
 		var status, priority string
 		var mergedInto, statusID *int64
-		if err := tx.QueryRow(ctx, `SELECT status, priority, merged_into_id, status_id FROM tickets WHERE id=$1 FOR UPDATE`, id).Scan(&status, &priority, &mergedInto, &statusID); err != nil {
+		var trashed bool
+		if err := tx.QueryRow(ctx, `SELECT status, priority, merged_into_id, status_id, deleted_at IS NOT NULL FROM tickets WHERE id=$1 FOR UPDATE`, id).Scan(&status, &priority, &mergedInto, &statusID, &trashed); err != nil {
 			return err
+		}
+		// A deleted ticket only takes read/unread until it is restored.
+		if trashed && (p.Status != nil || p.Priority != nil || p.ProjectID != nil || p.GroupID != nil || p.AssigneeID != nil || len(p.Fields) > 0 || p.SnoozedUntil != nil) {
+			return ErrTrashed
 		}
 		// A merged ticket only takes read/unread; the work lives in the other.
 		if mergedInto != nil && (p.Status != nil || p.Priority != nil || p.ProjectID != nil || p.GroupID != nil || p.AssigneeID != nil || len(p.Fields) > 0) {

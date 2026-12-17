@@ -101,8 +101,17 @@ var adminWrites = map[string]bool{
 }
 
 // adminPaths are admin-only writes inside otherwise open resources: making
-// a board and changing its settings and columns. Tasks and sprints stay open.
-var adminPaths = regexp.MustCompile(`^/api/(projects|projects/\d+|projects/\d+/columns|columns/\d+)$`)
+// a board and changing its settings and columns (tasks and sprints stay
+// open), and deleting tickets for good (moving them to Trash stays open).
+var adminPaths = regexp.MustCompile(`^/api/(projects|projects/\d+|projects/\d+/columns|columns/\d+|tickets/purge|tickets/empty-trash)$`)
+
+// ticketWork is any change under one ticket (replies, notes, tags, merges,
+// a task or article made from it); none is allowed while it is in Trash.
+// Showing that you are reading it is, and the ticket's own PATCH checks
+// itself (marking it read stays allowed).
+var ticketWork = regexp.MustCompile(`^/api/tickets/(\d+)/([a-z-]+)`)
+
+var errTrashed = httpx.NewError(http.StatusConflict, "trashed", "This ticket is in Trash. Restore it to change it.")
 
 // itemRoute finds the ticket project, board or space behind a by-id API path,
 // so out-of-scope items are refused in one place for every endpoint.
@@ -190,6 +199,19 @@ func (h *Handler) Gate(next http.Handler) http.Handler {
 		if err := h.checkItem(r.Context(), u, r.URL.Path); err != nil {
 			httpx.Fail(w, r, err)
 			return
+		}
+		if m := ticketWork.FindStringSubmatch(r.URL.Path); write && m != nil && m[2] != "presence" {
+			var trashed bool
+			id, _ := strconv.ParseInt(m[1], 10, 64)
+			err := h.Svc.DB.QueryRow(r.Context(), `SELECT deleted_at IS NOT NULL FROM tickets WHERE id=$1`, id).Scan(&trashed)
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				httpx.Fail(w, r, err)
+				return
+			}
+			if trashed {
+				httpx.Fail(w, r, errTrashed)
+				return
+			}
 		}
 		next.ServeHTTP(w, r)
 	})

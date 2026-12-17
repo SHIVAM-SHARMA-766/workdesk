@@ -73,6 +73,12 @@ export function ago(iso: string): string {
   return /^\d+[mhd]$/.test(r) ? `${r} ago` : `on ${r}`
 }
 
+// "in 12 days", "in 1 day", "within a day": time left until a deadline.
+export function daysLeft(iso: string): string {
+  const d = Math.ceil((new Date(iso).getTime() - Date.now()) / 86400000)
+  return d >= 2 ? `in ${d} days` : d === 1 ? 'in 1 day' : 'within a day'
+}
+
 export function fullTime(iso: string): string {
   return fmtDateTime(iso)
 }
