@@ -36,7 +36,7 @@ type SavedView struct {
 }
 
 var viewParamKeys = map[string]bool{"view": true, "mailbox": true, "q": true, "tag": true, "project": true, "group": true, "status": true, "priority": true, "from": true, "to": true, "unread": true, "sort": true, "projects": true, "groups": true, "category": true, "due": true, "assignee": true, "team": true,
-	"company": true, "auto": true, "active_from": true, "active_to": true, "resolved_from": true, "resolved_to": true, "due_from": true, "due_to": true}
+	"company": true, "auto": true, "active_from": true, "active_to": true, "resolved_from": true, "resolved_to": true, "due_from": true, "due_to": true, "source": true}
 
 const viewCols = `v.id, v.name, v.params, v.position, v.created_at, v.user_id, coalesce(nullif(u.name, ''), u.email), v.visibility,
 	coalesce((SELECT array_agg(team_id ORDER BY team_id) FROM saved_view_teams t WHERE t.view_id = v.id), '{}')`

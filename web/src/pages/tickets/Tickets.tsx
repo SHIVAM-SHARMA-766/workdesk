@@ -20,7 +20,7 @@ import { BASE_PANEL_KEYS, DATE_FILTERS, dateChip, DUE_LABEL, FILTER_KEYS as BASE
 import { fieldText, useFields } from '../../lib/fields'
 import { ViewsColumn, VIEWS } from './TicketViews'
 import {
-  MovePicker, Popover, PRIORITIES, PRIORITY_DOT, PRIORITY_LABEL, STATUS_DOT, STATUS_LABEL, STATUSES, statusChoices, statusKeyOf, statusLabelOf, useCompanies, useCustomStatuses, useGroups, useProjectCounts,
+  MovePicker, Popover, PRIORITIES, PRIORITY_DOT, PRIORITY_LABEL, SOURCE_LABEL, SourceIcon, STATUS_DOT, STATUS_LABEL, STATUSES, statusChoices, statusKeyOf, statusLabelOf, useCompanies, useCustomStatuses, useGroups, useProjectCounts,
 } from './shared'
 import { PresenceDots } from './Presence'
 import { usePhone } from '../../lib/media'
@@ -569,6 +569,7 @@ function TicketRow({ t, index, active, selected, compact, onToggle, onOpen, grou
             <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: t.mailbox_color }} title={`via ${t.mailbox_email}`} />
             <span className="truncate font-medium text-zinc-600">{who}</span>
           </span>
+          {t.source && t.source !== 'email' && <span className="inline-flex items-center gap-1 whitespace-nowrap" title={`Source: ${SOURCE_LABEL[t.source]}`} data-testid="row-source"><SourceIcon source={t.source} className="h-3 w-3 shrink-0 text-zinc-400" />{SOURCE_LABEL[t.source]}</span>}
           {t.company_name && <span className="inline-flex min-w-0 items-center gap-1 truncate" title="Company"><Building2 size={11} className="shrink-0 text-zinc-400" />{t.company_name}</span>}
           <span className="whitespace-nowrap" title={fullTime(t.created_at)}>Created {ago(t.created_at)}</span>
           {t.last_message_at !== t.created_at && <span className="whitespace-nowrap" title={fullTime(t.last_message_at)}>Updated {ago(t.last_message_at)}</span>}
@@ -641,6 +642,7 @@ function ActiveChips({ f, set, tags, mailboxes, projectName, groupName }: {
   if (f.groups) chips.push(['groups', 'Group: ' + many(f.groups, groupName), { groups: '' }])
   if (f.status) chips.push(['status', 'Status: ' + many(f.status, (s) => statusLabelOf(s, customStatuses.data?.items)), { status: '' }])
   if (f.priority) chips.push(['priority', 'Priority: ' + many(f.priority, (p) => PRIORITY_LABEL[p as keyof typeof PRIORITY_LABEL] ?? p), { priority: '' }])
+  if (f.source) chips.push(['source', 'Source: ' + many(f.source, (v) => SOURCE_LABEL[v as keyof typeof SOURCE_LABEL] ?? v), { source: '' }])
   if (f.category) chips.push(['category', 'Gmail tab: ' + many(f.category, (c) => CATEGORY_LABEL[c === 'primary' ? '' : c] ?? c), { category: '' }])
   if (f.due) chips.push(['due', DUE_LABEL[f.due] ?? f.due, { due: '' }])
   if (f.mailbox) chips.push(['mailbox', 'Mailbox: ' + many(f.mailbox, (id) => mailboxes.find((m) => String(m.id) === id)?.email ?? id), { mailbox: '' }])

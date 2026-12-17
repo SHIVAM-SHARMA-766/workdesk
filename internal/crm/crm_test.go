@@ -83,6 +83,15 @@ func TestCRM(t *testing.T) {
 	if c, _ := svc.SaveContact(ctx, amit.ID, ContactInput{CompanyID: new(int64)}); c.CompanyID != nil {
 		t.Fatal("company_id 0 should clear the company")
 	}
+	// A phone number is found however it is typed (for logging a call).
+	if _, err := svc.SaveContact(ctx, amit.ID, ContactInput{Phone: sp("+91 98765-43210")}); err != nil {
+		t.Fatal(err)
+	}
+	for q, want := range map[string]int{"98765 43210": 1, "(987) 654": 1, "12": 0, "55555": 0} {
+		if got, err := svc.Contacts(ctx, q, 0); err != nil || len(got) != want {
+			t.Fatalf("phone search %q: %d %v", q, len(got), err)
+		}
+	}
 
 	// Ticket -> contact, with company from the domain; free mail gets none.
 	priya, created, err := svc.FromTicket(ctx, 1)

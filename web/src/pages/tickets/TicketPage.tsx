@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  Activity, ArrowLeft, Bell, BookOpen, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CornerUpLeft, Eye, Forward, KanbanSquare, Mail, MailMinus,
+  Activity, ArrowLeft, Bell, BookOpen, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CornerUpLeft, Eye, Forward, KanbanSquare, MailMinus,
   Merge, MailOpen, MoreVertical, PanelLeftOpen, PanelRightClose, PanelRightOpen, RotateCcw, ShieldOff, StickyNote, Trash2, Wand2, X, Zap,
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
@@ -10,11 +10,11 @@ import { ConfirmButton } from '../../components/ConfirmButton'
 import { ApiError, del, get, patch, post, put } from '../../lib/api'
 import { ago, daysLeft, fmtDate, fmtDateTime, fullTime, ymd } from '../../lib/format'
 import { dueState, SlaBlock, useNow } from '../../components/Sla'
-import type { KBSpace, Priority, Project, Scenario, Tag, Teammate, Ticket, TicketDetail, TicketField, TicketStatus, Watcher } from '../../lib/types'
+import type { KBSpace, Priority, Project, Scenario, Tag, Teammate, Ticket, TicketDetail, TicketField, TicketSource, TicketStatus, Watcher } from '../../lib/types'
 import { Composer, loadDraft, type ComposeMode } from './Composer'
 import { PresenceBar, usePresence, type PresenceState } from './Presence'
 import { MessageCard, snoozeOptions } from './Conversation'
-import { Popover, PRIORITIES, PRIORITY_DOT, PRIORITY_LABEL, ProjectChip, STATUS_DOT, STATUS_LABEL, StatusPill, statusChoices, statusKeyOf, useCustomStatuses, useGroups, useProjectCounts, useSingleProject, VIEW_LABEL } from './shared'
+import { Popover, PRIORITIES, PRIORITY_DOT, PRIORITY_LABEL, ProjectChip, SOURCE_LABEL, SOURCES, SourceIcon, STATUS_DOT, STATUS_LABEL, StatusPill, statusChoices, statusKeyOf, useCustomStatuses, useGroups, useProjectCounts, useSingleProject, VIEW_LABEL } from './shared'
 import { TicketContext } from './TicketContext'
 import { TicketTasks, useTicketTasks } from './TicketTasks'
 import { RelatedTickets } from './RelatedTickets'
@@ -34,10 +34,11 @@ const TAB_LABEL: Record<string, string> = { updates: 'Updates', promotions: 'Pro
 // made (a quick run of edits goes out as one request), like the list rows.
 interface Props { status: string; // a built-in status or s<id> for a custom one
   priority: Priority; project_id: number | null; group_id: number | null; tags: number[]; assignee_id: number | null; fields: Record<string, unknown>
-  due_at: string } // local "YYYY-MM-DDTHH:MM", '' for none
+  due_at: string // local "YYYY-MM-DDTHH:MM", '' for none
+  source: TicketSource }
 const propsOf = (t: Ticket): Props => ({
   status: statusKeyOf(t), priority: t.priority, project_id: t.project_id, group_id: t.group_id, tags: t.tags.map((g) => g.id).sort((a, b) => a - b),
-  assignee_id: t.assignee_id, fields: t.fields ?? {}, due_at: t.due_at ? localStamp(new Date(t.due_at)) : '',
+  assignee_id: t.assignee_id, fields: t.fields ?? {}, due_at: t.due_at ? localStamp(new Date(t.due_at)) : '', source: t.source,
 })
 // "YYYY-MM-DDTHH:MM" in the browser's time, as DateTimeInput takes it.
 const localStamp = (d: Date) => `${ymd(d)}T${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
@@ -125,7 +126,7 @@ export function TicketPage() {
   const eff: Props | null = base ? { ...base, ...(edits?.id === id ? edits.v : {}) } : null
   const changed = new Set<keyof Props>()
   if (base && eff) {
-    for (const k of ['status', 'priority', 'project_id', 'group_id', 'assignee_id', 'due_at'] as const) if (eff[k] !== base[k]) changed.add(k)
+    for (const k of ['status', 'priority', 'project_id', 'group_id', 'assignee_id', 'due_at', 'source'] as const) if (eff[k] !== base[k]) changed.add(k)
     if (!sameTags(eff.tags, base.tags)) changed.add('tags')
     if (changedFields(base.fields, eff.fields).length) changed.add('fields')
   }
@@ -140,6 +141,7 @@ export function TicketPage() {
     if (changed.has('status')) body.status = eff.status
     if (changed.has('priority')) body.priority = eff.priority
     if (changed.has('assignee_id')) body.assignee_id = eff.assignee_id ?? 0
+    if (changed.has('source')) body.source = eff.source
     if (changed.has('due_at')) body.due_at = eff.due_at ? new Date(eff.due_at).toISOString() : null
     if (changed.has('fields')) body.fields = Object.fromEntries(changedFields(base.fields, eff.fields).map((k) => [k, isEmpty(eff.fields[k]) ? null : eff.fields[k]]))
     if (changed.has('project_id') || changed.has('group_id')) {
@@ -456,6 +458,15 @@ export function TicketPage() {
             </div>
           </PropField>
 
+          <PropField label="Source" htmlFor="prop-source" changed={mark('source')}>
+            <div className="relative">
+              <SourceIcon source={eff.source} className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500" />
+              <select id="prop-source" className={`input py-1.5 pl-8 ${mark('source') ? 'border-amber-400' : ''}`} value={eff.source} onChange={(e) => edit({ source: e.target.value as TicketSource })} disabled={readOnly}>
+                {SOURCES.map((v) => <option key={v} value={v}>{SOURCE_LABEL[v]}</option>)}
+              </select>
+            </div>
+          </PropField>
+
           <PropField label="Due by" htmlFor="prop-due" changed={mark('due_at')}>
             <DateTimeInput id="prop-due" ariaLabel="Due by" value={eff.due_at} onChange={(v) => edit({ due_at: v })} />
             {eff.due_at ? (() => {
@@ -552,7 +563,7 @@ export function TicketPage() {
         </button>) })
       return
     }
-    thread.push({ at: m.sent_at, node: <div key={m.id} data-message={m.id} className="scroll-mt-24"><MessageCard m={m} first={m.id === firstInbound} onForward={!frozen ? (mid) => startCompose('forward', mid) : undefined} /></div> })
+    thread.push({ at: m.sent_at, node: <div key={m.id} data-message={m.id} className="scroll-mt-24"><MessageCard m={m} source={t.source} first={m.id === firstInbound} onForward={!frozen ? (mid) => startCompose('forward', mid) : undefined} /></div> })
   })
   if (showActivity) {
     for (const ev of activity.data?.items ?? []) {
@@ -769,7 +780,7 @@ export function TicketPage() {
                 <ChevronRight size={12} /><span className="font-mono">#{t.id}</span>
               </nav>
               <div className="flex items-start gap-3">
-                <span className="mt-1 hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-zinc-800 text-white sm:flex"><Mail size={16} /></span>
+                <span className="mt-1 hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-zinc-800 text-white sm:flex" title={`Source: ${SOURCE_LABEL[t.source] ?? 'Email'}`}><SourceIcon source={t.source ?? 'email'} className="h-4 w-4" /></span>
                 <div className="min-w-0 flex-1">
                   <h1 className="text-lg font-semibold leading-snug sm:text-xl" title={t.subject}>{t.subject || '(no subject)'}</h1>
                   <div className="mt-1.5 flex flex-wrap items-center gap-2">
@@ -906,6 +917,7 @@ function describeEvent(ev: ActivityEvent): string | null {
       if ('cc' in d) parts.push(d.cc ? `Cc on replies → ${String(d.cc)}` : 'Cc on replies cleared')
       if (d.snoozed_until) parts.push(`snoozed until ${fullTime(String(d.snoozed_until))}`)
       if ('due' in d) parts.push(d.due ? `due by ${fullTime(String(d.due))}` : 'due date cleared')
+      if (d.source) parts.push(`source → ${SOURCE_LABEL[d.source as keyof typeof SOURCE_LABEL] ?? String(d.source)}`)
       return parts.length ? parts.join(', ').replace(/^./, (c) => c.toUpperCase()) : null
     }
     case 'merged': {

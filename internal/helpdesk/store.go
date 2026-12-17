@@ -438,9 +438,13 @@ func (s *Service) Ingest(ctx context.Context, mb *Mailbox, uid int64, raw []byte
 				status = "pending"
 			}
 			// Gmail's Promotions/Social/Updates/Forums tabs count as automated mail.
+			source := "email"
+			if direction == "out" {
+				source = "outbound"
+			}
 			if err := tx.QueryRow(ctx, `INSERT INTO tickets (mailbox_id, subject, requester_email, requester_name, status,
-				automated, unread, last_message_at, created_at, project_id, category) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$8,$9,$10) RETURNING id`,
-				mb.ID, p.Subject, req.Email, req.Name, status, p.AutoSubmitted || p.Category != "" || bounce, direction == "in", p.Date, mb.ProjectID, p.Category).Scan(&ticketID); err != nil {
+				automated, unread, last_message_at, created_at, project_id, category, source) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$8,$9,$10,$11) RETURNING id`,
+				mb.ID, p.Subject, req.Email, req.Name, status, p.AutoSubmitted || p.Category != "" || bounce, direction == "in", p.Date, mb.ProjectID, p.Category, source).Scan(&ticketID); err != nil {
 				return err
 			}
 			res.Created = true

@@ -34,6 +34,7 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 
 	r("GET /api/tickets", h.listTickets)
 	r("POST /api/tickets", h.compose)
+	r("POST /api/tickets/log", h.logTicket)
 	r("GET /api/tickets/counts", h.counts)
 	r("GET /api/tickets/export", h.exportTickets)
 	r("GET /api/reports/{name}", h.report)
@@ -319,7 +320,7 @@ func filterFromValues(q url.Values) ListFilter {
 	}
 	return ListFilter{
 		View: q.Get("view"), MailboxIDs: ids(split("mailbox")), TagIDs: ids(split("tag")), Query: q.Get("q"), Cursor: q.Get("cursor"), Limit: limit,
-		ProjectID: project, GroupID: group, Statuses: split("status"), Priorities: split("priority"), Companies: ids(split("company")),
+		ProjectID: project, GroupID: group, Statuses: split("status"), Priorities: split("priority"), Sources: split("source"), Companies: ids(split("company")),
 		CreatedGTE: day("from", 0), CreatedLT: day("to", 1),
 		ActiveGTE: day("active_from", 0), ActiveLT: day("active_to", 1), ResolvedGTE: day("resolved_from", 0), ResolvedLT: day("resolved_to", 1),
 		DueGTE: day("due_from", 0), DueLT: day("due_to", 1), Unread: q.Get("unread") == "1", Auto: q.Get("auto"), Sort: q.Get("sort"),
@@ -449,6 +450,21 @@ func (h *Handler) compose(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.JSON(w, http.StatusCreated, map[string]any{"ticket_id": id, "properties_saved": true})
+}
+
+// logTicket opens a ticket for a call, chat or visit; nothing is sent.
+func (h *Handler) logTicket(w http.ResponseWriter, r *http.Request) {
+	var in LogInput
+	if err := httpx.Decode(w, r, &in); err != nil {
+		fail(w, r, err)
+		return
+	}
+	id, err := h.Svc.LogTicket(r.Context(), in)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusCreated, map[string]any{"ticket_id": id})
 }
 
 func (h *Handler) note(w http.ResponseWriter, r *http.Request) {

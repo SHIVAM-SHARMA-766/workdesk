@@ -290,11 +290,24 @@ func scanContact(row pgx.Row) (Contact, error) {
 	return c, err
 }
 
+// digitsOnly keeps the digits of a search, so "+91 98-765" finds a phone
+// number however it was written.
+func digitsOnly(q string) string {
+	var b strings.Builder
+	for _, r := range q {
+		if r >= '0' && r <= '9' {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
 func (s *Service) Contacts(ctx context.Context, q string, companyID int64) ([]Contact, error) {
 	q = strings.TrimSpace(q)
 	rows, err := s.DB.Query(ctx, contactSelect+` WHERE ($1 = '' OR x.name ILIKE '%' || $1 || '%' OR x.title ILIKE '%' || $1 || '%'
-		OR c.name ILIKE '%' || $1 || '%' OR EXISTS (SELECT 1 FROM contact_emails e WHERE e.contact_id = x.id AND e.email ILIKE '%' || $1 || '%'))
-		AND ($2 = 0 OR x.company_id = $2) ORDER BY lower(x.name) LIMIT 1000`, q, companyID)
+		OR c.name ILIKE '%' || $1 || '%' OR EXISTS (SELECT 1 FROM contact_emails e WHERE e.contact_id = x.id AND e.email ILIKE '%' || $1 || '%')
+		OR (length($3) >= 3 AND regexp_replace(x.phone, '\D', '', 'g') LIKE '%' || $3 || '%'))
+		AND ($2 = 0 OR x.company_id = $2) ORDER BY lower(x.name) LIMIT 1000`, q, companyID, digitsOnly(q))
 	if err != nil {
 		return nil, err
 	}

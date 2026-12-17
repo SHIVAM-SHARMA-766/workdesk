@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
-import { Check, ChevronDown, FolderInput, Search } from 'lucide-react'
+import { Check, ChevronDown, CircleDot, FolderInput, Mail, MessagesSquare, Phone, Search, Send, Users, type LucideIcon } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { get } from '../../lib/api'
-import type { Company, CustomStatus, Priority, ProjectCount, TicketGroup, TicketStatus } from '../../lib/types'
+import type { Company, CustomStatus, Priority, ProjectCount, TicketGroup, TicketSource, TicketStatus } from '../../lib/types'
 
 export const STATUS_LABEL: Record<TicketStatus, string> = {
   new: 'New', open: 'Open', pending: 'Waiting on them', snoozed: 'Snoozed', resolved: 'Resolved', closed: 'Closed', spam: 'Spam',
@@ -29,6 +29,17 @@ export const PRIORITY_DOT: Record<Priority, string> = { low: 'bg-zinc-400', norm
 export const PRIORITY_STYLE: Record<Priority, string> = { low: 'bg-zinc-100 text-zinc-600', normal: 'bg-zinc-100 text-zinc-800', high: 'bg-amber-100 text-amber-800', urgent: 'bg-red-100 text-red-800' }
 export const STATUSES: TicketStatus[] = ['new', 'open', 'pending', 'snoozed', 'resolved', 'closed', 'spam']
 export const PRIORITIES: Priority[] = ['urgent', 'high', 'normal', 'low']
+
+// Where a ticket came from. Email and outbound come from mail; the rest are
+// logged by an agent (New ticket → Log a call or visit).
+export const SOURCE_LABEL: Record<TicketSource, string> = { email: 'Email', outbound: 'Outbound email', phone: 'Phone', chat: 'Chat', in_person: 'In person', other: 'Other' }
+export const SOURCES: TicketSource[] = ['email', 'outbound', 'phone', 'chat', 'in_person', 'other']
+export const LOGGED_SOURCES: TicketSource[] = ['phone', 'chat', 'in_person', 'other']
+const SOURCE_ICON: Record<TicketSource, LucideIcon> = { email: Mail, outbound: Send, phone: Phone, chat: MessagesSquare, in_person: Users, other: CircleDot }
+export function SourceIcon({ source, className = 'h-3.5 w-3.5' }: { source: TicketSource; className?: string }) {
+  const I = SOURCE_ICON[source] ?? Mail
+  return <I className={className} aria-hidden />
+}
 
 // A custom status shows its own name and colour (it behaves like s).
 export function StatusPill({ s, name, color }: { s: TicketStatus; name?: string; color?: string }) {

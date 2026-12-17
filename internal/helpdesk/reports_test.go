@@ -237,7 +237,7 @@ func TestReports(t *testing.T) {
 	}
 	found := false
 	for _, r := range recs[1:] {
-		if r[1] == "'=SUM(A1)" && r[9] == "Asha" && r[4] == "resolved" {
+		if r[1] == "'=SUM(A1)" && r[10] == "Asha" && r[4] == "resolved" && r[6] == "Email" {
 			found = true
 		}
 	}

@@ -88,7 +88,7 @@ func (s *Service) ExportTickets(ctx context.Context, f ListFilter, loc *time.Loc
 	}
 	args, arg := argList()
 	conds := filterSQL(f, arg)
-	rows, err := s.DB.Query(ctx, `SELECT t.id, t.subject, t.requester_name, t.requester_email, t.status, t.priority,
+	rows, err := s.DB.Query(ctx, `SELECT t.id, t.subject, t.requester_name, t.requester_email, t.status, t.priority, t.source,
 		coalesce(nullif(mb.display_name, ''), mb.email), coalesce(pr.name, ''), coalesce(g.name, ''),
 		coalesce(nullif(au.name, ''), au.email, ''),
 		coalesce((SELECT string_agg(tg.name, '; ' ORDER BY lower(tg.name)) FROM entity_tags et JOIN tags tg ON tg.id = et.tag_id
@@ -106,7 +106,7 @@ func (s *Service) ExportTickets(ctx context.Context, f ListFilter, loc *time.Loc
 	}
 	defer rows.Close()
 	cw := csv.NewWriter(w)
-	head := []string{"ID", "Subject", "Requester", "Requester email", "Status", "Priority", "Mailbox", "Client", "Group", "Agent", "Tags"}
+	head := []string{"ID", "Subject", "Requester", "Requester email", "Status", "Priority", "Source", "Mailbox", "Client", "Group", "Agent", "Tags"}
 	for _, fd := range fields {
 		head = append(head, fd.Label)
 	}
@@ -127,14 +127,14 @@ func (s *Service) ExportTickets(ctx context.Context, f ListFilter, loc *time.Loc
 	}
 	for rows.Next() {
 		var (
-			id, msgs                                                           int64
-			subject, rname, remail, status, prio, mbox, proj, grp, agent, tags string
-			fj                                                                 []byte
-			created, last                                                      time.Time
-			first, resolved, due, resDue, dueBy                                *time.Time
-			rb, sb                                                             bool
+			id, msgs                                                                int64
+			subject, rname, remail, status, prio, src, mbox, proj, grp, agent, tags string
+			fj                                                                      []byte
+			created, last                                                           time.Time
+			first, resolved, due, resDue, dueBy                                     *time.Time
+			rb, sb                                                                  bool
 		)
-		if err := rows.Scan(&id, &subject, &rname, &remail, &status, &prio, &mbox, &proj, &grp, &agent, &tags, &fj, &created, &last,
+		if err := rows.Scan(&id, &subject, &rname, &remail, &status, &prio, &src, &mbox, &proj, &grp, &agent, &tags, &fj, &created, &last,
 			&first, &resolved, &due, &resDue, &dueBy, &rb, &sb, &msgs); err != nil {
 			return n, err
 		}
@@ -145,7 +145,7 @@ func (s *Service) ExportTickets(ctx context.Context, f ListFilter, loc *time.Loc
 		}
 		vals := map[string]json.RawMessage{}
 		_ = json.Unmarshal(fj, &vals)
-		rec := []string{strconv.FormatInt(id, 10), subject, rname, remail, status, prio, mbox, proj, grp, agent, tags}
+		rec := []string{strconv.FormatInt(id, 10), subject, rname, remail, status, prio, SourceLabel[src], mbox, proj, grp, agent, tags}
 		for _, fd := range fields {
 			rec = append(rec, fieldCSV(fd, vals[strconv.FormatInt(fd.ID, 10)]))
 		}

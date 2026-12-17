@@ -7,19 +7,19 @@ import type { Mailbox, Tag, TicketField } from '../../lib/types'
 import { useFields } from '../../lib/fields'
 import { personName, useTeam, useTeams } from '../../lib/team'
 import { useAccess } from '../../lib/access'
-import { Popover, PRIORITIES, PRIORITY_DOT, PRIORITY_LABEL, STATUS_LABEL, STATUSES, statusChoices, useCompanies, useCustomStatuses, useGroups, useProjectCounts, useSingleProject } from './shared'
+import { Popover, PRIORITIES, PRIORITY_DOT, PRIORITY_LABEL, SOURCE_LABEL, SOURCES, STATUS_LABEL, STATUSES, statusChoices, useCompanies, useCustomStatuses, useGroups, useProjectCounts, useSingleProject } from './shared'
 import { DateInput } from '../../components/DateInput'
 
 // URL params that make up a filter (and a saved view).
 export const FILTER_KEYS = ['view', 'projects', 'groups', 'status', 'priority', 'category', 'mailbox', 'tag', 'q', 'from', 'to', 'due', 'unread', 'auto', 'sort', 'assignee', 'team', 'company',
-  'active_from', 'active_to', 'resolved_from', 'resolved_to', 'due_from', 'due_to'] as const
+  'active_from', 'active_to', 'resolved_from', 'resolved_to', 'due_from', 'due_to', 'source'] as const
 // Filter values by URL key; ticket-field filters use keys like "f12".
 export type Filters = Partial<Record<string, string>>
 export const isFieldKey = (k: string) => /^f\d+$/.test(k)
 // Ticket fields that can be filtered on (dropdowns, multi-selects, checkboxes).
 export const filterable = (fs: TicketField[]) => fs.filter((f) => f.in_filters && (f.kind === 'dropdown' || f.kind === 'multi' || f.kind === 'checkbox'))
 export const BASE_PANEL_KEYS = ['q', 'assignee', 'team', 'company', 'projects', 'groups', 'status', 'priority', 'category', 'mailbox', 'tag', 'from', 'to', 'due', 'unread', 'auto',
-  'active_from', 'active_to', 'resolved_from', 'resolved_to', 'due_from', 'due_to'] as const
+  'active_from', 'active_to', 'resolved_from', 'resolved_to', 'due_from', 'due_to', 'source'] as const
 
 export const CATEGORIES = [['primary', 'Primary'], ['updates', 'Updates'], ['promotions', 'Promotions'], ['social', 'Social'], ['forums', 'Forums']] as const
 export const AUTO_OPTS: Option[] = [{ value: '', label: 'Show' }, { value: 'hide', label: 'Hide' }, { value: 'only', label: 'Only automated' }]
@@ -135,6 +135,7 @@ export function FilterPanel({ f, set, onClose, mailboxes, tags, fieldKeys = [] }
     return { value, label: c ? `${label} (${STATUS_LABEL[c.base]})` : label, color: c?.color }
   })
   const priorityOpts: Option[] = PRIORITIES.map((p) => ({ value: p, label: PRIORITY_LABEL[p], dotClass: PRIORITY_DOT[p] }))
+  const sourceOpts: Option[] = SOURCES.map((v) => ({ value: v, label: SOURCE_LABEL[v] }))
   const dueOpts: Option[] = [{ value: '', label: 'Any' }, ...Object.entries(DUE_LABEL).map(([value, label]) => ({ value, label }))]
   const tagOpts: Option[] = tags.map((t) => ({ value: String(t.id), label: t.name, color: t.color }))
   const mailboxOpts: Option[] = mailboxes.map((m) => ({ value: String(m.id), label: m.display_name || m.email, color: m.color }))
@@ -168,6 +169,7 @@ export function FilterPanel({ f, set, onClose, mailboxes, tags, fieldKeys = [] }
         <Field label="Status" options={statusOpts} value={d.status ?? ''} onChange={put('status')} placeholder="Follows the view"
           hint={d.status ? 'Picked statuses replace the view’s own rule' : undefined} />
         <Field label="Priority" options={priorityOpts} value={d.priority ?? ''} onChange={put('priority')} placeholder="Any priority" />
+        <Field label="Source" options={sourceOpts} value={d.source ?? ''} onChange={put('source')} placeholder="Any source" />
         <Field label="SLA" options={dueOpts} value={d.due ?? ''} onChange={put('due')} single />
         {DATE_FILTERS.map((df) => {
           const from = d[df.from] ?? '', to = d[df.to] ?? ''

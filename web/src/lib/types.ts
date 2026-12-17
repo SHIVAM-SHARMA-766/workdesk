@@ -136,7 +136,11 @@ export interface Ticket {
   purge_at: string | null
   // The date someone set for it to be done by (not an SLA target).
   due_at: string | null
+  // How it reached us: an email in, an email an agent sent first, or logged by hand.
+  source: TicketSource
 }
+
+export type TicketSource = 'email' | 'outbound' | 'phone' | 'chat' | 'in_person' | 'other'
 
 // An admin's own status (Settings → Statuses).
 export interface CustomStatus { id: number; name: string; base: 'open' | 'pending'; color: string; sla: 'base' | 'pause' | 'run'; position: number; tickets: number }
@@ -224,7 +228,8 @@ export interface Message {
   from_issue_url: string
   // '' mail or note · 'notice' an automatic customer email · 'bounce' a delivery failure
   // · 'forward' sent on to someone else · 'forward_reply' their answer
-  kind: '' | 'notice' | 'bounce' | 'forward' | 'forward_reply'
+  // · 'logged' what the customer asked on a call or visit, written down by an agent
+  kind: '' | 'notice' | 'bounce' | 'forward' | 'forward_reply' | 'logged'
   bounce?: { recipients: string[]; status: string; reason: string; permanent: boolean }
   merged_from_id: number | null // the ticket it was in before a merge
 }

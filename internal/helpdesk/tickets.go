@@ -83,7 +83,9 @@ type Ticket struct {
 	// DueAt: the date someone set for it to be done by (not an SLA target).
 	DueAt     *time.Time `json:"due_at"`
 	DeletedBy string     `json:"deleted_by"`
-	PurgeAt   *time.Time `json:"purge_at"`
+	// Source: how it reached us (email, outbound, phone, chat, in_person, other).
+	Source  string     `json:"source"`
+	PurgeAt *time.Time `json:"purge_at"`
 	// Present: teammates on this ticket right now (list rows only).
 	Present []Present `json:"present,omitempty"`
 }
@@ -183,6 +185,7 @@ type ListFilter struct {
 	Due        string   // overdue | today | none
 	Statuses   []string
 	Priorities []string
+	Sources    []string
 	Companies  []int64 // the requester's company is one of these
 	CreatedGTE *time.Time
 	CreatedLT  *time.Time
@@ -259,7 +262,7 @@ const ticketSelect = `SELECT t.id, t.mailbox_id, mb.email, mb.color, t.subject, 
 	t.first_responded_at IS NULL, t.first_responded_at, t.sla_paused_at IS NOT NULL, t.response_breached, t.resolution_breached,
 	t.merged_into_id, t.merged_at, t.cc_emails, t.status_id, coalesce(cs.name, ''), coalesce(cs.color, ''), co.id, coalesce(co.name, ''),
 	t.deleted_at, coalesce((SELECT coalesce(nullif(du.name, ''), du.email) FROM users du WHERE du.id = t.deleted_by), ''),
-	t.deleted_at + make_interval(days => ` + trashDaysSQL + `), t.due_at
+	t.deleted_at + make_interval(days => ` + trashDaysSQL + `), t.due_at, t.source
 	FROM tickets t JOIN mailboxes mb ON mb.id = t.mailbox_id LEFT JOIN ticket_statuses cs ON cs.id = t.status_id
 	LEFT JOIN companies co ON co.id = company_for_email(t.requester_email)
 	LEFT JOIN ticket_projects pr ON pr.id = t.project_id LEFT JOIN ticket_groups g ON g.id = t.group_id
@@ -274,7 +277,7 @@ func scanTicket(row pgx.Row) (Ticket, error) {
 		&t.AssigneeID, &t.AssigneeName, &t.Fields,
 		&t.ResolutionDue, &t.SLAPolicyID, &t.SLAPolicyName, &t.FirstResponse, &t.FirstRespondedAt, &t.SLAPaused, &t.ResponseBreached, &t.ResolutionBreached,
 		&t.MergedIntoID, &t.MergedAt, &t.CcEmails, &t.StatusID, &t.StatusName, &t.StatusColor, &t.CompanyID, &t.CompanyName,
-		&t.DeletedAt, &t.DeletedBy, &t.PurgeAt, &t.DueAt)
+		&t.DeletedAt, &t.DeletedBy, &t.PurgeAt, &t.DueAt, &t.Source)
 	if err == nil {
 		err = json.Unmarshal(tags, &t.Tags)
 	}
@@ -420,6 +423,9 @@ func filterSQL(f ListFilter, arg func(any) string) []string {
 	}
 	if pr := keep(f.Priorities, validPriority); len(pr) > 0 {
 		conds = append(conds, "t.priority = ANY("+arg(pr)+")")
+	}
+	if src := keep(f.Sources, ValidSource); len(src) > 0 {
+		conds = append(conds, "t.source = ANY("+arg(src)+")")
 	}
 	if f.CreatedGTE != nil {
 		conds = append(conds, "t.created_at >= "+arg(*f.CreatedGTE))
@@ -750,11 +756,17 @@ type TicketPatch struct {
 	Fields map[string]json.RawMessage `json:"fields"`
 	// DueAt sets the due date (an RFC 3339 time); null clears it.
 	DueAt json.RawMessage `json:"due_at"`
+	// Source corrects how the ticket reached us.
+	Source *string `json:"source"`
 }
 
 var (
 	validStatus   = map[string]bool{"new": true, "open": true, "pending": true, "snoozed": true, "resolved": true, "closed": true, "spam": true}
 	validPriority = map[string]bool{"low": true, "normal": true, "high": true, "urgent": true}
+	// ValidSource: email (the customer wrote in), outbound (an agent wrote
+	// first) and the ways an agent logs a ticket by hand.
+	ValidSource = map[string]bool{"email": true, "outbound": true, "phone": true, "chat": true, "in_person": true, "other": true}
+	SourceLabel = map[string]string{"email": "Email", "outbound": "Outbound email", "phone": "Phone", "chat": "Chat", "in_person": "In person", "other": "Other"}
 )
 
 var ErrInvalidPatch = errors.New("invalid ticket update")
@@ -781,7 +793,7 @@ func (s *Service) updateTicketTx(ctx context.Context, tx pgx.Tx, id int64, p Tic
 			return err
 		}
 		// A deleted ticket only takes read/unread until it is restored.
-		if trashed && (p.Status != nil || p.Priority != nil || p.ProjectID != nil || p.GroupID != nil || p.AssigneeID != nil || len(p.Fields) > 0 || p.SnoozedUntil != nil || len(p.DueAt) > 0) {
+		if trashed && (p.Status != nil || p.Priority != nil || p.ProjectID != nil || p.GroupID != nil || p.AssigneeID != nil || len(p.Fields) > 0 || p.SnoozedUntil != nil || len(p.DueAt) > 0 || p.Source != nil) {
 			return ErrTrashed
 		}
 		// A merged ticket only takes read/unread; the work lives in the other.
@@ -871,6 +883,18 @@ func (s *Service) updateTicketTx(ctx context.Context, tx pgx.Tx, id int64, p Tic
 		if len(p.DueAt) > 0 {
 			if err := setDue(ctx, tx, id, p.DueAt, changes); err != nil {
 				return err
+			}
+		}
+		if p.Source != nil {
+			if !ValidSource[*p.Source] {
+				return fmt.Errorf("%w: unknown source %q", ErrInvalidPatch, *p.Source)
+			}
+			tag, err := tx.Exec(ctx, `UPDATE tickets SET source=$2, updated_at=now() WHERE id=$1 AND source <> $2`, id, *p.Source)
+			if err != nil {
+				return err
+			}
+			if tag.RowsAffected() > 0 {
+				changes["source"] = *p.Source
 			}
 		}
 		if len(changes) > 0 {

@@ -47,7 +47,7 @@ const VERB: Record<string, string> = {
   totp_setup_failed: 'failed to set up two-factor sign-in', recovery_codes_regenerated: 'made new recovery codes', password_reset: 'reset their password',
   password_reset_requested: 'asked for a password reset', password_reset_cli: 'had their password reset from the server', availability: 'changed availability',
   notify_email: 'changed email notifications', signature: 'changed their email signature', tickets_exported: 'downloaded tickets as CSV', audit_exported: 'downloaded the audit log',
-  notification_updated: 'changed a customer notification', replied: 'replied on', composed: 'emailed out as', note_added: 'added a note to',
+  notification_updated: 'changed a customer notification', replied: 'replied on', composed: 'emailed out as', logged: 'logged a call or visit as', note_added: 'added a note to',
   forwarded: 'forwarded an email of', tag_added: 'tagged', tag_removed: 'untagged', merged: 'merged tickets into', merged_into: 'merged',
   automation_applied: 'ran a rule on', scenario_applied: 'ran a scenario on', issue_created: 'made a board task from', article_created: 'drafted an article from',
   watcher_added: 'added a watcher to', watcher_removed: 'removed a watcher from', notice_sent: 'emailed the customer of', delivery_failed: 'saw mail bounce on',

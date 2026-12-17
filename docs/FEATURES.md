@@ -4,11 +4,11 @@ Updated 2026-12-17. **Done** = shipped and tested. **Partial** = works but short
 
 ## Summary
 
-**336 items: 212 done (63%), 25 partial, 0 next, 99 later.**
+**336 items: 213 done (63%), 24 partial, 0 next, 99 later.**
 
 | Area | Items | Done | Partial | Next | Later |
 |---|---|---|---|---|---|
-| 1. Ticket management | 26 | 21 | 2 | 0 | 3 |
+| 1. Ticket management | 26 | 22 | 1 | 0 | 3 |
 | 2. Conversation and communication | 18 | 17 | 1 | 0 | 0 |
 | 3. Email integration | 18 | 15 | 2 | 0 | 1 |
 | 4. Assignment and agents | 16 | 10 | 0 | 0 | 6 |
@@ -27,7 +27,7 @@ Updated 2026-12-17. **Done** = shipped and tested. **Partial** = works but short
 | 17. AI | 15 | 0 | 0 | 0 | 15 |
 | 18. Security and compliance | 20 | 12 | 4 | 0 | 4 |
 | 19. Advanced / ITSM | 15 | 0 | 0 | 0 | 15 |
-| **Total** | **336** | **212** | **25** | **0** | **99** |
+| **Total** | **336** | **213** | **24** | **0** | **99** |
 
 ## Suggested order for “Next”
 
@@ -77,7 +77,7 @@ Agreed with the owner on 2026-12-09: these stay out until the core is complete.
 | TM-20 | Restore | Done | Restore from Trash (banner, bulk, or Undo) brings the ticket back as it was; reopen from Resolved/Spam |
 | TM-21 | Watchers | Done | Watch button (w) or add teammates (viewers too) in properties; told of replies, notes, status and owner changes; Watching view; own notification setting |
 | TM-22 | History | Done | Activity lines between messages |
-| TM-23 | Source | Partial | Email only, mailbox shown |
+| TM-23 | Source | Done | Every ticket has a source: Email, Outbound email (an agent wrote first), Phone, Chat, In person or Other. New ticket → Log a call or visit finds the caller by name, email or phone number and logs what they asked (no email sent; optional straight to resolved; draft kept). Source is editable in properties (in history), shown on the row and ticket, filterable, in saved views and the CSV |
 | TM-24 | Related tickets | Done | Related tickets in the ticket fields: Link ticket searches by #number, subject or email (the requester’s other tickets suggested), shows status and agent, on both tickets and in their history; unlink from either; tickets in Trash, merged ones and other clients’ (for scoped agents) stay out |
 | TM-25 | Parent-child tickets | Later |  |
 | TM-26 | List density | Done | Comfortable cards (subjects wrap to two lines) or compact one-line rows, remembered per browser; properties edited in place, chevrons and a Normal priority shown on hover; phones always get cards |

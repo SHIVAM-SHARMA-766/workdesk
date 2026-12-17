@@ -1,5 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { CheckCircle2, Paperclip, Send, X } from 'lucide-react'
+import { CheckCircle2, Paperclip, Phone, Send, X } from 'lucide-react'
+import { LogTicket } from './LogTicket'
 import { useDeferredValue, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { keyCaps, shortcut, noKeyboard } from '../../lib/keys'
@@ -29,19 +30,43 @@ function loadDraft(me: number): Draft | null {
   try { const d = JSON.parse(localStorage.getItem(draftKey(me)) ?? 'null') as Draft | null; return d && worthKeeping(d) ? d : null } catch { return null }
 }
 
-// New outbound ticket, on its own page (no popup). Freshdesk-style: the
-// message on the left, the ticket's properties on the right.
+// New ticket, on its own page (no popup): an email sent out, or a call,
+// chat or visit logged by hand (?mode=log).
 export function NewTicket() {
+  const [params] = useSearchParams()
+  return params.get('mode') === 'log' ? <LogTicket /> : <EmailTicket />
+}
+
+// Switches between the two ways of opening a ticket, keeping the mailbox.
+export function ModeSwitch({ mode }: { mode: 'email' | 'log' }) {
+  const [params] = useSearchParams()
+  const mb = params.get('mailbox')
+  const to = (log: boolean) => {
+    const q = new URLSearchParams()
+    if (log) q.set('mode', 'log')
+    if (mb) q.set('mailbox', mb)
+    return `/tickets/new${q.size ? `?${q}` : ''}`
+  }
+  const cls = (on: boolean) => `flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 text-sm sm:flex-none ${on ? 'bg-white font-medium text-zinc-900 shadow-sm' : 'text-zinc-600 hover:text-zinc-900'}`
+  return (
+    <nav aria-label="Kind of ticket" className="-mt-2 mb-5 flex rounded-lg bg-zinc-100 p-1 sm:inline-flex">
+      <Link to={to(false)} replace aria-current={mode === 'email' ? 'page' : undefined} className={cls(mode === 'email')}><Send size={14} />Send an email</Link>
+      <Link to={to(true)} replace aria-current={mode === 'log' ? 'page' : undefined} className={cls(mode === 'log')}><Phone size={14} />Log a call or visit</Link>
+    </nav>
+  )
+}
+
+// New outbound ticket. Freshdesk-style: the message on the left, the
+// ticket's properties on the right.
+function EmailTicket() {
   const nav = useNavigate()
   const [params] = useSearchParams()
   const defaultMailbox = Number(params.get('mailbox')) || undefined
   const projects = useProjectCounts()
   const groups = useGroups()
-  const single = useSingleProject()
   const { user: me } = useAccess()
   const { people } = useTeam()
   const tagsQ = useQuery({ queryKey: ['tags'], queryFn: () => get<{ items: Tag[] }>('/api/tags') })
-  const allTags = tagsQ.data?.items ?? []
   const [restored] = useState(() => loadDraft(me?.id ?? 0))
   const [where, setWhere] = useState(restored?.where ?? '') // "" = mailbox default, p<id> or g<id>
   const [priority, setPriority] = useState(restored?.priority ?? 'normal')
@@ -152,7 +177,6 @@ export function NewTicket() {
     // Plain Enter in To or Subject would send a half-written email.
     else if (e.target instanceof HTMLInputElement) e.preventDefault()
   }
-  const assignee = people.find((p) => p.id === agent)
 
   if (halfSaved) return (
     <div className="mx-auto max-w-xl px-4 py-16 text-center" role="status">
@@ -168,6 +192,7 @@ export function NewTicket() {
       <div className="mx-auto max-w-6xl px-4 pt-4 md:px-8 md:pt-6">
         <EditorHeader crumbs={[{ label: 'Tickets', to: '/tickets' }]} current="New ticket" icon={<Send size={20} />} title="New ticket"
           subtitle="Sends an email and opens a ticket for the conversation." />
+        <ModeSwitch mode="email" />
         <form ref={formRef} id="new-ticket-form" onSubmit={submit} onKeyDown={onKeyDown} className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_19rem]">
         <div className="min-w-0 space-y-2">
           {mbs.isSuccess && enabled.length === 0 && <p className="text-sm text-red-600">Connect a mailbox in Settings first.</p>}
@@ -215,50 +240,12 @@ export function NewTicket() {
         <aside className="card p-4 text-sm" aria-label="Ticket properties">
           <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-zinc-500">Properties</h2>
           <div className="space-y-4">
-            <div>
-              <label className="label" htmlFor="nt-where">{single ? 'Group' : 'Client / group'}</label>
-              <select id="nt-where" className="input py-1.5" value={where} onChange={(e) => setWhere(e.target.value)}>
-                <option value="">{single ? 'Ungrouped (mailbox default)' : 'The mailbox’s client'}</option>
-                {single ? projects.data?.items.flatMap((p) => (groups.data?.items ?? []).filter((g) => g.project_id === p.project_id)
-                  .map((g) => <option key={g.id} value={`g${g.id}`}>{g.name}</option>)) : projects.data?.items.map((p) => (
-                  <optgroup key={p.project_id} label={p.name}>
-                    <option value={`p${p.project_id}`}>{p.name} / Ungrouped</option>
-                    {(groups.data?.items ?? []).filter((g) => g.project_id === p.project_id).map((g) => <option key={g.id} value={`g${g.id}`}>{p.name} / {g.name}</option>)}
-                  </optgroup>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="label" htmlFor="nt-agent">Agent</label>
-              <select id="nt-agent" className="input py-1.5" value={agent} onChange={(e) => setAgent(Number(e.target.value))}>
-                <option value={0}>Unassigned</option>
-                {people.map((p) => <option key={p.id} value={p.id}>{optionLabel(p, me?.id)}</option>)}
-              </select>
-              {assignee?.away && <p className="mt-1 text-xs text-amber-700">{personName(assignee)} is away{assignee.away_note ? ` · ${assignee.away_note}` : ''}.</p>}
-              {me && agent !== me.id && people.some((p) => p.id === me.id) && <button type="button" className="mt-1 text-xs text-brand-600 hover:underline" onClick={() => setAgent(me.id)}>Assign to me</button>}
-            </div>
-            <div>
-              <p className="label">Tags</p>
-              <div className="flex flex-wrap items-center gap-1.5">
-                {allTags.filter((g) => tags.includes(g.id)).map((g) => (
-                  <span key={g.id} className="inline-flex items-center gap-1 rounded-full py-0.5 pl-2 pr-1 text-xs text-white" style={{ background: g.color }}>
-                    {g.name}<button type="button" className="rounded-full px-1 hover:bg-black/20" onClick={() => setTags(tags.filter((x) => x !== g.id))} aria-label={`Remove tag ${g.name}`}>×</button>
-                  </span>
-                ))}
-                <TagPicker all={allTags} picked={tags} onChange={setTags} />
-              </div>
-            </div>
-            <div>
-              <p className="label">Priority</p>
-              <div className="grid grid-cols-4 gap-1" role="radiogroup" aria-label="Priority">
-                {[...PRIORITIES].reverse().map((p) => (
-                  <button type="button" key={p} role="radio" aria-checked={priority === p} onClick={() => setPriority(p)}
-                    className={`flex items-center justify-center gap-1 rounded-md border px-1 py-1.5 text-xs ${priority === p ? 'border-brand-500 bg-brand-50 font-medium' : 'border-zinc-200 hover:border-zinc-300'}`}>
-                    <span className={`h-1.5 w-1.5 rounded-full ${PRIORITY_DOT[p]}`} />{PRIORITY_LABEL[p]}
-                  </button>
-                ))}
-              </div>
-            </div>
+            <TicketProps v={{ where, priority, agent, tags }} set={(p) => {
+              if (p.where !== undefined) setWhere(p.where)
+              if (p.priority !== undefined) setPriority(p.priority)
+              if (p.agent !== undefined) setAgent(p.agent)
+              if (p.tags !== undefined) setTags(p.tags)
+            }} />
             <div>
               <label className="label" htmlFor="nt-follow">Follow up</label>
               <select id="nt-follow" className="input py-1.5" value={followUp} onChange={(e) => setFollowUp(Number(e.target.value))}>
@@ -281,7 +268,69 @@ export function NewTicket() {
   )
 }
 
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
+// The new ticket's properties, the same whether it is emailed or logged.
+export interface NewProps { where: string; priority: string; agent: number; tags: number[] } // where: "" = mailbox default, p<id> or g<id>
+export function TicketProps({ v, set }: { v: NewProps; set: (p: Partial<NewProps>) => void }) {
+  const { where, agent, tags, priority } = v
+  const projects = useProjectCounts()
+  const groups = useGroups()
+  const single = useSingleProject()
+  const { user: me } = useAccess()
+  const { people } = useTeam()
+  const tagsQ = useQuery({ queryKey: ['tags'], queryFn: () => get<{ items: Tag[] }>('/api/tags') })
+  const allTags = tagsQ.data?.items ?? []
+  const assignee = people.find((p) => p.id === agent)
+  return (
+    <>
+      <div>
+        <label className="label" htmlFor="nt-where">{single ? 'Group' : 'Client / group'}</label>
+        <select id="nt-where" className="input py-1.5" value={where} onChange={(e) => set({ where: e.target.value })}>
+          <option value="">{single ? 'Ungrouped (mailbox default)' : 'The mailbox’s client'}</option>
+          {single ? projects.data?.items.flatMap((p) => (groups.data?.items ?? []).filter((g) => g.project_id === p.project_id)
+            .map((g) => <option key={g.id} value={`g${g.id}`}>{g.name}</option>)) : projects.data?.items.map((p) => (
+            <optgroup key={p.project_id} label={p.name}>
+              <option value={`p${p.project_id}`}>{p.name} / Ungrouped</option>
+              {(groups.data?.items ?? []).filter((g) => g.project_id === p.project_id).map((g) => <option key={g.id} value={`g${g.id}`}>{p.name} / {g.name}</option>)}
+            </optgroup>
+          ))}
+        </select>
+      </div>
+      <div>
+        <label className="label" htmlFor="nt-agent">Agent</label>
+        <select id="nt-agent" className="input py-1.5" value={agent} onChange={(e) => set({ agent: Number(e.target.value) })}>
+          <option value={0}>Unassigned</option>
+          {people.map((p) => <option key={p.id} value={p.id}>{optionLabel(p, me?.id)}</option>)}
+        </select>
+        {assignee?.away && <p className="mt-1 text-xs text-amber-700">{personName(assignee)} is away{assignee.away_note ? ` · ${assignee.away_note}` : ''}.</p>}
+        {me && agent !== me.id && people.some((p) => p.id === me.id) && <button type="button" className="mt-1 text-xs text-brand-600 hover:underline" onClick={() => set({ agent: me.id })}>Assign to me</button>}
+      </div>
+      <div>
+        <p className="label">Tags</p>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {allTags.filter((g) => tags.includes(g.id)).map((g) => (
+            <span key={g.id} className="inline-flex items-center gap-1 rounded-full py-0.5 pl-2 pr-1 text-xs text-white" style={{ background: g.color }}>
+              {g.name}<button type="button" className="rounded-full px-1 hover:bg-black/20" onClick={() => set({ tags: tags.filter((x) => x !== g.id) })} aria-label={`Remove tag ${g.name}`}>×</button>
+            </span>
+          ))}
+          <TagPicker all={allTags} picked={tags} onChange={(t) => set({ tags: t })} />
+        </div>
+      </div>
+      <div>
+        <p className="label">Priority</p>
+        <div className="grid grid-cols-4 gap-1" role="radiogroup" aria-label="Priority">
+          {[...PRIORITIES].reverse().map((p) => (
+            <button type="button" key={p} role="radio" aria-checked={priority === p} onClick={() => set({ priority: p })}
+              className={`flex items-center justify-center gap-1 rounded-md border px-1 py-1.5 text-xs ${priority === p ? 'border-brand-500 bg-brand-50 font-medium' : 'border-zinc-200 hover:border-zinc-300'}`}>
+              <span className={`h-1.5 w-1.5 rounded-full ${PRIORITY_DOT[p]}`} />{PRIORITY_LABEL[p]}
+            </button>
+          ))}
+        </div>
+      </div>
+    </>
+  )
+}
+
+export function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <label className="flex items-center gap-3">
       <span className="w-16 shrink-0 text-right text-xs text-zinc-500">{label}</span>

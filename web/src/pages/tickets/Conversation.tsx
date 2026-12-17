@@ -2,7 +2,8 @@ import { Link } from 'react-router-dom'
 import { ChevronDown, Forward, MailCheck, MailWarning, MailX, Paperclip, StickyNote, Zap } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { ago, bytes, fmtDateTime, initials } from '../../lib/format'
-import type { Message } from '../../lib/types'
+import type { Message, TicketSource } from '../../lib/types'
+import { SOURCE_LABEL, SourceIcon } from './shared'
 import { MentionText } from '../../components/Mentions'
 
 // Conversation pieces shared by the ticket page: message cards, the
@@ -21,8 +22,9 @@ export function snoozeOptions() {
   ]
 }
 
-export function MessageCard({ m, first, onForward }: { m: Message; first?: boolean; onForward?: (id: number) => void }) {
+export function MessageCard({ m, first, onForward, source }: { m: Message; first?: boolean; onForward?: (id: number) => void; source?: TicketSource }) {
   if (m.kind === 'notice') return <NoticeCard m={m} />
+  if (m.kind === 'logged') return <LoggedCard m={m} source={source} />
   if (m.kind === 'bounce') return <BounceCard m={m} />
   return m.direction === 'note' ? <NoteCard m={m} /> : <MailCard m={m} first={first} onForward={onForward} />
 }
@@ -128,6 +130,52 @@ function NoteCard({ m }: { m: Message }) {
   )
 }
 
+const LOGGED_VERB: Partial<Record<TicketSource, string>> = { phone: 'called', chat: 'got in touch by chat', in_person: 'came in person' }
+
+// What a customer asked on a call, chat or visit, written down by the agent
+// who logged the ticket. Nothing was emailed.
+function LoggedCard({ m, source }: { m: Message; source?: TicketSource }) {
+  const src = source && LOGGED_VERB[source] ? source : 'other'
+  return (
+    <div className="flex gap-3" data-kind="logged">
+      <Avatar name={m.from_name} email={m.from_email} tone="in" />
+      <div className="min-w-0 flex-1 overflow-hidden rounded-xl border border-zinc-200 bg-white">
+        <div className="space-y-0.5 px-4 pb-2 pt-3">
+          <p className="flex flex-wrap items-center gap-x-1.5 text-sm">
+            <span className="font-semibold text-brand-700" title={m.from_email}>{m.from_name || m.from_email}</span>
+            <span className="text-zinc-500">{LOGGED_VERB[src] ?? 'got in touch'}</span>
+            <span className="inline-flex items-center gap-1 rounded bg-zinc-100 px-1.5 text-[10px] font-medium text-zinc-600" title="Logged by hand: no email was sent or received">
+              <SourceIcon source={src} className="h-2.5 w-2.5" />{SOURCE_LABEL[src]}
+            </span>
+            {m.author_name && <span className="text-zinc-500">· logged by {m.author_name}</span>}
+            <span className="ml-auto pl-2"><When iso={m.sent_at} /></span>
+          </p>
+          {m.from_name && <p className="text-xs text-zinc-500">{m.from_email}</p>}
+        </div>
+        <div className="border-t border-zinc-100">
+          {m.text ? <p className="whitespace-pre-wrap px-4 py-3 text-sm">{m.text}</p> : <p className="px-4 py-3 text-sm italic text-zinc-400">No description</p>}
+        </div>
+        <Files m={m} />
+      </div>
+    </div>
+  )
+}
+
+function Files({ m }: { m: Message }) {
+  const files = m.attachments.filter((a) => !a.inline)
+  if (files.length === 0) return null
+  return (
+    <div className="flex flex-wrap gap-2 border-t border-zinc-100 px-4 py-2.5">
+      {files.map((a) => (
+        <a key={a.id} href={`/api/attachments/${a.id}`} target="_blank" rel="noreferrer"
+          className="flex items-center gap-1.5 rounded-md border border-zinc-200 bg-white px-2 py-1 text-xs hover:bg-zinc-50">
+          <Paperclip size={12} />{a.filename || 'attachment'} <span className="text-zinc-400">{bytes(a.size)}</span>
+        </a>
+      ))}
+    </div>
+  )
+}
+
 // A recipient line that shows the first two addresses and "+N more".
 function Recipients({ label, list }: { label: string; list: { name: string; email: string }[] }) {
   const [all, setAll] = useState(false)
@@ -146,7 +194,6 @@ function MailCard({ m, first, onForward }: { m: Message; first?: boolean; onForw
   const out = m.direction === 'out'
   const fwd = m.kind === 'forward'
   const fwdReply = m.kind === 'forward_reply'
-  const files = m.attachments.filter((a) => !a.inline)
   return (
     <div className="flex gap-3">
       <Avatar name={m.from_name} email={m.from_email} tone={out ? 'out' : 'in'} />
@@ -169,16 +216,7 @@ function MailCard({ m, first, onForward }: { m: Message; first?: boolean; onForw
         <div className="border-t border-zinc-100">
           {m.html ? <MailFrame html={m.html} /> : <p className="whitespace-pre-wrap bg-white px-4 py-3 text-sm">{m.text}</p>}
         </div>
-        {files.length > 0 && (
-          <div className="flex flex-wrap gap-2 border-t border-zinc-100 px-4 py-2.5">
-            {files.map((a) => (
-              <a key={a.id} href={`/api/attachments/${a.id}`} target="_blank" rel="noreferrer"
-                className="flex items-center gap-1.5 rounded-md border border-zinc-200 bg-white px-2 py-1 text-xs hover:bg-zinc-50">
-                <Paperclip size={12} />{a.filename || 'attachment'} <span className="text-zinc-400">{bytes(a.size)}</span>
-              </a>
-            ))}
-          </div>
-        )}
+        <Files m={m} />
       </div>
     </div>
   )

@@ -48,7 +48,7 @@ type MailStats struct {
 
 // mailWithSQL matches emails from or to the addresses in $1 on live tickets
 // the caller may open ($2: allowed projects, NULL = all).
-const mailWithSQL = `m.direction IN ('in','out') AND t.deleted_at IS NULL AND ($2::bigint[] IS NULL OR t.project_id = ANY($2))
+const mailWithSQL = `m.direction IN ('in','out') AND m.kind <> 'logged' AND t.deleted_at IS NULL AND ($2::bigint[] IS NULL OR t.project_id = ANY($2))
 	AND (lower(m.from_email) = ANY($1)
 	 OR EXISTS (SELECT 1 FROM jsonb_array_elements(coalesce(m.to_addrs, '[]') || coalesce(m.cc_addrs, '[]')) a WHERE lower(a->>'email') = ANY($1)))`
 

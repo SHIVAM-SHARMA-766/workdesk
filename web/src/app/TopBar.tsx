@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { BookOpen, CalendarDays, ChevronDown, KanbanSquare, PenTool, Plus, Search, Ticket } from 'lucide-react'
+import { BookOpen, CalendarDays, ChevronDown, KanbanSquare, PenTool, Phone, Plus, Search, Ticket } from 'lucide-react'
 import { useState, type RefObject } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { keyCaps } from '../lib/keys'
@@ -63,6 +63,7 @@ export function NewMenu() {
       {(close) => (
         <div role="menu">
           {can('tickets') && <button role="menuitem" className={item} onClick={() => { close(); navigate('/tickets/new') }}><Ticket size={15} className="text-zinc-500" />Ticket (send an email)</button>}
+          {can('tickets') && <button role="menuitem" className={item} onClick={() => { close(); navigate('/tickets/new?mode=log') }}><Phone size={15} className="text-zinc-500" />Ticket (log a call or visit)</button>}
           {can('boards') && <button role="menuitem" className={item} onClick={() => { close(); navigate('/boards') }}><KanbanSquare size={15} className="text-zinc-500" />Board task</button>}
           {can('kb') && <button role="menuitem" className={item} disabled={page.isPending} onClick={() => { close(); page.mutate() }}><BookOpen size={15} className="text-zinc-500" />Knowledge page</button>}
           {can('canvas') && <button role="menuitem" className={item} disabled={drawing.isPending} onClick={() => { close(); drawing.mutate() }}><PenTool size={15} className="text-zinc-500" />Drawing</button>}

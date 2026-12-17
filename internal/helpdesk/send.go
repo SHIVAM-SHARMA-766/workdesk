@@ -622,8 +622,8 @@ func (s *Service) Compose(ctx context.Context, in ComposeInput) (int64, error) {
 	var ticketID int64
 	err = pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
 		if err := tx.QueryRow(ctx, `INSERT INTO tickets (mailbox_id, subject, requester_email, requester_name, status, unread,
-			message_count, last_message_at, last_outbound_at, follow_up_at, created_at, project_id)
-			VALUES ($1,$2,$3,$4,'pending',false,1,$5,$5,$6,$5,$7) RETURNING id`,
+			message_count, last_message_at, last_outbound_at, follow_up_at, created_at, project_id, source)
+			VALUES ($1,$2,$3,$4,'pending',false,1,$5,$5,$6,$5,$7,'outbound') RETURNING id`,
 			mb.ID, subject, to[0].Email, to[0].Name, sm.at, followUpAt(sm.at, in.FollowUpDays), mb.ProjectID).Scan(&ticketID); err != nil {
 			return err
 		}
