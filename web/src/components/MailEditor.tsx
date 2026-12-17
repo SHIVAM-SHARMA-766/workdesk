@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { Bold, BookOpen, Code, Eye, Italic, Link2, List, ListOrdered, MessageSquareText, PenLine, Quote, Search, X } from 'lucide-react'
+import { Bold, BookOpen, ChevronLeft, ChevronRight, Code, Folder, Eye, Italic, Link2, List, ListOrdered, MessageSquareText, PenLine, Quote, Search, X } from 'lucide-react'
 import { forwardRef, useDeferredValue, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { shortcut } from '../lib/keys'
@@ -223,15 +223,29 @@ function InsertPanel({ fill, suggestFor, onPick }: { fill: (body: string) => str
   const term = useDeferredValue(q.trim())
   const [active, setActive] = useState(0)
   const [busy, setBusy] = useState(false)
+  // The folder being browsed; null is the top level. Searching looks in all.
+  const [folder, setFolder] = useState<string | null>(null)
+  const search = useRef<HTMLInputElement>(null)
   const templates = useQuery({ queryKey: ['reply-templates'], queryFn: () => get<{ items: ReplyTemplate[] }>('/api/reply-templates') })
   const articles = useQuery({
     queryKey: ['kb-articles', term, term ? '' : suggestFor ?? ''],
     queryFn: () => get<{ items: Article[] }>(term ? `/api/kb/articles?q=${encodeURIComponent(term)}` : `/api/kb/articles?suggest=1&q=${encodeURIComponent(suggestFor ?? '')}`),
     retry: false, // no Knowledge base access: the section just stays empty
   })
-  const tpl = (templates.data?.items ?? []).filter((t) => !term || `${t.name} ${t.body}`.toLowerCase().includes(term.toLowerCase())).slice(0, 6)
-  const arts = articles.data?.items ?? []
+  const all = templates.data?.items ?? []
+  const folders: { name: string; count: number }[] = []
+  for (const t of all) if (t.folder) { const f = folders.find((x) => x.name === t.folder); if (f) f.count++; else folders.push({ name: t.folder, count: 1 }) }
+  const inFolder = folder !== null && !term
+  // Top level with folders: the folders, then templates in none of them.
+  const showFolders = !term && folder === null ? folders : []
+  const tpl = term
+    ? all.filter((t) => `${t.name} ${t.folder} ${t.body}`.toLowerCase().includes(term.toLowerCase())).slice(0, 8)
+    : inFolder ? all.filter((t) => t.folder === folder) : all.filter((t) => !t.folder).slice(0, folders.length ? 50 : 8)
+  const arts = inFolder ? [] : articles.data?.items ?? []
+  const open = (f: string | null) => { setFolder(f); setActive(0); search.current?.focus() }
   const rows: { key: string; run: () => void }[] = [
+    ...(inFolder ? [{ key: 'back', run: () => open(null) }] : []),
+    ...showFolders.map((f) => ({ key: `f${f.name}`, run: () => open(f.name) })),
     ...tpl.map((t) => ({ key: `t${t.id}`, run: () => onPick(fill(t.body)) })),
     ...arts.map((a) => ({ key: `a${a.id}`, run: async () => {
       setBusy(true)
@@ -243,28 +257,48 @@ function InsertPanel({ fill, suggestFor, onPick }: { fill: (body: string) => str
     if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => Math.min(a + 1, rows.length - 1)) }
     if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => Math.max(a - 1, 0)) }
     if (e.key === 'Enter') { e.preventDefault(); rows[active]?.run() }
+    if (e.key === 'ArrowRight' && rows[active]?.key.startsWith('f')) { e.preventDefault(); rows[active].run() }
+    if ((e.key === 'Backspace' && !q) || e.key === 'ArrowLeft') { if (inFolder) { e.preventDefault(); open(null) } }
   }
+  const lead = (inFolder ? 1 : 0) + showFolders.length
   const item = (i: number) => `flex w-full items-start gap-2 rounded px-2 py-1.5 text-left ${i === active ? 'bg-brand-50' : 'hover:bg-zinc-50'}`
   return (
     <div className="text-sm" role="menu" aria-label="Insert">
       <div className="relative mb-1">
         <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400" />
-        <input autoFocus className="input py-1.5 pl-8 text-sm" placeholder="Search templates and articles" aria-label="Search templates and articles" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={keys} />
+        <input ref={search} autoFocus className="input py-1.5 pl-8 text-sm" placeholder="Search templates and articles" aria-label="Search templates and articles" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={keys} />
       </div>
       <div className="max-h-80 overflow-y-auto">
         <p className="px-2 pb-1 pt-2 text-[11px] font-medium uppercase tracking-wide text-zinc-400">Reply templates</p>
-        {tpl.map((t, i) => (
-          <button key={t.id} type="button" role="menuitem" className={item(i)} onMouseEnter={() => setActive(i)} onClick={() => rows[i].run()}>
-            <MessageSquareText size={14} className="mt-0.5 shrink-0 text-zinc-400" />
-            <span className="min-w-0"><span className="block truncate font-medium">{t.name}</span><span className="block truncate text-xs text-zinc-500">{t.body.replace(/\s+/g, ' ')}</span></span>
+        {inFolder && (
+          <button type="button" role="menuitem" className={item(0)} onMouseEnter={() => setActive(0)} onClick={() => open(null)} aria-label="Back to all folders">
+            <ChevronLeft size={14} className="mt-0.5 shrink-0 text-zinc-400" />
+            <span className="flex min-w-0 items-center gap-1.5 font-medium"><Folder size={14} className="shrink-0 text-zinc-400" /><span className="truncate">{folder}</span></span>
+          </button>
+        )}
+        {showFolders.map((f, j) => (
+          <button key={f.name} type="button" role="menuitem" className={item(j)} onMouseEnter={() => setActive(j)} onClick={() => open(f.name)} data-folder={f.name}>
+            <Folder size={14} className="mt-0.5 shrink-0 text-zinc-400" />
+            <span className="min-w-0 flex-1 truncate font-medium">{f.name}</span>
+            <span className="text-xs text-zinc-400">{f.count}</span>
+            <ChevronRight size={14} className="mt-0.5 shrink-0 text-zinc-300" />
           </button>
         ))}
-        {templates.data && tpl.length === 0 && <p className="px-2 py-1 text-xs text-zinc-500">{term ? 'No template matches.' : <>None yet. <Link to="/settings/templates" className="text-brand-600 hover:underline">Add one in Settings</Link>.</>}</p>}
-        {!articles.isError && (
+        {tpl.map((t, k) => {
+          const i = lead + k
+          return (
+            <button key={t.id} type="button" role="menuitem" className={item(i)} onMouseEnter={() => setActive(i)} onClick={() => rows[i].run()}>
+              <MessageSquareText size={14} className="mt-0.5 shrink-0 text-zinc-400" />
+              <span className="min-w-0"><span className="block truncate font-medium">{t.name}</span><span className="block truncate text-xs text-zinc-500">{term && t.folder ? `${t.folder} · ` : ''}{t.body.replace(/\s+/g, ' ')}</span></span>
+            </button>
+          )
+        })}
+        {templates.data && tpl.length === 0 && showFolders.length === 0 && !inFolder && <p className="px-2 py-1 text-xs text-zinc-500">{term ? 'No template matches.' : <>None yet. <Link to="/settings/templates" className="text-brand-600 hover:underline">Add one in Settings</Link>.</>}</p>}
+        {!articles.isError && !inFolder && (
           <>
             <p className="px-2 pb-1 pt-3 text-[11px] font-medium uppercase tracking-wide text-zinc-400">{term ? 'Knowledge articles' : 'Articles that may help'}</p>
             {arts.map((a, j) => {
-              const i = tpl.length + j
+              const i = lead + tpl.length + j
               return (
                 <button key={a.id} type="button" role="menuitem" className={item(i)} disabled={busy} onMouseEnter={() => setActive(i)} onClick={() => rows[i].run()}>
                   <BookOpen size={14} className="mt-0.5 shrink-0 text-zinc-400" />

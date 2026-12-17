@@ -128,6 +128,7 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 	r("POST /api/reply-templates", h.saveTemplate)
 	r("PATCH /api/reply-templates/{id}", h.saveTemplate)
 	r("DELETE /api/reply-templates/{id}", h.deleteTemplate)
+	r("POST /api/reply-templates/folders/rename", h.renameTemplateFolder)
 }
 
 func pathID(r *http.Request, name string) (int64, error) {

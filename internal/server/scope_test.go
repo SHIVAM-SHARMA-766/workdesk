@@ -201,6 +201,9 @@ func TestScopes(t *testing.T) {
 	expect(t, st, 403, body, "admin_only")
 	st, body = agent.do("POST", "/api/projects/"+itoa(b1.ID)+"/columns", map[string]any{"name": "QA"})
 	expect(t, st, 403, body, "admin_only")
+	// Reply templates and their folders are admin work too.
+	st, body = agent.do("POST", "/api/reply-templates/folders/rename", map[string]any{"from": "Billing", "to": "Payments"})
+	expect(t, st, 403, body, "admin_only")
 
 	// Knowledge: no journal (module not given), one space.
 	mustSee("/api/kb/spaces", "Acme docs", "Globex docs")

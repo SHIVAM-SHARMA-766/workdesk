@@ -242,7 +242,7 @@ export interface NoticeTemplate {
   mailboxes: MailboxNotice[]; sent_30d: number; updated_at: string
 }
 
-export interface ReplyTemplate { id: number; name: string; body: string; created_at: string; updated_at: string }
+export interface ReplyTemplate { id: number; name: string; body: string; folder: string; created_at: string; updated_at: string }
 
 export type EmailCondField = 'from' | 'to' | 'subject' | 'body' | 'mailbox' | 'category'
 export type TicketCondField = 'status' | 'priority' | 'project' | 'group' | 'assignee' | 'team' | 'tag' | 'field' | 'requester' | 'subject'

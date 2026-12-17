@@ -19,23 +19,25 @@ export function TemplateEditor() {
   const isNew = templateId === 'new'
   const nav = useNavigate()
   const qc = useQueryClient()
-  const starter = (useLocation().state as { starter?: { name: string; body: string } } | null)?.starter
+  const state = useLocation().state as { starter?: { name: string; body: string }; folder?: string } | null
+  const starter = state?.starter
   const list = useQuery({ queryKey: ['reply-templates'], queryFn: () => get<{ items: ReplyTemplate[] }>('/api/reply-templates') })
   const existing = list.data?.items.find((t) => String(t.id) === templateId)
   const [name, setName] = useState(starter?.name ?? '')
   const [body, setBody] = useState(starter?.body ?? '')
+  const [folder, setFolder] = useState(state?.folder ?? '')
   const [loaded, setLoaded] = useState(isNew)
   const [saved, setSaved] = useState(false)
   const area = useAutoGrow<HTMLTextAreaElement>(body)
   const caret = useRef<number | null>(null)
   useEffect(() => {
-    if (!loaded && existing) { setName(existing.name); setBody(existing.body); setLoaded(true) }
+    if (!loaded && existing) { setName(existing.name); setBody(existing.body); setFolder(existing.folder); setLoaded(true) }
   }, [existing, loaded])
 
   const refresh = () => qc.invalidateQueries({ queryKey: ['reply-templates'] })
   const save = useMutation({
-    mutationFn: () => isNew ? post<ReplyTemplate>('/api/reply-templates', { name, body }) : patch<ReplyTemplate>(`/api/reply-templates/${templateId}`, { name, body }),
-    onSuccess: (t) => { refresh(); if (isNew) nav(`/settings/templates/${t.id}`, { replace: true }); setSaved(true); setTimeout(() => setSaved(false), 2500) },
+    mutationFn: () => isNew ? post<ReplyTemplate>('/api/reply-templates', { name, body, folder }) : patch<ReplyTemplate>(`/api/reply-templates/${templateId}`, { name, body, folder }),
+    onSuccess: (t) => { refresh(); setFolder(t.folder); if (isNew) nav(`/settings/templates/${t.id}`, { replace: true }); setSaved(true); setTimeout(() => setSaved(false), 2500) },
   })
   const remove = useMutation({ mutationFn: () => del(`/api/reply-templates/${templateId}`), onSuccess: () => { refresh(); nav('/settings/templates') } })
 
@@ -50,7 +52,8 @@ export function TemplateEditor() {
     requestAnimationFrame(() => { if (el) { el.focus(); el.setSelectionRange(at + v.length, at + v.length); caret.current = at + v.length } })
   }
   const problems = [!name.trim() && 'Give the template a name.', !body.trim() && 'Write the reply.'].filter(Boolean) as string[]
-  const dirty = existing ? name !== existing.name || body !== existing.body : !!name.trim() || !!body.trim()
+  const dirty = existing ? name !== existing.name || body !== existing.body || folder.trim() !== existing.folder : !!name.trim() || !!body.trim()
+  const folders = [...new Set((list.data?.items ?? []).map((t) => t.folder).filter(Boolean))]
   const submit = (e: FormEvent) => { e.preventDefault(); if (!problems.length) save.mutate() }
 
   return (
@@ -63,6 +66,21 @@ export function TemplateEditor() {
           <label className="label" htmlFor="tpl-name">Name</label>
           <input id="tpl-name" className="input" maxLength={100} placeholder="e.g. Refund: confirm details" value={name} onChange={(e) => setName(e.target.value)} />
           <p className="mt-1 text-xs text-zinc-500">Agents pick templates by this name.</p>
+        </div>
+        <div>
+          <label className="label" htmlFor="tpl-folder">Folder <span className="font-normal text-zinc-400">(optional)</span></label>
+          <input id="tpl-folder" className="input sm:max-w-sm" maxLength={60} list="tpl-folders" placeholder="e.g. Billing" value={folder} onChange={(e) => setFolder(e.target.value)} autoComplete="off" />
+          <datalist id="tpl-folders">{folders.map((f) => <option key={f} value={f} />)}</datalist>
+          {folders.length > 0 && (
+            <div className="mt-2 flex flex-wrap items-center gap-1.5" aria-label="Existing folders">
+              {folders.map((f) => (
+                <button key={f} type="button" aria-pressed={folder.trim().toLowerCase() === f.toLowerCase()}
+                  className={`rounded-full border px-2 py-0.5 text-xs ${folder.trim().toLowerCase() === f.toLowerCase() ? 'border-brand-300 bg-brand-50 text-brand-700' : 'border-zinc-200 text-zinc-600 hover:border-zinc-300'}`}
+                  onClick={() => setFolder(folder.trim().toLowerCase() === f.toLowerCase() ? '' : f)}>{f}</button>
+              ))}
+            </div>
+          )}
+          <p className="mt-1 text-xs text-zinc-500">Groups templates in Settings and in the reply box’s Insert menu. Type a new name to start a folder.</p>
         </div>
         <div>
           <label className="label" htmlFor="tpl-body">Reply</label>
