@@ -216,11 +216,11 @@ type ListFilter struct {
 	// Match "any": a ticket matching one of the chosen filters is enough
 	// (OR); otherwise it must match them all (AND). The view's own rule,
 	// the search text and Automated mail always apply.
-	Match string
-	Sort                    string // activity (default) | created | due | priority
-	Query                   string
-	TagID                   int64
-	MailboxIDs              []int64 // any of these mailboxes
+	Match      string
+	Sort       string // activity (default) | created | due | priority
+	Query      string
+	TagID      int64
+	MailboxIDs []int64 // any of these mailboxes
 	// Assignees: any of these people; 0 = unassigned, -1 = the caller ("me").
 	Assignees []int64
 	// Me is the caller (set from the request context by ListTickets and
