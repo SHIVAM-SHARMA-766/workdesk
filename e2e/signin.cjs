@@ -42,6 +42,6 @@ run('signin', async ({ browser, errs, step }) => {
   }
   const page = await (await browser.newContext()).newPage()
   page.on('pageerror', (e) => errs.push(e.message))
-  await signIn(page)
+  await signIn(page, { fresh: true })
   step('signing in with password and code still works')
 })

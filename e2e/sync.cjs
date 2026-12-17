@@ -8,7 +8,7 @@ run('sync', async ({ browser, errs, step }) => {
   const page = await (await browser.newContext({ viewport: { width: 1600, height: 950 } })).newPage()
   page.on('pageerror', (e) => errs.push(e.message))
   await signIn(page)
-  const t = (await api(page, 'GET', '/api/tickets?view=all&limit=1')).body.items[0]
+  const t = (await api(page, 'GET', '/api/tickets?view=all&limit=100')).body.items.find((x) => !x.requester_email.endsWith('@example.invalid'))
   const board = (await api(page, 'GET', '/api/projects')).body.items.find((b) => !b.archived)
   let issueId
   try {

@@ -20,7 +20,7 @@ run('automation', async ({ browser, errs, step }) => {
   const timeName = 'E2E scheduled ' + stamp
   const scName = 'E2E scenario ' + stamp
   const tag = (await api(page, 'POST', '/api/tags', { name: tagName, color: '#6366f1' })).body
-  const t = (await api(page, 'GET', '/api/tickets?view=all&limit=1')).body.items[0]
+  const t = (await api(page, 'GET', '/api/tickets?view=all&limit=100')).body.items.find((x) => !x.requester_email.endsWith('@example.invalid'))
   const before = (await api(page, 'GET', `/api/tickets/${t.id}`)).body.ticket
   let ruleId, timeId, scId
   try {

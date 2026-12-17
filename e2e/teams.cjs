@@ -85,7 +85,7 @@ run('teams', async ({ browser, errs, step }) => {
 
     // Mention the teammate in a private note.
     sql(`UPDATE users SET away=false WHERE id=${agentId}`)
-    const t = (await api(page, 'GET', '/api/tickets?view=all&limit=1')).body.items[0]
+    const t = (await api(page, 'GET', '/api/tickets?view=all&limit=100')).body.items.find((x) => !x.requester_email.endsWith('@example.invalid'))
     await page.goto(`${BASE}/tickets/${t.id}`)
     await page.click('button[title^="Add an internal note"]')
     const ta = page.locator('textarea[aria-label=Note]')

@@ -21,7 +21,7 @@ run('polish', async ({ browser, errs, step }) => {
   const phone = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
   const over = (p) => p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
 
-  const ticket = (await api(page, 'GET', '/api/tickets?view=all&limit=1')).body.items[0].id
+  const ticket = (await api(page, 'GET', '/api/tickets?view=all&limit=100')).body.items.find((x) => !x.requester_email.endsWith('@example.invalid')).id
   for (const [p, want, not] of [[page, 'Ctrl', '⌘'], [mac, '⌘', 'Ctrl']]) {
     await p.goto(BASE + '/settings/shortcuts')
     await p.getByText('Send and resolve').waitFor()

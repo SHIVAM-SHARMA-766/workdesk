@@ -18,7 +18,7 @@ run('security', async ({ browser, errs, step }) => {
   await phone.goto(BASE)
   // The phone layout has no side nav to wait for, so sign in on a wide view.
   await phone.setViewportSize({ width: 1200, height: 900 })
-  await signIn(phone)
+  await signIn(phone, { fresh: true })
   await phone.setViewportSize({ width: 390, height: 844 })
   const mine = (await api(page, 'GET', '/api/auth/devices')).body.items.filter((d) => !before.has(d.id))
   if (mine.length !== 1) throw new Error('expected one new device, got ' + mine.length)

@@ -7,6 +7,9 @@ const { chromium } = require(process.env.PLAYWRIGHT_CORE || 'playwright-core')
 const BASE = process.env.BASE || 'http://127.0.0.1:18080'
 const STATE = process.env.E2E_STATE || path.join(__dirname, '.state')
 const SECRET_FILE = path.join(STATE, 'owner-totp.txt')
+// The owner's session cookies from the last sign-in, so a check does not wait
+// up to 30 s for a fresh two-factor window when the session still works.
+const SESSION_FILE = path.join(STATE, 'owner-session.json')
 
 function b32(s) {
   const a = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
@@ -35,8 +38,20 @@ async function launch() {
 }
 
 // Signs a page in with password + TOTP. On a first sign-in it sets up 2FA and
-// keeps the secret in .state/ (never committed) for the next run.
-async function signIn(page, { email, password, secretFile = SECRET_FILE } = {}) {
+// keeps the secret in .state/ (never committed) for the next run. The owner's
+// session is reused while it is valid; fresh: true (or E2E_FRESH_SIGNIN=1)
+// always signs in, for checks that count or end sessions.
+async function signIn(page, { email, password, secretFile = SECRET_FILE, fresh = false } = {}) {
+  const owner = !email && secretFile === SECRET_FILE
+  if (owner && !fresh && process.env.E2E_FRESH_SIGNIN !== '1' && fs.existsSync(SESSION_FILE)) {
+    try {
+      await page.context().addCookies(JSON.parse(fs.readFileSync(SESSION_FILE, 'utf8')))
+      await page.goto(BASE)
+      await page.waitForSelector('nav[aria-label=Main], #email', { timeout: 15000 })
+      if (await page.locator('nav[aria-label=Main]').count()) return
+    } catch { /* sign in below */ }
+    await page.context().clearCookies()
+  }
   email = email || process.env.EMAIL
   password = password || process.env.PASSWORD
   await page.goto(BASE)
@@ -61,6 +76,11 @@ async function signIn(page, { email, password, secretFile = SECRET_FILE } = {}) 
     await page.click('button:has-text("Verify")')
   }
   await page.waitForSelector('nav[aria-label=Main]')
+  if (owner) {
+    const tmp = `${SESSION_FILE}.${process.pid}`
+    fs.writeFileSync(tmp, JSON.stringify(await page.context().cookies()), { mode: 0o600 })
+    fs.renameSync(tmp, SESSION_FILE)
+  }
 }
 
 // fetch from inside the signed-in page (cookies + CSRF header).

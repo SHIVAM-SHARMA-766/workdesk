@@ -14,7 +14,8 @@ run('headers', async ({ browser, errs, step }) => {
     return { text: h.textContent, size: cs.fontSize, weight: cs.fontWeight, top: Math.round(h.getBoundingClientRect().top), crumbs: !!document.querySelector('nav[aria-label=Breadcrumb]'),
       over: document.documentElement.scrollWidth - document.documentElement.clientWidth }
   })
-  const tickets = (await api(page, 'GET', '/api/tickets?view=all&limit=2')).body.items.map((t) => t.id)
+  // Real tickets, not another check's throwaway ones (they may be deleted while this runs).
+  const tickets = (await api(page, 'GET', '/api/tickets?view=all&limit=100')).body.items.filter((t) => !t.requester_email.endsWith('@example.invalid')).slice(0, 2).map((t) => t.id)
   const tree = (await api(page, 'GET', '/api/kb/overview')).body
   const own = ['/', '/reports', '/boards', '/canvas', '/notifications', '/search', '/kb', '/settings']
   const inner = ['/tickets/new', `/tickets/merge?ids=${tickets.join(',')}`, '/contacts/people/new', '/kb/new', ...(tree.categories?.[0] ? [`/kb/c/${tree.categories[0].id}`] : [])]

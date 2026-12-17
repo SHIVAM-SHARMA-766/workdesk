@@ -1,0 +1,82 @@
+# Which browser checks cover which files, for `scripts/e2e.sh quick`.
+# Each line: an extended regex matched against a changed path, then suites.
+# A changed file that matches no line is reported, and the run says to go
+# full. A changed or new e2e/<suite>.cjs always runs itself.
+
+# Tickets: list, filters, views
+^web/src/pages/tickets/(Tickets|TicketFilters|TicketViews|TicketListPane|ViewEditor)\.tsx    ticketlist views datefilters personal trash
+^web/src/pages/tickets/shared\.tsx                          ticketlist newticket statuses logticket
+# Tickets: the ticket page and the conversation
+^web/src/pages/tickets/(TicketPage|TicketContext)\.tsx      phonebars watchers related duedate collision logticket
+^web/src/pages/tickets/(Conversation|Composer)\.tsx         composer forward signature logticket
+^web/src/pages/tickets/(NewTicket|LogTicket)\.tsx           newticket logticket
+^web/src/pages/tickets/(MergeTickets)\.tsx                  merge
+^web/src/pages/tickets/(RelatedTickets)\.tsx                related
+^web/src/pages/tickets/(TicketTasks)\.tsx                   tickettask sync
+^web/src/pages/tickets/(Scenarios)\.tsx                     automation
+^web/src/pages/tickets/(Presence)\.tsx                      collision
+^web/src/pages/tickets/(FieldInput)\.tsx                    fields
+^web/src/pages/tickets/(Bounced|TagPicker)\.tsx             notices newticket
+^web/src/components/MailEditor                              composer tplfolders newticket
+# Settings
+^web/src/pages/settings/(templates|Templates)               tplfolders
+^web/src/pages/settings/.*[Ss]tatus                         statuses
+^web/src/pages/settings/.*[Ff]ield                          fields
+^web/src/pages/settings/.*([Ss]la|[Hh]ours)                 sla
+^web/src/pages/settings/.*([Cc]lient|[Gg]roup)              clients
+^web/src/pages/settings/.*([Nn]otice|[Nn]otification|[Bb]ounce|[Mm]ailbox)   notices
+^web/src/pages/settings/AuditLog                            audit
+^web/src/pages/settings/.*[Ss]ecurity                       security
+^web/src/pages/settings/.*([Oo]rg|[Dd]ate)                  org dates
+^web/src/pages/settings/.*([Tt]eam|[Aa]gent|[Pp]eople|[Ii]nvite)   teams scopes assign
+^web/src/pages/settings/.*([Aa]utomation|[Rr]ule|[Ss]cenario)      automation rulesphone
+^web/src/pages/settings/.*[Ee]xport                         export
+^web/src/pages/settings/                                    settings headers account
+# Other sections
+^web/src/pages/crm/                                         contacts companies history
+^web/src/pages/kb/                                          kb
+^web/src/pages/canvas/                                      canvas polish
+^web/src/pages/(tasks|boards)/                              tasks taskforms taskdrawer boardcolumns boardsettings calendar
+^web/src/pages/reports/                                     reports
+^web/src/pages/[Ss]earch                                    search
+^web/src/pages/[Nn]otifications                             notifications
+^web/src/pages/Home                                         empty
+^web/src/auth/                                              signin security
+^web/src/app/                                               headers notifications search
+^web/src/components/                                        headers empty polish dates
+^web/src/lib/                                               ticketlist newticket dates
+^web/src/(App|main)\.tsx                                    headers
+# Server
+^internal/helpdesk/(send|signature|imageproxy|uploads)      composer forward newticket signature
+^internal/helpdesk/(store|sync|imap|ingest)                 notices sync
+^internal/helpdesk/(tickets|http|views|bulk)                ticketlist views datefilters trash
+^internal/helpdesk/sla                                      sla statuses
+^internal/helpdesk/(automation|rules|scenarios|assign)      automation assign
+^internal/helpdesk/merge                                    merge
+^internal/helpdesk/related                                  related
+^internal/helpdesk/watchers                                 watchers
+^internal/helpdesk/due                                      duedate
+^internal/helpdesk/templates                                tplfolders
+^internal/helpdesk/logged                                   logticket
+^internal/helpdesk/mailhistory                              history
+^internal/helpdesk/reports                                  reports
+^internal/helpdesk/fields                                   fields
+^internal/helpdesk/statuses                                 statuses
+^internal/helpdesk/trash                                    trash
+^internal/helpdesk/presence                                 collision
+^internal/helpdesk/(notify|notices|bounce)                  notices notifications
+^internal/helpdesk/(groups|projects|clients)                clients
+^internal/helpdesk/forward                                  forward
+^internal/crm/                                              contacts companies history
+^internal/boards/                                           tasks taskdrawer boardcolumns boardsettings calendar sync tickettask
+^internal/kb/                                               kb
+^internal/canvas/                                           canvas
+^internal/core/(auth|access)/                               signin security scopes teams account
+^internal/core/export/                                      export
+^internal/core/settings/                                    org dates
+^internal/core/notify/                                      notifications
+^internal/core/activity/                                    audit
+^internal/core/search/                                      search
+# Not covered by browser checks (Go tests and docs)
+^(docs/|README|ARCHITECTURE|scripts/(board|e2e)|migrations/|\.gitignore|e2e/(README|areas))
+_test\.go$
