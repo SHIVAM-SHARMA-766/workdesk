@@ -83,6 +83,44 @@ func TestLoggedTicket(t *testing.T) {
 		t.Fatalf("resolved: %+v", d.Ticket)
 	}
 
+	// The customer is emailed only when asked: the acknowledgement, or the
+	// "Ticket resolved" email when logged as resolved; never both.
+	pool.Exec(ctx, `UPDATE notification_templates SET enabled = true`)
+	notices := func(id int64) (out []string) {
+		t.Helper()
+		rows, err := pool.Query(ctx, `SELECT event FROM customer_notices WHERE ticket_id=$1 AND state='pending' ORDER BY event`, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for rows.Next() {
+			var e string
+			rows.Scan(&e)
+			out = append(out, e)
+		}
+		return out
+	}
+	for name, c := range map[string]struct {
+		in   LogInput
+		want string
+	}{
+		"quiet":           {LogInput{Source: "phone"}, ""},
+		"quiet resolved":  {LogInput{Source: "phone", Resolved: true}, ""},
+		"notify":          {LogInput{Source: "chat", Notify: true}, "ack"},
+		"notify resolved": {LogInput{Source: "other", Notify: true, Resolved: true}, "resolved"},
+	} {
+		in := c.in
+		in.MailboxID, in.RequesterEmail, in.Subject, in.Body = mb, "n@cust.io", name, "x"
+		nid, err := svc.LogTicket(as, in)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if got := strings.Join(notices(nid), ","); got != c.want {
+			t.Errorf("%s: notices %q, want %q", name, got, c.want)
+		}
+	}
+	// Ticket counts below include these.
+	pool.Exec(ctx, `DELETE FROM tickets WHERE requester_email = 'n@cust.io'`)
+
 	// Refused, and nothing kept.
 	before := one(`SELECT count(*) FROM tickets`)
 	scoped := access.With(as, &access.Scope{Limits: map[string][]int64{access.Tickets: {ops}}})

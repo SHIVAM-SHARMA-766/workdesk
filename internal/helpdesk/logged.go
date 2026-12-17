@@ -29,6 +29,10 @@ type LogInput struct {
 	AttachmentIDs  []int64 `json:"attachment_ids"`
 	// Resolved: the agent sorted it out during the call.
 	Resolved bool `json:"resolved"`
+	// Notify emails the customer the mailbox's acknowledgement (or, when
+	// logged as resolved, its "Ticket resolved" email) if it sends one.
+	// Without it nothing is emailed.
+	Notify bool `json:"notify"`
 
 	Priority   string  `json:"priority"`
 	ProjectID  *int64  `json:"project_id"`
@@ -137,7 +141,7 @@ func (s *Service) LogTicket(ctx context.Context, in LogInput) (int64, error) {
 			st := "resolved"
 			p.Status = &st
 		}
-		return withEvents(ctx, tx, id, performerOf(ctx), nil, func() error {
+		err := withEvents(ctx, tx, id, performerOf(ctx), nil, func() error {
 			if err := s.updateTicketTx(ctx, tx, id, p); err != nil {
 				return err
 			}
@@ -148,6 +152,18 @@ func (s *Service) LogTicket(ctx context.Context, in LogInput) (int64, error) {
 			}
 			return nil
 		})
+		if err != nil {
+			return err
+		}
+		// One email at most, and only when asked: resolving queued its own.
+		if !in.Notify {
+			_, err = tx.Exec(ctx, `DELETE FROM customer_notices WHERE ticket_id=$1 AND state='pending'`, id)
+			return err
+		}
+		if !in.Resolved {
+			return queueNotice(ctx, tx, id, "ack")
+		}
+		return nil
 	})
 	if err != nil {
 		return 0, err

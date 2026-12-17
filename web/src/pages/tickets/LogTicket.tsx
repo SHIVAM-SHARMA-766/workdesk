@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Paperclip, Phone, X } from 'lucide-react'
 import { useDeferredValue, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { EditorHeader, SaveBar } from '../../components/EditorPage'
 import { useAccess } from '../../lib/access'
 import { get, post, upload } from '../../lib/api'
@@ -9,13 +9,13 @@ import { useAutoGrow } from '../../lib/autogrow'
 import { bytes } from '../../lib/format'
 import { keyCaps, noKeyboard, shortcut } from '../../lib/keys'
 import { useTeam } from '../../lib/team'
-import type { Contact, Mailbox, Tag, TicketSource, Upload } from '../../lib/types'
+import type { Contact, Mailbox, NoticeTemplate, Tag, TicketSource, Upload } from '../../lib/types'
 import { LOGGED_SOURCES, SOURCE_LABEL, SourceIcon, useGroups, useProjectCounts } from './shared'
 import { ModeSwitch, TicketProps, type NewProps } from './NewTicket'
 
 // What is written so far stays in this browser, so a dropped call or a
 // reload never loses the notes.
-interface Draft extends NewProps { email: string; name: string; source: TicketSource; subject: string; body: string; files: Upload[]; resolved: boolean; mailbox: number | '' }
+interface Draft extends NewProps { email: string; name: string; source: TicketSource; subject: string; body: string; files: Upload[]; resolved: boolean; notify: boolean; mailbox: number | '' }
 const draftKey = (me: number) => `wd.draft.log-ticket.${me}`
 const worthKeeping = (d: Draft) => !!(d.email.trim() || d.name.trim() || d.subject.trim() || d.body.trim() || d.files.length)
 function loadDraft(me: number): Draft | null {
@@ -29,7 +29,7 @@ const isEmail = (x: string) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x.trim())
 export function LogTicket() {
   const nav = useNavigate()
   const [params] = useSearchParams()
-  const { user: me, can } = useAccess()
+  const { user: me, can, isAdmin } = useAccess()
   const { people } = useTeam()
   const projects = useProjectCounts()
   const groups = useGroups()
@@ -43,10 +43,18 @@ export function LogTicket() {
   const [body, setBody] = useState(restored?.body ?? '')
   const [files, setFiles] = useState<Upload[]>(restored?.files ?? [])
   const [resolved, setResolved] = useState(restored?.resolved ?? false)
+  const [notify, setNotify] = useState(restored?.notify ?? false)
   const mbs = useQuery({ queryKey: ['mailboxes'], queryFn: () => get<{ items: Mailbox[] }>('/api/mailboxes') })
   const enabled = mbs.data?.items.filter((m) => m.enabled) ?? []
   const [mailbox, setMailbox] = useState<number | ''>(Number(params.get('mailbox')) || restored?.mailbox || '')
   const [note, setNote] = useState(restored ? 'Draft restored' : '')
+  // Which customer email this mailbox would send: the acknowledgement, or
+  // "Ticket resolved" when logged as resolved (Settings › Customer notifications).
+  const notices = useQuery({ queryKey: ['customer-notifications'], queryFn: () => get<{ items: NoticeTemplate[] }>('/api/customer-notifications') })
+  const noticeEvent = resolved ? 'resolved' : 'ack'
+  const notice = notices.data?.items.find((n) => n.event === noticeEvent)
+  const noticeOn = !!notice?.enabled && notice.mailboxes.find((m) => m.mailbox_id === mailbox)?.mode !== 'off'
+  const willNotify = notify && noticeOn
   const fileRef = useRef<HTMLInputElement>(null)
   const emailRef = useRef<HTMLInputElement>(null)
   const bodyRef = useAutoGrow<HTMLTextAreaElement>(body)
@@ -101,7 +109,7 @@ export function LogTicket() {
     onSuccess: (u) => setFiles((cur) => [...cur, ...u]),
   })
 
-  const draft: Draft = { ...props, email, name, source, subject, body, files, resolved, mailbox }
+  const draft: Draft = { ...props, email, name, source, subject, body, files, resolved, notify, mailbox }
   const draftText = JSON.stringify(draft)
   const keep = worthKeeping(draft)
   const draftNow = useRef({ text: draftText, keep, off: false })
@@ -125,7 +133,7 @@ export function LogTicket() {
   const save = useMutation({
     mutationFn: () => post<{ ticket_id: number }>('/api/tickets/log', {
       mailbox_id: mailbox, requester_email: email.trim(), requester_name: name.trim(), source, subject, body,
-      attachment_ids: files.map((f) => f.id), resolved,
+      attachment_ids: files.map((f) => f.id), resolved, notify: willNotify,
       priority: props.priority, assignee_id: props.agent, tag_ids: props.tags,
       ...(props.where.startsWith('g') ? { group_id: Number(props.where.slice(1)) } : props.where.startsWith('p') ? { project_id: Number(props.where.slice(1)), group_id: 0 } : {}),
     }),
@@ -151,7 +159,7 @@ export function LogTicket() {
     <div className="h-full overflow-y-auto">
       <div className="mx-auto max-w-6xl px-4 pt-4 md:px-8 md:pt-6">
         <EditorHeader crumbs={[{ label: 'Tickets', to: '/tickets' }]} current="New ticket" icon={<Phone size={20} />} title="New ticket"
-          subtitle="Logs a phone call, chat or visit as a ticket. No email is sent." />
+          subtitle="Logs a phone call, chat or visit as a ticket. The customer is emailed only if you choose to." />
         <ModeSwitch mode="log" />
         <form ref={formRef} id="log-ticket-form" onSubmit={submit} onKeyDown={onKeyDown} className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_19rem]">
           <div className="min-w-0 space-y-2">
@@ -239,10 +247,21 @@ export function LogTicket() {
                 <input type="checkbox" className="mt-0.5" checked={resolved} onChange={(e) => setResolved(e.target.checked)} />
                 <span><span className="font-medium text-zinc-800">Already sorted out</span><span className="block text-xs text-zinc-500">Log it as resolved. Otherwise it opens for follow-up.</span></span>
               </label>
+              <label className={`flex items-start gap-2 ${noticeOn ? '' : 'opacity-60'}`}>
+                <input type="checkbox" className="mt-0.5" checked={willNotify} disabled={!noticeOn} onChange={(e) => setNotify(e.target.checked)} />
+                <span>
+                  <span className="font-medium text-zinc-800">Email them a confirmation</span>
+                  <span className="block text-xs text-zinc-500" data-testid="notify-hint">
+                    {!notices.isSuccess ? '…' : noticeOn
+                      ? <>Sends the “{notice!.label}” email with the ticket number. Their reply lands on this ticket.</>
+                      : <>This mailbox sends no “{notice?.label ?? (resolved ? 'Ticket resolved' : 'New ticket acknowledgement')}” email.{isAdmin && <> Turn it on in <Link to="/settings/customer-notifications" className="text-brand-600 hover:underline">Customer notifications</Link>.</>}</>}
+                  </span>
+                </span>
+              </label>
             </div>
           </aside>
         </form>
-        <SaveBar form="log-ticket-form" label={<><Phone size={14} />{resolved ? 'Log as resolved' : 'Log ticket'}</>} pending={save.isPending} pendingLabel="Logging…"
+        <SaveBar form="log-ticket-form" label={<><Phone size={14} />{resolved ? 'Log as resolved' : 'Log ticket'}{willNotify ? ' and email' : ''}</>} pending={save.isPending} pendingLabel="Logging…"
           disabled={addFiles.isPending || enabled.length === 0} saveTitle={shortcut('Ctrl+Enter')}
           note={keep ? note : ''} onDiscard={keep && !save.isPending ? () => { dropDraft(); nav('/tickets') } : undefined} cancelTo="/tickets"
           error={save.error || addFiles.error} />

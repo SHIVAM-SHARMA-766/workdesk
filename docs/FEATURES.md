@@ -4,12 +4,12 @@ Updated 2026-12-17. **Done** = shipped and tested. **Partial** = works but short
 
 ## Summary
 
-**336 items: 214 done (64%), 23 partial, 0 next, 99 later.**
+**336 items: 215 done (64%), 22 partial, 0 next, 99 later.**
 
 | Area | Items | Done | Partial | Next | Later |
 |---|---|---|---|---|---|
 | 1. Ticket management | 26 | 23 | 0 | 0 | 3 |
-| 2. Conversation and communication | 18 | 17 | 1 | 0 | 0 |
+| 2. Conversation and communication | 18 | 18 | 0 | 0 | 0 |
 | 3. Email integration | 18 | 15 | 2 | 0 | 1 |
 | 4. Assignment and agents | 16 | 10 | 0 | 0 | 6 |
 | 5. SLA | 15 | 15 | 0 | 0 | 0 |
@@ -27,7 +27,7 @@ Updated 2026-12-17. **Done** = shipped and tested. **Partial** = works but short
 | 17. AI | 15 | 0 | 0 | 0 | 15 |
 | 18. Security and compliance | 20 | 12 | 4 | 0 | 4 |
 | 19. Advanced / ITSM | 15 | 0 | 0 | 0 | 15 |
-| **Total** | **336** | **214** | **23** | **0** | **99** |
+| **Total** | **336** | **215** | **22** | **0** | **99** |
 
 ## Suggested order for “Next”
 
@@ -101,7 +101,7 @@ Agreed with the owner on 2026-12-09: these stay out until the core is complete.
 | TC-13 | Forward | Done | Any email of the ticket (card button, toolbar or f), with its attachments; not a reply (status/SLA untouched); the answer threads back as “Forward answer” |
 | TC-14 | @mention agents | Done | Type @ in a note or task comment; picker of teammates; shown as a chip; the person is notified if they can see the ticket or board |
 | TC-15 | Timeline | Done |  |
-| TC-16 | Email notifications | Partial | Agents on assignment; nothing to customers yet |
+| TC-16 | Email notifications | Done | Customers: acknowledgement, resolved, closed and rule emails per mailbox (Settings → Customer notifications); a call or visit logged by hand emails a confirmation only when the agent ticks it (the acknowledgement, or “Ticket resolved” when logged as resolved; never both). Agents: assignment, replies, mentions, SLA, watchers (in-app and email, per person) |
 | TC-17 | Reopen on customer reply | Done |  |
 | TC-18 | Draft replies | Done | Saved per ticket in the browser |
 
