@@ -30,13 +30,17 @@ func (fakeMail) TicketBrief(_ context.Context, id int64) (*helpdesk.TicketBrief,
 	return nil, entity.ErrNotFound
 }
 
-func (fakeMail) MailWith(_ context.Context, emails []string, _ int) ([]helpdesk.MailRef, error) {
+func (fakeMail) MailHistory(_ context.Context, emails []string, _ helpdesk.MailQuery) ([]helpdesk.MailItem, error) {
 	for _, e := range emails {
 		if e == "priya@acme.io" {
-			return []helpdesk.MailRef{{TicketID: 1, Direction: "in", Subject: "Next steps", SentAt: time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC)}}, nil
+			return []helpdesk.MailItem{{MessageID: 7, TicketID: 1, Direction: "in", Subject: "Next steps", SentAt: time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC)}}, nil
 		}
 	}
-	return []helpdesk.MailRef{}, nil
+	return []helpdesk.MailItem{}, nil
+}
+
+func (fakeMail) MailStats(_ context.Context, _ []string) (helpdesk.MailStats, error) {
+	return helpdesk.MailStats{}, nil
 }
 
 type fakeDue struct{}
@@ -132,9 +136,9 @@ func TestCRM(t *testing.T) {
 	if _, err := svc.AddInteraction(ctx, InteractionInput{Kind: "note", Body: "orphan"}); !errors.Is(err, ErrInvalid) {
 		t.Fatal("interaction without target accepted")
 	}
-	cd, err := svc.ContactDetail(ctx, priya.ID)
-	if err != nil || len(cd.Timeline) != 2 || cd.Timeline[0].Kind != "call" || cd.Timeline[1].Kind != "email_in" {
-		t.Fatalf("timeline: %+v %v", cd, err)
+	cd, err := svc.ContactHistory(ctx, priya.ID, HistoryQuery{})
+	if err != nil || len(cd.Items) != 2 || cd.Items[0].Kind != "call" || cd.Items[1].Kind != "email_in" {
+		t.Fatalf("history: %+v %v", cd, err)
 	}
 
 	// Company detail: contacts and the merged timeline.
@@ -143,8 +147,11 @@ func TestCRM(t *testing.T) {
 		t.Fatal(err)
 	}
 	co, err := svc.CompanyDetail(ctx, acme)
-	if err != nil || len(co.Contacts) != 1 || co.Company.Contacts != 1 || len(co.Timeline) != 2 {
+	if err != nil || len(co.Contacts) != 1 || co.Company.Contacts != 1 {
 		t.Fatalf("company detail: %+v %v", co, err)
+	}
+	if ch, err := svc.CompanyHistory(ctx, acme, HistoryQuery{}); err != nil || len(ch.Items) != 3 {
+		t.Fatalf("company history: %+v %v", ch, err)
 	}
 
 	// Calendar + ICS.

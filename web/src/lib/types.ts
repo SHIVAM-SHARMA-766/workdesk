@@ -461,9 +461,17 @@ export interface Contact {
   id: number; company_id: number | null; company_name: string; name: string; emails: string[]; title: string; phone: string
   linkedin: string; source: string; notes: string; created_at: string; updated_at: string; last_contact: string | null; tickets: number
 }
-export interface TimelineItem { kind: 'note' | 'call' | 'meeting' | 'message' | 'email_in' | 'email_out'; at: string; title: string; body: string; href?: string; ref_id?: number; editable: boolean }
-export interface ContactDetail { contact: Contact; timeline: TimelineItem[] }
-export interface CompanyDetail { company: Company; contacts: Contact[]; timeline: TimelineItem[] }
+export interface ContactDetail { contact: Contact }
+export interface MailItem {
+  message_id: number; ticket_id: number; ticket_subject: string; ticket_status: TicketStatus; direction: 'in' | 'out'; subject: string; snippet: string
+  from_name: string; from_email: string; to: { name: string; email: string }[]; mailbox: string; sent_at: string
+}
+export interface HistoryItem { kind: 'note' | 'call' | 'meeting' | 'message' | 'email_in' | 'email_out'; at: string; id: number; editable: boolean; body?: string; mail?: MailItem }
+export interface HistoryPage {
+  items: HistoryItem[]; next?: string; logged: number; emails: string[]
+  mail: { received: number; sent: number; tickets: number; first: string | null; last: string | null }
+}
+export interface CompanyDetail { company: Company; contacts: Contact[] }
 export interface CalEvent { uid: string; kind: 'due'; title: string; start: string; end: string; all_day: boolean; where?: string; href: string }
 
 // The emails of the tickets linked to a task (its "Ticket thread" tab).

@@ -33,7 +33,7 @@ run('contacts', async ({ browser, errs, step }) => {
     await page.waitForSelector(`h1:has-text("${person}")`)
     await page.waitForSelector(`header a:has-text("${coName}")`)
     if (await page.locator('.fixed.inset-0').count()) throw new Error('contact opened over the list')
-    for (const s of ['Details', 'Timeline', 'Tickets', 'Linked']) await page.waitForSelector(`section[aria-label="${s}"]`)
+    for (const s of ['Details', 'Communication history', 'Tickets', 'Linked']) await page.waitForSelector(`section[aria-label="${s}"]`)
     step('new contact on its own page opens the contact page, company linked')
 
     const phone = page.locator('section[aria-label="Details"] label:has-text("Phone") input')
@@ -49,7 +49,7 @@ run('contacts', async ({ browser, errs, step }) => {
     step('old ?contact= and ?company= links land on the pages')
 
     await page.waitForSelector(`section[aria-label="People (1)"] a:has-text("${person}")`)
-    for (const s of ['Details', 'Timeline', 'At a glance', 'Email domains']) await page.waitForSelector(`section[aria-label="${s}"]`)
+    for (const s of ['Details', 'Communication history', 'At a glance', 'Email domains']) await page.waitForSelector(`section[aria-label="${s}"]`)
     await page.click('section[aria-label="People (1)"] a:has-text("Add")')
     await page.waitForURL(/\/contacts\/people\/new\?company_name=/)
     if ((await page.inputValue('label:has-text("Company") input')) !== coName) throw new Error('company not filled in')

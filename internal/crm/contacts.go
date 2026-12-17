@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"net/mail"
-	"sort"
 	"strings"
 	"time"
 
@@ -24,7 +23,8 @@ import (
 
 // What this module may read from others.
 type MailSource interface {
-	MailWith(ctx context.Context, emails []string, limit int) ([]helpdesk.MailRef, error)
+	MailHistory(ctx context.Context, emails []string, q helpdesk.MailQuery) ([]helpdesk.MailItem, error)
+	MailStats(ctx context.Context, emails []string) (helpdesk.MailStats, error)
 	TicketBrief(ctx context.Context, id int64) (*helpdesk.TicketBrief, error)
 }
 
@@ -599,60 +599,9 @@ func (s *Service) AddInteraction(ctx context.Context, in InteractionInput) (Inte
 	return it, err
 }
 
-// TimelineItem merges manual entries and emails.
-type TimelineItem struct {
-	Kind     string    `json:"kind"` // note|call|meeting|message|email_in|email_out
-	At       time.Time `json:"at"`
-	Title    string    `json:"title"`
-	Body     string    `json:"body"`
-	Href     string    `json:"href,omitempty"`
-	RefID    int64     `json:"ref_id,omitempty"` // interaction id (deletable) or ticket id
-	Editable bool      `json:"editable"`
-}
-
-func (s *Service) interactions(ctx context.Context, where string, arg int64) ([]TimelineItem, error) {
-	rows, err := s.DB.Query(ctx, `SELECT id, kind, body, at FROM interactions WHERE `+where+`=$1 ORDER BY at DESC LIMIT 300`, arg)
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (TimelineItem, error) {
-		var t TimelineItem
-		err := r.Scan(&t.RefID, &t.Kind, &t.Body, &t.At)
-		t.Editable = true
-		return t, err
-	})
-}
-
-func (s *Service) mailItems(ctx context.Context, emails []string) ([]TimelineItem, error) {
-	if s.Mail == nil || len(emails) == 0 {
-		return nil, nil
-	}
-	refs, err := s.Mail.MailWith(ctx, emails, 100)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]TimelineItem, 0, len(refs))
-	for _, m := range refs {
-		k := "email_in"
-		if m.Direction == "out" {
-			k = "email_out"
-		}
-		out = append(out, TimelineItem{Kind: k, At: m.SentAt, Title: m.Subject, Body: m.Snippet, Href: fmt.Sprintf("/tickets/%d", m.TicketID), RefID: m.TicketID})
-	}
-	return out, nil
-}
-
-func sortTimeline(items []TimelineItem) []TimelineItem {
-	sort.SliceStable(items, func(i, j int) bool { return items[i].At.After(items[j].At) })
-	if items == nil {
-		items = []TimelineItem{}
-	}
-	return items
-}
-
+// ContactDetail is a contact; their history comes from ContactHistory.
 type ContactDetail struct {
-	Contact  Contact        `json:"contact"`
-	Timeline []TimelineItem `json:"timeline"`
+	Contact Contact `json:"contact"`
 }
 
 func (s *Service) ContactDetail(ctx context.Context, id int64) (*ContactDetail, error) {
@@ -660,21 +609,14 @@ func (s *Service) ContactDetail(ctx context.Context, id int64) (*ContactDetail, 
 	if err != nil {
 		return nil, err
 	}
-	items, err := s.interactions(ctx, "contact_id", id)
-	if err != nil {
-		return nil, err
-	}
-	mailItems, err := s.mailItems(ctx, c.Emails)
-	if err != nil {
-		return nil, err
-	}
-	return &ContactDetail{Contact: c, Timeline: sortTimeline(append(items, mailItems...))}, nil
+	return &ContactDetail{Contact: c}, nil
 }
 
+// CompanyDetail is a company and its people; history comes from
+// CompanyHistory.
 type CompanyDetail struct {
-	Company  Company        `json:"company"`
-	Contacts []Contact      `json:"contacts"`
-	Timeline []TimelineItem `json:"timeline"`
+	Company  Company   `json:"company"`
+	Contacts []Contact `json:"contacts"`
 }
 
 func (s *Service) CompanyDetail(ctx context.Context, id int64) (*CompanyDetail, error) {
@@ -686,18 +628,5 @@ func (s *Service) CompanyDetail(ctx context.Context, id int64) (*CompanyDetail, 
 	if d.Contacts, err = s.Contacts(ctx, "", id); err != nil {
 		return nil, err
 	}
-	items, err := s.interactions(ctx, "company_id", id)
-	if err != nil {
-		return nil, err
-	}
-	var emails []string
-	for _, x := range d.Contacts {
-		emails = append(emails, x.Emails...)
-	}
-	mailItems, err := s.mailItems(ctx, emails)
-	if err != nil {
-		return nil, err
-	}
-	d.Timeline = sortTimeline(append(items, mailItems...))
 	return d, nil
 }

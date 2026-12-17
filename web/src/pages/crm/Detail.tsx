@@ -10,7 +10,8 @@ import { del, get, patch, post } from '../../lib/api'
 import { useAccess } from '../../lib/access'
 import { ago, fmtNum } from '../../lib/format'
 import type { Company, CompanyDetail, Contact, ContactDetail } from '../../lib/types'
-import { Field, Timeline } from './shared'
+import { Field } from './shared'
+import { History } from './History'
 
 // Contacts and companies each have a page of their own (they used to open
 // in a drawer over the list). Fields save when you leave them.
@@ -49,12 +50,12 @@ export function ContactPage() {
   const { can } = useAccess()
   const key = ['contact', id]
   const d = useQuery({ queryKey: key, queryFn: () => get<ContactDetail>(`/api/contacts/${id}`) })
-  const refresh = () => { qc.invalidateQueries({ queryKey: key }); qc.invalidateQueries({ queryKey: ['contacts'] }) }
+  const refresh = () => { qc.invalidateQueries({ queryKey: key }); qc.invalidateQueries({ queryKey: ['contacts'] }); qc.invalidateQueries({ queryKey: ['history'] }) }
   const update = useMutation({ mutationFn: (b: Record<string, unknown>) => patch(`/api/contacts/${id}`, b), onSuccess: refresh })
   const remove = useMutation({ mutationFn: () => del(`/api/contacts/${id}`), onSuccess: () => { refresh(); nav('/contacts/people', { replace: true }) } })
   if (d.isError) return <Missing error={d.error} back="/contacts/people" label="people" />
   if (!d.data) return <Page><p className="text-sm text-zinc-500">Loading…</p></Page>
-  const { contact: c, timeline } = d.data
+  const { contact: c } = d.data
   const email = c.emails[0]
 
   return (
@@ -81,7 +82,7 @@ export function ContactPage() {
             </div>
             <div className="mt-3"><Field label="Notes" multiline value={c.notes} onSave={(v) => update.mutate({ notes: v })} /></div>
           </Card>
-          <Card title="Timeline"><Timeline items={timeline} target={{ contact_id: id }} onChange={refresh} /></Card>
+          <Card title="Communication history"><History base={`/api/contacts/${id}`} target={{ contact_id: id }} /></Card>
         </div>
         <aside className="space-y-6">
           <Card title="Tickets">
@@ -149,12 +150,12 @@ export function CompanyPage() {
   const { can } = useAccess()
   const key = ['company', id]
   const d = useQuery({ queryKey: key, queryFn: () => get<CompanyDetail>(`/api/companies/${id}`) })
-  const refresh = () => { qc.invalidateQueries({ queryKey: key }); qc.invalidateQueries({ queryKey: ['companies'] }) }
+  const refresh = () => { qc.invalidateQueries({ queryKey: key }); qc.invalidateQueries({ queryKey: ['companies'] }); qc.invalidateQueries({ queryKey: ['history'] }) }
   const update = useMutation({ mutationFn: (b: Record<string, unknown>) => patch(`/api/companies/${id}`, b), onSuccess: refresh })
   const remove = useMutation({ mutationFn: () => del(`/api/companies/${id}`), onSuccess: () => { refresh(); nav('/contacts/companies', { replace: true }) } })
   if (d.isError) return <Missing error={d.error} back="/contacts/companies" label="companies" />
   if (!d.data) return <Page><p className="text-sm text-zinc-500">Loading…</p></Page>
-  const { company: c, contacts, timeline } = d.data
+  const { company: c, contacts } = d.data
 
   return (
     <Page>
@@ -173,7 +174,7 @@ export function CompanyPage() {
             </div>
             <div className="mt-3"><Field label="Notes" multiline value={c.notes} onSave={(v) => update.mutate({ notes: v })} /></div>
           </Card>
-          <Card title="Timeline"><Timeline items={timeline} target={{ company_id: id }} onChange={refresh} /></Card>
+          <Card title="Communication history"><History base={`/api/companies/${id}`} target={{ company_id: id }} /></Card>
         </div>
         <aside className="space-y-6">
           <Card title="At a glance">

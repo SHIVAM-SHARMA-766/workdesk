@@ -54,6 +54,16 @@ func (s *Service) MessageHTMLWithImages(ctx context.Context, id int64) (string, 
 	return s.proxyImages(m.HTML), nil
 }
 
+// MessageBody is MessageHTMLWithImages plus the plain text (shown when a
+// message has no HTML part).
+func (s *Service) MessageBody(ctx context.Context, id int64) (html, text string, err error) {
+	m, err := s.message(ctx, id)
+	if err != nil {
+		return "", "", err
+	}
+	return s.proxyImages(m.HTML), m.Text, nil
+}
+
 func (s *Service) proxyImages(html string) string {
 	return remoteSrcRe.ReplaceAllStringFunc(html, func(match string) string {
 		return `src="` + s.proxied(remoteSrcRe.FindStringSubmatch(match)[1]) + `"`
@@ -164,10 +174,10 @@ func (h *Handler) messageHTML(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, err)
 		return
 	}
-	html, err := h.Svc.MessageHTMLWithImages(r.Context(), id)
+	html, text, err := h.Svc.MessageBody(r.Context(), id)
 	if err != nil {
 		fail(w, r, err)
 		return
 	}
-	httpx.JSON(w, http.StatusOK, map[string]string{"html": html})
+	httpx.JSON(w, http.StatusOK, map[string]string{"html": html, "text": text})
 }

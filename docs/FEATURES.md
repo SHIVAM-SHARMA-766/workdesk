@@ -4,30 +4,30 @@ Updated 2026-12-17. **Done** = shipped and tested. **Partial** = works but short
 
 ## Summary
 
-**334 items: 201 done (60%), 33 partial, 0 next, 100 later.**
+**336 items: 212 done (63%), 25 partial, 0 next, 99 later.**
 
 | Area | Items | Done | Partial | Next | Later |
 |---|---|---|---|---|---|
-| 1. Ticket management | 25 | 20 | 2 | 0 | 3 |
-| 2. Conversation and communication | 18 | 16 | 2 | 0 | 0 |
+| 1. Ticket management | 26 | 21 | 2 | 0 | 3 |
+| 2. Conversation and communication | 18 | 17 | 1 | 0 | 0 |
 | 3. Email integration | 18 | 15 | 2 | 0 | 1 |
 | 4. Assignment and agents | 16 | 10 | 0 | 0 | 6 |
 | 5. SLA | 15 | 15 | 0 | 0 | 0 |
 | 6. Automation | 20 | 18 | 1 | 0 | 1 |
 | 7. Views, search, filtering | 22 | 21 | 1 | 0 | 0 |
-| 8. Customers and contacts | 15 | 4 | 6 | 0 | 5 |
-| 9. Knowledge base and portal | 20 | 8 | 2 | 0 | 10 |
+| 8. Customers and contacts | 15 | 9 | 1 | 0 | 5 |
+| 9. Knowledge base and portal | 20 | 10 | 1 | 0 | 9 |
 | 10. Notifications | 17 | 15 | 0 | 0 | 2 |
 | 11. Reports and analytics | 22 | 18 | 0 | 0 | 4 |
 | 12. CSAT | 9 | 0 | 0 | 0 | 9 |
 | 13. Agent productivity | 15 | 13 | 0 | 0 | 2 |
 | 14. Channels | 12 | 1 | 2 | 0 | 9 |
-| 15. Administration, roles, permissions | 25 | 15 | 4 | 0 | 6 |
+| 15. Administration, roles, permissions | 26 | 17 | 3 | 0 | 6 |
 | 16. API and integrations | 15 | 0 | 7 | 0 | 8 |
 | 17. AI | 15 | 0 | 0 | 0 | 15 |
 | 18. Security and compliance | 20 | 12 | 4 | 0 | 4 |
 | 19. Advanced / ITSM | 15 | 0 | 0 | 0 | 15 |
-| **Total** | **334** | **201** | **33** | **0** | **100** |
+| **Total** | **336** | **212** | **25** | **0** | **99** |
 
 ## Suggested order for “Next”
 
@@ -238,7 +238,7 @@ Every customer who writes in is filed as a contact (with a company for business 
 | CM-09 | Customer notes | Partial | CRM interactions |
 | CM-10 | Merge | Later |  |
 | CM-11 | Search | Done |  |
-| CM-12 | Communication history | Partial |  |
+| CM-12 | Communication history | Done | Every email with a contact or company across tickets plus logged calls and notes; summary, tabs, search, read in place, paged; follows ticket access |
 | CM-13 | Portal access | Later |  |
 | CM-14 | Domain → company | Done | Several domains per company (subdomains match, free mail refused, one owner each); company on the ticket and list rows, Company filter, new and existing contacts join by domain |
 | CM-15 | VIP customers | Later |  |
