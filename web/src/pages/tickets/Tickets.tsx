@@ -16,7 +16,7 @@ import type { Mailbox, SavedView, Scenario, Tag, Teammate, Ticket, TicketField, 
 import { useScenarios } from '../settings/scenarios/ScenariosList'
 import { optionLabel, personName, useTeam, useTeams } from '../../lib/team'
 import { useAccess } from '../../lib/access'
-import { BASE_PANEL_KEYS, DATE_FILTERS, dateChip, DUE_LABEL, FILTER_KEYS as BASE_FILTER_KEYS, FilterPanel, filterable, isFieldKey, type Filters } from './TicketFilters'
+import { BASE_PANEL_KEYS, countFilters, DATE_FILTERS, dateChip, DUE_LABEL, FILTER_KEYS as BASE_FILTER_KEYS, FilterPanel, filterable, isFieldKey, type Filters } from './TicketFilters'
 import { fieldText, useFields } from '../../lib/fields'
 import { ViewsColumn, VIEWS } from './TicketViews'
 import {
@@ -219,7 +219,7 @@ export function Tickets() {
 
   const vdef = VIEWS.find((v) => v.key === view) ?? VIEWS[0]
   const total = list.data?.pages[0]?.total ?? 0
-  const activeFilters = PANEL_KEYS.filter((k) => f[k] && !DATE_FILTERS.some((df) => k === df.to && f[df.from])).length
+  const activeFilters = countFilters(f, PANEL_KEYS)
   const failing = mailboxes.data?.items.filter((m) => m.enabled && m.last_error) ?? []
   const groupsByProject = useMemo(() => {
     const m = new Map<number, TicketGroup[]>()
@@ -696,14 +696,18 @@ function ActiveChips({ f, set, tags, mailboxes, projectName, groupName }: {
     chips.push([k, `${fd.label}: ${shown}`, { [k]: '' }])
   }
   if (!chips.length) return null
+  // "Any" only joins the filters other than keywords.
+  const anyOf = f.match === 'any' && chips.filter(([k]) => k !== 'q').length > 1
   return (
-    <div className="mt-2 flex flex-wrap gap-1.5">
+    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+      {anyOf && <button data-testid="match-any-chip" className="rounded-full border border-brand-200 bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-700 hover:bg-brand-100"
+        onClick={() => set({ match: '' })} title="Showing tickets that match any of these filters. Click to require all of them.">Any of</button>}
       {chips.map(([k, label, clear]) => (
         <span key={k} className="inline-flex max-w-full items-center gap-1 rounded-full bg-zinc-100 py-0.5 pl-2.5 pr-1 text-xs text-zinc-700">
           <span className="truncate">{label}</span><button className="rounded-full p-1 hover:bg-zinc-200 md:p-0.5" onClick={() => set(clear)} aria-label={`Remove ${label}`}><X size={11} /></button>
         </span>
       ))}
-      {chips.length > 1 && <button className="text-xs text-brand-600 hover:underline" onClick={() => set(Object.fromEntries(chips.flatMap(([, , c]) => Object.entries(c))) as Filters)}>Clear all</button>}
+      {chips.length > 1 && <button className="text-xs text-brand-600 hover:underline" onClick={() => set({ ...Object.fromEntries(chips.flatMap(([, , c]) => Object.entries(c))), match: '' } as Filters)}>Clear all</button>}
     </div>
   )
 }

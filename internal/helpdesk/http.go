@@ -338,7 +338,7 @@ func filterFromValues(q url.Values) ListFilter {
 		ProjectID: project, GroupID: group, Statuses: split("status"), Priorities: split("priority"), Sources: split("source"), Companies: ids(split("company")),
 		CreatedGTE: day("from", 0), CreatedLT: day("to", 1),
 		ActiveGTE: day("active_from", 0), ActiveLT: day("active_to", 1), ResolvedGTE: day("resolved_from", 0), ResolvedLT: day("resolved_to", 1),
-		DueGTE: day("due_from", 0), DueLT: day("due_to", 1), Unread: q.Get("unread") == "1", Auto: q.Get("auto"), Sort: q.Get("sort"),
+		DueGTE: day("due_from", 0), DueLT: day("due_to", 1), Unread: q.Get("unread") == "1", Auto: q.Get("auto"), Match: q.Get("match"), Sort: q.Get("sort"),
 		ProjectIDs: ids(split("projects")), GroupIDs: ids(split("groups")), Categories: split("category"), Due: q.Get("due"),
 		Assignees: assignees(split("assignee")), Fields: fieldFilters(q), Teams: teamFilter(split("team")),
 	}

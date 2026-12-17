@@ -213,6 +213,10 @@ type ListFilter struct {
 	DueGTE, DueLT           *time.Time
 	Unread                  bool
 	Auto                    string // hide | only: automated mail (newsletters, alerts)
+	// Match "any": a ticket matching one of the chosen filters is enough
+	// (OR); otherwise it must match them all (AND). The view's own rule,
+	// the search text and Automated mail always apply.
+	Match string
 	Sort                    string // activity (default) | created | due | priority
 	Query                   string
 	TagID                   int64
@@ -326,7 +330,15 @@ func filterSQL(f ListFilter, arg func(any) string) []string {
 	if f.Scoped {
 		conds = append(conds, "t.project_id = ANY("+arg(f.Scope)+")")
 	}
-	conds = append(conds, fieldFilterSQL(f.Fields, f.fieldKinds, arg)...)
+	switch f.Auto {
+	case "hide":
+		conds = append(conds, "NOT t.automated")
+	case "only":
+		conds = append(conds, "t.automated")
+	}
+	// From here on each condition is one chosen filter, joined by Match.
+	base := conds
+	conds = fieldFilterSQL(f.Fields, f.fieldKinds, arg)
 	if len(f.Assignees) > 0 {
 		ids, none := []int64{}, false
 		for _, a := range f.Assignees {
@@ -396,16 +408,16 @@ func filterSQL(f ListFilter, arg func(any) string) []string {
 	case "date_overdue":
 		conds = append(conds, dueLateSQL)
 	case "response_overdue":
-		conds = append(conds, "t.sla_due_at < now() AND t.status IN ('new','open')")
+		conds = append(conds, "(t.sla_due_at < now() AND t.status IN ('new','open'))")
 	case "resolution_overdue":
-		conds = append(conds, "t.resolution_due < now() AND t.status IN ('new','open')")
+		conds = append(conds, "(t.resolution_due < now() AND t.status IN ('new','open'))")
 	case "today":
 		conds = append(conds, "((least(t.sla_due_at, t.resolution_due) >= now() AND least(t.sla_due_at, t.resolution_due) < date_trunc('day', now()) + interval '1 day' AND t.status IN ('new','open'))"+
 			" OR (t.due_at >= now() AND t.due_at < date_trunc('day', now()) + interval '1 day' AND t.status IN ('new','open','pending')))")
 	case "breached":
 		conds = append(conds, "(t.response_breached OR t.resolution_breached)")
 	case "none":
-		conds = append(conds, "t.sla_due_at IS NULL AND t.resolution_due IS NULL AND t.due_at IS NULL")
+		conds = append(conds, "(t.sla_due_at IS NULL AND t.resolution_due IS NULL AND t.due_at IS NULL)")
 	}
 	// A built-in status means the tickets in it without a custom status;
 	if len(f.Companies) > 0 {
@@ -440,34 +452,30 @@ func filterSQL(f ListFilter, arg func(any) string) []string {
 	if src := keep(f.Sources, ValidSource); len(src) > 0 {
 		conds = append(conds, "t.source = ANY("+arg(src)+")")
 	}
-	if f.CreatedGTE != nil {
-		conds = append(conds, "t.created_at >= "+arg(*f.CreatedGTE))
-	}
-	if f.CreatedLT != nil {
-		conds = append(conds, "t.created_at < "+arg(*f.CreatedLT))
-	}
-	between := func(col string, gte, lt *time.Time) {
+	// A date range is one filter: its two ends stay together.
+	rangeSQL := func(col string, gte, lt *time.Time) []string {
+		var r []string
 		if gte != nil {
-			conds = append(conds, col+" >= "+arg(*gte))
+			r = append(r, col+" >= "+arg(*gte))
 		}
 		if lt != nil {
-			conds = append(conds, col+" < "+arg(*lt))
+			r = append(r, col+" < "+arg(*lt))
+		}
+		return r
+	}
+	between := func(col string, gte, lt *time.Time) {
+		if r := rangeSQL(col, gte, lt); len(r) > 0 {
+			conds = append(conds, "("+strings.Join(r, " AND ")+")")
 		}
 	}
+	between("t.created_at", f.CreatedGTE, f.CreatedLT)
 	between("t.last_message_at", f.ActiveGTE, f.ActiveLT)
 	between("t.due_at", f.DueGTE, f.DueLT)
 	if f.ResolvedGTE != nil || f.ResolvedLT != nil {
-		conds = append(conds, "t.status IN ('resolved','closed')")
-		between(resolvedAtSQL, f.ResolvedGTE, f.ResolvedLT)
+		conds = append(conds, "(t.status IN ('resolved','closed') AND "+strings.Join(rangeSQL(resolvedAtSQL, f.ResolvedGTE, f.ResolvedLT), " AND ")+")")
 	}
 	if f.Unread {
 		conds = append(conds, "t.unread")
-	}
-	switch f.Auto {
-	case "hide":
-		conds = append(conds, "NOT t.automated")
-	case "only":
-		conds = append(conds, "t.automated")
 	}
 	if len(f.Teams) > 0 {
 		ids, mine := []int64{}, false
@@ -490,6 +498,10 @@ func filterSQL(f ListFilter, arg func(any) string) []string {
 	if f.TagID != 0 {
 		conds = append(conds, "EXISTS (SELECT 1 FROM entity_tags et WHERE et.entity_type='ticket' AND et.entity_id=t.id AND et.tag_id="+arg(f.TagID)+")")
 	}
+	if f.Match == "any" && len(conds) > 1 {
+		conds = []string{"(" + strings.Join(conds, " OR ") + ")"}
+	}
+	conds = append(base, conds...)
 	if q := strings.TrimSpace(f.Query); q != "" {
 		p := arg(q)
 		byID := ""

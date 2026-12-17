@@ -12,14 +12,17 @@ import { DateInput } from '../../components/DateInput'
 
 // URL params that make up a filter (and a saved view).
 export const FILTER_KEYS = ['view', 'projects', 'groups', 'status', 'priority', 'category', 'mailbox', 'tag', 'q', 'from', 'to', 'due', 'unread', 'auto', 'sort', 'assignee', 'team', 'company',
-  'active_from', 'active_to', 'resolved_from', 'resolved_to', 'due_from', 'due_to', 'source'] as const
+  'active_from', 'active_to', 'resolved_from', 'resolved_to', 'due_from', 'due_to', 'source', 'match'] as const
 // Filter values by URL key; ticket-field filters use keys like "f12".
 export type Filters = Partial<Record<string, string>>
 export const isFieldKey = (k: string) => /^f\d+$/.test(k)
 // Ticket fields that can be filtered on (dropdowns, multi-selects, checkboxes).
 export const filterable = (fs: TicketField[]) => fs.filter((f) => f.in_filters && (f.kind === 'dropdown' || f.kind === 'multi' || f.kind === 'checkbox'))
 export const BASE_PANEL_KEYS = ['q', 'assignee', 'team', 'company', 'projects', 'groups', 'status', 'priority', 'category', 'mailbox', 'tag', 'from', 'to', 'due', 'unread', 'auto',
-  'active_from', 'active_to', 'resolved_from', 'resolved_to', 'due_from', 'due_to', 'source'] as const
+  'active_from', 'active_to', 'resolved_from', 'resolved_to', 'due_from', 'due_to', 'source', 'match'] as const
+// How many filters are on: "match" is not a filter, and a date range counts once.
+export const countFilters = (f: Filters, keys: readonly string[]) =>
+  keys.filter((k) => k !== 'match' && f[k] && !DATE_FILTERS.some((df) => k === df.to && f[df.from])).length
 
 export const CATEGORIES = [['primary', 'Primary'], ['updates', 'Updates'], ['promotions', 'Promotions'], ['social', 'Social'], ['forums', 'Forums']] as const
 export const AUTO_OPTS: Option[] = [{ value: '', label: 'Show' }, { value: 'hide', label: 'Hide' }, { value: 'only', label: 'Only automated' }]
@@ -88,10 +91,11 @@ export function FilterPanel({ f, set, onClose, mailboxes, tags, fieldKeys = [] }
   const dirty = PANEL_KEYS.some((k) => (d[k] ?? '') !== (f[k] ?? ''))
   const [custom, setCustom] = useState<Record<string, boolean>>(() => customOf(f))
   const put = (k: string) => (v: string) => setD((x) => ({ ...x, [k]: v }))
-  const apply = () => { if (dirty) set(d) }
+  const apply = () => { if (dirty) set({ ...d, match: joinable >= 2 ? d.match : '' }) }
   const empty = Object.fromEntries(PANEL_KEYS.map((k) => [k, ''])) as Filters
-  // A date range counts once.
-  const active = PANEL_KEYS.filter((k) => d[k] && !DATE_FILTERS.some((df) => k === df.to && d[df.from])).length
+  const active = countFilters(d, PANEL_KEYS)
+  // Keywords always narrow the list, so "any" needs two other filters.
+  const joinable = active - (d.q ? 1 : 0)
 
   // How many tickets the staged filters match (debounced, only while editing).
   const previewQs = (() => {
@@ -152,6 +156,19 @@ export function FilterPanel({ f, set, onClose, mailboxes, tags, fieldKeys = [] }
       </div>
 
       <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4">
+        {joinable >= 2 && (
+          <div data-testid="filter-match">
+            <div role="radiogroup" aria-label="Show tickets that match" className="grid grid-cols-2 rounded-lg bg-zinc-100 p-0.5 text-xs font-medium">
+              {([['', 'All filters'], ['any', 'Any filter']] as const).map(([v, label]) => (
+                <button key={v} type="button" role="radio" aria-checked={(d.match ?? '') === v} onClick={() => put('match')(v)}
+                  className={`rounded-md px-2 py-1.5 transition-colors ${(d.match ?? '') === v ? 'bg-white text-zinc-900 shadow-sm' : 'text-zinc-500 hover:text-zinc-800'}`}>{label}</button>
+              ))}
+            </div>
+            <p className="mt-1 text-[11px] text-zinc-400">{d.match === 'any'
+              ? `Tickets that match at least one of the filters below${d.q ? '. Keywords and the view still apply' : '. The view still applies'}.`
+              : 'Tickets that match every filter below.'}</p>
+          </div>
+        )}
         <FieldBlock label="Keywords" htmlFor="flt-q" onClear={d.q ? () => put('q')('') : undefined}>
           <div className="relative">
             <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400" />
