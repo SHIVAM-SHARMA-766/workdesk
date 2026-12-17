@@ -4,10 +4,10 @@
 # full. A changed or new e2e/<suite>.cjs always runs itself.
 
 # Tickets: list, filters, views
-^web/src/pages/tickets/(Tickets|TicketFilters|TicketViews|TicketListPane|ViewEditor)\.tsx    ticketlist views datefilters personal trash archive
+^web/src/pages/tickets/(Tickets|TicketFilters|TicketViews|TicketListPane|ViewEditor)\.tsx    ticketlist views datefilters personal trash archive spam
 ^web/src/pages/tickets/shared\.tsx                          ticketlist newticket statuses logticket
 # Tickets: the ticket page and the conversation
-^web/src/pages/tickets/(TicketPage|TicketContext)\.tsx      phonebars watchers related duedate collision logticket archive trash aliases
+^web/src/pages/tickets/(TicketPage|TicketContext)\.tsx      phonebars watchers related duedate collision logticket archive trash aliases spam
 ^web/src/pages/tickets/(Conversation|Composer)\.tsx         composer forward signature logticket aliases
 ^web/src/pages/tickets/(NewTicket|LogTicket)\.tsx           newticket logticket aliases
 ^web/src/pages/tickets/(MergeTickets)\.tsx                  merge
@@ -15,6 +15,7 @@
 ^web/src/pages/tickets/(TicketTasks)\.tsx                   tickettask sync
 ^web/src/pages/tickets/(Scenarios)\.tsx                     automation
 ^web/src/pages/tickets/(Presence)\.tsx                      collision
+^web/src/pages/tickets/(SpamBanner)\.tsx                    spam
 ^web/src/pages/tickets/(FieldInput)\.tsx                    fields
 ^web/src/pages/tickets/(Bounced|TagPicker)\.tsx             notices newticket
 ^web/src/components/MailEditor                              composer tplfolders newticket
@@ -27,6 +28,7 @@
 ^web/src/pages/settings/.*([Nn]otice|[Nn]otification|[Bb]ounce|[Mm]ailbox)   notices aliases oauth
 ^web/src/pages/settings/AuditLog                            audit
 ^web/src/pages/settings/Archive                             archive
+^web/src/pages/settings/Spam                                spam
 ^web/src/pages/settings/(SignInApps|OAuthCallback)          oauth
 ^web/src/pages/settings/.*[Ss]ecurity                       security
 ^web/src/pages/settings/.*([Oo]rg|[Dd]ate)                  org dates
@@ -67,6 +69,7 @@
 ^internal/helpdesk/trash                                    trash
 ^internal/helpdesk/archive                                  archive
 ^internal/helpdesk/aliases                                  aliases
+^internal/helpdesk/spam                                     spam
 ^internal/helpdesk/oauth                                    oauth
 ^internal/helpdesk/presence                                 collision
 ^internal/helpdesk/(notify|notices|bounce)                  notices notifications

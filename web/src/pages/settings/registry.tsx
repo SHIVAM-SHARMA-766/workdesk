@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import {
-  Archive, Building2, CalendarClock, CircleUser, ClipboardList, Clock, Gauge, FolderKanban, Info, Keyboard, KanbanSquare, Mail, MailCheck, MessageSquareText, Scissors, ScrollText, ShieldCheck, Tags, UsersRound, Wand2, Workflow,
+  Archive, Building2, CalendarClock, CircleUser, ClipboardList, Clock, Gauge, FolderKanban, Info, Keyboard, KanbanSquare, Mail, MailCheck, MessageSquareText, Scissors, ScrollText, ShieldCheck, ShieldOff, Tags, UsersRound, Wand2, Workflow,
   type LucideIcon,
 } from 'lucide-react'
 import type { ReactNode } from 'react'
@@ -13,6 +13,7 @@ import { DataExport } from './DataExport'
 import { StatusesList } from './statuses/StatusesList'
 import { ClipperSection } from './ClipperSection'
 import { ArchiveSection } from './ArchiveSection'
+import { SpamSection } from './SpamSection'
 import { MailboxesSection } from './MailboxesSection'
 import { ClientsList } from './clients/ClientsList'
 import { RulesList } from './rules/RulesList'
@@ -106,6 +107,13 @@ export const GROUPS: SettingGroup[] = [
         about: 'Archived tickets leave the ticket lists and counts but stay in reports, search and contact history. They are read only until someone unarchives them, and a new email from the customer brings one back.',
         help: { title: 'Choosing a delay', points: [<>Pick a delay longer than customers usually take to come back about the same problem.</>, <>Agents can archive a ticket by hand from its menu, or several from the list.</>] },
         element: () => <ArchiveSection />,
+      },
+      {
+        key: 'spam', title: 'Spam', icon: ShieldOff, keywords: 'spam junk block blocked sender domain blacklist blocklist unwanted mail filter delete old spam',
+        desc: 'Blocked senders, and when old spam goes to Trash',
+        about: 'Gmail keeps most spam out of the inbox. What still gets through can be marked as spam on a ticket; block its sender there or here and their new mail goes straight to Spam.',
+        help: { title: 'Blocking well', points: [<>Block the address for one pest; block the domain when a whole company sends junk.</>, <>Shared services such as gmail.com cannot be blocked whole, and neither can your own domain.</>, <>Blocked mail still arrives, in Spam, so nothing is lost if you block the wrong one.</>] },
+        element: () => <SpamSection />,
       },
       {
         key: 'rules', help: { title: 'Writing good rules', points: [<>Put specific rules above broad ones.</>, <>Tick “Stop” on routing rules so a later, broader rule cannot override them.</>, <>Use “contains any of” with commas: github.com, gitlab.com.</>, <>Click Preview before saving to see which tickets match.</>, <>Scheduled rules act once per ticket, and again only after the ticket stopped matching.</>, <>Check the preview of a scheduled rule that emails customers: it acts on every match within 5 minutes.</>] }, title: 'Automation rules', icon: Workflow, keywords: 'automation filter triage priority status tag condition action trigger update scheduled time reminder escalate chase close',

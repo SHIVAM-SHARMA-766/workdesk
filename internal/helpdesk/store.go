@@ -490,6 +490,15 @@ func (s *Service) Ingest(ctx context.Context, mb *Mailbox, uid int64, raw []byte
 			res.Skipped = true
 			return nil
 		}
+		// New mail from a blocked sender arrives already marked as spam:
+		// read, with no rules, SLA clocks, notifications or acknowledgement.
+		var blocked *BlockedSender
+		if ticketID == 0 && direction == "in" && !bounce {
+			var err error
+			if blocked, err = blockFor(ctx, tx, p.From.Email); err != nil {
+				return err
+			}
+		}
 		oldStatus := "" // "" = the ticket is new
 		if ticketID != 0 {
 			if err := tx.QueryRow(ctx, `SELECT status FROM tickets WHERE id=$1`, ticketID).Scan(&oldStatus); err != nil {
@@ -506,6 +515,9 @@ func (s *Service) Ingest(ctx context.Context, mb *Mailbox, uid int64, raw []byte
 			status := "new"
 			if direction == "out" {
 				status = "pending"
+			}
+			if blocked != nil {
+				status = "spam"
 			}
 			// Gmail's Promotions/Social/Updates/Forums tabs count as automated mail.
 			source := "email"
@@ -638,6 +650,16 @@ func (s *Service) Ingest(ctx context.Context, mb *Mailbox, uid int64, raw []byte
 		}
 		if err := slaTransition(ctx, tx, ticketID, oldStatus, cur, s.now()); err != nil {
 			return err
+		}
+		if blocked != nil {
+			if _, err := tx.Exec(ctx, `UPDATE tickets SET unread = false WHERE id=$1`, ticketID); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, `UPDATE blocked_senders SET hits = hits + 1, last_hit_at = now() WHERE id=$1`, blocked.ID); err != nil {
+				return err
+			}
+			res.TicketID, res.MessageID = ticketID, msgID
+			return activity.Record(ctx, tx, "ticket", ticketID, "created", map[string]any{"from": p.From.Email, "direction": direction, "blocked": blocked.Pattern})
 		}
 		if direction == "in" {
 			if err := applyRules(ctx, tx, mb, ticketID, p, res.Created); err != nil {

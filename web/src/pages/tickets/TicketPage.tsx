@@ -16,6 +16,7 @@ import { PresenceBar, usePresence, type PresenceState } from './Presence'
 import { MessageCard, snoozeOptions } from './Conversation'
 import { Popover, PRIORITIES, PRIORITY_DOT, PRIORITY_LABEL, ProjectChip, SOURCE_LABEL, SOURCES, SourceIcon, STATUS_DOT, STATUS_LABEL, StatusPill, statusChoices, statusKeyOf, useCustomStatuses, useGroups, useProjectCounts, useSingleProject, VIEW_LABEL } from './shared'
 import { TicketContext } from './TicketContext'
+import { SpamBanner } from './SpamBanner'
 import { TicketTasks, useTicketTasks } from './TicketTasks'
 import { RelatedTickets } from './RelatedTickets'
 import { clickedTask, drawerMode, TaskDrawers, useWidth } from '../tasks/TaskDrawers'
@@ -790,6 +791,9 @@ export function TicketPage() {
             {!readOnly && <button className="btn-primary ml-6 py-1 text-xs sm:ml-0" onClick={() => unarchive.mutate()} disabled={unarchive.isPending}><ArchiveRestore size={13} />{unarchive.isPending ? 'Unarchiving…' : 'Unarchive'}</button>}
           </div>
         )}
+        {t.status === 'spam' && !trashed && mergedInto == null && (
+          <SpamBanner email={t.requester_email} readOnly={readOnly || archived} pending={update.isPending} onNotSpam={() => update.mutate({ status: 'open' })} />
+        )}
         {notice?.id === id && (
           <div className="flex items-center gap-2 border-b border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-900 md:px-6" role="status">
             <Check size={14} /><span className="flex-1">{notice.text}</span>
@@ -940,6 +944,7 @@ interface ActivityEvent { id: number; action: string; data: Record<string, unkno
 function describeEvent(ev: ActivityEvent): string | null {
   const d = ev.data ?? {}
   switch (ev.action) {
+    case 'created': return d.blocked ? `Marked as spam on arrival: ${String(d.blocked)} is blocked` : null
     case 'automation_applied': return `Rule “${String(d.rule ?? '')}” applied`
     case 'scenario_applied': return `Scenario “${String(d.scenario ?? '')}” run`
     case 'updated': {
@@ -973,7 +978,7 @@ function describeEvent(ev: ActivityEvent): string | null {
     case 'tag_added': return `Tagged “${String(d.tag ?? '')}”`
     case 'tag_removed': return `Tag “${String(d.tag ?? '')}” removed`
     case 'unsubscribed': return d.method === 'link' ? 'Opened the sender’s unsubscribe page' : d.method === 'email' ? 'Unsubscribe email sent' : 'Unsubscribed from this sender'
-    case 'trashed': return 'Moved to Trash'
+    case 'trashed': return d.spam_days ? `Moved to Trash: spam for over ${String(d.spam_days)} days` : 'Moved to Trash'
     case 'archived': return d.auto ? `Archived automatically (closed for ${String(d.days)} days)` : 'Archived'
     case 'unarchived': return d.by_mail ? 'Unarchived: a new email arrived' : 'Unarchived'
     case 'ticket_linked': return `Linked to #${String(d.ticket ?? '')}${d.subject ? ` ${String(d.subject)}` : ''}`

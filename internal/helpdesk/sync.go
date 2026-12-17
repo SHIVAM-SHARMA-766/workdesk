@@ -320,6 +320,11 @@ func (r *Runner) tick(ctx context.Context, only int64) {
 	} else if n > 0 {
 		slog.Info("tickets deleted from trash", "count", n)
 	}
+	if n, err := r.Svc.AutoTrashSpam(ctx); err != nil {
+		slog.Warn("moving old spam to trash failed", "err", err)
+	} else if n > 0 {
+		slog.Info("old spam moved to trash", "count", n)
+	}
 	if n, err := r.Svc.AutoArchive(ctx); err != nil {
 		slog.Warn("auto-archive failed", "err", err)
 	} else if n > 0 {

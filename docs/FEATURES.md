@@ -4,7 +4,7 @@ Updated 2026-12-17. **Done** = shipped and tested. **Partial** = works but short
 
 ## Summary
 
-**336 items: 217 done (65%), 20 partial, 0 next, 99 later.**
+**336 items: 218 done (65%), 19 partial, 0 next, 99 later.**
 
 | Area | Items | Done | Partial | Next | Later |
 |---|---|---|---|---|---|
@@ -13,7 +13,7 @@ Updated 2026-12-17. **Done** = shipped and tested. **Partial** = works but short
 | 3. Email integration | 18 | 17 | 0 | 0 | 1 |
 | 4. Assignment and agents | 16 | 10 | 0 | 0 | 6 |
 | 5. SLA | 15 | 15 | 0 | 0 | 0 |
-| 6. Automation | 20 | 18 | 1 | 0 | 1 |
+| 6. Automation | 20 | 19 | 0 | 0 | 1 |
 | 7. Views, search, filtering | 22 | 21 | 1 | 0 | 0 |
 | 8. Customers and contacts | 15 | 9 | 1 | 0 | 5 |
 | 9. Knowledge base and portal | 20 | 10 | 1 | 0 | 9 |
@@ -27,7 +27,7 @@ Updated 2026-12-17. **Done** = shipped and tested. **Partial** = works but short
 | 17. AI | 15 | 0 | 0 | 0 | 15 |
 | 18. Security and compliance | 20 | 12 | 4 | 0 | 4 |
 | 19. Advanced / ITSM | 15 | 0 | 0 | 0 | 15 |
-| **Total** | **336** | **217** | **20** | **0** | **99** |
+| **Total** | **336** | **218** | **19** | **0** | **99** |
 
 ## Suggested order for “Next”
 
@@ -186,7 +186,7 @@ Agreed with the owner on 2026-12-09: these stay out until the core is complete.
 | AU-11 | Auto-reopen | Done |  |
 | AU-12 | Auto-close | Done | Per group, after N quiet days |
 | AU-13 | Auto follow-up email | Done | Rule action “Email the customer” with placeholders; same safety skips as notifications |
-| AU-14 | Spam | Partial | Gmail tabs + manual spam |
+| AU-14 | Spam | Done | Gmail's filter first; then mark as spam (ticket, list, rules), blocked senders by address or domain (from a spam ticket's banner or Settings → Spam; shared services and your own domains refused) whose new mail arrives already spam with no rules, SLA, notifications or acknowledgement; Not spam on the ticket and in bulk; old spam moves to Trash after a chosen delay |
 | AU-15 | Webhooks | Later |  |
 | AU-16 | Conditional workflows | Done | All / any conditions |
 | AU-17 | Execution history | Done | Hits, last hit, ‘rule applied’ in ticket history |

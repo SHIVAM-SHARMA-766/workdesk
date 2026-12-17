@@ -47,10 +47,25 @@ type Settings struct {
 	// ArchiveAfterDays archives resolved and closed tickets that many days
 	// after they were closed; 0 never does (one of ArchiveChoices).
 	ArchiveAfterDays int `json:"archive_after_days"`
+	// SpamDeleteDays moves spam to Trash that many days after it was marked;
+	// 0 keeps it (one of SpamChoices).
+	SpamDeleteDays int `json:"spam_delete_days"`
 }
 
 // ArchiveChoices are the auto-archive delays offered, in days (0 = off).
 var ArchiveChoices = map[int]bool{0: true, 30: true, 60: true, 90: true, 180: true, 365: true}
+
+// SpamChoices are the delays offered before spam goes to Trash (0 = keep).
+var SpamChoices = map[int]bool{0: true, 7: true, 14: true, 30: true, 60: true, 90: true}
+
+// SpamDeleteAfter is the days spam stays before going to Trash, 0 when kept.
+func (s *Store) SpamDeleteAfter(ctx context.Context) int {
+	st, err := s.Get(ctx)
+	if err != nil || !SpamChoices[st.SpamDeleteDays] {
+		return 0
+	}
+	return st.SpamDeleteDays
+}
 
 // ArchiveAfter is the auto-archive delay in days, 0 when off.
 func (s *Store) ArchiveAfter(ctx context.Context) int {
@@ -166,7 +181,7 @@ func (s *Store) handlePatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	known := map[string]bool{"load_remote_images": true, "org_name": true, "system_mailbox_id": true, "journal_enabled": true, "canvas_enabled": true, "clipper_enabled": true, "locale": true,
-		"timezone": true, "system_from_name": true, "archive_after_days": true}
+		"timezone": true, "system_from_name": true, "archive_after_days": true, "spam_delete_days": true}
 	for k, v := range in {
 		if !known[k] {
 			httpx.Fail(w, r, httpx.NewError(http.StatusBadRequest, "unknown_setting", "Unknown setting "+k+"."))
@@ -191,6 +206,10 @@ func (s *Store) handlePatch(w http.ResponseWriter, r *http.Request) {
 				httpx.Fail(w, r, httpx.NewError(http.StatusBadRequest, "invalid_setting", "Pick a time zone from the list."))
 				return
 			}
+		}
+		if k == "spam_delete_days" && !SpamChoices[probe.SpamDeleteDays] {
+			httpx.Fail(w, r, httpx.NewError(http.StatusBadRequest, "invalid_setting", "Pick how long from the list."))
+			return
 		}
 		if k == "archive_after_days" && !ArchiveChoices[probe.ArchiveAfterDays] {
 			httpx.Fail(w, r, httpx.NewError(http.StatusBadRequest, "invalid_setting", "Pick how long from the list."))

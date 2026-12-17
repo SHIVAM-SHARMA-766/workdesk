@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  AlertCircle, Archive, ArchiveRestore, Bookmark, Rows2, Rows4, Building2, BookmarkPlus, Check, CheckCircle2, ChevronDown, Download, Filter, Mail, MailOpen, Merge, PanelLeftOpen, Users, RefreshCw, RotateCcw, ShieldOff, Trash2, X, Wand2,
+  AlertCircle, Archive, ArchiveRestore, Bookmark, Rows2, Rows4, Building2, BookmarkPlus, Check, CheckCircle2, ChevronDown, Download, Filter, Mail, MailOpen, Merge, PanelLeftOpen, Users, RefreshCw, RotateCcw, ShieldCheck, ShieldOff, Trash2, X, Wand2,
   Inbox, Search,
 } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
@@ -349,6 +349,7 @@ export function Tickets() {
             {isAdmin && <Link to="/settings/archive" className="text-xs font-medium text-brand-600 hover:underline">Archive settings</Link>}
           </div>
         )}
+        {view === 'spam' && <SpamInfo isAdmin={isAdmin} />}
         {/* Result of the last bulk action, once nothing is selected any more */}
         {selected.size === 0 && bulkNote && (
           <div className="flex items-center gap-2 border-b border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900 md:px-5" role="status">
@@ -414,7 +415,9 @@ export function Tickets() {
                 onClick={() => nav(`/tickets/merge?ids=${[...selected].join(',')}`, { state: { back: `/tickets${location.search}` } })}><Merge size={14} />Merge</button>
             )}
             {!readOnly && <button className="btn-ghost py-1" disabled={archAct.isPending} onClick={() => archAct.mutate({ act: 'archive', ids: [...selected] })} title="Archive the resolved and closed ones"><Archive size={14} />Archive</button>}
-            <button className="btn-ghost py-1 text-red-600" onClick={() => bulk.mutate({ patch: { status: 'spam' } })}><ShieldOff size={14} />Spam</button>
+            {view === 'spam'
+              ? <button className="btn-ghost py-1" onClick={() => bulk.mutate({ patch: { status: 'open' } })} title="Back to the inbox as open"><ShieldCheck size={14} />Not spam</button>
+              : <button className="btn-ghost py-1 text-red-600" onClick={() => bulk.mutate({ patch: { status: 'spam' } })}><ShieldOff size={14} />Spam</button>}
             {!readOnly && <button className="btn-ghost py-1 text-red-600" disabled={trashAct.isPending} onClick={() => trashAct.mutate({ act: 'trash', ids: [...selected] })} title="Move to Trash (restore within 30 days)"><Trash2 size={14} />Delete</button>}
             {(scenarios.data?.length ?? 0) > 0 && (armedScenario ? (
               <span className="flex items-center gap-1.5 rounded-md bg-violet-50 px-2 py-0.5 text-sm text-violet-900" role="group" aria-label="Confirm scenario">
@@ -704,3 +707,17 @@ function ActiveChips({ f, set, tags, mailboxes, projectName, groupName }: {
     </div>
   )
 }
+
+// The Spam view's note: what happens to spam, and where blocking lives.
+function SpamInfo({ isAdmin }: { isAdmin: boolean }) {
+  const st = useQuery({ queryKey: ['settings'], queryFn: () => get<{ spam_delete_days: number }>('/api/settings') })
+  const days = st.data?.spam_delete_days ?? 0
+  return (
+    <div className="flex flex-wrap items-center gap-2 border-b border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-600 md:px-5" data-testid="spam-info">
+      <ShieldOff size={14} className="shrink-0 text-zinc-400" />
+      <span className="flex-1">{st.isSuccess ? (days > 0 ? `Spam moves to Trash ${days} days after it was marked.` : 'Spam stays here until someone deletes it.') : 'Spam'} Mail from blocked senders lands here on its own.</span>
+      {isAdmin && <Link to="/settings/spam" className="text-xs font-medium text-brand-600 hover:underline">Spam settings</Link>}
+    </div>
+  )
+}
+
