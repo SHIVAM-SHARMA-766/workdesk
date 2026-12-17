@@ -447,7 +447,9 @@ function TicketRow({ t, index, active, selected, compact, onToggle, onOpen, grou
   const now = useNow()
   const resp = t.sla_due_at && ['new', 'open'].includes(t.status) ? dueState(t.sla_due_at, now) : null
   const res = t.resolution_due && ['new', 'open'].includes(t.status) ? dueState(t.resolution_due, now) : null
-  const overdue = resp?.level === 'overdue' || res?.level === 'overdue'
+  // The due date someone set: counts while the ticket is still being worked on.
+  const own = t.due_at && ['new', 'open', 'pending'].includes(t.status) ? dueState(t.due_at, now) : null
+  const overdue = resp?.level === 'overdue' || res?.level === 'overdue' || own?.level === 'overdue'
   const dueTone = (l?: string) => (l === 'overdue' ? 'font-medium text-red-600' : l === 'soon' ? 'font-medium text-amber-600' : '')
   const groupValue = t.group_id ? `g${t.group_id}` : t.project_id ? `p${t.project_id}` : ''
   const stop = (e: React.SyntheticEvent) => e.stopPropagation()
@@ -531,7 +533,7 @@ function TicketRow({ t, index, active, selected, compact, onToggle, onOpen, grou
         {trashed && t.purge_at ? (
           <span className="w-16 shrink-0 text-right text-xs tabular-nums text-red-600" title={`Deleted ${fullTime(t.deleted_at!)}${t.deleted_by ? ` by ${t.deleted_by}` : ''}; deleted for good ${daysLeft(t.purge_at)}`}>{left}d left</span>
         ) : <span className={`w-16 shrink-0 text-right text-xs tabular-nums ${res || resp ? dueTone((res?.level === 'overdue' ? res : resp ?? res)?.level) || 'text-zinc-500' : 'text-zinc-500'}`}
-          title={`Updated ${fullTime(t.last_message_at)}${resp ? ` · ${t.first_response ? 'First response' : 'Response'} ${resp.text}` : ''}${res ? ` · Resolution ${res.text}` : ''}`}>
+          title={`Updated ${fullTime(t.last_message_at)}${resp ? ` · ${t.first_response ? 'First response' : 'Response'} ${resp.text}` : ''}${res ? ` · Resolution ${res.text}` : ''}${own ? ` · ${own.text.replace(/^./, (c) => c.toUpperCase())}` : ''}`}>
           {ago(t.last_message_at).replace(' ago', '').replace(/^on /, '')}
         </span>}
       </li>
@@ -572,6 +574,7 @@ function TicketRow({ t, index, active, selected, compact, onToggle, onOpen, grou
           {t.last_message_at !== t.created_at && <span className="whitespace-nowrap" title={fullTime(t.last_message_at)}>Updated {ago(t.last_message_at)}</span>}
           {resp && <span className={`whitespace-nowrap ${dueTone(resp.level)}`}>{t.first_response ? 'First response' : 'Response'} {resp.text}</span>}
           {res && <span className={`whitespace-nowrap ${dueTone(res.level)}`}>Resolution {res.text}</span>}
+          {own && <span className={`whitespace-nowrap ${dueTone(own.level)}`} title={`Due by ${fullTime(t.due_at!)}`} data-testid="row-due">{own.text.replace(/^./, (c) => c.toUpperCase())}</span>}
           {trashed && t.purge_at && <span className="min-w-0 text-red-600 [overflow-wrap:anywhere]" title={fullTime(t.purge_at)}>Deleted {ago(t.deleted_at!)}{t.deleted_by && ` by ${t.deleted_by}`} · gone for good {daysLeft(t.purge_at)}</span>}
           <MetaItem className="whitespace-nowrap md:hidden">{t.status_name || STATUS_LABEL[t.status]}</MetaItem>
         </Meta>
@@ -608,7 +611,7 @@ const HOLDS: Record<string, string> = {
   watching: 'Unresolved tickets you watch show here.', snoozed: 'Tickets you hide until a set time wait here.', updates: 'Newsletters and other automated mail land here.',
   resolved: 'Resolved and closed tickets show here.', spam: 'Tickets marked as spam show here.', all: 'Every ticket except spam and Trash shows here.',
   trash: 'Deleted tickets wait here for 30 days. Restore one to bring it back as it was.',
-  mine: 'New, open and waiting tickets you own show here.', unassigned: 'Tickets nobody owns yet show here.', overdue: 'Tickets past a response target show here.',
+  mine: 'New, open and waiting tickets you own show here.', unassigned: 'Tickets nobody owns yet show here.', overdue: 'Tickets past a response target or their due date show here.',
   pending: 'Tickets where you replied and wait for an answer show here.', active: 'New, open and waiting tickets show here.',
 }
 const TO_DO = ['inbox', 'mine', 'unassigned', 'overdue', 'pending', 'active']

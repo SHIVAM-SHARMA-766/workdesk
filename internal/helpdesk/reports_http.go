@@ -96,7 +96,7 @@ func (s *Service) ExportTickets(ctx context.Context, f ListFilter, loc *time.Loc
 		t.fields, t.created_at, t.last_message_at,
 		(SELECT min(m.sent_at) FROM messages m WHERE m.ticket_id = t.id AND m.direction = 'out' AND m.kind = ''),
 		CASE WHEN t.status IN ('resolved','closed') THEN (SELECT max(l.at) FROM ticket_status_log l WHERE l.ticket_id = t.id AND l.to_status IN ('resolved','closed')) END,
-		t.sla_due_at, t.resolution_due, t.response_breached, t.resolution_breached, t.message_count
+		t.sla_due_at, t.resolution_due, t.due_at, t.response_breached, t.resolution_breached, t.message_count
 		FROM tickets t JOIN mailboxes mb ON mb.id = t.mailbox_id
 		LEFT JOIN ticket_projects pr ON pr.id = t.project_id LEFT JOIN ticket_groups g ON g.id = t.group_id
 		LEFT JOIN users au ON au.id = t.assignee_id
@@ -110,7 +110,7 @@ func (s *Service) ExportTickets(ctx context.Context, f ListFilter, loc *time.Loc
 	for _, fd := range fields {
 		head = append(head, fd.Label)
 	}
-	head = append(head, "Created", "Last activity", "First reply", "Resolved", "Response due", "Resolution due",
+	head = append(head, "Created", "Last activity", "First reply", "Resolved", "Response due", "Resolution due", "Due by",
 		"Response target missed", "Resolution target missed", "Messages")
 	n := 0
 	ts := func(t *time.Time) string {
@@ -131,11 +131,11 @@ func (s *Service) ExportTickets(ctx context.Context, f ListFilter, loc *time.Loc
 			subject, rname, remail, status, prio, mbox, proj, grp, agent, tags string
 			fj                                                                 []byte
 			created, last                                                      time.Time
-			first, resolved, due, resDue                                       *time.Time
+			first, resolved, due, resDue, dueBy                                *time.Time
 			rb, sb                                                             bool
 		)
 		if err := rows.Scan(&id, &subject, &rname, &remail, &status, &prio, &mbox, &proj, &grp, &agent, &tags, &fj, &created, &last,
-			&first, &resolved, &due, &resDue, &rb, &sb, &msgs); err != nil {
+			&first, &resolved, &due, &resDue, &dueBy, &rb, &sb, &msgs); err != nil {
 			return n, err
 		}
 		if n == 0 {
@@ -149,7 +149,7 @@ func (s *Service) ExportTickets(ctx context.Context, f ListFilter, loc *time.Loc
 		for _, fd := range fields {
 			rec = append(rec, fieldCSV(fd, vals[strconv.FormatInt(fd.ID, 10)]))
 		}
-		rec = append(rec, ts(&created), ts(&last), ts(first), ts(resolved), ts(due), ts(resDue), yes(rb), yes(sb), strconv.FormatInt(msgs, 10))
+		rec = append(rec, ts(&created), ts(&last), ts(first), ts(resolved), ts(due), ts(resDue), ts(dueBy), yes(rb), yes(sb), strconv.FormatInt(msgs, 10))
 		for i := range rec {
 			rec[i] = csvSafe(rec[i])
 		}

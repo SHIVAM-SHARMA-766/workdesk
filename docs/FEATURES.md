@@ -4,11 +4,11 @@ Updated 2026-12-17. **Done** = shipped and tested. **Partial** = works but short
 
 ## Summary
 
-**334 items: 197 done (59%), 37 partial, 0 next, 100 later.**
+**334 items: 198 done (59%), 36 partial, 0 next, 100 later.**
 
 | Area | Items | Done | Partial | Next | Later |
 |---|---|---|---|---|---|
-| 1. Ticket management | 25 | 19 | 3 | 0 | 3 |
+| 1. Ticket management | 25 | 20 | 2 | 0 | 3 |
 | 2. Conversation and communication | 18 | 14 | 4 | 0 | 0 |
 | 3. Email integration | 18 | 15 | 2 | 0 | 1 |
 | 4. Assignment and agents | 16 | 10 | 0 | 0 | 6 |
@@ -27,7 +27,7 @@ Updated 2026-12-17. **Done** = shipped and tested. **Partial** = works but short
 | 17. AI | 15 | 0 | 0 | 0 | 15 |
 | 18. Security and compliance | 20 | 12 | 4 | 0 | 4 |
 | 19. Advanced / ITSM | 15 | 0 | 0 | 0 | 15 |
-| **Total** | **334** | **197** | **37** | **0** | **100** |
+| **Total** | **334** | **198** | **36** | **0** | **100** |
 
 ## Suggested order for “Next”
 
@@ -68,7 +68,7 @@ Agreed with the owner on 2026-12-09: these stay out until the core is complete.
 | TM-11 | Reassignment | Done | Agent / project / group changes, in history |
 | TM-12 | Tags | Done | Created inline on the ticket |
 | TM-13 | Custom fields | Done | Seven kinds, per-project, required when resolving, in filters and rules |
-| TM-14 | Due date | Partial | Response due (SLA) only; no manual resolve-by date yet |
+| TM-14 | Due date | Done | SLA targets plus a manual "Due by" date per ticket: quick picks, Overdue view/filter, sort, alert to the owner once |
 | TM-15 | Merge | Done | Own page (ticket menu or 2+ selected): pick the primary, search to add; conversation, time, links, tags move; others close pointing at it; requesters as Cc on replies |
 | TM-16 | Split | Later |  |
 | TM-17 | Clone | Later |  |

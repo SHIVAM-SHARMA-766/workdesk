@@ -290,6 +290,11 @@ func (r *Runner) tick(ctx context.Context, only int64) {
 	} else if n > 0 {
 		slog.Info("sla notifications sent", "count", n)
 	}
+	if n, err := r.Svc.DueAlerts(ctx); err != nil {
+		slog.Warn("due date alerts failed", "err", err)
+	} else if n > 0 {
+		slog.Info("due date notifications sent", "count", n)
+	}
 	if n, err := r.Svc.AutoResolve(ctx); err != nil {
 		slog.Warn("auto-resolve failed", "err", err)
 	} else if n > 0 {

@@ -16,7 +16,7 @@ export const VIEWS: { key: string; label: string; icon: LucideIcon; hint: string
   { key: 'watching', label: 'Watching', icon: Eye, hint: 'Unresolved tickets you watch' },
   { key: 'unassigned', label: 'Unassigned', icon: UserX, hint: 'New, open and waiting tickets nobody owns yet' },
   { key: 'inbox', label: 'Inbox', icon: InboxIcon, hint: 'Tickets that need you: new and open, from people (plus raised alerts)' },
-  { key: 'overdue', label: 'Overdue', icon: AlarmClock, hint: 'Past their response target' },
+  { key: 'overdue', label: 'Overdue', icon: AlarmClock, hint: 'Past a response target or their due date' },
   { key: 'pending', label: 'Waiting on them', icon: Clock, hint: 'You replied; waiting for an answer' },
   { key: 'snoozed', label: 'Snoozed', icon: Bell, hint: 'Hidden until a set time' },
   { key: 'updates', label: 'Updates', icon: Layers, hint: 'Newsletters, notifications, Gmail tabs' },

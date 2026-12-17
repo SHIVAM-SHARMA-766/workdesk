@@ -40,6 +40,7 @@ var Events = []Event{
 	{Key: "watching", Label: "Tickets I watch", Hint: "Replies, notes, status and owner changes on tickets you watch, and being added as a watcher.", App: true, Email: true, Kinds: []string{"ticket_watch"}},
 	{Key: "mention", Label: "Mentioned", Hint: "Someone @mentions you in a ticket note or a task comment.", App: true, Email: true, Kinds: []string{"mention"}},
 	{Key: "automation", Label: "Automation alerts", Hint: "An automation rule asks for your attention on a ticket.", App: true, Email: true, Kinds: []string{"automation"}},
+	{Key: "due", Label: "Due dates", Hint: "A ticket you own passes the due date set on it.", App: true, Email: true, Kinds: []string{"ticket_due"}},
 	{Key: "sla", Label: "SLA reminders and escalations", Hint: "A response or resolution is about to be due, or is overdue.", App: true, Email: true, Kinds: []string{"sla_reminder", "sla_breach"}},
 }
 

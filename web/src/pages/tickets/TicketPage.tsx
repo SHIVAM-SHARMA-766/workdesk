@@ -9,7 +9,7 @@ import { FormError } from '../../auth/AuthLayout'
 import { ConfirmButton } from '../../components/ConfirmButton'
 import { ApiError, del, get, patch, post, put } from '../../lib/api'
 import { ago, daysLeft, fmtDate, fmtDateTime, fullTime, ymd } from '../../lib/format'
-import { SlaBlock } from '../../components/Sla'
+import { dueState, SlaBlock, useNow } from '../../components/Sla'
 import type { KBSpace, Priority, Project, Scenario, Tag, Teammate, Ticket, TicketDetail, TicketField, TicketStatus, Watcher } from '../../lib/types'
 import { Composer, loadDraft, type ComposeMode } from './Composer'
 import { PresenceBar, usePresence, type PresenceState } from './Presence'
@@ -33,11 +33,16 @@ const TAB_LABEL: Record<string, string> = { updates: 'Updates', promotions: 'Pro
 // The editable properties. Each change saves by itself a moment after it is
 // made (a quick run of edits goes out as one request), like the list rows.
 interface Props { status: string; // a built-in status or s<id> for a custom one
-  priority: Priority; project_id: number | null; group_id: number | null; tags: number[]; assignee_id: number | null; fields: Record<string, unknown> }
+  priority: Priority; project_id: number | null; group_id: number | null; tags: number[]; assignee_id: number | null; fields: Record<string, unknown>
+  due_at: string } // local "YYYY-MM-DDTHH:MM", '' for none
 const propsOf = (t: Ticket): Props => ({
   status: statusKeyOf(t), priority: t.priority, project_id: t.project_id, group_id: t.group_id, tags: t.tags.map((g) => g.id).sort((a, b) => a - b),
-  assignee_id: t.assignee_id, fields: t.fields ?? {},
+  assignee_id: t.assignee_id, fields: t.fields ?? {}, due_at: t.due_at ? localStamp(new Date(t.due_at)) : '',
 })
+// "YYYY-MM-DDTHH:MM" in the browser's time, as DateTimeInput takes it.
+const localStamp = (d: Date) => `${ymd(d)}T${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+// Quick due dates: end of the working day (17:00) today, tomorrow, in a week.
+const dueAt = (days: number) => { const d = new Date(); d.setDate(d.getDate() + days); d.setHours(17, 0, 0, 0); return localStamp(d) }
 const sameTags = (a: number[], b: number[]) => a.length === b.length && a.every((x, i) => x === b[i])
 // Field ids whose value differs between two field maps.
 const changedFields = (a: Record<string, unknown>, b: Record<string, unknown>) =>
@@ -115,11 +120,12 @@ export function TicketPage() {
   // ticket can never carry them over.
   const [edits, setEdits] = useState<{ id: number; v: Partial<Props> } | null>(null)
   const t = detail.data?.ticket
+  const now = useNow()
   const base = t ? propsOf(t) : null
   const eff: Props | null = base ? { ...base, ...(edits?.id === id ? edits.v : {}) } : null
   const changed = new Set<keyof Props>()
   if (base && eff) {
-    for (const k of ['status', 'priority', 'project_id', 'group_id', 'assignee_id'] as const) if (eff[k] !== base[k]) changed.add(k)
+    for (const k of ['status', 'priority', 'project_id', 'group_id', 'assignee_id', 'due_at'] as const) if (eff[k] !== base[k]) changed.add(k)
     if (!sameTags(eff.tags, base.tags)) changed.add('tags')
     if (changedFields(base.fields, eff.fields).length) changed.add('fields')
   }
@@ -134,6 +140,7 @@ export function TicketPage() {
     if (changed.has('status')) body.status = eff.status
     if (changed.has('priority')) body.priority = eff.priority
     if (changed.has('assignee_id')) body.assignee_id = eff.assignee_id ?? 0
+    if (changed.has('due_at')) body.due_at = eff.due_at ? new Date(eff.due_at).toISOString() : null
     if (changed.has('fields')) body.fields = Object.fromEntries(changedFields(base.fields, eff.fields).map((k) => [k, isEmpty(eff.fields[k]) ? null : eff.fields[k]]))
     if (changed.has('project_id') || changed.has('group_id')) {
       if (eff.group_id) body.group_id = eff.group_id
@@ -447,6 +454,29 @@ export function TicketPage() {
                 {PRIORITIES.map((p) => <option key={p} value={p}>{PRIORITY_LABEL[p]}</option>)}
               </select>
             </div>
+          </PropField>
+
+          <PropField label="Due by" htmlFor="prop-due" changed={mark('due_at')}>
+            <DateTimeInput id="prop-due" ariaLabel="Due by" value={eff.due_at} onChange={(v) => edit({ due_at: v })} />
+            {eff.due_at ? (() => {
+              const st = dueState(new Date(eff.due_at).toISOString(), now)
+              const open = !['resolved', 'closed'].includes(t.status)
+              return (
+                <div className="mt-1 flex items-center justify-between gap-2 text-xs" data-testid="due-state">
+                  <span className={open && st.level === 'overdue' ? 'font-medium text-red-600' : open && st.level === 'soon' ? 'font-medium text-amber-600' : 'text-zinc-500'}>
+                    {open ? st.text.replace(/^./, (c) => c.toUpperCase()) : fmtDateTime(new Date(eff.due_at).toISOString())}
+                  </span>
+                  <button type="button" className="text-zinc-500 hover:text-red-600" onClick={() => edit({ due_at: '' })}>Clear</button>
+                </div>
+              )
+            })() : (
+              <div className="mt-1 flex flex-wrap items-center gap-1 text-xs">
+                {([['Today', 0], ['Tomorrow', 1], ['In a week', 7]] as const).map(([l, d]) => (
+                  <button key={l} type="button" className="rounded border border-zinc-200 px-1.5 py-0.5 text-zinc-600 hover:border-brand-300 hover:text-brand-700" onClick={() => edit({ due_at: dueAt(d) })}>{l}</button>
+                ))}
+                <span className="text-zinc-400">5 pm · apart from SLA targets</span>
+              </div>
+            )}
           </PropField>
 
           {(!singleProject || eff.project_id === null) && <PropField label="Client" htmlFor="prop-project" changed={mark('project_id')}>
@@ -875,6 +905,7 @@ function describeEvent(ev: ActivityEvent): string | null {
       if ('assignee' in d) parts.push((d.assignee ? `assigned to ${String(d.assignee)}` : 'unassigned') + (d.by_rule ? ` by rule “${String(d.by_rule)}”` : d.by_team ? ` in turn by team ${String(d.by_team)}` : ''))
       if ('cc' in d) parts.push(d.cc ? `Cc on replies → ${String(d.cc)}` : 'Cc on replies cleared')
       if (d.snoozed_until) parts.push(`snoozed until ${fullTime(String(d.snoozed_until))}`)
+      if ('due' in d) parts.push(d.due ? `due by ${fullTime(String(d.due))}` : 'due date cleared')
       return parts.length ? parts.join(', ').replace(/^./, (c) => c.toUpperCase()) : null
     }
     case 'merged': {

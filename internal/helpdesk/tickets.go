@@ -80,6 +80,8 @@ type Ticket struct {
 	// DeletedAt: the ticket is in Trash since then (by DeletedBy); it goes for
 	// good at PurgeAt unless restored first.
 	DeletedAt *time.Time `json:"deleted_at"`
+	// DueAt: the date someone set for it to be done by (not an SLA target).
+	DueAt     *time.Time `json:"due_at"`
 	DeletedBy string     `json:"deleted_by"`
 	PurgeAt   *time.Time `json:"purge_at"`
 	// Present: teammates on this ticket right now (list rows only).
@@ -131,9 +133,10 @@ type Message struct {
 // bounces) lives in "updates" so it does not bury real conversations.
 var views = map[string]string{
 	// Automated mail stays in Updates unless a rule raised it to high/urgent.
-	"inbox":    `t.status IN ('new','open') AND (NOT t.automated OR t.priority IN ('high','urgent'))`,
-	"pending":  `t.status = 'pending'`,
-	"overdue":  `(t.sla_due_at < now() OR t.resolution_due < now()) AND t.status IN ('new','open')`,
+	"inbox":   `t.status IN ('new','open') AND (NOT t.automated OR t.priority IN ('high','urgent'))`,
+	"pending": `t.status = 'pending'`,
+	// Past an SLA target, or past the due date someone set (see dueLateSQL).
+	"overdue":  `((t.sla_due_at < now() OR t.resolution_due < now()) AND t.status IN ('new','open')) OR ` + dueLateSQL,
 	"snoozed":  `t.status = 'snoozed'`,
 	"resolved": `t.status IN ('resolved','closed')`,
 	"updates":  `t.status IN ('new','open') AND t.automated AND t.priority NOT IN ('high','urgent')`,
@@ -147,6 +150,10 @@ var views = map[string]string{
 	// Deleted tickets, whatever their status; every other view leaves them out (see liveSQL).
 	"trash": `true`,
 }
+
+// dueLateSQL: past the ticket's own due date while still being worked on
+// (waiting on the customer included: the date is a promise, not an SLA).
+const dueLateSQL = `(t.due_at < now() AND t.status IN ('new','open','pending'))`
 
 // liveSQL is the condition every view but Trash adds: deleted tickets are
 // out of lists, counts and searches until restored.
@@ -241,7 +248,7 @@ const ticketSelect = `SELECT t.id, t.mailbox_id, mb.email, mb.color, t.subject, 
 	t.first_responded_at IS NULL, t.first_responded_at, t.sla_paused_at IS NOT NULL, t.response_breached, t.resolution_breached,
 	t.merged_into_id, t.merged_at, t.cc_emails, t.status_id, coalesce(cs.name, ''), coalesce(cs.color, ''), co.id, coalesce(co.name, ''),
 	t.deleted_at, coalesce((SELECT coalesce(nullif(du.name, ''), du.email) FROM users du WHERE du.id = t.deleted_by), ''),
-	t.deleted_at + make_interval(days => ` + trashDaysSQL + `)
+	t.deleted_at + make_interval(days => ` + trashDaysSQL + `), t.due_at
 	FROM tickets t JOIN mailboxes mb ON mb.id = t.mailbox_id LEFT JOIN ticket_statuses cs ON cs.id = t.status_id
 	LEFT JOIN companies co ON co.id = company_for_email(t.requester_email)
 	LEFT JOIN ticket_projects pr ON pr.id = t.project_id LEFT JOIN ticket_groups g ON g.id = t.group_id
@@ -256,7 +263,7 @@ func scanTicket(row pgx.Row) (Ticket, error) {
 		&t.AssigneeID, &t.AssigneeName, &t.Fields,
 		&t.ResolutionDue, &t.SLAPolicyID, &t.SLAPolicyName, &t.FirstResponse, &t.FirstRespondedAt, &t.SLAPaused, &t.ResponseBreached, &t.ResolutionBreached,
 		&t.MergedIntoID, &t.MergedAt, &t.CcEmails, &t.StatusID, &t.StatusName, &t.StatusColor, &t.CompanyID, &t.CompanyName,
-		&t.DeletedAt, &t.DeletedBy, &t.PurgeAt)
+		&t.DeletedAt, &t.DeletedBy, &t.PurgeAt, &t.DueAt)
 	if err == nil {
 		err = json.Unmarshal(tags, &t.Tags)
 	}
@@ -358,17 +365,20 @@ func filterSQL(f ListFilter, arg func(any) string) []string {
 	}
 	switch f.Due {
 	case "overdue":
-		conds = append(conds, "(t.sla_due_at < now() OR t.resolution_due < now()) AND t.status IN ('new','open')")
+		conds = append(conds, "("+views["overdue"]+")")
+	case "date_overdue":
+		conds = append(conds, dueLateSQL)
 	case "response_overdue":
 		conds = append(conds, "t.sla_due_at < now() AND t.status IN ('new','open')")
 	case "resolution_overdue":
 		conds = append(conds, "t.resolution_due < now() AND t.status IN ('new','open')")
 	case "today":
-		conds = append(conds, "least(t.sla_due_at, t.resolution_due) >= now() AND least(t.sla_due_at, t.resolution_due) < date_trunc('day', now()) + interval '1 day' AND t.status IN ('new','open')")
+		conds = append(conds, "((least(t.sla_due_at, t.resolution_due) >= now() AND least(t.sla_due_at, t.resolution_due) < date_trunc('day', now()) + interval '1 day' AND t.status IN ('new','open'))"+
+			" OR (t.due_at >= now() AND t.due_at < date_trunc('day', now()) + interval '1 day' AND t.status IN ('new','open','pending')))")
 	case "breached":
 		conds = append(conds, "(t.response_breached OR t.resolution_breached)")
 	case "none":
-		conds = append(conds, "t.sla_due_at IS NULL AND t.resolution_due IS NULL")
+		conds = append(conds, "t.sla_due_at IS NULL AND t.resolution_due IS NULL AND t.due_at IS NULL")
 	}
 	// A built-in status means the tickets in it without a custom status;
 	if len(f.Companies) > 0 {
@@ -487,7 +497,7 @@ func (s *Service) ListTickets(ctx context.Context, f ListFilter) (*ListResult, e
 	case "created":
 		order = "t.created_at DESC, t.id DESC"
 	case "due":
-		order = "least(t.sla_due_at, t.resolution_due) ASC NULLS LAST, t.last_message_at DESC, t.id DESC"
+		order = "least(t.sla_due_at, t.resolution_due, t.due_at) ASC NULLS LAST, t.last_message_at DESC, t.id DESC"
 	case "priority":
 		order = "CASE t.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END, t.last_message_at DESC, t.id DESC"
 	}
@@ -713,6 +723,8 @@ type TicketPatch struct {
 	AssigneeID *int64 `json:"assignee_id"`
 	// Fields sets ticket field values by field id; null or "" clears one.
 	Fields map[string]json.RawMessage `json:"fields"`
+	// DueAt sets the due date (an RFC 3339 time); null clears it.
+	DueAt json.RawMessage `json:"due_at"`
 }
 
 var (
@@ -744,7 +756,7 @@ func (s *Service) updateTicketTx(ctx context.Context, tx pgx.Tx, id int64, p Tic
 			return err
 		}
 		// A deleted ticket only takes read/unread until it is restored.
-		if trashed && (p.Status != nil || p.Priority != nil || p.ProjectID != nil || p.GroupID != nil || p.AssigneeID != nil || len(p.Fields) > 0 || p.SnoozedUntil != nil) {
+		if trashed && (p.Status != nil || p.Priority != nil || p.ProjectID != nil || p.GroupID != nil || p.AssigneeID != nil || len(p.Fields) > 0 || p.SnoozedUntil != nil || len(p.DueAt) > 0) {
 			return ErrTrashed
 		}
 		// A merged ticket only takes read/unread; the work lives in the other.
@@ -828,6 +840,11 @@ func (s *Service) updateTicketTx(ctx context.Context, tx pgx.Tx, id int64, p Tic
 		}
 		if p.AssigneeID != nil {
 			if err := s.assign(ctx, tx, id, *p.AssigneeID, changes); err != nil {
+				return err
+			}
+		}
+		if len(p.DueAt) > 0 {
+			if err := setDue(ctx, tx, id, p.DueAt, changes); err != nil {
 				return err
 			}
 		}

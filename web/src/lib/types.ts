@@ -133,6 +133,8 @@ export interface Ticket {
   deleted_at: string | null
   deleted_by: string
   purge_at: string | null
+  // The date someone set for it to be done by (not an SLA target).
+  due_at: string | null
 }
 
 // An admin's own status (Settings → Statuses).

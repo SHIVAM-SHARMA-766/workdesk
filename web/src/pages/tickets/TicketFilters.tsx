@@ -22,8 +22,8 @@ export const BASE_PANEL_KEYS = ['q', 'assignee', 'team', 'company', 'projects', 
 export const CATEGORIES = [['primary', 'Primary'], ['updates', 'Updates'], ['promotions', 'Promotions'], ['social', 'Social'], ['forums', 'Forums']] as const
 export const AUTO_OPTS: Option[] = [{ value: '', label: 'Show' }, { value: 'hide', label: 'Hide' }, { value: 'only', label: 'Only automated' }]
 export const DUE_LABEL: Record<string, string> = {
-  overdue: 'Overdue (any target)', response_overdue: 'Response overdue', resolution_overdue: 'Resolution overdue', today: 'Due today',
-  breached: 'Missed a target', none: 'No SLA target',
+  overdue: 'Overdue (any target or due date)', response_overdue: 'Response overdue', resolution_overdue: 'Resolution overdue', date_overdue: 'Due date passed',
+  today: 'Due today', breached: 'Missed a target', none: 'No target or due date',
 }
 
 const CREATED_PRESETS: { key: string; label: string; days?: number }[] = [
