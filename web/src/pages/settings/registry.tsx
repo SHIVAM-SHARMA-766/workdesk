@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import {
-  Archive, Building2, CalendarClock, CircleUser, ClipboardList, Clock, Gauge, FolderKanban, Info, Keyboard, KanbanSquare, Mail, MailCheck, MessageSquareText, Scissors, ScrollText, ShieldCheck, ShieldOff, Tags, UsersRound, Wand2, Workflow,
+  Archive, BellRing, Building2, CalendarClock, CircleUser, ClipboardList, Clock, Gauge, FolderKanban, Info, Keyboard, KanbanSquare, Mail, MailCheck, MessageSquareText, Scissors, ScrollText, ShieldCheck, ShieldOff, Tags, UsersRound, Wand2, Workflow,
   type LucideIcon,
   Globe, KeyRound,
 } from 'lucide-react'
@@ -30,6 +30,7 @@ import type { NoticeTemplate, Permission } from '../../lib/types'
 import { PoliciesList } from './sla/PoliciesList'
 import { BusinessHoursList } from './sla/BusinessHours'
 import { OrganisationSection, ProfileSection } from './team/OrgSections'
+import { NotifyDefaults } from './team/NotifyDefaults'
 import { TeamsList } from './team/TeamsList'
 import { RolesList, useRoles } from './team/RolesList'
 import { useAccess } from '../../lib/access'
@@ -188,6 +189,13 @@ export const GROUPS: SettingGroup[] = [
         about: 'A team looks after some clients or groups: its members hear about new tickets there, and about replies on tickets nobody owns.',
         help: { title: 'Setting up teams', points: [<>Cover a whole client, or only some groups inside it.</>, <>Turn on <b>Share new tickets in turn</b> in a team to hand them out one by one; away members are skipped.</>, <>People can be on several teams.</>] },
         element: () => <TeamsList />,
+      },
+      {
+        key: 'team-notifications', title: 'Team notifications', icon: BellRing, keywords: 'notification alerts bell email defaults lock mandatory everyone agents mention sla assigned noise',
+        desc: 'What agents are told about, in-app and by email',
+        about: 'Which events tell your team, in the bell and by email. “By default” leaves people free to choose otherwise in their profile; “always” decides it for everyone.',
+        help: { title: 'Keeping it useful', points: [<>Fix only what nobody may miss, such as SLA escalations.</>, <>A new default reaches everyone who has not chosen differently.</>, <>When you lift an “always”, people get their earlier choice back.</>] },
+        element: () => <NotifyDefaults />,
       },
       {
         key: 'audit-log', title: 'Audit log', icon: ScrollText, keywords: 'audit trail history who changed deleted security compliance sign-ins login ip export csv',

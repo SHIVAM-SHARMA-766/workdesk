@@ -261,7 +261,7 @@ func TestTeamsNotificationsMentions(t *testing.T) {
 	if len(notes(ravi, "ticket_reply")) != k {
 		t.Fatal("reply stored although both channels are off")
 	}
-	if p := notify.FillPrefs(map[string]map[string]bool{"mention": {"email": false}}); !p["mention"].App || p["mention"].Email || !p["assigned"].Email {
+	if p := notify.FillPrefs(notify.Events, map[string]map[string]bool{"mention": {"email": false}}); !p["mention"].App || p["mention"].Email || !p["assigned"].Email {
 		t.Fatalf("fill prefs: %+v", p)
 	}
 

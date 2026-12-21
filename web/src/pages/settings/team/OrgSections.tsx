@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, ImageUp, Trash2 } from 'lucide-react'
+import { Check, ImageUp, Lock, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { FormError } from '../../../auth/AuthLayout'
@@ -343,8 +343,8 @@ function NotifyPrefsCard() {
   const qc = useQueryClient()
   const q = useQuery({ queryKey: ['notify-events'], queryFn: () => get<{ items: NotifyEvent[]; prefs: NotifyPrefs }>('/api/notifications/events') })
   const save = useMutation({
-    mutationFn: (prefs: NotifyPrefs) => patch('/api/auth/profile', { notify_prefs: prefs }),
-    onMutate: (prefs) => { qc.setQueryData(['notify-events'], (old: { items: NotifyEvent[]; prefs: NotifyPrefs } | undefined) => old && { ...old, prefs }) },
+    mutationFn: (change: Record<string, Partial<Record<'app' | 'email', boolean>>>) => patch('/api/auth/profile', { notify_prefs: change }),
+    onMutate: (change) => { qc.setQueryData(['notify-events'], (old: { items: NotifyEvent[]; prefs: NotifyPrefs } | undefined) => old && { ...old, prefs: Object.fromEntries(Object.entries(old.prefs).map(([k, v]) => [k, { ...v, ...change[k] }])) }) },
     onSettled: () => qc.invalidateQueries({ queryKey: ['notify-events'] }),
   })
   // /settings/profile#notifications (linked from the Notifications page)
@@ -353,7 +353,20 @@ function NotifyPrefsCard() {
   useEffect(() => { if (loaded && window.location.hash === '#notifications') document.getElementById('notifications')?.scrollIntoView({ block: 'start' }) }, [loaded])
   if (!user || !q.data) return null
   const prefs = q.data.prefs
-  const flip = (key: string, ch: 'app' | 'email') => save.mutate({ ...prefs, [key]: { ...prefs[key], [ch]: !prefs[key][ch] } })
+  const flip = (key: string, ch: 'app' | 'email') => save.mutate({ [key]: { [ch]: !prefs[key][ch] } })
+  // The rows where this person chose otherwise than the workspace default.
+  const own = q.data.items.filter((e) => prefs[e.key].app !== e.app || prefs[e.key].email !== e.email)
+  const locked = q.data.items.some((e) => e.app_locked || e.email_locked)
+  const follow = () => save.mutate(Object.fromEntries(own.map((e) => [e.key, { app: e.app, email: e.email }])))
+  const box = (e: NotifyEvent, ch: 'app' | 'email') => {
+    const lock = e[`${ch}_locked`], name = `${e.label}: ${ch === 'app' ? 'in-app' : 'email'}`
+    return (
+      <span className="relative inline-flex" title={lock ? 'Set for everyone by an admin' : undefined}>
+        <input type="checkbox" checked={prefs[e.key][ch]} disabled={lock || (ch === 'email' && !user.notify_email)} onChange={() => flip(e.key, ch)} aria-label={lock ? `${name}, set for everyone by an admin` : name} />
+        {lock && <Lock size={11} className="absolute -right-4 top-1/2 -translate-y-1/2 text-zinc-400" />}
+      </span>
+    )
+  }
   return (
     <section id="notifications" className="card scroll-mt-4 overflow-hidden" aria-label="Notification preferences">
       <div className="p-5 pb-3">
@@ -368,12 +381,18 @@ function NotifyPrefsCard() {
           {q.data.items.map((e) => (
             <tr key={e.key} className="border-t border-zinc-100" data-event={e.key}>
               <td className="px-5 py-2.5"><span className="block font-medium text-zinc-800">{e.label}</span><span className="block text-xs text-zinc-500">{e.hint}</span></td>
-              <td className="text-center"><input type="checkbox" checked={prefs[e.key]?.app ?? true} onChange={() => flip(e.key, 'app')} aria-label={`${e.label}: in-app`} /></td>
-              <td className="text-center"><input type="checkbox" checked={prefs[e.key]?.email ?? false} disabled={!user.notify_email} onChange={() => flip(e.key, 'email')} aria-label={`${e.label}: email`} /></td>
+              <td className="text-center">{box(e, 'app')}</td>
+              <td className="text-center">{box(e, 'email')}</td>
             </tr>
           ))}
         </tbody>
       </table>
+      {(locked || own.length > 0) && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-zinc-100 px-5 py-3 text-xs text-zinc-500">
+          {locked && <span className="inline-flex items-center gap-1.5"><Lock size={11} />Set for everyone by an admin.</span>}
+          {own.length > 0 && <button type="button" className="ml-auto font-medium text-brand-700 hover:underline" disabled={save.isPending} onClick={follow}>Go back to the workspace defaults</button>}
+        </div>
+      )}
       {save.error && <div className="px-5 pb-4"><FormError error={save.error} /></div>}
     </section>
   )

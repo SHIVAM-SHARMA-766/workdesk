@@ -866,19 +866,25 @@ func (s *Service) UpdateProfile(ctx context.Context, sess *Session, p ProfilePat
 		}
 	}
 	if prefs != nil {
-		for k, v := range prefs {
-			if !slices.ContainsFunc(notify.Events, func(e notify.Event) bool { return e.Key == k }) {
-				return httpx.NewError(http.StatusBadRequest, "invalid_prefs", "Unknown notification "+k+".")
+		// Only what differs from the workspace default is stored, so a later
+		// change of the default reaches everyone who did not choose otherwise.
+		err := pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+			events, err := notify.Load(ctx, tx)
+			if err != nil {
+				return err
 			}
-			for ch := range v {
-				if ch != "app" && ch != "email" {
-					return httpx.NewError(http.StatusBadRequest, "invalid_prefs", "Unknown channel "+ch+".")
-				}
+			var stored map[string]map[string]bool
+			if err := tx.QueryRow(ctx, `SELECT notify_prefs FROM users WHERE id=$1 FOR UPDATE`, sess.UserID).Scan(&stored); err != nil {
+				return err
 			}
-		}
-		// Store full choices so later default changes do not flip what someone picked.
-		full := notify.FillPrefs(prefs)
-		if _, err := s.DB.Exec(ctx, `UPDATE users SET notify_prefs=$2 WHERE id=$1`, sess.UserID, full); err != nil {
+			next, err := notify.MergePrefs(events, stored, prefs)
+			if err != nil {
+				return err
+			}
+			_, err = tx.Exec(ctx, `UPDATE users SET notify_prefs=$2 WHERE id=$1`, sess.UserID, next)
+			return err
+		})
+		if err != nil {
 			return err
 		}
 	}

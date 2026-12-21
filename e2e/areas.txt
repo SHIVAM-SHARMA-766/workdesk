@@ -27,6 +27,7 @@
 ^web/src/pages/settings/.*[Ff]ield                          fields
 ^web/src/pages/settings/.*([Ss]la|[Hh]ours)                 sla
 ^web/src/pages/settings/.*([Cc]lient|[Gg]roup)              clients
+^web/src/pages/settings/team/NotifyDefaults                 notifyrules
 ^web/src/pages/settings/.*([Nn]otice|[Nn]otification|[Bb]ounce|[Mm]ailbox)   notices aliases oauth
 ^web/src/pages/settings/AuditLog                            audit
 ^web/src/pages/settings/Archive                             archive
@@ -88,7 +89,7 @@
 ^internal/core/(auth|access)/                               signin security scopes teams account roles
 ^internal/core/export/                                      export
 ^internal/core/settings/                                    org dates
-^internal/core/notify/                                      notifications
+^internal/core/notify/                                      notifications notifyrules teams
 ^internal/core/activity/                                    audit
 ^internal/core/search/                                      search
 # Not covered by browser checks (Go tests and docs)

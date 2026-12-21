@@ -198,7 +198,9 @@ export interface Team {
   available: number; open_tickets: number; unassigned: number
 }
 export interface TeamRef { id: number; name: string; color: string }
-export interface NotifyEvent { key: string; label: string; hint: string }
+// app/email: the workspace default; locked: the same for everyone.
+export interface NotifyEvent { key: string; label: string; hint: string; app: boolean; email: boolean; app_locked: boolean; email_locked: boolean }
+export interface NotifyRule extends NotifyEvent { builtin: { app: boolean; email: boolean }; own: string[] }
 export type NotifyPrefs = Record<string, { app: boolean; email: boolean }>
 
 export interface AppNotification {

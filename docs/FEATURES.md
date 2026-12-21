@@ -4,7 +4,7 @@ Updated 2026-12-21. **Done** = shipped and tested. **Partial** = works but short
 
 ## Summary
 
-**336 items: 224 done (67%), 13 partial, 0 next, 99 later.**
+**336 items: 225 done (67%), 12 partial, 0 next, 99 later.**
 
 | Area | Items | Done | Partial | Next | Later |
 |---|---|---|---|---|---|
@@ -22,12 +22,12 @@ Updated 2026-12-21. **Done** = shipped and tested. **Partial** = works but short
 | 12. CSAT | 9 | 0 | 0 | 0 | 9 |
 | 13. Agent productivity | 15 | 13 | 0 | 0 | 2 |
 | 14. Channels | 12 | 3 | 0 | 0 | 9 |
-| 15. Administration, roles, permissions | 26 | 18 | 2 | 0 | 6 |
+| 15. Administration, roles, permissions | 26 | 19 | 1 | 0 | 6 |
 | 16. API and integrations | 15 | 0 | 7 | 0 | 8 |
 | 17. AI | 15 | 0 | 0 | 0 | 15 |
 | 18. Security and compliance | 20 | 12 | 4 | 0 | 4 |
 | 19. Advanced / ITSM | 15 | 0 | 0 | 0 | 15 |
-| **Total** | **336** | **224** | **13** | **0** | **99** |
+| **Total** | **336** | **225** | **12** | **0** | **99** |
 
 ## Suggested order for “Next”
 
@@ -285,7 +285,7 @@ Every customer who writes in is filed as a contact (with a company for business 
 | NT-11 | Email | Done |  |
 | NT-12 | In-app | Done | Bell + page |
 | NT-13 | Browser push | Later |  |
-| NT-14 | Preferences | Done | Per event, in-app and email, under a master email switch |
+| NT-14 | Preferences | Done | Per event, in-app and email, under a master email switch; starts from the workspace defaults (AD-17) |
 | NT-15 | Templates | Later |  |
 | NT-16 | History | Done |  |
 | NT-17 | Read status | Done |  |
@@ -394,7 +394,7 @@ Email is the product; other channels later.
 | AD-14 | Shifts | Later |  |
 | AD-15 | Email config | Done |  |
 | AD-16 | Portal config | Later |  |
-| AD-17 | Notification config | Partial | Per person |
+| AD-17 | Notification config | Done | Settings → Team notifications: per event, in-app and email on or off by default, or always on / always off for everyone; shows who chose differently and whose email is off altogether; Profile follows the defaults, marks what is fixed and can go back to them; changes are in the audit log. Customer emails have their own page |
 | AD-18 | Automation config | Done |  |
 | AD-19 | SLA config | Done |  |
 | AD-20 | Audit log | Done | Settings → Audit log: filter by person, area, action, dates, text or IP; item links; CSV export |

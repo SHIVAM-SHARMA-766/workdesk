@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/notify"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/platform/testdb"
 )
 
@@ -53,7 +52,7 @@ func TestAvailabilityAndPrefs(t *testing.T) {
 		t.Fatal("elapsed away time still away")
 	}
 
-	// Preferences: unknown keys refused; stored in full.
+	// Preferences: unknown keys refused; only what differs is stored.
 	if err := s.UpdateProfile(ctx, asha, ProfilePatch{NotifyPrefs: map[string]map[string]bool{"nope": {"app": true}}}); err == nil {
 		t.Fatal("unknown event accepted")
 	}
@@ -65,7 +64,7 @@ func TestAvailabilityAndPrefs(t *testing.T) {
 	}
 	var stored map[string]map[string]bool
 	pool.QueryRow(ctx, `SELECT notify_prefs FROM users WHERE id=$1`, asha.UserID).Scan(&stored)
-	if !stored["ticket_new"]["email"] || !stored["ticket_new"]["app"] || !stored["assigned"]["email"] || len(stored) != len(notify.Events) {
+	if len(stored) != 1 || len(stored["ticket_new"]) != 1 || !stored["ticket_new"]["email"] {
 		t.Fatalf("stored prefs: %v", stored)
 	}
 }

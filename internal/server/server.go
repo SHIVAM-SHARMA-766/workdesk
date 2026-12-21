@@ -96,7 +96,10 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("PATCH /api/tags/{id}", auth.Require(tagsH.Update))
 	mux.HandleFunc("DELETE /api/tags/{id}", auth.Require(tagsH.Delete))
 
-	(&notify.Handler{DB: d.DB}).Routes(mux, auth.Require)
+	(&notify.Handler{DB: d.DB, IsAdmin: func(r *http.Request) bool {
+		s := auth.FromContext(r.Context())
+		return s != nil && s.User.IsAdmin()
+	}}).Routes(mux, auth.Require)
 
 	actH := &activity.Handler{DB: d.DB, Viewer: func(r *http.Request) (int64, bool) {
 		s := auth.FromContext(r.Context())

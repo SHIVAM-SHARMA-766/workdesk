@@ -4,7 +4,6 @@ package notify
 
 import (
 	"context"
-
 	"net/http"
 	"strconv"
 	"time"
@@ -30,6 +29,9 @@ type Event struct {
 	App   bool     `json:"app"`   // default in-app
 	Email bool     `json:"email"` // default by email
 	Kinds []string `json:"-"`
+	// Locked: the workspace decides for everyone, whatever people chose.
+	AppLocked   bool `json:"app_locked"`
+	EmailLocked bool `json:"email_locked"`
 }
 
 // Events, in the order Profile shows them.
@@ -56,8 +58,9 @@ func EventOf(kind string) *Event {
 	return nil
 }
 
-// Send records a notification for one person, the way they chose to get
-// this kind (in-app, email, both or neither). Telling someone about their
+// Send records a notification for one person, the way they get this kind
+// (in-app, email, both or neither): what the workspace locked, else their own
+// choice, else the workspace default, else the built-in one. Telling someone about their
 // own action is pointless, so actor == user is skipped.
 func Send(ctx context.Context, db DBTX, userID, actorID int64, kind, title, body, href string) error {
 	if userID == 0 || userID == actorID {
@@ -76,8 +79,9 @@ func Send(ctx context.Context, db DBTX, userID, actorID int64, kind, title, body
 	}
 	_, err := db.Exec(ctx, `INSERT INTO notifications (user_id, kind, title, body, href, actor_id, in_app, email_state)
 		SELECT u.id, $2, $3, $4, $5, $6, p.app, CASE WHEN p.email THEN '' ELSE 'skipped' END
-		FROM users u, LATERAL (SELECT coalesce((u.notify_prefs->$7->>'app')::boolean, $8) AS app,
-			coalesce((u.notify_prefs->$7->>'email')::boolean, $9) AS email) p
+		FROM users u LEFT JOIN notify_rules r ON r.event = $7, LATERAL (SELECT
+			CASE WHEN r.app_locked THEN r.app ELSE coalesce((u.notify_prefs->$7->>'app')::boolean, r.app, $8) END AS app,
+			CASE WHEN r.email_locked THEN r.email ELSE coalesce((u.notify_prefs->$7->>'email')::boolean, r.email, $9) END AS email) p
 		WHERE u.id = $1 AND (p.app OR p.email)`,
 		userID, kind, title, body, href, actor, key, app, email)
 	return err
@@ -89,17 +93,18 @@ type Prefs map[string]struct {
 	Email bool `json:"email"`
 }
 
-// FillPrefs returns stored choices merged over the defaults.
-func FillPrefs(stored map[string]map[string]bool) Prefs {
+// FillPrefs returns what someone gets: stored choices over the defaults of
+// the events (see Load), except where the workspace locked the answer.
+func FillPrefs(events []Event, stored map[string]map[string]bool) Prefs {
 	out := Prefs{}
-	for _, e := range Events {
+	for _, e := range events {
 		v := out[e.Key]
 		v.App, v.Email = e.App, e.Email
 		if s, ok := stored[e.Key]; ok {
-			if a, ok := s["app"]; ok {
+			if a, ok := s["app"]; ok && !e.AppLocked {
 				v.App = a
 			}
-			if m, ok := s["email"]; ok {
+			if m, ok := s["email"]; ok && !e.EmailLocked {
 				v.Email = m
 			}
 		}
@@ -119,7 +124,11 @@ type Notification struct {
 	CreatedAt time.Time  `json:"created_at"`
 }
 
-type Handler struct{ DB *pgxpool.Pool }
+type Handler struct {
+	DB *pgxpool.Pool
+	// IsAdmin says who may see and change the workspace's defaults.
+	IsAdmin func(*http.Request) bool
+}
 
 func (h *Handler) Routes(mux *http.ServeMux, wrap func(http.HandlerFunc) http.HandlerFunc) {
 	mux.HandleFunc("GET /api/notifications", wrap(h.list))
@@ -127,6 +136,9 @@ func (h *Handler) Routes(mux *http.ServeMux, wrap func(http.HandlerFunc) http.Ha
 	mux.HandleFunc("GET /api/notifications/events", wrap(h.events))
 	mux.HandleFunc("POST /api/notifications/{id}/read", wrap(h.read))
 	mux.HandleFunc("POST /api/notifications/read-all", wrap(h.readAll))
+	mux.HandleFunc("GET /api/settings/notifications", wrap(h.workspace))
+	mux.HandleFunc("PATCH /api/settings/notifications/{event}", wrap(h.setRule))
+	mux.HandleFunc("DELETE /api/settings/notifications", wrap(h.resetRules))
 }
 
 // list: newest first, ?unread=1 for unread only, ?before=<id> to page.
@@ -199,5 +211,10 @@ func (h *Handler) events(w http.ResponseWriter, r *http.Request) {
 		httpx.Fail(w, r, err)
 		return
 	}
-	httpx.JSON(w, http.StatusOK, map[string]any{"items": Events, "prefs": FillPrefs(stored)})
+	events, err := Load(r.Context(), h.DB)
+	if err != nil {
+		httpx.Fail(w, r, err)
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"items": events, "prefs": FillPrefs(events, stored)})
 }
