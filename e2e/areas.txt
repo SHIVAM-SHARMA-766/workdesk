@@ -29,6 +29,7 @@
 ^web/src/pages/settings/AuditLog                            audit
 ^web/src/pages/settings/Archive                             archive
 ^web/src/pages/settings/Spam                                spam
+^web/src/pages/settings/HelpCentre                          publickb
 ^web/src/pages/settings/(SignInApps|OAuthCallback)          oauth
 ^web/src/pages/settings/.*[Ss]ecurity                       security
 ^web/src/pages/settings/.*([Oo]rg|[Dd]ate)                  org dates
@@ -38,7 +39,7 @@
 ^web/src/pages/settings/                                    settings headers account
 # Other sections
 ^web/src/pages/crm/                                         contacts companies history customernotes
-^web/src/pages/kb/                                          kb
+^web/src/pages/kb/                                          kb publickb
 ^web/src/pages/canvas/                                      canvas polish
 ^web/src/pages/(tasks|boards)/                              tasks taskforms taskdrawer boardcolumns boardsettings calendar
 ^web/src/pages/reports/                                     reports
@@ -77,7 +78,7 @@
 ^internal/helpdesk/forward                                  forward
 ^internal/crm/                                              contacts companies history customernotes
 ^internal/boards/                                           tasks taskdrawer boardcolumns boardsettings calendar sync tickettask
-^internal/kb/                                               kb
+^internal/kb/                                               kb publickb
 ^internal/canvas/                                           canvas
 ^internal/core/(auth|access)/                               signin security scopes teams account
 ^internal/core/export/                                      export

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { BookOpen, CalendarDays, ChevronDown, ChevronRight, FilePlus2, FolderPlus, ListTree, Pencil, Scissors, Search, Trash2 } from 'lucide-react'
+import { BookOpen, CalendarDays, ChevronDown, ChevronRight, FilePlus2, FolderPlus, Globe, ListTree, Pencil, Scissors, Search, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link, Outlet, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Empty } from '../../components/Empty'
@@ -121,6 +121,7 @@ function Node({ node, kids, depth, activeId, ancestors, article }: {
         </button>
         <Link to={`/kb/${node.id}`} className={`flex min-w-0 flex-1 items-center gap-1.5 py-1 pr-1 ${node.draft && !active ? 'text-zinc-500' : ''}`} title={node.title}>
           <span className="truncate">{node.title}</span>
+          {node.public && <Globe size={12} className="shrink-0 text-sky-600" aria-label="Public" />}
           {node.draft && <span className="shrink-0 rounded bg-amber-100 px-1 text-[10px] font-medium text-amber-800">Draft</span>}
         </Link>
         <Link className="mr-1 hidden rounded px-1 text-xs text-zinc-400 hover:bg-zinc-200 group-hover:block" title={article ? 'New article under this one' : 'Add subpage'} to={`/kb/new?parent=${node.id}`}>+</Link>
@@ -273,6 +274,7 @@ export function CategoryPage() {
           <li key={node.id}>
             <Link to={`/kb/${node.id}`} className="flex items-center gap-2 py-2.5 pr-4 hover:bg-zinc-50" style={{ paddingLeft: 16 + depth * 20 }}>
               <span className={`min-w-0 flex-1 truncate ${depth ? '' : 'font-medium'} ${node.draft ? 'text-zinc-500' : ''}`}>{node.title}</span>
+              {node.public && <span className="flex shrink-0 items-center gap-1 rounded bg-sky-100 px-1.5 text-[11px] font-medium text-sky-800"><Globe size={10} />Public</span>}
               {node.draft && <span className="shrink-0 rounded bg-amber-100 px-1.5 text-[11px] font-medium text-amber-800">Draft</span>}
               <span className="w-24 shrink-0 text-right text-xs text-zinc-400">{ago(node.updated_at)}</span>
             </Link>

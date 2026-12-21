@@ -36,6 +36,8 @@ type Service struct {
 	Now          func() time.Time
 	// Loc is the workspace's time zone, for dates written into pages and shares.
 	Loc func(context.Context) *time.Location
+	// Site is the public help centre (nil: off).
+	Site func(context.Context) Site
 }
 
 func (s *Service) loc(ctx context.Context) *time.Location {
@@ -109,12 +111,13 @@ type TreeNode struct {
 	DailyDate *string   `json:"daily_date"`
 	UpdatedAt time.Time `json:"updated_at"`
 	Draft     bool      `json:"draft"` // an unpublished article in a knowledge category
+	Public    bool      `json:"public"`
 }
 
 // Tree returns a space's pages flat; the client nests them by parent_id.
 func (s *Service) Tree(ctx context.Context, spaceID int64) ([]TreeNode, error) {
 	rows, err := s.DB.Query(ctx, `SELECT id, parent_id, title, position, to_char(daily_date, 'YYYY-MM-DD'), updated_at,
-		published_at IS NULL AND (SELECT kind FROM spaces WHERE id=$1) = 'normal'
+		published_at IS NULL AND (SELECT kind FROM spaces WHERE id=$1) = 'normal', EXISTS (SELECT 1 FROM public_articles a WHERE a.page_id = pages.id)
 		FROM pages WHERE space_id=$1 AND `+ownVisible("$2")+` ORDER BY daily_date DESC NULLS LAST, position, lower(title)`, spaceID, access.User(ctx))
 	if err != nil {
 		return nil, err
@@ -547,6 +550,7 @@ type PageDetail struct {
 	Backlinks []PageRef        `json:"backlinks"`
 	Missing   []string         `json:"missing"`  // [[links]] to pages that do not exist yet
 	Resolved  map[string]int64 `json:"resolved"` // lower(title) -> page id, for rendering links
+	Public    *PublicArticle   `json:"public"`   // its public copy, null when it has none
 }
 
 func (s *Service) Detail(ctx context.Context, id int64) (*PageDetail, error) {
@@ -556,6 +560,9 @@ func (s *Service) Detail(ctx context.Context, id int64) (*PageDetail, error) {
 	}
 	d := &PageDetail{Page: p, Resolved: map[string]int64{}}
 	if d.Space, err = s.Space(ctx, p.SpaceID); err != nil {
+		return nil, err
+	}
+	if d.Public, err = s.Public(ctx, id); err != nil {
 		return nil, err
 	}
 	refs := func(sql string, args ...any) ([]PageRef, error) {

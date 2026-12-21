@@ -41,6 +41,9 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 	r("POST /api/kb/pages/{id}/assets", h.uploadAsset)
 	r("GET /api/kb/pages/{id}/assets", h.listAssets)
 	r("GET /api/kb/assets/{id}", h.getAsset)
+	r("PUT /api/kb/pages/{id}/public", h.makePublic)
+	r("DELETE /api/kb/pages/{id}/public", h.makePrivate)
+	h.Svc.publicRoutes(mux)
 	// Public, read-only, token-gated.
 	mux.HandleFunc("GET /s/{token}", h.Svc.ServeShare)
 	mux.HandleFunc("GET /s/{token}/a/{aid}", h.Svc.ServeShareAsset)

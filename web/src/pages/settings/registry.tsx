@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import {
   Archive, Building2, CalendarClock, CircleUser, ClipboardList, Clock, Gauge, FolderKanban, Info, Keyboard, KanbanSquare, Mail, MailCheck, MessageSquareText, Scissors, ScrollText, ShieldCheck, ShieldOff, Tags, UsersRound, Wand2, Workflow,
   type LucideIcon,
+  Globe,
 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useMe } from '../../auth/useMe'
@@ -14,6 +15,7 @@ import { StatusesList } from './statuses/StatusesList'
 import { ClipperSection } from './ClipperSection'
 import { ArchiveSection } from './ArchiveSection'
 import { SpamSection } from './SpamSection'
+import { HelpCentreSection } from './HelpCentreSection'
 import { MailboxesSection } from './MailboxesSection'
 import { ClientsList } from './clients/ClientsList'
 import { RulesList } from './rules/RulesList'
@@ -139,6 +141,13 @@ export const GROUPS: SettingGroup[] = [
         desc: 'Reusable replies you insert from the reply box',
         about: 'Replies you send often, ready to insert from the reply box on any ticket.',
         element: () => <TemplatesSection />,
+      },
+      {
+        key: 'help-centre', title: 'Help centre', icon: Globe, keywords: 'public articles knowledge base help center faq self service portal website customers read share link',
+        desc: 'Public knowledge articles for your customers',
+        about: 'A small public site with the knowledge articles you choose, so customers can find answers themselves and agents can link to them in replies.',
+        help: { title: 'Good public articles', points: [<>Start with the questions your tickets ask most.</>, <>Titles in the customer’s words are easier to find.</>, <>Edits stay with your team until someone presses <b>Update public page</b>.</>] },
+        element: () => <HelpCentreSection />,
       },
       {
         key: 'scenarios', admin: false, title: 'Scenarios', icon: Wand2, keywords: 'scenario macro one click bulk actions escalate close shortcut',

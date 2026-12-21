@@ -100,21 +100,49 @@ var sharePolicy = func() *bluemonday.Policy {
 var mentionRe = regexp.MustCompile(`\[\[([^\[\]|\n]+)(?:\|([^\[\]\n]*))?\]\]`)
 
 func renderPublic(body, token string) template.HTML {
-	body = publicAssets(body, token)
-	body = mentionRe.ReplaceAllStringFunc(body, func(m string) string {
-		parts := mentionRe.FindStringSubmatch(m)
-		if strings.TrimSpace(parts[2]) != "" {
-			return parts[2]
+	return renderMarkdown(plainMentions(publicAssets(body, token), nil))
+}
+
+// plainMentions rewrites [[links]] for readers outside: a title in links
+// (lower case, to its address) becomes a link, anything else plain text.
+// Code blocks are left alone, since [[ is also shell syntax.
+func plainMentions(body string, links map[string]string) string {
+	lines := strings.Split(body, "\n")
+	inFence := false
+	for i, line := range lines {
+		if strings.HasPrefix(strings.TrimSpace(line), "```") {
+			inFence = !inFence
+			continue
 		}
-		t := parts[1]
-		if i := strings.Index(t, ":"); i > 0 && (strings.EqualFold(t[:i], "ticket") || strings.EqualFold(t[:i], "task") || strings.EqualFold(t[:i], "issue") || strings.EqualFold(t[:i], "drawing")) {
-			if strings.EqualFold(t[:i], "issue") { // the older spelling of task
-				return "Task " + strings.TrimSpace(t[i+1:])
-			}
-			return strings.ToUpper(t[:1]) + t[1:i] + " " + strings.TrimSpace(t[i+1:])
+		if !inFence {
+			lines[i] = mentionRe.ReplaceAllStringFunc(line, func(m string) string { return plainMention(m, links) })
 		}
-		return t
-	})
+	}
+	return strings.Join(lines, "\n")
+}
+
+func plainMention(m string, links map[string]string) string {
+	parts := mentionRe.FindStringSubmatch(m)
+	t, label := strings.TrimSpace(parts[1]), strings.TrimSpace(parts[2])
+	if path := links[strings.ToLower(t)]; path != "" {
+		if label == "" {
+			label = t
+		}
+		return "[" + label + "](" + path + ")"
+	}
+	if label != "" {
+		return label
+	}
+	if i := strings.Index(t, ":"); i > 0 && (strings.EqualFold(t[:i], "ticket") || strings.EqualFold(t[:i], "task") || strings.EqualFold(t[:i], "issue") || strings.EqualFold(t[:i], "drawing")) {
+		if strings.EqualFold(t[:i], "issue") { // the older spelling of task
+			return "Task " + strings.TrimSpace(t[i+1:])
+		}
+		return strings.ToUpper(t[:1]) + t[1:i] + " " + strings.TrimSpace(t[i+1:])
+	}
+	return t
+}
+
+func renderMarkdown(body string) template.HTML {
 	var buf bytes.Buffer
 	if err := md.Convert([]byte(body), &buf); err != nil {
 		return template.HTML(template.HTMLEscapeString(body))

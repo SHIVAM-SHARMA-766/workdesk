@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeftRight, Check, Eye, EyeOff, ImageOff, X, FolderInput, History, Link2, MoreHorizontal, Pencil, Send, Trash2 } from 'lucide-react'
+import { ArrowLeftRight, Check, Eye, EyeOff, Globe, ImageOff, X, FolderInput, History, Link2, MoreHorizontal, Pencil, Send, Trash2 } from 'lucide-react'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { FormError } from '../../auth/AuthLayout'
@@ -10,6 +10,7 @@ import { prepareImage } from '../../lib/images'
 import { ago } from '../../lib/format'
 import { toggleTask } from '../../lib/markdown'
 import type { KBPage, KBPageDetail } from '../../lib/types'
+import { usePublicArticle } from './PublicPage'
 
 const Editor = lazy(() => import('./Editor'))
 
@@ -155,6 +156,8 @@ export function PageView() {
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['kb-page', pageId] }); refreshSide() },
   })
 
+  const { publish: updatePublic } = usePublicArticle(pageId)
+
   const remove = useMutation({
     mutationFn: () => del<{ deleted: number }>(`/api/kb/pages/${pageId}`),
     onSuccess: () => { pending.current = null; refreshSide(); nav(detail.data?.path.length ? `/kb/${detail.data.path.at(-1)!.id}` : '/kb') },
@@ -181,6 +184,7 @@ export function PageView() {
           {d.path.map((p) => <span key={p.id} className="truncate"> / <Link to={`/kb/${p.id}`} className="hover:underline">{p.title}</Link></span>)}
         </nav>
         {isArticle && <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${draft ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}`}>{draft ? 'Draft' : 'Published'}</span>}
+        {d.public && <Link to={`/kb/${pageId}/public`} className="flex shrink-0 items-center gap-1 rounded-full bg-sky-100 px-2 py-0.5 text-xs font-medium text-sky-800 hover:bg-sky-200" title="On the public help centre"><Globe size={11} />Public</Link>}
         <span className={`text-xs ${state === 'error' || state === 'conflict' ? 'text-red-600' : 'text-zinc-400'}`}>{status}</span>
         {editing && <button className="btn-ghost py-1" onClick={() => setSplit((v) => !v)} title="Toggle preview"><ArrowLeftRight size={14} /><span className="hidden md:inline">{split ? 'Hide preview' : 'Preview'}</span><span className="md:hidden">{split ? 'Edit' : 'Preview'}</span></button>}
         {editing
@@ -192,8 +196,9 @@ export function PageView() {
           {menu && (
             <div className="card absolute right-0 top-9 z-20 w-44 p-1 shadow-lg" onMouseLeave={() => setMenu(false)}>
               {[
-                ...(isArticle && !draft ? [{ label: 'Unpublish', icon: EyeOff, fn: () => publish.mutate(false) }] : []),
+                ...(isArticle && !draft ? [{ label: d.public ? 'Unpublish (also public)' : 'Unpublish', icon: EyeOff, fn: () => publish.mutate(false) }] : []),
                 { label: 'History', icon: History, fn: () => nav(`/kb/${pageId}/history`) },
+                ...(isArticle ? [{ label: 'Public page', icon: Globe, fn: () => nav(`/kb/${pageId}/public`) }] : []),
                 { label: 'Share link', icon: Link2, fn: () => nav(`/kb/${pageId}/share`) },
                 ...(!isDaily ? [{ label: 'Move', icon: FolderInput, fn: () => nav(`/kb/${pageId}/move`) }] : []),
               ].map((m) => (
@@ -219,6 +224,13 @@ export function PageView() {
       )}
       {state === 'error' && <div className="px-6 pt-2"><FormError error={error} /></div>}
       {publish.error && <div className="px-6 pt-2"><FormError error={publish.error} /></div>}
+      {d.public?.stale && !editing && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-sky-200 bg-sky-50 px-4 py-2 text-sm text-sky-900 md:px-6" data-testid="public-stale">
+          Readers outside still see the earlier version of this article.
+          <button className="font-medium underline disabled:opacity-50" disabled={updatePublic.isPending || state === 'dirty' || state === 'saving'} onClick={() => updatePublic.mutate(d.page.version)}>{updatePublic.isPending ? 'Updating…' : 'Update public page'}</button>
+        </div>
+      )}
+      {updatePublic.error && <div className="px-6 pt-2"><FormError error={updatePublic.error} /></div>}
       {draft && !editing && (
         <p className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900 md:px-6">
           Draft. Your team can read it here, but it isn't offered in replies until you publish it.

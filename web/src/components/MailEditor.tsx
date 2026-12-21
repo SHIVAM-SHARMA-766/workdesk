@@ -14,7 +14,7 @@ import { Popover } from '../pages/tickets/shared'
 // Preview shows the email exactly as the customer gets it, signature included
 // (rendered by the server that sends it).
 
-interface Article { id: number; title: string; space: string; snippet: string; updated_at: string }
+interface Article { id: number; title: string; space: string; snippet: string; updated_at: string; url?: string }
 
 type Props = {
   value: string
@@ -300,10 +300,13 @@ function InsertPanel({ fill, suggestFor, onPick }: { fill: (body: string) => str
             {arts.map((a, j) => {
               const i = lead + tpl.length + j
               return (
-                <button key={a.id} type="button" role="menuitem" className={item(i)} disabled={busy} onMouseEnter={() => setActive(i)} onClick={() => rows[i].run()}>
+                <div key={a.id} className="flex items-stretch gap-1" onMouseEnter={() => setActive(i)}>
+                <button type="button" role="menuitem" className={`${item(i)} min-w-0 flex-1`} disabled={busy} onClick={() => rows[i].run()} title="Insert the article's text">
                   <BookOpen size={14} className="mt-0.5 shrink-0 text-zinc-400" />
                   <span className="min-w-0"><span className="block truncate font-medium">{a.title}</span><span className="block truncate text-xs text-zinc-500">{a.space}{a.snippet ? ` · ${a.snippet}` : ''}</span></span>
                 </button>
+                {a.url && <button type="button" role="menuitem" className="flex shrink-0 items-center gap-1 rounded px-2 text-xs font-medium text-brand-600 hover:bg-brand-50" onClick={() => onPick(`[${a.title}](${a.url})`)} title="Insert a link to the public article" aria-label={`Insert link to ${a.title}`}><Link2 size={12} />Link</button>}
+                </div>
               )
             })}
             {articles.data && arts.length === 0 && <p className="px-2 py-1 text-xs text-zinc-500">{term ? 'No article matches.' : 'None match this ticket. Search above.'}</p>}

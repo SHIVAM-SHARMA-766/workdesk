@@ -340,15 +340,16 @@ const privatePages = `(SELECT id FROM pages WHERE owner_id IS NOT NULL AND owner
 
 // rowFilters keep private pages (and what hangs off them) out.
 var rowFilters = map[string]string{
-	"pages":         `id NOT IN ` + privatePages,
-	"page_versions": `page_id NOT IN ` + privatePages,
-	"page_assets":   `page_id NOT IN ` + privatePages,
-	"share_links":   `page_id NOT IN ` + privatePages,
-	"page_links":    `src_page_id NOT IN ` + privatePages + ` AND (dst_page_id IS NULL OR dst_page_id NOT IN ` + privatePages + `)`,
-	"links":         `NOT ((src_type = 'page' AND src_id IN ` + privatePages + `) OR (dst_type = 'page' AND dst_id IN ` + privatePages + `))`,
-	"entity_tags":   `NOT (entity_type = 'page' AND entity_id IN ` + privatePages + `)`,
-	"time_entries":  `NOT (entity_type = 'page' AND entity_id IN ` + privatePages + `)`,
-	"activity":      `NOT (entity_type = 'page' AND entity_id IN ` + privatePages + `)`,
+	"pages":           `id NOT IN ` + privatePages,
+	"page_versions":   `page_id NOT IN ` + privatePages,
+	"page_assets":     `page_id NOT IN ` + privatePages,
+	"public_articles": `page_id NOT IN ` + privatePages,
+	"share_links":     `page_id NOT IN ` + privatePages,
+	"page_links":      `src_page_id NOT IN ` + privatePages + ` AND (dst_page_id IS NULL OR dst_page_id NOT IN ` + privatePages + `)`,
+	"links":           `NOT ((src_type = 'page' AND src_id IN ` + privatePages + `) OR (dst_type = 'page' AND dst_id IN ` + privatePages + `))`,
+	"entity_tags":     `NOT (entity_type = 'page' AND entity_id IN ` + privatePages + `)`,
+	"time_entries":    `NOT (entity_type = 'page' AND entity_id IN ` + privatePages + `)`,
+	"activity":        `NOT (entity_type = 'page' AND entity_id IN ` + privatePages + `)`,
 }
 
 // fileRefs lists every stored file an export carries ($1 = the exporter).

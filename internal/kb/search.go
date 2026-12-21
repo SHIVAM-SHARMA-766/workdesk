@@ -50,6 +50,7 @@ type Article struct {
 	Space     string    `json:"space"`
 	Snippet   string    `json:"snippet"`
 	UpdatedAt time.Time `json:"updated_at"`
+	URL       string    `json:"url,omitempty"` // its public address, when it has one
 }
 
 // stopWords are left out of a ticket subject when suggesting articles.
@@ -62,6 +63,7 @@ var stopWords = map[string]bool{"the": true, "and": true, "for": true, "with": t
 // ticket subject); recently edited ones when q is empty.
 func (s *Service) Articles(ctx context.Context, q string, suggest bool, limit int) ([]Article, error) {
 	scope, _ := spaceScope(ctx)
+	siteOn := s.site(ctx).On
 	tq := search.PrefixQuery(q)
 	if suggest {
 		var words []string
@@ -80,8 +82,8 @@ func (s *Service) Articles(ctx context.Context, q string, suggest bool, limit in
 	if tq != "" {
 		where, rank = "p.search @@ to_tsquery('simple', $3)", "ts_rank(p.search, to_tsquery('simple', $3))"
 	}
-	rows, err := s.DB.Query(ctx, `SELECT p.id, p.title, sp.name, left(p.body, 20000), p.updated_at
-		FROM pages p JOIN spaces sp ON sp.id = p.space_id
+	rows, err := s.DB.Query(ctx, `SELECT p.id, p.title, sp.name, left(p.body, 20000), p.updated_at, pa.title
+		FROM pages p JOIN spaces sp ON sp.id = p.space_id LEFT JOIN public_articles pa ON pa.page_id = p.id
 		WHERE sp.kind = 'normal' AND p.owner_id IS NULL AND p.published_at IS NOT NULL AND ($1::bigint[] IS NULL OR sp.id = ANY($1)) AND ($3 = '' OR `+where+`)
 		ORDER BY `+rank+` DESC, p.updated_at DESC LIMIT $2`, scope, limit, tq)
 	if err != nil {
@@ -89,7 +91,11 @@ func (s *Service) Articles(ctx context.Context, q string, suggest bool, limit in
 	}
 	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Article, error) {
 		var a Article
-		err := r.Scan(&a.ID, &a.Title, &a.Space, &a.Snippet, &a.UpdatedAt)
+		var public *string
+		err := r.Scan(&a.ID, &a.Title, &a.Space, &a.Snippet, &a.UpdatedAt, &public)
+		if public != nil && siteOn {
+			a.URL = s.absolute(articlePath(a.ID, *public))
+		}
 		a.Snippet = search.Snippet(a.Snippet, q, 120)
 		return a, err
 	})

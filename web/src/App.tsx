@@ -21,6 +21,7 @@ import { Home } from './pages/Home'
 import { CategoryPage, Clip, GoIssue, KBHome, KBLayout, WikiResolve } from './pages/kb/KB'
 import { PageView } from './pages/kb/PageView'
 import { HistoryPage, MovePage, NewArticle, SharePage } from './pages/kb/KBPages'
+import { PublicPage } from './pages/kb/PublicPage'
 import { SearchPage } from './app/SearchPage'
 import { MergeTickets } from './pages/tickets/MergeTickets'
 import { NewTicket } from './pages/tickets/NewTicket'
@@ -92,6 +93,7 @@ export function App() {
           <Route path=":id" element={<KeyedPage />} />
           <Route path=":id/history" element={<HistoryPage />} />
           <Route path=":id/share" element={<SharePage />} />
+          <Route path=":id/public" element={<PublicPage />} />
           <Route path=":id/move" element={<MovePage />} />
         </Route>
         <Route path="canvas" element={<Need m="canvas"><CanvasList /></Need>} />

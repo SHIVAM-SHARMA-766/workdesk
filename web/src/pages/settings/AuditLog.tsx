@@ -38,7 +38,7 @@ const NOUN: Record<string, string> = {
 
 // What happened, as a verb phrase. Unknown actions read as their name.
 const VERB: Record<string, string> = {
-  created: 'created', updated: 'changed', deleted: 'deleted', renamed: 'renamed', restored: 'restored a version of', shared: 'shared', unshared: 'stopped sharing',
+  created: 'created', updated: 'changed', deleted: 'deleted', renamed: 'renamed', restored: 'restored a version of', shared: 'shared', unshared: 'stopped sharing', made_public: 'made public', public_updated: 'updated the public page of', made_private: 'took off the help centre:',
   cleared: 'cleared', moved: 'moved', commented: 'commented on', comment_edited: 'edited a comment on', comment_deleted: 'deleted a comment on',
   attached: 'attached a file to', attachment_removed: 'removed a file from', time_logged: 'logged time on', timer_started: 'started a timer on',
   login_ok: 'signed in', login_password_ok: 'passed the password step', login_failed: 'entered a wrong password', mfa_failed: 'entered a wrong two-factor code',

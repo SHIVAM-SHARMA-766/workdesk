@@ -32,6 +32,9 @@ type Settings struct {
 	JournalEnabled bool `json:"journal_enabled"` // the private daily log in Knowledge
 	CanvasEnabled  bool `json:"canvas_enabled"`  // drawings
 	ClipperEnabled bool `json:"clipper_enabled"` // save web pages into Knowledge
+	// HelpCentreEnabled serves public articles at /help to anyone, without
+	// signing in. Off, /help shows nothing and articles keep their setting.
+	HelpCentreEnabled bool `json:"help_centre_enabled"`
 	// Locale formats dates, times and numbers for everyone (a BCP 47 tag from
 	// Locales); "" follows each person's browser.
 	Locale string `json:"locale"`
@@ -180,7 +183,7 @@ func (s *Store) handlePatch(w http.ResponseWriter, r *http.Request) {
 		httpx.Fail(w, r, err)
 		return
 	}
-	known := map[string]bool{"load_remote_images": true, "org_name": true, "system_mailbox_id": true, "journal_enabled": true, "canvas_enabled": true, "clipper_enabled": true, "locale": true,
+	known := map[string]bool{"load_remote_images": true, "org_name": true, "system_mailbox_id": true, "journal_enabled": true, "canvas_enabled": true, "clipper_enabled": true, "help_centre_enabled": true, "locale": true,
 		"timezone": true, "system_from_name": true, "archive_after_days": true, "spam_delete_days": true}
 	for k, v := range in {
 		if !known[k] {

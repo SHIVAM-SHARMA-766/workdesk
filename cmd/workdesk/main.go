@@ -228,7 +228,10 @@ func run(ctx context.Context, cfg *config.Config, args []string) error {
 		go (&notify.Emailer{DB: pool, Mail: hd, PublicURL: cfg.PublicURL, OrgName: (&settings.Store{DB: pool}).OrgName}).Run(ctx)
 		bd := &boards.Service{DB: pool, Tickets: hd, Files: hd.Files}
 		kbs := &kb.Service{DB: pool, Tickets: hd, IssueIDByKey: bd.IssueIDByKey, PublicURL: cfg.PublicURL, Files: hd.Files,
-			Loc: (&settings.Store{DB: pool}).Location}
+			Loc: (&settings.Store{DB: pool}).Location, Site: func(ctx context.Context) kb.Site {
+				st, err := (&settings.Store{DB: pool}).Get(ctx)
+				return kb.Site{On: err == nil && st.HelpCentreEnabled, Name: st.OrgName, Logo: st.Logo}
+			}}
 		cv := &canvas.Service{DB: pool, Files: hd.Files}
 		cr := &crm.Service{DB: pool, Files: hd.Files, Mail: hd, Due: bd, PublicURL: cfg.PublicURL}
 		hd.OnNewTicket = func(ctx context.Context, id int64) {
