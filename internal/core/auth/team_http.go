@@ -36,6 +36,7 @@ func (h *Handler) TeamRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/agents/{id}/availability", RequireAdmin(h.setAvailability(true)))
 	// Tokens travel in the body (and in the link's #fragment), never in a
 	// URL path, so they do not end up in access logs.
+	h.ipRoutes(mux)
 	mux.HandleFunc("POST /api/auth/invite/check", h.rateLimited(h.inviteInfo))
 	mux.HandleFunc("POST /api/auth/invite/accept", h.rateLimited(h.acceptInvite))
 	mux.HandleFunc("POST /api/auth/forgot", h.rateLimited(h.forgot))

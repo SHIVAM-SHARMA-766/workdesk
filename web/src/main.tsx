@@ -15,10 +15,15 @@ const qc = new QueryClient({
   },
 })
 
-// A 401 anywhere means the session ended: re-check auth state so the login screen shows.
+// A 401 anywhere means the session ended, and ip_blocked that this network may
+// not work here (any more): re-check auth state so the right screen shows.
+qc.getMutationCache().subscribe((ev) => {
+  const err = ev.mutation?.state.error
+  if (ev.type === 'updated' && err instanceof ApiError && err.code === 'ip_blocked') qc.invalidateQueries({ queryKey: ['me'] })
+})
 qc.getQueryCache().subscribe((ev) => {
   const err = ev.query.state.error
-  if (err instanceof ApiError && err.status === 401 && ev.query.queryKey[0] !== 'me') {
+  if (err instanceof ApiError && (err.status === 401 || err.code === 'ip_blocked') && ev.query.queryKey[0] !== 'me') {
     qc.invalidateQueries({ queryKey: ['me'] })
   }
 })

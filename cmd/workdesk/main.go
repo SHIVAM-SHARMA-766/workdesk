@@ -57,6 +57,8 @@ Usage:
   workdesk user reset   -email E     reset password and wipe 2FA (break-glass)
   workdesk user invite  -email E -name N [-role agent] [-modules boards,kb] [-boards 3,4]
                                      invite someone without email; prints the one-time link
+  workdesk ip-access off             turn off Settings → IP restrictions (break-glass, when
+                                     nobody can get in from their network any more)
   workdesk board create -key K -name N   create a board (prints its id)
   workdesk mailbox add  -email E [-name N] [-days 14]   connect a Gmail account
                                      (app password from WORKDESK_MAILBOX_PASSWORD or prompt)
@@ -179,6 +181,24 @@ func run(ctx context.Context, cfg *config.Config, args []string) error {
 			fmt.Println("password reset, 2FA removed, all sessions revoked. Sign in and set up 2FA again.")
 		default:
 			return fmt.Errorf("unknown user command %q", args[1])
+		}
+		return nil
+
+	case "ip-access":
+		if len(args) != 2 || args[1] != "off" {
+			return errors.New("usage: workdesk ip-access off")
+		}
+		if err := db.Migrate(ctx, pool); err != nil {
+			return err
+		}
+		was, err := authSvc.OpenIPAccess(ctx)
+		if err != nil {
+			return err
+		}
+		if was {
+			fmt.Println("IP restrictions are off: people can sign in from any network. The list is kept.")
+		} else {
+			fmt.Println("IP restrictions were not on. If the server still says \"forbidden\", check WORKDESK_ALLOWED_IPS.")
 		}
 		return nil
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/netip"
+	"strings"
 	"sync"
 	"time"
 
@@ -35,9 +36,20 @@ func NewHandler(svc *Service, secure bool) *Handler {
 	return &Handler{Svc: svc, SecureCookies: secure, limiter: newIPLimiter(10, time.Minute)}
 }
 
-// Middleware attaches the session (if any) to the request context.
+// Middleware refuses the API to addresses outside the IP restrictions, then
+// attaches the session (if any) to the request context.
 func (h *Handler) Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/api/") && !openAnywhere[r.URL.Path] {
+			ok, err := h.Svc.IPAllowed(r.Context())
+			if err == nil && !ok {
+				err = errIPBlocked(httpx.ClientIP(r.Context()))
+			}
+			if err != nil {
+				httpx.Fail(w, r, err)
+				return
+			}
+		}
 		c, err := r.Cookie(CookieName)
 		if err == nil {
 			sess, err := h.Svc.Lookup(r.Context(), c.Value)
@@ -165,6 +177,13 @@ func (h *Handler) totpConfirm(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) me(w http.ResponseWriter, r *http.Request) {
+	if ok, err := h.Svc.IPAllowed(r.Context()); err != nil {
+		httpx.Fail(w, r, err)
+		return
+	} else if !ok {
+		httpx.JSON(w, http.StatusOK, map[string]any{"state": "ip_blocked", "ip": httpx.ClientIP(r.Context()).String()})
+		return
+	}
 	s := FromContext(r.Context())
 	if s == nil {
 		httpx.JSON(w, http.StatusOK, map[string]any{"state": "anonymous"})

@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import {
-  Archive, BellRing, Building2, CalendarClock, CircleUser, ClipboardList, Clock, Gauge, FolderKanban, Info, Keyboard, KanbanSquare, Mail, MailCheck, MessageSquareText, Scissors, ScrollText, ShieldCheck, ShieldOff, Tags, UsersRound, Wand2, Workflow,
+  Archive, BellRing, Building2, CalendarClock, CircleUser, ClipboardList, Clock, Gauge, FolderKanban, Info, Keyboard, KanbanSquare, LockKeyhole, Mail, MailCheck, MessageSquareText, Scissors, ScrollText, ShieldCheck, ShieldOff, Tags, UsersRound, Wand2, Workflow,
   type LucideIcon,
   Globe, KeyRound,
 } from 'lucide-react'
@@ -13,6 +13,7 @@ import { AuditLog } from './AuditLog'
 import { DataExport } from './DataExport'
 import { StatusesList } from './statuses/StatusesList'
 import { ClipperSection } from './ClipperSection'
+import { IpAccess } from './IpAccess'
 import { ArchiveSection } from './ArchiveSection'
 import { SpamSection } from './SpamSection'
 import { HelpCentreSection } from './HelpCentreSection'
@@ -196,6 +197,13 @@ export const GROUPS: SettingGroup[] = [
         about: 'Which events tell your team, in the bell and by email. “By default” leaves people free to choose otherwise in their profile; “always” decides it for everyone.',
         help: { title: 'Keeping it useful', points: [<>Fix only what nobody may miss, such as SLA escalations.</>, <>A new default reaches everyone who has not chosen differently.</>, <>When you lift an “always”, people get their earlier choice back.</>] },
         element: () => <NotifyDefaults />,
+      },
+      {
+        key: 'ip-restrictions', title: 'IP restrictions', icon: LockKeyhole, keywords: 'ip allowlist whitelist network address range cidr vpn office block security access restrict',
+        desc: 'Let your team in only from networks you trust',
+        about: 'Limit the workspace to your office or VPN. It applies to everyone who signs in, admins too. The help centre, shared page links and calendar feeds stay open to your customers.',
+        help: { title: 'Before you turn it on', points: [<>Use a fixed address: many home and mobile connections change theirs.</>, <>Add a second way in, such as a VPN, in case the office address changes.</>, <>If nobody can get in any more, run <code>sudo workdesk-admin ip-access off</code> on the server.</>] },
+        element: () => <IpAccess />,
       },
       {
         key: 'audit-log', title: 'Audit log', icon: ScrollText, keywords: 'audit trail history who changed deleted security compliance sign-ins login ip export csv',

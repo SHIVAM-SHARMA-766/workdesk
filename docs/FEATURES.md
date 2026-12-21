@@ -4,7 +4,7 @@ Updated 2026-12-21. **Done** = shipped and tested. **Partial** = works but short
 
 ## Summary
 
-**336 items: 225 done (67%), 12 partial, 0 next, 99 later.**
+**336 items: 227 done (68%), 10 partial, 0 next, 99 later.**
 
 | Area | Items | Done | Partial | Next | Later |
 |---|---|---|---|---|---|
@@ -22,12 +22,12 @@ Updated 2026-12-21. **Done** = shipped and tested. **Partial** = works but short
 | 12. CSAT | 9 | 0 | 0 | 0 | 9 |
 | 13. Agent productivity | 15 | 13 | 0 | 0 | 2 |
 | 14. Channels | 12 | 3 | 0 | 0 | 9 |
-| 15. Administration, roles, permissions | 26 | 19 | 1 | 0 | 6 |
+| 15. Administration, roles, permissions | 26 | 20 | 0 | 0 | 6 |
 | 16. API and integrations | 15 | 0 | 7 | 0 | 8 |
 | 17. AI | 15 | 0 | 0 | 0 | 15 |
-| 18. Security and compliance | 20 | 12 | 4 | 0 | 4 |
+| 18. Security and compliance | 20 | 13 | 3 | 0 | 4 |
 | 19. Advanced / ITSM | 15 | 0 | 0 | 0 | 15 |
-| **Total** | **336** | **225** | **12** | **0** | **99** |
+| **Total** | **336** | **227** | **10** | **0** | **99** |
 
 ## Suggested order for “Next”
 
@@ -403,7 +403,7 @@ Email is the product; other channels later.
 | AD-22 | Session management | Done | List of signed-in devices; sign out one, all others or everywhere; each is in the audit log |
 | AD-23 | SSO | Later |  |
 | AD-24 | MFA | Done | Mandatory TOTP + recovery codes |
-| AD-25 | IP restrictions | Partial | Server setting, not in the UI |
+| AD-25 | IP restrictions | Done | Settings → IP restrictions: allowed addresses and ranges with names, one switch; covers signing in and everyone already signed in; shows who works from outside the list; refuses a change that would lock you out; customer pages stay open; `sudo workdesk-admin ip-access off` on the server as a way back in |
 
 ## 16. API and integrations
 
@@ -460,7 +460,7 @@ Later; Gemini is the planned engine.
 | SC-07 | MFA | Done |  |
 | SC-08 | SSO | Later |  |
 | SC-09 | Session expiry | Done | Idle + absolute |
-| SC-10 | IP allowlist | Partial | Server setting |
+| SC-10 | IP allowlist | Done | In Settings (AD-25); `WORKDESK_ALLOWED_IPS` can also close the whole server, customer pages included |
 | SC-11 | Retention | Later |  |
 | SC-12 | Data export | Done | Owner-only zip: every table as JSON lines, tickets.csv, pages as Markdown, files optional; secrets and others' private pages left out; kept 7 days |
 | SC-13 | Data deletion | Later |  |

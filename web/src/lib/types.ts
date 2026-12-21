@@ -1,4 +1,4 @@
-export type AuthState = 'anonymous' | 'mfa_required' | 'mfa_setup_required' | 'ok'
+export type AuthState = 'anonymous' | 'mfa_required' | 'mfa_setup_required' | 'ok' | 'ip_blocked'
 
 export type Role = 'owner' | 'admin' | 'agent' | 'viewer'
 export type Module = 'tickets' | 'boards' | 'kb' | 'canvas' | 'contacts' | 'journal'
@@ -49,6 +49,7 @@ export interface InviteResult { agent: Agent; invite_url: string; mail_sent: boo
 
 export interface Me {
   state: AuthState
+  ip?: string // with ip_blocked: the address that is not allowed
   user?: { id: number; email: string; name: string; role: Role; role_id: number | null; role_name: string; permissions: Permission[]; modules: Module[]; totp_enabled: boolean; scopes: Scopes; notify_email: boolean; away: boolean; away_until: string | null; away_note: string; signature: string }
   recovery_codes_remaining?: number
 }

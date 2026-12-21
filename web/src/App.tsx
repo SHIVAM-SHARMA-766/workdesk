@@ -7,6 +7,7 @@ import { TotpSetupPage } from './auth/TotpSetupPage'
 import { ForgotPage, InvitePage, ResetPage } from './auth/TeamPages'
 import { useAccess } from './lib/access'
 import type { Module, Permission } from './lib/types'
+import { BlockedPage } from './auth/BlockedPage'
 import { useMe } from './auth/useMe'
 import { BoardsHome, ProjectPage } from './pages/boards/Boards'
 import { CompanyPage, ContactPage, NewContactPage } from './pages/crm/Detail'
@@ -56,6 +57,7 @@ const PUBLIC: Record<string, () => ReactNode> = { '/invite': () => <InvitePage /
 export function App() {
   const me = useMe()
   const { pathname } = useLocation()
+  if (me.data?.state === 'ip_blocked') return <BlockedPage />
   if (PUBLIC[pathname] && (pathname !== '/forgot' || me.data?.state === 'anonymous')) return <>{PUBLIC[pathname]()}</>
   if (me.isPending) return <div className="flex h-full items-center justify-center text-sm text-zinc-500">Loading…</div>
   if (me.isError) return <div className="flex h-full items-center justify-center text-sm text-red-600">Cannot reach the server.</div>
