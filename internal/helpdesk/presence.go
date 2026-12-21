@@ -221,7 +221,10 @@ func (s *Service) checkSeen(ctx context.Context, ticketID, seen int64) error {
 		     WHEN m.direction = 'in' THEN coalesce(nullif(m.from_name, ''), m.from_email)
 		     ELSE 'A teammate' END, m.sent_at
 		FROM messages m WHERE m.ticket_id=$1 AND m.id > $2 AND m.author_id IS DISTINCT FROM $3
-		  AND m.kind NOT IN ('bounce','notice') ORDER BY m.id LIMIT 20`, ticketID, seen, access.User(ctx))
+		  AND m.kind NOT IN ('bounce','notice')
+		  AND NOT EXISTS (SELECT 1 FROM messages o WHERE o.ticket_id = m.ticket_id AND o.message_id = m.message_id
+			AND lower(o.from_email) = lower(m.from_email) AND o.id <= $2) -- a copy of one already seen
+		ORDER BY m.id LIMIT 20`, ticketID, seen, access.User(ctx))
 	if err != nil {
 		return err
 	}

@@ -468,11 +468,26 @@ func (s *Service) Ingest(ctx context.Context, mb *Mailbox, uid int64, raw []byte
 		var parentKind string
 		if len(candidates) > 0 {
 			// A reply to a ticket in Trash starts a new ticket, as after it is deleted for good.
+			// Mail of another mailbox only counts on a ticket this one has mail
+			// on too: two merged into one.
 			err := tx.QueryRow(ctx, `SELECT m.ticket_id, m.kind FROM messages m JOIN tickets t ON t.id = m.ticket_id
-				WHERE m.mailbox_id=$1 AND m.message_id = ANY($2) AND t.deleted_at IS NULL
-				ORDER BY m.sent_at DESC LIMIT 1`, mb.ID, candidates).Scan(&ticketID, &parentKind)
+				WHERE m.message_id = ANY($2) AND t.deleted_at IS NULL
+				  AND (m.mailbox_id=$1 OR EXISTS (SELECT 1 FROM messages x WHERE x.ticket_id = m.ticket_id AND x.mailbox_id=$1))
+				ORDER BY m.mailbox_id=$1 DESC, m.sent_at DESC LIMIT 1`, mb.ID, candidates).Scan(&ticketID, &parentKind)
 			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 				return err
+			}
+		}
+		if ticketID != 0 {
+			// On a merged ticket, an email sent to both mailboxes is one email:
+			// the copy that arrives second is dropped.
+			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM messages WHERE ticket_id=$1 AND message_id=$2 AND lower(from_email)=lower($3))`,
+				ticketID, p.MessageID, p.From.Email).Scan(&exists); err != nil {
+				return err
+			}
+			if exists {
+				res.Duplicate = true
+				return nil
 			}
 		}
 		// An answer to something we forwarded (from someone other than the

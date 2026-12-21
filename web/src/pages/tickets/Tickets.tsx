@@ -23,6 +23,7 @@ import {
   MovePicker, Popover, PRIORITIES, PRIORITY_DOT, PRIORITY_LABEL, SOURCE_LABEL, SourceIcon, STATUS_DOT, STATUS_LABEL, STATUSES, statusChoices, statusKeyOf, statusLabelOf, useCompanies, useCustomStatuses, useGroups, useProjectCounts,
 } from './shared'
 import { PresenceDots } from './Presence'
+import { CopyMark, mailboxNames, MailboxSwitcher, MailboxTag } from './Mailboxes'
 import { usePhone } from '../../lib/media'
 
 
@@ -84,7 +85,7 @@ export function Tickets() {
   const groups = useGroups()
   const mailboxes = useQuery({ queryKey: ['mailboxes'], queryFn: () => get<{ items: Mailbox[] }>('/api/mailboxes') })
   const tags = useQuery({ queryKey: ['tags'], queryFn: () => get<{ items: Tag[] }>('/api/tags') })
-  const counts = useQuery({ queryKey: ['ticket-counts'], queryFn: () => get<Record<string, number>>('/api/tickets/counts'), refetchInterval: 60_000 })
+  const counts = useQuery({ queryKey: f.mailbox ? ['ticket-counts', f.mailbox] : ['ticket-counts'], queryFn: () => get<Record<string, number>>(`/api/tickets/counts${f.mailbox ? `?mailbox=${f.mailbox}` : ''}`), refetchInterval: 60_000 })
 
   const apiQuery = useMemo(() => {
     const sp = new URLSearchParams()
@@ -187,7 +188,9 @@ export function Tickets() {
     if (sv) next.set('sv', String(sv))
     setParams(next, { replace: true })
   }
-  const pickDefault = (key: string) => applyParams(key === 'inbox' ? {} : { view: key }, null)
+  // The mailbox someone works in stays while they move through the default
+  // views; a saved view brings its own.
+  const pickDefault = (key: string) => applyParams({ ...(key === 'inbox' ? {} : { view: key }), ...(!activeView && f.mailbox ? { mailbox: f.mailbox } : {}) }, null)
   const pickSaved = (v: SavedView) => applyParams(v.params, v.id)
   const updateView = useMutation({
     mutationFn: () => patch(`/api/saved-views/${activeView!.id}`, { params: currentParams }),
@@ -220,6 +223,10 @@ export function Tickets() {
   const vdef = VIEWS.find((v) => v.key === view) ?? VIEWS[0]
   const total = list.data?.pages[0]?.total ?? 0
   const activeFilters = countFilters(f, PANEL_KEYS)
+  const boxes = mailboxes.data?.items ?? []
+  const boxName = useMemo(() => mailboxNames(mailboxes.data?.items ?? []), [mailboxes.data])
+  // Rows name their mailbox only while the list mixes several.
+  const mixed = boxes.length > 1 && !(f.mailbox && !f.mailbox.includes(',') && f.match !== 'any')
   const failing = mailboxes.data?.items.filter((m) => m.enabled && m.last_error) ?? []
   const groupsByProject = useMemo(() => {
     const m = new Map<number, TicketGroup[]>()
@@ -300,6 +307,8 @@ export function Tickets() {
                 </button>
               )}
             </div>
+            {/* With "any of these filters" a mailbox would add tickets, not narrow: leave it to the panel. */}
+            {boxes.length > 1 && f.match !== 'any' && <MailboxSwitcher mailboxes={boxes} value={f.mailbox ?? ''} query={apiQuery} onPick={(v) => set({ mailbox: v })} />}
             <label className="flex items-center gap-1 text-sm text-zinc-500">
               <span className="hidden sm:inline">Sort by:</span>
               <select className="select-bare rounded-md border-0 bg-transparent py-1 pl-1 text-sm font-medium text-zinc-800 hover:bg-zinc-100 focus:ring-2 focus:ring-brand-400" value={f.sort ?? ''} onChange={(e) => set({ sort: e.target.value })} aria-label="Sort">
@@ -450,7 +459,7 @@ export function Tickets() {
           <ul className={`@container ${compact ? 'border-t border-zinc-200 md:border-t-0' : 'space-y-1.5 p-2 md:p-3'}`} aria-label="Tickets">
             {tickets.map((t, i) => (
               <TicketRow key={t.id} t={t} index={i} active={cursor === i} selected={selected.has(t.id)} compact={compact} onToggle={() => toggle(t.id)} onOpen={() => open(t.id)}
-                groupsByProject={groupsByProject} projects={projects.data?.items ?? []} people={people} meId={me?.id} typeField={typeField} onQuick={(body) => quick.mutate({ id: t.id, body })} />
+                groupsByProject={groupsByProject} projects={projects.data?.items ?? []} people={people} meId={me?.id} typeField={typeField} mailbox={mixed ? boxName.get(t.mailbox_id) ?? t.mailbox_email : undefined} onQuick={(body) => quick.mutate({ id: t.id, body })} />
             ))}
           </ul>
           {!list.isPending && tickets.length === 0 && <EmptyState view={view} filtered={activeFilters > 0} onClear={() => set(Object.fromEntries(PANEL_KEYS.map((k) => [k, ''])) as Filters)} />}
@@ -470,10 +479,10 @@ export function Tickets() {
 // to two lines, and timing. Compact (desktop): one line per ticket. Properties
 // are editable in place either way; their chevrons and default values
 // ("Normal") only show when the row is hovered or focused.
-function TicketRow({ t, index, active, selected, compact, onToggle, onOpen, groupsByProject, projects, people, meId, typeField, onQuick }: {
+function TicketRow({ t, index, active, selected, compact, onToggle, onOpen, groupsByProject, projects, people, meId, typeField, mailbox, onQuick }: {
   t: Ticket; index: number; active: boolean; selected: boolean; compact: boolean; onToggle: () => void; onOpen: () => void
   groupsByProject: Map<number, TicketGroup[]>; projects: { project_id: number; name: string; key: string; color: string }[]
-  people: Teammate[]; meId?: number; typeField?: TicketField
+  people: Teammate[]; meId?: number; typeField?: TicketField; mailbox?: string // named only in a list of several mailboxes
   onQuick: (body: Record<string, unknown>) => void
 }) {
   const customStatuses = useCustomStatuses()
@@ -560,6 +569,8 @@ function TicketRow({ t, index, active, selected, compact, onToggle, onOpen, grou
           {typeText && <span className="hidden shrink-0 rounded bg-sky-50 px-1 text-[10px] font-medium text-sky-800 @4xl:inline">{typeText}</span>}
           {t.tags.slice(0, 2).map((g) => <span key={g.id} className="hidden shrink-0 rounded px-1.5 text-[10px] font-medium leading-4 text-white @4xl:inline" style={{ background: g.color }}>{g.name}</span>)}
           <span className="shrink-0 font-mono text-[11px] text-zinc-400">#{t.id}</span>
+          {!!t.copies?.length && <span className="hidden text-[11px] @4xl:inline-flex"><CopyMark copies={t.copies} /></span>}
+          {mailbox && <MailboxTag t={t} name={mailbox} className="max-w-32 shrink-0 text-[11px] text-zinc-500 @max-3xl:hidden" />}
           <PresenceDots others={t.present} />
         </span>
         <fieldset disabled={locked} className="grid w-60 shrink-0 grid-cols-2 gap-x-1 @5xl:w-[34rem] @5xl:grid-cols-[1fr_1fr_6rem_1.4fr]" onClick={stop}>
@@ -601,9 +612,10 @@ function TicketRow({ t, index, active, selected, compact, onToggle, onOpen, grou
         </p>
         <Meta className="mt-0.5 text-xs text-zinc-500">
           <span className="flex min-w-0 items-center gap-1.5">
-            <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: t.mailbox_color }} title={`via ${t.mailbox_email}`} />
             <span className="truncate font-medium text-zinc-600">{who}</span>
           </span>
+          {mailbox && <MailboxTag t={t} name={mailbox} className="max-w-48" />}
+          {!!t.copies?.length && <CopyMark copies={t.copies} />}
           {t.source && t.source !== 'email' && <span className="inline-flex items-center gap-1 whitespace-nowrap" title={`Source: ${SOURCE_LABEL[t.source]}`} data-testid="row-source"><SourceIcon source={t.source} className="h-3 w-3 shrink-0 text-zinc-400" />{SOURCE_LABEL[t.source]}</span>}
           {t.company_name && <span className="inline-flex min-w-0 items-center gap-1 truncate" title="Company"><Building2 size={11} className="shrink-0 text-zinc-400" />{t.company_name}</span>}
           <span className="whitespace-nowrap" title={fullTime(t.created_at)}>Created {ago(t.created_at)}</span>

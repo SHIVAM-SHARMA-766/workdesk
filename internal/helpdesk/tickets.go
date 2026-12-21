@@ -94,6 +94,8 @@ type Ticket struct {
 	PurgeAt   *time.Time `json:"purge_at"`
 	// Present: teammates on this ticket right now (list rows only).
 	Present []Present `json:"present,omitempty"`
+	// Copies: tickets the same email opened in other mailboxes (list rows).
+	Copies []TicketCopy `json:"copies,omitempty"`
 }
 
 type Attachment struct {
@@ -135,6 +137,10 @@ type Message struct {
 	// MergedFromID: the ticket this message was in before a merge.
 	MergedFromID *int64       `json:"merged_from_id"`
 	Attachments  []Attachment `json:"attachments"`
+	// AlsoIn: other mailboxes of ours the same email reached (see foldCopies).
+	AlsoIn    []string `json:"also_in,omitempty"`
+	messageID string
+	mailbox   string
 }
 
 // Views map sidebar folders to status filters. Automated mail (newsletters,
@@ -588,6 +594,17 @@ func (s *Service) ListTickets(ctx context.Context, f ListFilter) (*ListResult, e
 		}
 	}
 	s.PresentOn(ctx, res.Items)
+	ids := make([]int64, len(res.Items))
+	for i := range res.Items {
+		ids[i] = res.Items[i].ID
+	}
+	copies, err := s.copiesOf(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	for i := range res.Items {
+		res.Items[i].Copies = copies[res.Items[i].ID]
+	}
 	if res.Items == nil {
 		res.Items = []Ticket{}
 	}
@@ -602,26 +619,35 @@ func (s *Service) ListTickets(ctx context.Context, f ListFilter) (*ListResult, e
 	return res, nil
 }
 
-// Counts returns unread-ish counters for the sidebar.
-func (s *Service) Counts(ctx context.Context) (map[string]int, error) {
+// Counts returns unread-ish counters for the sidebar, of all mailboxes or
+// only the given ones.
+func (s *Service) Counts(ctx context.Context, mailboxes ...int64) (map[string]int, error) {
 	out := map[string]int{}
 	scope := scopeArg(ctx)
+	in := "" // ids, so safe to write into the SQL
+	if len(mailboxes) > 0 {
+		ids := make([]string, len(mailboxes))
+		for i, id := range mailboxes {
+			ids[i] = strconv.FormatInt(id, 10)
+		}
+		in = " AND t.mailbox_id IN (" + strings.Join(ids, ",") + ")"
+	}
 	for _, v := range []string{"inbox", "pending", "snoozed", "updates", "overdue", "active", "resolved", "all", "spam", "unassigned", "trash", "archive"} {
 		var n int
-		if err := s.DB.QueryRow(ctx, `SELECT count(*) FROM tickets t WHERE `+viewSQL(v)+` AND ($1::bigint[] IS NULL OR t.project_id = ANY($1))`, scope).Scan(&n); err != nil {
+		if err := s.DB.QueryRow(ctx, `SELECT count(*) FROM tickets t WHERE `+viewSQL(v)+` AND ($1::bigint[] IS NULL OR t.project_id = ANY($1))`+in, scope).Scan(&n); err != nil {
 			return nil, err
 		}
 		out[v] = n
 	}
 	var mine int
 	if err := s.DB.QueryRow(ctx, `SELECT count(*) FROM tickets t WHERE t.status IN ('new','open','pending') AND t.assignee_id = $2
-		AND `+liveSQL+` AND ($1::bigint[] IS NULL OR t.project_id = ANY($1))`, scope, access.User(ctx)).Scan(&mine); err != nil {
+		AND `+liveSQL+` AND ($1::bigint[] IS NULL OR t.project_id = ANY($1))`+in, scope, access.User(ctx)).Scan(&mine); err != nil {
 		return nil, err
 	}
 	out["mine"] = mine
 	var watching int
 	if err := s.DB.QueryRow(ctx, `SELECT count(*) FROM tickets t JOIN ticket_watchers w ON w.ticket_id = t.id AND w.user_id = $2
-		WHERE t.status NOT IN ('resolved','closed','spam') AND `+liveSQL+` AND ($1::bigint[] IS NULL OR t.project_id = ANY($1))`, scope, access.User(ctx)).Scan(&watching); err != nil {
+		WHERE t.status NOT IN ('resolved','closed','spam') AND `+liveSQL+` AND ($1::bigint[] IS NULL OR t.project_id = ANY($1))`+in, scope, access.User(ctx)).Scan(&watching); err != nil {
 		return nil, err
 	}
 	out["watching"] = watching
@@ -630,7 +656,7 @@ func (s *Service) Counts(ctx context.Context) (map[string]int, error) {
 	var att, attLate int
 	if err := s.DB.QueryRow(ctx, `SELECT count(*), count(*) FILTER (WHERE `+views["overdue"]+`) FROM tickets t
 		WHERE `+viewSQL("inbox")+` AND (t.assignee_id = $2 OR t.assignee_id IS NULL)
-		AND ($1::bigint[] IS NULL OR t.project_id = ANY($1))`, scope, access.User(ctx)).Scan(&att, &attLate); err != nil {
+		AND ($1::bigint[] IS NULL OR t.project_id = ANY($1))`+in, scope, access.User(ctx)).Scan(&att, &attLate); err != nil {
 		return nil, err
 	}
 	out["attention"], out["attention_overdue"] = att, attLate
@@ -650,6 +676,8 @@ type TicketDetail struct {
 	Teams []TeamRef `json:"teams"`
 	// Watchers: people told about this ticket's activity.
 	Watchers []Watcher `json:"watchers"`
+	// Copies: tickets the same email opened in other mailboxes.
+	Copies []TicketCopy `json:"copies"`
 }
 
 func (s *Service) GetTicket(ctx context.Context, id int64, markRead bool) (*TicketDetail, error) {
@@ -661,6 +689,7 @@ func (s *Service) GetTicket(ctx context.Context, id int64, markRead bool) (*Tick
 	if err != nil {
 		return nil, err
 	}
+	msgs = foldCopies(msgs)
 	unsub, err := s.UnsubscribeInfo(ctx, id)
 	if err != nil {
 		return nil, err
@@ -682,6 +711,10 @@ func (s *Service) GetTicket(ctx context.Context, id int64, markRead bool) (*Tick
 	if err != nil {
 		return nil, err
 	}
+	copies, err := s.copiesOf(ctx, []int64{id})
+	if err != nil {
+		return nil, err
+	}
 	ws, err := watchers(ctx, s.DB, id)
 	if err != nil {
 		return nil, err
@@ -700,7 +733,7 @@ func (s *Service) GetTicket(ctx context.Context, id int64, markRead bool) (*Tick
 		}
 		t.Unread = false
 	}
-	return &TicketDetail{Ticket: t, Messages: msgs, Unsubscribe: unsub, Bounced: bounced, Teams: teams, Watchers: ws}, nil
+	return &TicketDetail{Ticket: t, Messages: msgs, Unsubscribe: unsub, Bounced: bounced, Teams: teams, Watchers: ws, Copies: append([]TicketCopy{}, copies[id]...)}, nil
 }
 
 func (s *Service) message(ctx context.Context, id int64) (*Message, error) {
@@ -722,7 +755,7 @@ func (s *Service) messages(ctx context.Context, where string, args ...any) ([]Me
 		coalesce((SELECT coalesce(nullif(u.name, ''), u.email) FROM users u WHERE u.id = m.author_id), ''),
 		m.from_issue_id, coalesce((SELECT p.key || '-' || i.number || '|/tasks/' || p.key || '-' || i.number
 		  FROM issues i JOIN projects p ON p.id = i.project_id WHERE i.id = m.from_issue_id), ''),
-		m.kind, m.bounce, m.merged_from_id, m.author_id
+		m.kind, m.bounce, m.merged_from_id, m.author_id, coalesce(m.message_id, ''), (SELECT mb.email FROM mailboxes mb WHERE mb.id = m.mailbox_id)
 		FROM messages m `+where, args...)
 	if err != nil {
 		return nil, err
@@ -734,7 +767,7 @@ func (s *Service) messages(ctx context.Context, where string, args ...any) ([]Me
 		var bounce []byte
 		if err := r.Scan(&m.ID, &m.TicketID, &m.Direction, &m.FromEmail, &m.FromName, &to, &cc, &bcc, &m.Subject, &m.Text,
 			&m.HTML, &m.HasRemoteImages, &m.AutoSubmitted, &m.SentAt, &atts, &m.AuthorName, &m.FromIssueID, &issueRef,
-			&m.Kind, &bounce, &m.MergedFromID, &m.AuthorID); err != nil {
+			&m.Kind, &bounce, &m.MergedFromID, &m.AuthorID, &m.messageID, &m.mailbox); err != nil {
 			return m, err
 		}
 		if len(bounce) > 0 {

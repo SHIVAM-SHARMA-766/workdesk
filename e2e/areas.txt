@@ -4,10 +4,12 @@
 # full. A changed or new e2e/<suite>.cjs always runs itself.
 
 # Tickets: list, filters, views
-^web/src/pages/tickets/(Tickets|TicketFilters|TicketViews|TicketListPane|ViewEditor)\.tsx    ticketlist views datefilters personal trash archive spam filtermatch
+^web/src/pages/tickets/(Tickets|TicketFilters|TicketViews|TicketListPane|ViewEditor)\.tsx    ticketlist views datefilters personal trash archive spam filtermatch unifiedinbox
 ^web/src/pages/tickets/shared\.tsx                          ticketlist newticket statuses logticket
+^web/src/pages/tickets/Mailboxes\.tsx                      unifiedinbox ticketlist
+^internal/helpdesk/unified                                 unifiedinbox ticketlist
 # Tickets: the ticket page and the conversation
-^web/src/pages/tickets/(TicketPage|TicketContext)\.tsx      phonebars watchers related duedate collision logticket archive trash aliases spam customernotes
+^web/src/pages/tickets/(TicketPage|TicketContext)\.tsx      phonebars watchers related duedate collision logticket archive trash aliases spam customernotes unifiedinbox
 ^web/src/pages/tickets/(Conversation|Composer)\.tsx         composer forward signature logticket aliases
 ^web/src/pages/tickets/(NewTicket|LogTicket)\.tsx           newticket logticket aliases
 ^web/src/pages/tickets/(MergeTickets)\.tsx                  merge
@@ -53,11 +55,11 @@
 ^web/src/(App|main)\.tsx                                    headers
 # Server
 ^internal/helpdesk/(send|signature|imageproxy|uploads)      composer forward newticket signature aliases
-^internal/helpdesk/(store|sync|imap|ingest|parse)           notices sync aliases
-^internal/helpdesk/(tickets|http|views|bulk)                ticketlist views datefilters trash archive filtermatch
+^internal/helpdesk/(store|sync|imap|ingest|parse)           notices sync aliases unifiedinbox
+^internal/helpdesk/(tickets|http|views|bulk)                ticketlist views datefilters trash archive filtermatch unifiedinbox
 ^internal/helpdesk/sla                                      sla statuses
 ^internal/helpdesk/(automation|rules|scenarios|assign)      automation assign
-^internal/helpdesk/merge                                    merge
+^internal/helpdesk/merge                                    merge unifiedinbox
 ^internal/helpdesk/related                                  related
 ^internal/helpdesk/watchers                                 watchers
 ^internal/helpdesk/due                                      duedate

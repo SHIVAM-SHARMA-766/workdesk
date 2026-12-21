@@ -3,10 +3,11 @@ import { AlarmClock, PanelLeftClose } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { get } from '../../lib/api'
 import { initials } from '../../lib/format'
-import type { Ticket } from '../../lib/types'
+import type { Mailbox, Ticket } from '../../lib/types'
 import { PRIORITY_DOT, VIEW_LABEL } from './shared'
 import { nearestDue } from '../../components/Sla'
 import { PresenceDots } from './Presence'
+import { mailboxNames } from './Mailboxes'
 
 const SORT_LABEL: Record<string, string> = { '': 'Last activity', created: 'Date created', due: 'Due soonest', priority: 'Priority' }
 
@@ -34,6 +35,10 @@ export function TicketListPane({ search, currentId, onOpen, onCollapse, onIds }:
   const q = sp.toString()
   const list = useQuery({ queryKey: ['tickets', 'pane', q], queryFn: () => get<{ items: Ticket[]; next_cursor?: string }>(`/api/tickets?${q}`), refetchInterval: 30_000 })
   const items = list.data?.items ?? []
+  const boxes = useQuery({ queryKey: ['mailboxes'], queryFn: () => get<{ items: Mailbox[] }>('/api/mailboxes') }).data?.items ?? []
+  const picked = sp.get('mailbox') ?? ''
+  const only = picked && !picked.includes(',') ? boxes.find((m) => String(m.id) === picked) : undefined
+  const names = mailboxNames(boxes)
   const idsKey = items.map((t) => t.id).join(',')
   useEffect(() => { if (list.data) onIds(items.map((t) => t.id)) }, [idsKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -42,12 +47,12 @@ export function TicketListPane({ search, currentId, onOpen, onCollapse, onIds }:
   useEffect(() => { activeRef.current?.scrollIntoView({ block: 'nearest' }) }, [currentId, list.isSuccess])
 
   const view = sp.get('view') ?? 'inbox'
-  const filtered = [...sp.keys()].some((k) => !['view', 'sort', 'limit'].includes(k))
+  const filtered = [...sp.keys()].some((k) => !['view', 'sort', 'limit', 'sv', 'tz', ...(only ? ['mailbox'] : [])].includes(k))
   return (
     <nav aria-label="Ticket list" className="flex h-full w-72 shrink-0 flex-col border-r border-zinc-200 bg-white">
       <div className="flex items-center gap-2 border-b border-zinc-100 px-3 py-2">
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-medium">{VIEW_LABEL[view] ?? 'Tickets'}{filtered && <span className="font-normal text-zinc-500"> · filtered</span>}</p>
+          <p className="truncate text-sm font-medium">{VIEW_LABEL[view] ?? 'Tickets'}{only && <span className="font-normal text-zinc-500"> · {names.get(only.id)}</span>}{filtered && <span className="font-normal text-zinc-500"> · filtered</span>}</p>
           <p className="text-[11px] text-zinc-500">{list.data ? `${items.length}${list.data.next_cursor ? '+' : ''} ticket${items.length === 1 ? '' : 's'}` : 'Loading…'} · {SORT_LABEL[sp.get('sort') ?? ''] ?? 'Last activity'}</p>
         </div>
         <button className="btn-ghost p-1.5" onClick={onCollapse} aria-label="Hide ticket list" title="Hide ticket list"><PanelLeftClose size={16} /></button>
@@ -67,6 +72,7 @@ export function TicketListPane({ search, currentId, onOpen, onCollapse, onIds }:
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center gap-1.5">
+                    {boxes.length > 1 && !only && <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: t.mailbox_color }} title={`Received in ${t.mailbox_email}`} />}
                     <span className="truncate text-xs text-zinc-500">{t.requester_name || t.requester_email}</span>
                     {due && (
                       <span className={`ml-auto flex shrink-0 items-center gap-0.5 text-[11px] ${due.over ? 'font-medium text-red-600' : 'text-zinc-500'}`} title={`${due.what} ${due.over ? 'overdue' : 'due'}`}>

@@ -19,6 +19,7 @@ import { TicketContext } from './TicketContext'
 import { SpamBanner } from './SpamBanner'
 import { TicketTasks, useTicketTasks } from './TicketTasks'
 import { RelatedTickets } from './RelatedTickets'
+import { CopiesBanner } from './Mailboxes'
 import { clickedTask, drawerMode, TaskDrawers, useWidth } from '../tasks/TaskDrawers'
 import { TagPicker } from './TagPicker'
 import { FieldInput } from './FieldInput'
@@ -765,6 +766,9 @@ export function TicketPage() {
             <span className="flex-1">This ticket was merged into <b>#{mergedInto}</b>{t.merged_at && <span className="text-sky-700" title={fullTime(t.merged_at)}> {ago(t.merged_at)}</span>}. Its conversation, time and links moved there; reply on that ticket.</span>
             <Link to={`/tickets/${mergedInto}`} className="btn-primary py-1 text-xs">Open #{mergedInto}</Link>
           </div>
+        )}
+        {mergedInto == null && !trashed && (detail.data?.copies.length ?? 0) > 0 && (
+          <CopiesBanner t={t} copies={detail.data!.copies} canMerge={!readOnly && !archived && t.status !== 'spam'} back={`/tickets/${t.id}`} />
         )}
         {trashed && (
           <div className="flex flex-wrap items-center gap-2 border-b border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-900 md:px-6" role="status">

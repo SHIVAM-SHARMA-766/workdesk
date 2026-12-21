@@ -46,6 +46,7 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 	r("POST /api/tickets", h.compose)
 	r("POST /api/tickets/log", h.logTicket)
 	r("GET /api/tickets/counts", h.counts)
+	r("GET /api/tickets/mailbox-counts", h.mailboxCounts)
 	r("GET /api/tickets/export", h.exportTickets)
 	r("GET /api/reports/{name}", h.report)
 	r("GET /api/tickets/project-counts", h.projectCounts)
@@ -345,7 +346,7 @@ func filterFromValues(q url.Values) ListFilter {
 }
 
 func (h *Handler) counts(w http.ResponseWriter, r *http.Request) {
-	c, err := h.Svc.Counts(r.Context())
+	c, err := h.Svc.Counts(r.Context(), filterFromValues(r.URL.Query()).MailboxIDs...)
 	if err != nil {
 		fail(w, r, err)
 		return

@@ -204,7 +204,7 @@ func (s *Service) Merge(ctx context.Context, primary int64, in MergeInput) (*Mer
 		// Counters of the primary from its (now larger) conversation; it is
 		// unread if any merged ticket was.
 		if _, err := tx.Exec(ctx, `UPDATE tickets t SET
-			message_count = (SELECT count(*) FROM messages m WHERE m.ticket_id = t.id AND m.direction <> 'note'),
+			message_count = (SELECT count(DISTINCT coalesce(m.message_id || ' ' || lower(m.from_email), m.id::text)) FROM messages m WHERE m.ticket_id = t.id AND m.direction <> 'note'),
 			last_message_at = coalesce((SELECT max(sent_at) FROM messages m WHERE m.ticket_id = t.id), t.last_message_at),
 			last_inbound_at = (SELECT max(sent_at) FROM messages m WHERE m.ticket_id = t.id AND m.direction = 'in'),
 			last_outbound_at = (SELECT max(sent_at) FROM messages m WHERE m.ticket_id = t.id AND m.direction = 'out'),

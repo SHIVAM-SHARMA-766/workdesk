@@ -206,6 +206,7 @@ function MailCard({ m, first, onForward }: { m: Message; first?: boolean; onForw
             {out && m.author_name && <span className="text-zinc-500">(sent by {m.author_name})</span>}
             {m.auto_submitted && <span className="rounded bg-zinc-100 px-1.5 text-[10px] text-zinc-500">automated</span>}
             {m.merged_from_id != null && <span className="rounded bg-sky-50 px-1.5 text-[10px] font-medium text-sky-700" title="Moved here when that ticket was merged into this one">from #{m.merged_from_id}</span>}
+            {m.also_in && <span className="rounded bg-sky-50 px-1.5 text-[10px] font-medium text-sky-700" title="One email that reached several of your mailboxes; shown once" data-testid="also-in">also in {m.also_in.join(', ')}</span>}
             <span className="ml-auto flex items-center gap-1 pl-2"><When iso={m.sent_at} />
             {onForward && <button className="rounded p-1 text-zinc-400 hover:bg-zinc-100 hover:text-brand-700" onClick={() => onForward(m.id)} aria-label="Forward this email" title="Forward this email"><Forward size={14} /></button>}</span>
           </p>

@@ -90,6 +90,9 @@ export type Priority = 'low' | 'normal' | 'high' | 'urgent'
 
 export interface TagRef { id: number; name: string; color: string }
 
+// A ticket the same email opened in another mailbox.
+export interface TicketCopy { ticket_id: number; mailbox_id: number; mailbox_email: string; status: string; status_name: string; assignee_name: string; archived: boolean }
+
 export interface Ticket {
   id: number
   mailbox_id: number
@@ -133,6 +136,7 @@ export interface Ticket {
   merged_at: string | null
   cc_emails: string[] // copied on every reply
   present?: Present[] // teammates on it right now (list rows)
+  copies?: TicketCopy[] // the same email's tickets in other mailboxes (list rows)
   // A custom status: it behaves like `status` (open or pending).
   status_id: number | null
   status_name: string
@@ -235,6 +239,7 @@ export interface Message {
   auto_submitted: boolean
   sent_at: string
   attachments: Attachment[]
+  also_in?: string[] // other mailboxes of ours the same email reached (merged tickets)
   author_name: string
   author_id: number | null // the teammate who wrote it (none for customer mail)
   from_issue_id: number | null
@@ -250,7 +255,7 @@ export interface Message {
 
 export interface BouncedAddress { email: string; reason: string; status: string; bounces: number; last_at: string; ticket_id: number | null }
 
-export interface TicketDetail { ticket: Ticket; messages: Message[]; unsubscribe: '' | 'one-click' | 'email' | 'link'; bounced: BouncedAddress[]; teams: TeamRef[]; watchers: Watcher[] }
+export interface TicketDetail { ticket: Ticket; messages: Message[]; unsubscribe: '' | 'one-click' | 'email' | 'link'; bounced: BouncedAddress[]; teams: TeamRef[]; watchers: Watcher[]; copies: TicketCopy[] }
 // Someone told about a ticket's replies, notes, status and owner changes.
 export interface Watcher { id: number; name: string; email: string; added_by: string; created_at: string }
 
