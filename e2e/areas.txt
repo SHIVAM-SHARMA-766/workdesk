@@ -53,9 +53,11 @@
 ^web/src/components/                                        headers empty polish dates
 ^web/src/lib/                                               ticketlist newticket dates
 ^web/src/(App|main)\.tsx                                    headers
+^web/src/pages/settings/(RoutingFields|MailboxEditor|MailboxesSection)\.tsx    routing aliases oauth
 # Server
+^internal/helpdesk/(routing|aliases)                        routing aliases
 ^internal/helpdesk/(send|signature|imageproxy|uploads)      composer forward newticket signature aliases
-^internal/helpdesk/(store|sync|imap|ingest|parse)           notices sync aliases unifiedinbox
+^internal/helpdesk/(store|sync|imap|ingest|parse)           notices sync aliases unifiedinbox routing
 ^internal/helpdesk/(tickets|http|views|bulk)                ticketlist views datefilters trash archive filtermatch unifiedinbox
 ^internal/helpdesk/sla                                      sla statuses
 ^internal/helpdesk/(automation|rules|scenarios|assign)      automation assign

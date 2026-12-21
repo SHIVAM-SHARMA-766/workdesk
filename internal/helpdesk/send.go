@@ -607,19 +607,25 @@ func (s *Service) Compose(ctx context.Context, in ComposeInput) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	replyFrom, owner := "", mb.ProjectID
+	replyFrom, owner, route := "", mb.ProjectID, mb.routeFor(nil)
+	defaults := in.ProjectID == nil && in.GroupID == nil
 	if in.From != "" && !strings.EqualFold(in.From, mb.Email) {
 		al := mb.alias(in.From)
 		if al == nil {
 			return 0, fmt.Errorf("%w: %s is not an address of this mailbox", ErrInvalidPatch, in.From)
 		}
-		replyFrom = al.Email
+		replyFrom, route = al.Email, mb.routeFor(al)
 		// Mail from a client's alias belongs to that client unless chosen otherwise.
 		if al.ProjectID != nil {
 			owner = al.ProjectID
 			if in.ProjectID == nil && in.GroupID == nil {
 				in.ProjectID = al.ProjectID
 			}
+		}
+	}
+	if defaults { // the address's own group, as for mail coming in
+		if in.GroupID, err = route.group(ctx, s.DB, owner); err != nil {
+			return 0, err
 		}
 	}
 	if ids, limited := access.LimitFor(ctx, access.Tickets); limited && (owner == nil || !slices.Contains(ids, *owner)) {

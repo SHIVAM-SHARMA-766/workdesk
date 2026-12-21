@@ -76,6 +76,7 @@ export interface Mailbox {
   created_at: string
   // Other addresses that deliver here; their tickets are answered from them.
   aliases: MailboxAlias[]
+  routing: Routing
   // How it signs in: an app password, or its Google / Microsoft account (OAuth).
   auth_method: MailboxAuth
 }
@@ -83,7 +84,11 @@ export interface Mailbox {
 export type MailboxAuth = 'password' | 'google' | 'microsoft'
 export interface OAuthApp { provider: 'google' | 'microsoft'; client_id: string; tenant: string; configured: boolean; updated_at: string; mailboxes: number }
 
-export interface MailboxAlias { id?: number; email: string; display_name: string; project_id: number | null }
+export interface MailboxAlias { id?: number; email: string; display_name: string; project_id: number | null; routing: Routing }
+
+// Where new tickets of an address go besides its client. assign: '' not set
+// (an alias: as the mailbox) · 'none' · 'u<id>' a person · 't<id>' a team in turn.
+export interface Routing { group_id: number | null; priority: '' | Priority; assign: string; tag_ids: number[] }
 
 export type TicketStatus = 'new' | 'open' | 'pending' | 'snoozed' | 'resolved' | 'closed' | 'spam'
 export type Priority = 'low' | 'normal' | 'high' | 'urgent'

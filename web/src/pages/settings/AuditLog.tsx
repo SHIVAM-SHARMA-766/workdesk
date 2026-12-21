@@ -49,7 +49,7 @@ const VERB: Record<string, string> = {
   notify_email: 'changed email notifications', signature: 'changed their email signature', tickets_exported: 'downloaded tickets as CSV', audit_exported: 'downloaded the audit log',
   notification_updated: 'changed a customer notification', replied: 'replied on', composed: 'emailed out as', logged: 'logged a call or visit as', note_added: 'added a note to',
   forwarded: 'forwarded an email of', tag_added: 'tagged', tag_removed: 'untagged', merged: 'merged tickets into', merged_into: 'merged',
-  automation_applied: 'ran a rule on', scenario_applied: 'ran a scenario on', issue_created: 'made a board task from', article_created: 'drafted an article from',
+  automation_applied: 'ran a rule on', routed: 'routed', scenario_applied: 'ran a scenario on', issue_created: 'made a board task from', article_created: 'drafted an article from',
   watcher_added: 'added a watcher to', watcher_removed: 'removed a watcher from', notice_sent: 'emailed the customer of', delivery_failed: 'saw mail bounce on',
   follow_up_due: 'reopened for follow-up', snooze_ended: 'woke up', auto_resolved: 'auto-resolved', unsubscribed: 'unsubscribed from the sender of',
   status: 'changed the status of', checklist_added: 'added a checklist item to', checklist_removed: 'removed a checklist item from',

@@ -89,19 +89,22 @@ type Mailbox struct {
 	CreatedAt       time.Time  `json:"created_at"`
 	// Aliases: other addresses that deliver here (see aliases.go).
 	Aliases []Alias `json:"aliases"`
+	// Routing: group, priority, agent and tags of its new tickets.
+	Routing Routing `json:"routing"`
 
 	passwordEnc []byte
 }
 
 const mailboxCols = `id, email, display_name, color, imap_host, imap_port, smtp_host, smtp_port, username, signature,
 	enabled, ai_enabled, import_days, uidvalidity, last_uid, last_sync_at, last_error, created_at, password_enc,
-	sent_folder, sent_uidvalidity, sent_last_uid, project_id, agent_signatures, auth_method`
+	sent_folder, sent_uidvalidity, sent_last_uid, project_id, agent_signatures, auth_method, routing`
 
 func scanMailbox(row pgx.Row) (*Mailbox, error) {
 	var m Mailbox
 	err := row.Scan(&m.ID, &m.Email, &m.DisplayName, &m.Color, &m.IMAPHost, &m.IMAPPort, &m.SMTPHost, &m.SMTPPort,
 		&m.Username, &m.Signature, &m.Enabled, &m.AIEnabled, &m.ImportDays, &m.UIDValidity, &m.LastUID,
-		&m.LastSyncAt, &m.LastError, &m.CreatedAt, &m.passwordEnc, &m.SentFolder, &m.SentUIDValidity, &m.SentLastUID, &m.ProjectID, &m.AgentSignatures, &m.AuthMethod)
+		&m.LastSyncAt, &m.LastError, &m.CreatedAt, &m.passwordEnc, &m.SentFolder, &m.SentUIDValidity, &m.SentLastUID, &m.ProjectID, &m.AgentSignatures, &m.AuthMethod, &m.Routing)
+	m.Routing.TagIDs = append([]int64{}, m.Routing.TagIDs...)
 	return &m, err
 }
 
@@ -177,6 +180,8 @@ type MailboxInput struct {
 	ProjectID *int64 `json:"project_id"`
 	// Aliases replaces the mailbox's aliases; nil keeps them.
 	Aliases *[]Alias `json:"aliases"`
+	// Routing: nil keeps it (its group is dropped when the client changes).
+	Routing *Routing `json:"routing"`
 	// AuthMethod "password" with a Password switches an OAuth mailbox back
 	// to an app password (OAuth itself is set by signing in, see oauth.go).
 	AuthMethod string `json:"auth_method"`
@@ -269,15 +274,22 @@ func (s *Service) insertMailbox(ctx context.Context, in MailboxInput, enc []byte
 			}
 		}
 		var err error
+		route := Routing{}
+		if in.Routing != nil {
+			route = *in.Routing
+		}
+		if err := route.check(ctx, tx, in.Email, &pid); err != nil {
+			return err
+		}
 		m, err = scanMailbox(tx.QueryRow(ctx, `INSERT INTO mailboxes
-			(email, display_name, color, imap_host, imap_port, smtp_host, smtp_port, username, password_enc, signature, enabled, ai_enabled, import_days, project_id, agent_signatures, auth_method)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING `+mailboxCols,
+			(email, display_name, color, imap_host, imap_port, smtp_host, smtp_port, username, password_enc, signature, enabled, ai_enabled, import_days, project_id, agent_signatures, auth_method, routing)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING `+mailboxCols,
 			in.Email, in.DisplayName, in.Color, in.IMAPHost, in.IMAPPort, in.SMTPHost, in.SMTPPort, in.Username, enc,
-			in.Signature, enabled, ai, in.ImportDays, pid, in.AgentSignatures == nil || *in.AgentSignatures, method))
+			in.Signature, enabled, ai, in.ImportDays, pid, in.AgentSignatures == nil || *in.AgentSignatures, method, route))
 		if err != nil || in.Aliases == nil {
 			return err
 		}
-		return saveAliases(ctx, tx, m.ID, *in.Aliases)
+		return saveAliases(ctx, tx, m.ID, &pid, *in.Aliases)
 	})
 	if err != nil {
 		return nil, err
@@ -336,18 +348,27 @@ func (s *Service) UpdateMailbox(ctx context.Context, id int64, in MailboxInput) 
 				return badRequest("That client does not exist.")
 			}
 		}
+		route := cur.Routing
+		if in.Routing != nil {
+			route = *in.Routing
+			if err := route.check(ctx, tx, in.Email, pid); err != nil {
+				return err
+			}
+		} else if changedID(cur.ProjectID, pid) {
+			route.GroupID = nil
+		}
 		var err error
 		m, err = scanMailbox(tx.QueryRow(ctx, `UPDATE mailboxes SET email=$2, display_name=$3, color=$4, imap_host=$5, imap_port=$6,
 			smtp_host=$7, smtp_port=$8, username=$9, password_enc=$10, signature=$11, enabled=$12, ai_enabled=$13, import_days=$14,
-			project_id=$15, agent_signatures=$16, auth_method=$17, last_error = CASE WHEN $10 <> password_enc THEN '' ELSE last_error END
+			project_id=$15, agent_signatures=$16, auth_method=$17, routing=$18, last_error = CASE WHEN $10 <> password_enc THEN '' ELSE last_error END
 			WHERE id=$1 RETURNING `+mailboxCols,
 			id, in.Email, in.DisplayName, in.Color, in.IMAPHost, in.IMAPPort, in.SMTPHost, in.SMTPPort, in.Username, enc,
-			in.Signature, enabled, ai, in.ImportDays, pid, agentSig, method))
+			in.Signature, enabled, ai, in.ImportDays, pid, agentSig, method, route))
 		if err != nil {
 			return err
 		}
 		if in.Aliases != nil {
-			if err := saveAliases(ctx, tx, id, *in.Aliases); err != nil {
+			if err := saveAliases(ctx, tx, id, pid, *in.Aliases); err != nil {
 				return err
 			}
 		}
@@ -677,8 +698,27 @@ func (s *Service) Ingest(ctx context.Context, mb *Mailbox, uid int64, raw []byte
 			return activity.Record(ctx, tx, "ticket", ticketID, "created", map[string]any{"from": p.From.Email, "direction": direction, "blocked": blocked.Pattern})
 		}
 		if direction == "in" {
+			// The address's own routing first, so rules have the last word;
+			// its agent only for new mail (not an import) no rule assigned.
+			var route Routing
+			address := mb.Email
+			if res.Created && !bounce {
+				al := mb.aliasFor(p)
+				if al != nil {
+					address = al.Email
+				}
+				route = mb.routeFor(al)
+				if err := route.place(ctx, tx, ticketID, address); err != nil {
+					return err
+				}
+			}
 			if err := applyRules(ctx, tx, mb, ticketID, p, res.Created); err != nil {
 				return err
+			}
+			if s.now().Sub(p.Date) < ackMaxAge {
+				if err := route.assign(ctx, tx, ticketID, address); err != nil {
+					return err
+				}
 			}
 			if err := slaInbound(ctx, tx, ticketID, p.Date, res.Created); err != nil {
 				return err

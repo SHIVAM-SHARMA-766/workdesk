@@ -9,7 +9,8 @@ import { useAccess } from '../../lib/access'
 import { ApiError, get, post, upload } from '../../lib/api'
 import { bytes } from '../../lib/format'
 import { optionLabel, personName, useTeam } from '../../lib/team'
-import type { BouncedAddress, Mailbox, Tag, Ticket, Upload } from '../../lib/types'
+import { defaultGroup } from '../settings/RoutingFields'
+import type { BouncedAddress, Mailbox, Tag, Ticket, TicketGroup, Upload } from '../../lib/types'
 import { renderTemplate } from '../../lib/templateVars'
 import { MailEditor } from '../../components/MailEditor'
 import { BouncedWarning } from './Bounced'
@@ -256,7 +257,7 @@ function EmailTicket() {
         <aside className="card p-4 text-sm" aria-label="Ticket properties">
           <h2 className="mb-3 text-xs font-semibold uppercase tracking-wide text-zinc-500">Properties</h2>
           <div className="space-y-4">
-            <TicketProps v={{ where, priority, agent, tags }} defaultLabel={alias ? (aliasClient ? `${aliasClient} (the alias’s client)` : 'The mailbox’s client') : undefined} set={(p) => {
+            <TicketProps v={{ where, priority, agent, tags }} defaultGroup={defaultGroup(box, from, groups.data?.items ?? [])} defaultLabel={alias ? (aliasClient ? `${aliasClient} (the alias’s client)` : 'The mailbox’s client') : undefined} set={(p) => {
               if (p.where !== undefined) setWhere(p.where)
               if (p.priority !== undefined) setPriority(p.priority)
               if (p.agent !== undefined) setAgent(p.agent)
@@ -286,7 +287,8 @@ function EmailTicket() {
 
 // The new ticket's properties, the same whether it is emailed or logged.
 export interface NewProps { where: string; priority: string; agent: number; tags: number[] } // where: "" = mailbox default, p<id> or g<id>
-export function TicketProps({ v, set, defaultLabel }: { v: NewProps; set: (p: Partial<NewProps>) => void; defaultLabel?: string }) {
+// defaultGroup: where the sending address's routing puts it when nothing is chosen.
+export function TicketProps({ v, set, defaultLabel, defaultGroup }: { v: NewProps; set: (p: Partial<NewProps>) => void; defaultLabel?: string; defaultGroup?: TicketGroup }) {
   const { where, agent, tags, priority } = v
   const projects = useProjectCounts()
   const groups = useGroups()
@@ -301,7 +303,7 @@ export function TicketProps({ v, set, defaultLabel }: { v: NewProps; set: (p: Pa
       <div>
         <label className="label" htmlFor="nt-where">{single ? 'Group' : 'Client / group'}</label>
         <select id="nt-where" className="input py-1.5" value={where} onChange={(e) => set({ where: e.target.value })}>
-          <option value="">{single ? 'Ungrouped (mailbox default)' : defaultLabel ?? 'The mailbox’s client'}</option>
+          <option value="">{single ? `${defaultGroup?.name ?? 'Ungrouped'} (mailbox default)` : (defaultLabel ?? 'The mailbox’s client') + (defaultGroup ? ` / ${defaultGroup.name}` : '')}</option>
           {single ? projects.data?.items.flatMap((p) => (groups.data?.items ?? []).filter((g) => g.project_id === p.project_id)
             .map((g) => <option key={g.id} value={`g${g.id}`}>{g.name}</option>)) : projects.data?.items.map((p) => (
             <optgroup key={p.project_id} label={p.name}>

@@ -23,6 +23,9 @@ type Alias struct {
 	DisplayName string `json:"display_name"`
 	// ProjectID: the client new tickets to this address go to; nil = the mailbox's.
 	ProjectID *int64 `json:"project_id"`
+	// Routing: group, priority, agent and tags of its new tickets; empty
+	// values follow the mailbox (see routing.go).
+	Routing Routing `json:"routing"`
 }
 
 const maxAliases = 50
@@ -82,7 +85,7 @@ func (m *Mailbox) aliasFor(p *Parsed) *Alias {
 }
 
 func loadAliases(ctx context.Context, q rowQuerier, ids []int64) (map[int64][]Alias, error) {
-	rows, err := q.Query(ctx, `SELECT mailbox_id, id, email, display_name, project_id FROM mailbox_aliases
+	rows, err := q.Query(ctx, `SELECT mailbox_id, id, email, display_name, project_id, routing FROM mailbox_aliases
 		WHERE mailbox_id = ANY($1) ORDER BY lower(email)`, ids)
 	if err != nil {
 		return nil, err
@@ -92,9 +95,10 @@ func loadAliases(ctx context.Context, q rowQuerier, ids []int64) (map[int64][]Al
 	for rows.Next() {
 		var mid int64
 		var a Alias
-		if err := rows.Scan(&mid, &a.ID, &a.Email, &a.DisplayName, &a.ProjectID); err != nil {
+		if err := rows.Scan(&mid, &a.ID, &a.Email, &a.DisplayName, &a.ProjectID, &a.Routing); err != nil {
 			return nil, err
 		}
+		a.Routing.TagIDs = append([]int64{}, a.Routing.TagIDs...)
 		out[mid] = append(out[mid], a)
 	}
 	return out, rows.Err()
@@ -149,15 +153,16 @@ func normaliseAliases(mailboxEmail string, in []Alias) ([]Alias, error) {
 		if pid != nil && *pid <= 0 {
 			pid = nil
 		}
-		out = append(out, Alias{Email: e, DisplayName: name, ProjectID: pid})
+		out = append(out, Alias{Email: e, DisplayName: name, ProjectID: pid, Routing: a.Routing})
 	}
 	return out, nil
 }
 
 var errAliasTaken = errors.New("alias taken")
 
-// saveAliases replaces a mailbox's aliases with the (normalised) list.
-func saveAliases(ctx context.Context, tx pgx.Tx, mailboxID int64, list []Alias) error {
+// saveAliases replaces a mailbox's aliases with the (normalised) list;
+// project is the mailbox's client.
+func saveAliases(ctx context.Context, tx pgx.Tx, mailboxID int64, project *int64, list []Alias) error {
 	emails := make([]string, len(list))
 	for i, a := range list {
 		emails[i] = a.Email
@@ -177,9 +182,16 @@ func saveAliases(ctx context.Context, tx pgx.Tx, mailboxID int64, list []Alias) 
 				return badRequest(fmt.Sprintf("The client for %s does not exist.", a.Email))
 			}
 		}
-		tag, err := tx.Exec(ctx, `INSERT INTO mailbox_aliases (mailbox_id, email, display_name, project_id) VALUES ($1,$2,$3,$4)
-			ON CONFLICT (lower(email)) DO UPDATE SET display_name=EXCLUDED.display_name, project_id=EXCLUDED.project_id
-			WHERE mailbox_aliases.mailbox_id = EXCLUDED.mailbox_id`, mailboxID, a.Email, a.DisplayName, a.ProjectID)
+		client := project
+		if a.ProjectID != nil {
+			client = a.ProjectID
+		}
+		if err := a.Routing.check(ctx, tx, a.Email, client); err != nil {
+			return err
+		}
+		tag, err := tx.Exec(ctx, `INSERT INTO mailbox_aliases (mailbox_id, email, display_name, project_id, routing) VALUES ($1,$2,$3,$4,$5)
+			ON CONFLICT (lower(email)) DO UPDATE SET display_name=EXCLUDED.display_name, project_id=EXCLUDED.project_id, routing=EXCLUDED.routing
+			WHERE mailbox_aliases.mailbox_id = EXCLUDED.mailbox_id`, mailboxID, a.Email, a.DisplayName, a.ProjectID, a.Routing)
 		if err != nil {
 			var pg *pgconn.PgError
 			if errors.As(err, &pg) && pg.Code == "23505" {

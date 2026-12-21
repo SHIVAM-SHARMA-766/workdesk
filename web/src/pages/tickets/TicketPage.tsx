@@ -950,6 +950,11 @@ function describeEvent(ev: ActivityEvent): string | null {
   switch (ev.action) {
     case 'created': return d.blocked ? `Marked as spam on arrival: ${String(d.blocked)} is blocked` : null
     case 'automation_applied': return `Rule “${String(d.rule ?? '')}” applied`
+    case 'routed': {
+      const parts = [d.group && `group ${String(d.group)}`, d.priority && `${PRIORITY_LABEL[d.priority as keyof typeof PRIORITY_LABEL] ?? String(d.priority)} priority`,
+        d.tags && `${String(d.tags)} tag${Number(d.tags) === 1 ? '' : 's'}`].filter(Boolean)
+      return `Routing of ${String(d.address ?? '')}: ${parts.join(', ')}`
+    }
     case 'scenario_applied': return `Scenario “${String(d.scenario ?? '')}” run`
     case 'updated': {
       const parts: string[] = []
@@ -960,7 +965,7 @@ function describeEvent(ev: ActivityEvent): string | null {
       if (d.fields && typeof d.fields === 'object') {
         for (const [label, v] of Object.entries(d.fields as Record<string, string>)) parts.push(v ? `${label} → ${v}` : `${label} cleared`)
       }
-      if ('assignee' in d) parts.push((d.assignee ? `assigned to ${String(d.assignee)}` : 'unassigned') + (d.by_rule ? ` by rule “${String(d.by_rule)}”` : d.by_team ? ` in turn by team ${String(d.by_team)}` : ''))
+      if ('assignee' in d) parts.push((d.assignee ? `assigned to ${String(d.assignee)}` : 'unassigned') + (d.by_rule ? ` by rule “${String(d.by_rule)}”` : d.by_team ? ` in turn by team ${String(d.by_team)}` : d.by_routing ? ` by the routing of ${String(d.by_routing)}` : ''))
       if ('cc' in d) parts.push(d.cc ? `Cc on replies → ${String(d.cc)}` : 'Cc on replies cleared')
       if (d.snoozed_until) parts.push(`snoozed until ${fullTime(String(d.snoozed_until))}`)
       if ('due' in d) parts.push(d.due ? `due by ${fullTime(String(d.due))}` : 'due date cleared')

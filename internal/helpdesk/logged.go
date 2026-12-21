@@ -84,6 +84,11 @@ func (s *Service) LogTicket(ctx context.Context, in LogInput) (int64, error) {
 	if ids, limited := access.LimitFor(ctx, access.Tickets); limited && (mb.ProjectID == nil || !slices.Contains(ids, *mb.ProjectID)) {
 		return 0, fmt.Errorf("%w: this mailbox's tickets belong to a client you do not have", ErrInvalidPatch)
 	}
+	if in.ProjectID == nil && in.GroupID == nil { // the mailbox's own group, as for its mail
+		if in.GroupID, err = mb.Routing.group(ctx, s.DB, mb.ProjectID); err != nil {
+			return 0, err
+		}
+	}
 	props := in.props()
 	if err := props.checkProperties(ctx, s, mb); err != nil {
 		return 0, err

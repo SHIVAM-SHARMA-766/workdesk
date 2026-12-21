@@ -6,11 +6,13 @@ import { get } from '../../lib/api'
 import { ago, fullTime } from '../../lib/format'
 import type { Mailbox } from '../../lib/types'
 import { useProjectCounts } from '../tickets/shared'
+import { useRoutingText } from './RoutingFields'
 
 // The connected mailboxes; each opens its own page (MailboxEditor).
 export function MailboxesSection() {
   const mbs = useQuery({ queryKey: ['mailboxes'], queryFn: () => get<{ items: Mailbox[] }>('/api/mailboxes'), refetchInterval: 15_000 })
   const projects = useProjectCounts()
+  const routeText = useRoutingText()
   const items = mbs.data?.items ?? []
   return (
     <div className="space-y-4">
@@ -31,6 +33,7 @@ export function MailboxesSection() {
         <ul className="card divide-y divide-zinc-100" aria-label="Mailboxes">
           {items.map((m) => {
             const project = projects.data?.items.find((p) => p.project_id === m.project_id)
+            const route = routeText(m.routing)
             return (
               <li key={m.id}>
                 <Link to={`/settings/mailboxes/${m.id}`} data-mailbox={m.id} className="flex items-center gap-3 px-4 py-3 hover:bg-zinc-50">
@@ -47,7 +50,7 @@ export function MailboxesSection() {
                     <span className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-zinc-500">
                       {m.display_name && <span className="truncate">From “{m.display_name}”</span>}
                       {m.auth_method !== 'password' && <span>{m.auth_method === 'google' ? 'Google' : 'Microsoft'} sign-in</span>}
-                      <span>{project ? `Into ${project.name}` : 'No default client'}</span>
+                      <span>{project ? `Into ${project.name}` : 'No default client'}{route && `: ${route}`}</span>
                       {m.aliases?.length > 0 && <span title={m.aliases.map((x) => x.email).join(', ')}>{m.aliases.length === 1 ? `Alias ${m.aliases[0].email}` : `${m.aliases.length} aliases`}</span>}
                       <span>{m.last_sync_at ? <span title={fullTime(m.last_sync_at)}>Synced {ago(m.last_sync_at)}</span> : 'Not synced yet'}</span>
                       {m.ai_enabled && <span>AI on</span>}

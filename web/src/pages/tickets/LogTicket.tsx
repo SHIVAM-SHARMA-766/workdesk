@@ -9,6 +9,7 @@ import { useAutoGrow } from '../../lib/autogrow'
 import { bytes } from '../../lib/format'
 import { keyCaps, noKeyboard, shortcut } from '../../lib/keys'
 import { useTeam } from '../../lib/team'
+import { defaultGroup } from '../settings/RoutingFields'
 import type { Contact, Mailbox, NoticeTemplate, Tag, TicketSource, Upload } from '../../lib/types'
 import { LOGGED_SOURCES, SOURCE_LABEL, SourceIcon, useGroups, useProjectCounts } from './shared'
 import { ModeSwitch, TicketProps, type NewProps } from './NewTicket'
@@ -242,7 +243,7 @@ export function LogTicket() {
                   {enabled.map((m) => <option key={m.id} value={m.id}>{m.display_name ? `${m.display_name} <${m.email}>` : m.email}</option>)}
                 </select>
               </div>
-              <TicketProps v={props} set={(p) => setProps((cur) => ({ ...cur, ...p }))} />
+              <TicketProps v={props} defaultGroup={defaultGroup(enabled.find((m) => m.id === mailbox), '', groups.data?.items ?? [])} set={(p) => setProps((cur) => ({ ...cur, ...p }))} />
               <label className="flex items-start gap-2">
                 <input type="checkbox" className="mt-0.5" checked={resolved} onChange={(e) => setResolved(e.target.checked)} />
                 <span><span className="font-medium text-zinc-800">Already sorted out</span><span className="block text-xs text-zinc-500">Log it as resolved. Otherwise it opens for follow-up.</span></span>

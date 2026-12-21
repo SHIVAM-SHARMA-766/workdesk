@@ -4,7 +4,7 @@ Updated 2026-12-21. **Done** = shipped and tested. **Partial** = works but short
 
 ## Summary
 
-**336 items: 222 done (66%), 15 partial, 0 next, 99 later.**
+**336 items: 223 done (66%), 14 partial, 0 next, 99 later.**
 
 | Area | Items | Done | Partial | Next | Later |
 |---|---|---|---|---|---|
@@ -21,13 +21,13 @@ Updated 2026-12-21. **Done** = shipped and tested. **Partial** = works but short
 | 11. Reports and analytics | 22 | 18 | 0 | 0 | 4 |
 | 12. CSAT | 9 | 0 | 0 | 0 | 9 |
 | 13. Agent productivity | 15 | 13 | 0 | 0 | 2 |
-| 14. Channels | 12 | 2 | 1 | 0 | 9 |
+| 14. Channels | 12 | 3 | 0 | 0 | 9 |
 | 15. Administration, roles, permissions | 26 | 17 | 3 | 0 | 6 |
 | 16. API and integrations | 15 | 0 | 7 | 0 | 8 |
 | 17. AI | 15 | 0 | 0 | 0 | 15 |
 | 18. Security and compliance | 20 | 12 | 4 | 0 | 4 |
 | 19. Advanced / ITSM | 15 | 0 | 0 | 0 | 15 |
-| **Total** | **336** | **222** | **15** | **0** | **99** |
+| **Total** | **336** | **223** | **14** | **0** | **99** |
 
 ## Suggested order for “Next”
 
@@ -371,7 +371,7 @@ Email is the product; other channels later.
 | MC-08 | API ticket creation | Later |  |
 | MC-09 | Custom channels | Later |  |
 | MC-10 | Unified inbox | Done | Every mailbox in one list, each row naming its own; a switcher with counts of the open list; one email that reached several mailboxes is marked, can be merged, and then shows once |
-| MC-11 | Channel routing | Partial | Per mailbox |
+| MC-11 | Channel routing | Done | Per mailbox and per alias: client, group, priority, a person or a team in turn, tags; automation rules run after it |
 | MC-12 | Channel reports | Later |  |
 
 ## 15. Administration, roles, permissions
