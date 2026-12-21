@@ -185,6 +185,7 @@ func (h *Handler) me(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		u := s.User
+		u.Permissions = u.EffectivePermissions() // before Modules narrows
 		u.Modules = u.EffectiveModules()
 		out["user"] = u
 		out["recovery_codes_remaining"] = n

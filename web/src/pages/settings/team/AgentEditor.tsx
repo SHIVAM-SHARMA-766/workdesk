@@ -10,7 +10,9 @@ import { del, get, patch, post } from '../../../lib/api'
 import { MODULES, ROLES, useAccess } from '../../../lib/access'
 import { ago, fmtDate, fullTime } from '../../../lib/format'
 import type { ActivityEvent, Agent, InviteResult, Module, Role, Scopes } from '../../../lib/types'
+import { MANAGE } from '../../../lib/permissions'
 import { Avatar, RoleBadge } from './AgentsList'
+import { RoleDiff, useRoles } from './RolesList'
 import { ScopePicker, useScopeItems, type ScopeModule } from './ScopePicker'
 
 const ACTION_TEXT: Record<string, string> = {
@@ -62,6 +64,9 @@ export function AgentEditor() {
   const [email, setEmail] = useState('')
   const [name, setName] = useState('')
   const [role, setRole] = useState<Exclude<Role, 'owner'>>('agent')
+  const [roleId, setRoleId] = useState<number | null>(null) // custom role; role is then its base
+  const roles = useRoles()
+  const custom = roles.data?.items.find((r) => r.id === roleId)
   const [modules, setModules] = useState<Module[]>(['tickets'])
   const [scopes, setScopes] = useState<Scopes>({})
   const [notifyEmail, setNotifyEmail] = useState(true)
@@ -72,12 +77,13 @@ export function AgentEditor() {
     if (!a) return
     setName(a.name); setEmail(a.email); setModules(a.modules); setScopes(a.scopes ?? {}); setNotifyEmail(a.notify_email)
     if (a.role !== 'owner') setRole(a.role)
+    setRoleId(a.role_id)
   }, [a?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const refresh = () => { qc.invalidateQueries({ queryKey: ['agents'] }); qc.invalidateQueries({ queryKey: ['agent', agentId] }); qc.invalidateQueries({ queryKey: ['activity', 'user', agentId] }) }
   // Only modules they have keep a scope; admins see everything.
   const sentScopes: Scopes = role === 'admin' ? {} : Object.fromEntries(Object.entries(scopes).filter(([m]) => modules.includes(m as Module)))
-  const body = { name, role, modules: role === 'admin' ? [] : modules, scopes: sentScopes, notify_email: notifyEmail }
+  const body = { name, role, role_id: roleId, modules: role === 'admin' ? [] : modules, scopes: sentScopes, notify_email: notifyEmail }
   const create = useMutation({
     mutationFn: () => post<InviteResult>('/api/agents', { ...body, email }),
     onSuccess: (r) => { qc.invalidateQueries({ queryKey: ['agents'] }); setResult(r) },
@@ -93,8 +99,11 @@ export function AgentEditor() {
   const locked = !!a && (a.role === 'owner' || a.id === user?.id || (a.role === 'admin' && !isOwner))
   const lockReason = !a ? '' : a.id === user?.id ? 'This is you. Another admin can change your role and access.' : a.role === 'owner' ? 'The owner’s account cannot be changed by others.' : 'Only the owner can change another admin.'
   const scopeKey = (sc: Scopes) => JSON.stringify(Object.entries(sc).map(([k, v]) => [k, [...(v ?? [])].sort((x, y) => x - y)]).sort())
-  const dirty = a ? (name !== a.name || role !== a.role || notifyEmail !== a.notify_email || (role !== 'admin' && (modules.slice().sort().join() !== a.modules.slice().sort().join() || scopeKey(sentScopes) !== scopeKey(a.scopes ?? {}))))
-    : isNew && !result && (!!name.trim() || !!email.trim() || role !== 'agent' || !notifyEmail || modules.join() !== 'tickets' || Object.keys(scopes).length > 0)
+  const dirty = a ? (name !== a.name || role !== a.role || roleId !== a.role_id || notifyEmail !== a.notify_email || (role !== 'admin' && (modules.slice().sort().join() !== a.modules.slice().sort().join() || scopeKey(sentScopes) !== scopeKey(a.scopes ?? {}))))
+    : isNew && !result && (!!name.trim() || !!email.trim() || role !== 'agent' || roleId !== null || !notifyEmail || modules.join() !== 'tickets' || Object.keys(scopes).length > 0)
+  // Settings the role would add but this person's modules or limits turn off.
+  const off = MANAGE.filter((p) => custom?.permissions.includes(p.key) && p.module && (!modules.includes(p.module) || (p.whole && p.module in sentScopes)))
+  const offBecause = off.length > 0 && `Off for this person: ${off.map((p) => p.label).join(', ')}. ${off.some((p) => modules.includes(p.module!)) ? 'These reach every client or board, and access below is limited.' : 'The module they belong to is not ticked below.'}`
   const emptyScope = Object.values(sentScopes).some((v) => !v?.length)
   const problems: string[] = []
   if (name.trim() === '') problems.push('Give their full name.')
@@ -113,7 +122,7 @@ export function AgentEditor() {
         icon={a ? <Avatar a={a} size="h-11 w-11" /> : <UserPlus size={22} />} iconClass={a ? '' : undefined}
         title={<span className="min-w-0 max-w-full truncate">{isNew ? 'Invite an agent' : a?.name || a?.email || '…'}</span>}
         badges={<>
-          {a && <RoleBadge role={a.role} />}
+          {a && <RoleBadge a={a} />}
           {a?.status === 'invited' && <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-800">Invitation pending</span>}
           {a?.status === 'deactivated' && <span className="rounded bg-red-100 px-1.5 py-0.5 text-[11px] font-medium text-red-800">Deactivated</span>}
         </>}
@@ -147,10 +156,10 @@ export function AgentEditor() {
               ) : (
               <div className="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Role">
                 {ROLES.map((r) => {
-                  const on = role === r.key
+                  const on = role === r.key && roleId === null
                   const off = r.key === 'admin' && !isOwner
                   return (
-                    <button type="button" key={r.key} role="radio" aria-checked={on} disabled={off} onClick={() => setRole(r.key)}
+                    <button type="button" key={r.key} role="radio" aria-checked={on} disabled={off} onClick={() => { setRole(r.key); setRoleId(null) }}
                       title={off ? 'Only the owner can make admins' : undefined}
                       className={`rounded-lg border p-3 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${on ? 'border-brand-500 bg-brand-50/60 ring-1 ring-brand-500' : 'border-zinc-200 hover:border-zinc-300'}`}>
                       <span className="flex items-center justify-between text-sm font-medium">{r.label}{on && <Check size={14} className="text-brand-600" />}</span>
@@ -158,8 +167,25 @@ export function AgentEditor() {
                     </button>
                   )
                 })}
+                {roles.data?.items.map((r) => {
+                  const on = roleId === r.id
+                  return (
+                    <button type="button" key={`c${r.id}`} role="radio" aria-checked={on} data-custom-role={r.name} onClick={() => { setRole(r.base); setRoleId(r.id) }}
+                      className={`rounded-lg border p-3 text-left transition-colors ${on ? 'border-brand-500 bg-brand-50/60 ring-1 ring-brand-500' : 'border-zinc-200 hover:border-zinc-300'}`}>
+                      <span className="flex items-start justify-between gap-2 text-sm font-medium"><span className="min-w-0 break-words">{r.name}</span>{on && <Check size={14} className="mt-0.5 shrink-0 text-brand-600" />}</span>
+                      <span className="mt-0.5 block text-xs leading-snug text-zinc-500">{r.description || (r.base === 'viewer' ? 'Your own role, read-only.' : 'Your own role, based on Agent.')}</span>
+                    </button>
+                  )
+                })}
               </div>
               )}
+              {custom && (
+                <div className="mt-2 space-y-0.5 rounded-lg bg-zinc-50 px-3 py-2.5" data-testid="role-diff">
+                  <RoleDiff role={custom} />
+                  {offBecause && <p className="pt-1 text-xs text-amber-800">{offBecause}</p>}
+                </div>
+              )}
+              {a?.role !== 'owner' && <p className="mt-1.5 text-xs text-zinc-500">Need something in between? <Link to="/settings/roles" className="text-brand-600 hover:underline">Make your own role</Link>.</p>}
             </div>
 
             <div>

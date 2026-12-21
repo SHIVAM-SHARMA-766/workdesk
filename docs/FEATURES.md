@@ -4,7 +4,7 @@ Updated 2026-12-21. **Done** = shipped and tested. **Partial** = works but short
 
 ## Summary
 
-**336 items: 223 done (66%), 14 partial, 0 next, 99 later.**
+**336 items: 224 done (67%), 13 partial, 0 next, 99 later.**
 
 | Area | Items | Done | Partial | Next | Later |
 |---|---|---|---|---|---|
@@ -22,12 +22,12 @@ Updated 2026-12-21. **Done** = shipped and tested. **Partial** = works but short
 | 12. CSAT | 9 | 0 | 0 | 0 | 9 |
 | 13. Agent productivity | 15 | 13 | 0 | 0 | 2 |
 | 14. Channels | 12 | 3 | 0 | 0 | 9 |
-| 15. Administration, roles, permissions | 26 | 17 | 3 | 0 | 6 |
+| 15. Administration, roles, permissions | 26 | 18 | 2 | 0 | 6 |
 | 16. API and integrations | 15 | 0 | 7 | 0 | 8 |
 | 17. AI | 15 | 0 | 0 | 0 | 15 |
 | 18. Security and compliance | 20 | 12 | 4 | 0 | 4 |
 | 19. Advanced / ITSM | 15 | 0 | 0 | 0 | 15 |
-| **Total** | **336** | **223** | **14** | **0** | **99** |
+| **Total** | **336** | **224** | **13** | **0** | **99** |
 
 ## Suggested order for “Next”
 
@@ -380,7 +380,7 @@ Email is the product; other channels later.
 |---|---|---|---|
 | AD-01 | Admin console | Done | Settings hub in four areas (Channels, Ticket workflow, Team, Workspace); your own settings in the account menu |
 | AD-02 | Agent management | Done | Invite, edit, deactivate, history |
-| AD-03 | Roles | Partial | Owner/Admin/Agent/Viewer; no custom roles |
+| AD-03 | Roles | Done | Owner/Admin/Agent/Viewer, plus your own roles: take away reply, merge, delete, CSV, reports or outside sharing; add rules, templates, clients, fields, SLA, tags or boards |
 | AD-04 | RBAC | Done | One server-side gate |
 | AD-05 | Group management | Done | Settings → Clients & groups: a page per client and per group (description, colour, auto-resolve after N quiet days); archive and restore clients |
 | AD-06 | Field permissions | Later |  |

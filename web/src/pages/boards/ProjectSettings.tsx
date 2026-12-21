@@ -33,7 +33,8 @@ export function BoardSettingsPage() {
   const pid = Number(id)
   const qc = useQueryClient()
   const nav = useNavigate()
-  const { readOnly } = useAccess()
+  const { readOnly, allows } = useAccess()
+  const locked = !allows('manage_boards') // agents still plan sprints
   const board = useQuery({ queryKey: ['board', pid, 'settings'], queryFn: () => get<Board>(`/api/projects/${pid}/board`) })
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ['board', pid] })
@@ -70,8 +71,9 @@ export function BoardSettingsPage() {
         <EditorHeader crumbs={[{ label: 'Boards', to: '/boards' }, { label: p.name, to: `/boards/${pid}` }]} current="Settings"
           icon={<Settings2 size={22} />} title={`${p.name} settings`}
           subtitle={<>Changes save as you make them.{saved && <span className="ml-2 text-emerald-700" role="status">{saved}</span>}</>} />
-        {readOnly && <p className="mb-4 rounded-md bg-zinc-100 px-3 py-2 text-sm text-zinc-600">You can look but not change board settings.</p>}
-        <fieldset disabled={readOnly} className="space-y-6">
+        {locked && <p className="mb-4 rounded-md bg-zinc-100 px-3 py-2 text-sm text-zinc-600">{readOnly ? 'You can look but not change board settings.' : 'You can plan sprints here. The board itself and its columns are for admins, or a role that includes boards.'}</p>}
+        <div className="space-y-6">
+          <fieldset disabled={locked} className="space-y-6">
           <Section title="Board">
             <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto]">
               <label className="block text-sm">
@@ -126,6 +128,8 @@ export function BoardSettingsPage() {
             <FormError error={colUpd.error || colDel.error || colAdd.error} />
           </Section>
 
+          </fieldset>
+          <fieldset disabled={readOnly}>
           <Section title="Sprints" hint="A sprint is a time box of tasks. Start one to make it the board's default view; closing it moves unfinished tasks to the next planned sprint, or to the backlog.">
             {sprints.data && sprints.data.items.length === 0 && <p className="mb-3 text-sm text-zinc-500">No sprints yet. The board shows every task until you add one.</p>}
             <ul className="space-y-2">
@@ -159,13 +163,16 @@ export function BoardSettingsPage() {
             <FormError error={spAdd.error || spUpd.error} />
           </Section>
 
+          </fieldset>
+          <fieldset disabled={locked}>
           <Section title="Archive" hint="Archiving takes the board off Boards. Its tasks are kept.">
             <ConfirmButton className="btn-ghost border border-red-200 text-red-700 hover:bg-red-50" confirmLabel="Archive this board? Tasks are kept"
               onConfirm={() => projUpd.mutate({ archived: true }, { onSuccess: () => { qc.invalidateQueries({ queryKey: ['projects'] }); nav('/boards') } })}>
               Archive board
             </ConfirmButton>
           </Section>
-        </fieldset>
+          </fieldset>
+        </div>
       </div>
     </div>
   )

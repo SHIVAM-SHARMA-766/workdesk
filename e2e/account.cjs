@@ -66,6 +66,7 @@ run('account', async ({ browser, errs, step }) => {
     const res = await route.fetch()
     const j = await res.json()
     j.user.role = 'agent'
+    j.user.permissions = j.user.permissions.filter((p) => !/^(manage|purge)_/.test(p)) // what the server gives a plain agent
     await route.fulfill({ response: res, json: j })
   })
   await agent.goto(BASE + '/settings')

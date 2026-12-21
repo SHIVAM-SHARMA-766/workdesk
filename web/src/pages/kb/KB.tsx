@@ -331,6 +331,7 @@ function CategoryForm({ category, onDone }: { category?: KBCategory; onDone: () 
   const [name, setName] = useState(category?.name ?? '')
   const [description, setDescription] = useState(category?.description ?? '')
   const [color, setColor] = useState(category?.color ?? SWATCHES[0])
+  const { allows } = useAccess()
   const refresh = () => { qc.invalidateQueries({ queryKey: ['kb-overview'] }); qc.invalidateQueries({ queryKey: ['kb-spaces'] }); qc.invalidateQueries({ queryKey: ['kb-page'] }) }
   const save = useMutation({
     mutationFn: () => category
@@ -354,7 +355,7 @@ function CategoryForm({ category, onDone }: { category?: KBCategory; onDone: () 
       <div className="mt-1 flex items-center gap-2">
         <button className="btn-primary py-1" disabled={save.isPending}>{category ? 'Save' : 'Add category'}</button>
         <button type="button" className="btn-ghost py-1" onClick={onDone}>Cancel</button>
-        {category && (category.pages === 0
+        {category && allows('delete_articles') && (category.pages === 0
           ? <ConfirmButton className="btn-ghost ml-auto py-1 text-red-600" confirmLabel="Delete?" onConfirm={() => remove.mutate()}><Trash2 size={13} />Delete</ConfirmButton>
           : <span className="ml-auto text-xs text-zinc-400" title="Move or delete its articles first">{category.pages} article{category.pages === 1 ? '' : 's'}</span>)}
       </div>

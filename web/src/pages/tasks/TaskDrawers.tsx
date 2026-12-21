@@ -93,7 +93,7 @@ export function TaskDrawers({ taskKey, mode, ...nav }: { taskKey: string; mode: 
 }
 
 function Drawer({ id, d, mode, order, onOpen, onClose, ticket }: { id: number; d: IssueDetail; mode: DrawerMode } & Nav) {
-  const { readOnly } = useAccess()
+  const { readOnly, allows } = useAccess()
   const edit = useTaskEdit(id, onClose)
   const { issue: is, parent, project } = d
   const [copied, copyLink] = useCopyLink(is.key)
@@ -161,7 +161,7 @@ function Drawer({ id, d, mode, order, onOpen, onClose, ticket }: { id: number; d
             <div className="mt-8 space-y-4">
               <TaskExtras d={d} />
               <FormError error={edit.remove.error} />
-              {!readOnly && (
+              {allows('delete_tasks') && (
                 <ConfirmButton className="btn-ghost px-2 py-1 text-xs text-red-600" onConfirm={() => edit.remove.mutate()} confirmLabel={deleteLabel(d)}>
                   <Trash2 size={13} />Delete task
                 </ConfirmButton>

@@ -10,7 +10,7 @@ import { cachedZone, getLocale, setLocale, setTimeZone } from '../lib/format'
 import { TopBar } from './TopBar'
 import { useNav } from './nav'
 import { useUnreadNotifications } from '../pages/Notifications'
-import { ROLE_LABEL, useAccess } from '../lib/access'
+import { roleLabel, useAccess } from '../lib/access'
 import { StatusChooser, StatusDot } from '../components/Availability'
 import { Popover } from '../pages/tickets/shared'
 
@@ -87,7 +87,7 @@ function AccountMenu({ collapsed: c, onLogout, onNavigate }: { collapsed: boolea
         {!c && (
           <span className="min-w-0 flex-1 leading-tight">
             <span className="block truncate text-xs font-medium text-zinc-800">{name}</span>
-            <span className="block truncate text-[11px] text-zinc-500">{away ? <span className="text-amber-700">Away</span> : 'Available'} · {me?.user ? ROLE_LABEL[me.user.role] : ''}</span>
+            <span className="block truncate text-[11px] text-zinc-500">{away ? <span className="text-amber-700">Away</span> : 'Available'} · {me?.user ? roleLabel(me.user) : ''}</span>
           </span>
         )}
         {!c && <ChevronsUpDown size={14} className="shrink-0 text-zinc-400" />}

@@ -56,7 +56,8 @@ const changedFields = (a: Record<string, unknown>, b: Record<string, unknown>) =
 // with an inline reply editor in the middle, properties on the right.
 export function TicketPage() {
   const { people } = useTeam()
-  const { user: me, readOnly, can, isAdmin } = useAccess()
+  const { user: me, readOnly, can, allows } = useAccess()
+  const canReply = allows('reply') // without it: notes only
   const allTeams = useTeams()
   const fieldsQ = useFields()
   const customStatuses = useCustomStatuses()
@@ -289,7 +290,9 @@ export function TicketPage() {
   // Opens by itself when this ticket has a saved draft.
   // compose.mode null = the user closed the editor on this ticket.
   const [compose, setCompose] = useState<{ id: number; mode: ComposeMode | null; fwd?: number } | null>(null)
-  const composeMode: ComposeMode | null = compose?.id === id ? compose.mode : (loadDraft(id)?.mode ?? null)
+  const wantedMode: ComposeMode | null = compose?.id === id ? compose.mode : (loadDraft(id)?.mode ?? null)
+  const mayCompose = (mode: ComposeMode) => mode === 'note' ? !readOnly : canReply
+  const composeMode = wantedMode && mayCompose(wantedMode) ? wantedMode : null
   // Watching: the toolbar button is for yourself; the panel adds others.
   const watchers = detail.data?.watchers ?? []
   const watching = !!me && watchers.some((w) => w.id === me.id)
@@ -304,7 +307,7 @@ export function TicketPage() {
   const presenceState: PresenceState = readOnly || !composeMode ? 'viewing' : composeMode === 'note' ? 'noting' : composeMode === 'forward' ? 'forwarding' : 'replying'
   const loadedMessages = detail.data?.messages
   const others = usePresence(id, presenceState, loadedMessages ? loadedMessages.reduce((n, m) => Math.max(n, m.id), 0) : null)
-  const startCompose = (mode: ComposeMode, fwd?: number) => { setCompose({ id, mode, fwd }); setTab('conversation') }
+  const startCompose = (mode: ComposeMode, fwd?: number) => { if (!mayCompose(mode)) return; setCompose({ id, mode, fwd }); setTab('conversation') }
   const stopCompose = () => setCompose({ id, mode: null })
 
   const [showActivity, setShowActivity] = useState(() => localStorage.getItem('wd.ticket.activity') !== '0')
@@ -589,7 +592,7 @@ export function TicketPage() {
         </button>) })
       return
     }
-    thread.push({ at: m.sent_at, node: <div key={m.id} data-message={m.id} className="scroll-mt-24"><MessageCard m={m} source={t.source} first={m.id === firstInbound} onForward={!frozen ? (mid) => startCompose('forward', mid) : undefined} /></div> })
+    thread.push({ at: m.sent_at, node: <div key={m.id} data-message={m.id} className="scroll-mt-24"><MessageCard m={m} source={t.source} first={m.id === firstInbound} onForward={!frozen && canReply ? (mid) => startCompose('forward', mid) : undefined} /></div> })
   })
   if (showActivity) {
     for (const ev of activity.data?.items ?? []) {
@@ -649,9 +652,9 @@ export function TicketPage() {
             <button className="btn-ghost shrink-0 p-1.5" onClick={() => leave(() => nav(back))} aria-label="Back to tickets" title="Back to tickets (Esc)"><ArrowLeft size={17} /></button>
             <span className="mx-0.5 h-5 w-px shrink-0 bg-zinc-200" />
             {!frozen && <>
-            <button className={barBtn} onClick={() => startCompose('reply')} title="Reply (r)"><CornerUpLeft size={14} />Reply</button>
-            <button className={`${barBtn} hidden md:flex`} onClick={() => startCompose('note')} title="Add an internal note (n)" aria-label="Note"><StickyNote size={14} /><span className="hidden @md:inline">Note</span></button>
-            <button className={`${barBtn} hidden md:flex`} onClick={() => startCompose('forward')} title="Forward an email of this ticket to someone else (f)" aria-label="Forward"><Forward size={14} /><span className={lbl1}>Forward</span></button>
+            {canReply && <button className={barBtn} onClick={() => startCompose('reply')} title="Reply (r)"><CornerUpLeft size={14} />Reply</button>}
+            {!readOnly && <button className={`${barBtn} ${canReply ? 'hidden md:flex' : ''}`} onClick={() => startCompose('note')} title="Add an internal note (n)" aria-label="Note"><StickyNote size={14} /><span className={canReply ? 'hidden @md:inline' : ''}>Note</span></button>}
+            {canReply && <button className={`${barBtn} hidden md:flex`} onClick={() => startCompose('forward')} title="Forward an email of this ticket to someone else (f)" aria-label="Forward"><Forward size={14} /><span className={lbl1}>Forward</span></button>}
             {done
               ? <button className={barBtn} onClick={() => update.mutate({ status: 'open' })} disabled={update.isPending}><RotateCcw size={14} />Reopen</button>
               : <button className={`${barBtn} text-emerald-700`} onClick={() => closeOut.mutate({ status: 'resolved', tid: id })} disabled={closeOut.isPending}
@@ -692,10 +695,10 @@ export function TicketPage() {
                 <div className="max-h-[70vh] overflow-y-auto text-sm" role="menu">
                   {!frozen && (
                     <div className="border-b border-zinc-100 pb-1 md:hidden">
-                      <MenuItem icon={<StickyNote size={14} />} onClick={() => { close(); startCompose('note') }}>Add a note</MenuItem>
+                      {!readOnly && <MenuItem icon={<StickyNote size={14} />} onClick={() => { close(); startCompose('note') }}>Add a note</MenuItem>}
                       <MenuItem icon={<Bell size={14} />} onClick={() => go('snooze')}>Snooze…</MenuItem>
                       {!readOnly && <MenuItem icon={<Wand2 size={14} />} disabled={runScenario.isPending} onClick={() => go('scenarios')}>{runScenario.isPending ? 'Running scenario…' : 'Run a scenario…'}</MenuItem>}
-                      <MenuItem icon={<Forward size={14} />} onClick={() => { close(); startCompose('forward') }}>Forward</MenuItem>
+                      {canReply && <MenuItem icon={<Forward size={14} />} onClick={() => { close(); startCompose('forward') }}>Forward</MenuItem>}
                       <MenuItem icon={<Eye size={14} />} disabled={setWatch.isPending} onClick={() => { close(); setWatch.mutate({ on: !watching }) }}>{watching ? 'Stop watching' : 'Watch'}{watchers.length > 0 && <span className="ml-auto text-xs text-zinc-400">{watchers.length} watching</span>}</MenuItem>
                       {unsubKind && !(lastUnsub && lastUnsub.data?.method !== 'link') && (
                         <MenuConfirm icon={<MailMinus size={14} />} confirm={unsubKind === 'email' ? 'Tap again to send the unsubscribe email' : 'Tap again to unsubscribe'} onConfirm={() => { close(); unsubscribe.mutate() }}>Unsubscribe from this sender</MenuConfirm>
@@ -704,13 +707,13 @@ export function TicketPage() {
                   )}
                   {!frozen && t.status !== 'spam' && <MenuConfirm icon={<ShieldOff size={14} />} danger confirm="Click again: mark as spam and open the next ticket" onConfirm={() => { close(); closeOut.mutate({ status: 'spam', tid: id }) }}>Mark as spam</MenuConfirm>}
                   <MenuItem icon={<MailOpen size={14} />} onClick={() => { close(); leave(() => markUnread.mutate()) }}>Mark as unread and go back</MenuItem>
-                  {!readOnly && !frozen && t.status !== 'spam' && (
+                  {allows('merge') && !frozen && t.status !== 'spam' && (
                     <MenuItem icon={<Merge size={14} />} onClick={() => { close(); leave(() => nav(`/tickets/merge?ids=${t.id}`, { state: { back: `/tickets/${t.id}` } })) }}>Merge with other tickets…</MenuItem>
                   )}
                   {!readOnly && !frozen && (t.status === 'resolved' || t.status === 'closed') && (
                     <MenuItem icon={<Archive size={14} />} onClick={() => { close(); archive.mutate() }}>Archive</MenuItem>
                   )}
-                  {!readOnly && !trashed && <MenuConfirm icon={<Trash2 size={14} />} danger confirm="Click again: move to Trash and open the next ticket" onConfirm={() => { close(); trash.mutate(id) }}>Delete</MenuConfirm>}
+                  {allows('delete_tickets') && !trashed && <MenuConfirm icon={<Trash2 size={14} />} danger confirm="Click again: move to Trash and open the next ticket" onConfirm={() => { close(); trash.mutate(id) }}>Delete</MenuConfirm>}
                   {!trashed && !archived && <>
                   <p className="mt-1 border-t border-zinc-100 px-2 pb-1 pt-2 text-[11px] font-medium uppercase tracking-wide text-zinc-400">Create board task in</p>
                   {boards.data?.items.filter((p) => !p.archived).map((p) => (
@@ -768,7 +771,7 @@ export function TicketPage() {
           </div>
         )}
         {mergedInto == null && !trashed && (detail.data?.copies.length ?? 0) > 0 && (
-          <CopiesBanner t={t} copies={detail.data!.copies} canMerge={!readOnly && !archived && t.status !== 'spam'} back={`/tickets/${t.id}`} />
+          <CopiesBanner t={t} copies={detail.data!.copies} canMerge={allows('merge') && !archived && t.status !== 'spam'} back={`/tickets/${t.id}`} />
         )}
         {trashed && (
           <div className="flex flex-wrap items-center gap-2 border-b border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-900 md:px-6" role="status">
@@ -778,7 +781,7 @@ export function TicketPage() {
               {t.purge_at && <> Deleted for good on <span title={fullTime(t.purge_at)}>{fmtDate(t.purge_at)}</span> ({daysLeft(t.purge_at)}) unless restored.</>}</span>
             </span>
             {!readOnly && <button className="btn-primary ml-6 py-1 text-xs sm:ml-0" onClick={() => restore.mutate()} disabled={restore.isPending}><RotateCcw size={13} />{restore.isPending ? 'Restoring…' : 'Restore'}</button>}
-            {isAdmin && (
+            {allows('purge_tickets') && (
               <ConfirmButton className="btn py-1 text-xs text-red-700 hover:bg-red-100" onConfirm={() => purge.mutate()} disabled={purge.isPending}
                 confirmLabel="Delete forever? This cannot be undone" title="Delete the ticket, its conversation and attachments for good">
                 <Trash2 size={13} />{purge.isPending ? 'Deleting…' : 'Delete forever'}
@@ -852,7 +855,14 @@ export function TicketPage() {
                   ? <Composer key={id} ticket={t} messages={messages} others={others} forwardOf={compose?.id === id ? compose.fwd : undefined} bounced={detail.data.bounced ?? []} mode={composeMode}
                     onMode={(m, fwd) => setCompose({ id, mode: m, fwd: fwd ?? (compose?.id === id ? compose.fwd : undefined) })} onClose={stopCompose} onSent={refresh}
                     onResolved={() => { const next = nextAfter(id); if (next) go(next); else nav(back) }} />
-                  : (
+                  : readOnly
+                  ? <p className="rounded-xl border border-dashed border-zinc-300 px-4 py-3 text-sm text-zinc-500">Your role is read-only here.</p>
+                  : !canReply
+                  ? (
+                    <button className="flex w-full items-center gap-2 rounded-xl border border-amber-200 bg-amber-50/60 px-4 py-4 text-left text-sm text-zinc-600 hover:border-amber-300" onClick={() => startCompose('note')}>
+                      <StickyNote size={15} className="shrink-0 text-amber-700" />Add a note for the team. Your role does not reply to customers.
+                    </button>
+                  ) : (
                     <div className="rounded-xl border border-zinc-200 bg-white shadow-sm" aria-label="Start a reply">
                       <div className="flex items-center gap-1 px-2 pt-2">
                         <button className="btn py-1 text-brand-700 hover:bg-brand-50" onClick={() => startCompose('reply')}><CornerUpLeft size={14} />Reply</button>

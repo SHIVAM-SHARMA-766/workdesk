@@ -35,13 +35,16 @@ function loadDraft(me: number): Draft | null {
 // chat or visit logged by hand (?mode=log).
 export function NewTicket() {
   const [params] = useSearchParams()
-  return params.get('mode') === 'log' ? <LogTicket /> : <EmailTicket />
+  const { allows } = useAccess()
+  return params.get('mode') === 'log' || !allows('reply') ? <LogTicket /> : <EmailTicket />
 }
 
 // Switches between the two ways of opening a ticket, keeping the mailbox.
 export function ModeSwitch({ mode }: { mode: 'email' | 'log' }) {
   const [params] = useSearchParams()
   const mb = params.get('mailbox')
+  const { allows } = useAccess()
+  if (!allows('reply')) return null // only logging is open to them
   const to = (log: boolean) => {
     const q = new URLSearchParams()
     if (log) q.set('mode', 'log')

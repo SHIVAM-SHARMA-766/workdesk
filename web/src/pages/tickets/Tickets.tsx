@@ -39,7 +39,7 @@ const avatarColor = (s: string) => AVATAR[[...s].reduce((a, c) => a + c.charCode
 
 export function Tickets() {
   const { people } = useTeam()
-  const { user: me, readOnly, isAdmin } = useAccess()
+  const { user: me, readOnly, isAdmin, allows } = useAccess()
   const [params, setParams] = useSearchParams()
   const location = useLocation()
   const nav = useNavigate()
@@ -320,9 +320,9 @@ export function Tickets() {
               title={compactPref ? 'Show roomier rows' : 'Show compact rows (one line per ticket)'} aria-label="Compact rows">
               {compactPref ? <Rows2 size={15} /> : <Rows4 size={15} />}
             </button>
-            <a className="btn-ghost p-2" href={`/api/tickets/export?${apiQuery}`} download title={`Download ${total > 0 ? `these ${total} tickets` : 'these tickets'} as CSV`} aria-label="Download as CSV">
+            {allows('export') && <a className="btn-ghost p-2" href={`/api/tickets/export?${apiQuery}`} download title={`Download ${total > 0 ? `these ${total} tickets` : 'these tickets'} as CSV`} aria-label="Download as CSV">
               <Download size={15} />
-            </a>
+            </a>}
             <button className="btn-ghost p-2" onClick={() => sync.mutate()} disabled={sync.isPending} title="Check mail now" aria-label="Check mail now">
               <RefreshCw size={15} className={sync.isPending || list.isFetching ? 'animate-spin' : ''} />
             </button>
@@ -345,7 +345,7 @@ export function Tickets() {
           <div className="flex flex-wrap items-center gap-2 border-b border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-600 md:px-5">
             <Trash2 size={14} className="shrink-0 text-zinc-400" />
             <span className="flex-1">Deleted tickets stay here for 30 days, then they are deleted for good with their conversation and attachments.</span>
-            {isAdmin && total > 0 && (
+            {allows('purge_tickets') && total > 0 && (
               <ConfirmButton className="btn-ghost py-1 text-xs text-red-700" onConfirm={() => trashAct.mutate({ act: 'empty-trash', ids: [] })} disabled={trashAct.isPending}
                 confirmLabel={`Delete all ${total} for good? This cannot be undone`}>Empty trash</ConfirmButton>
             )}
@@ -373,7 +373,7 @@ export function Tickets() {
           <div className="flex flex-wrap items-center gap-1.5 border-b border-brand-200 bg-brand-50 px-3 py-2 text-sm md:px-5" role="toolbar" aria-label="Bulk actions">
             <span className="mr-2 font-medium">{selected.size} selected</span>
             {!readOnly && <button className="btn-ghost py-1" disabled={archAct.isPending} onClick={() => archAct.mutate({ act: 'unarchive', ids: [...selected] })}><ArchiveRestore size={14} />Unarchive</button>}
-            {!readOnly && <button className="btn-ghost py-1 text-red-600" disabled={trashAct.isPending} onClick={() => trashAct.mutate({ act: 'trash', ids: [...selected] })} title="Move to Trash (restore within 30 days)"><Trash2 size={14} />Delete</button>}
+            {allows('delete_tickets') && <button className="btn-ghost py-1 text-red-600" disabled={trashAct.isPending} onClick={() => trashAct.mutate({ act: 'trash', ids: [...selected] })} title="Move to Trash (restore within 30 days)"><Trash2 size={14} />Delete</button>}
             <button className="btn-ghost ml-auto py-1" onClick={() => setSelected(new Set())}><X size={14} />Clear</button>
             <FormError error={archAct.error || trashAct.error} />
           </div>
@@ -382,7 +382,7 @@ export function Tickets() {
           <div className="flex flex-wrap items-center gap-1.5 border-b border-brand-200 bg-brand-50 px-3 py-2 text-sm md:px-5" role="toolbar" aria-label="Bulk actions">
             <span className="mr-2 font-medium">{selected.size} selected</span>
             {!readOnly && <button className="btn-ghost py-1" disabled={trashAct.isPending} onClick={() => trashAct.mutate({ act: 'restore', ids: [...selected] })}><RotateCcw size={14} />Restore</button>}
-            {isAdmin && (
+            {allows('purge_tickets') && (
               <ConfirmButton className="btn-ghost py-1 text-red-600" disabled={trashAct.isPending} onConfirm={() => trashAct.mutate({ act: 'purge', ids: [...selected] })}
                 confirmLabel={`Delete ${plural(selected.size)} for good? This cannot be undone`}><Trash2 size={14} />Delete forever</ConfirmButton>
             )}
@@ -419,7 +419,7 @@ export function Tickets() {
             <button className="btn-ghost py-1" onClick={() => bulk.mutate({ patch: { unread: false } })} title="Mark as read"><MailOpen size={14} />Read</button>
             <button className="btn-ghost py-1" onClick={() => bulk.mutate({ patch: { unread: true } })} title="Mark as unread"><Mail size={14} />Unread</button>
             <button className="btn-ghost py-1" onClick={() => bulk.mutate({ patch: { status: 'resolved' } })}><CheckCircle2 size={14} />Resolve</button>
-            {!readOnly && selected.size >= 2 && selected.size <= 21 && (
+            {allows('merge') && selected.size >= 2 && selected.size <= 21 && (
               <button className="btn-ghost py-1" title="Merge the selected tickets into one"
                 onClick={() => nav(`/tickets/merge?ids=${[...selected].join(',')}`, { state: { back: `/tickets${location.search}` } })}><Merge size={14} />Merge</button>
             )}
@@ -427,7 +427,7 @@ export function Tickets() {
             {view === 'spam'
               ? <button className="btn-ghost py-1" onClick={() => bulk.mutate({ patch: { status: 'open' } })} title="Back to the inbox as open"><ShieldCheck size={14} />Not spam</button>
               : <button className="btn-ghost py-1 text-red-600" onClick={() => bulk.mutate({ patch: { status: 'spam' } })}><ShieldOff size={14} />Spam</button>}
-            {!readOnly && <button className="btn-ghost py-1 text-red-600" disabled={trashAct.isPending} onClick={() => trashAct.mutate({ act: 'trash', ids: [...selected] })} title="Move to Trash (restore within 30 days)"><Trash2 size={14} />Delete</button>}
+            {allows('delete_tickets') && <button className="btn-ghost py-1 text-red-600" disabled={trashAct.isPending} onClick={() => trashAct.mutate({ act: 'trash', ids: [...selected] })} title="Move to Trash (restore within 30 days)"><Trash2 size={14} />Delete</button>}
             {(scenarios.data?.length ?? 0) > 0 && (armedScenario ? (
               <span className="flex items-center gap-1.5 rounded-md bg-violet-50 px-2 py-0.5 text-sm text-violet-900" role="group" aria-label="Confirm scenario">
                 <Wand2 size={14} />Run “{armedScenario.name}” on {selected.size}?

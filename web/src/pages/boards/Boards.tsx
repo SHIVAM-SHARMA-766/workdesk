@@ -22,13 +22,13 @@ export function BoardsHome() {
   const projects = useQuery({ queryKey: ['projects'], queryFn: () => get<{ items: Project[] }>('/api/projects') })
   const [creating, setCreating] = useState(false)
   const nav = useNavigate()
-  const { readOnly } = useAccess()
+  const canMake = useAccess().allows('manage_boards')
   const none = projects.data?.items.length === 0
   return (
-    <Page title="Boards" actions={!creating && !none && !readOnly && <button className="btn-primary" onClick={() => setCreating(true)}><Plus size={14} />New board</button>}>
+    <Page title="Boards" actions={!creating && !none && canMake && <button className="btn-primary" onClick={() => setCreating(true)}><Plus size={14} />New board</button>}>
       {creating && <NewProject onDone={(p) => { setCreating(false); if (p) nav(`/boards/${p.id}`) }} nextColor={COLORS[(projects.data?.items.length ?? 0) % COLORS.length]} />}
       {none && !creating && (
-        <Empty icon={KanbanSquare} title="No boards yet" action={!readOnly && <button className="btn-primary" onClick={() => setCreating(true)}><Plus size={14} />New board</button>}>
+        <Empty icon={KanbanSquare} title="No boards yet" action={canMake && <button className="btn-primary" onClick={() => setCreating(true)}><Plus size={14} />New board</button>}>
           A board tracks work that takes more than a reply: tasks in columns, with sprints and epics when you need them.
         </Empty>
       )}

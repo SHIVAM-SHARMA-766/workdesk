@@ -3,11 +3,29 @@ export type AuthState = 'anonymous' | 'mfa_required' | 'mfa_setup_required' | 'o
 export type Role = 'owner' | 'admin' | 'agent' | 'viewer'
 export type Module = 'tickets' | 'boards' | 'kb' | 'canvas' | 'contacts' | 'journal'
 
+// What a role may do beyond opening modules (auth/roles.go).
+export type Permission =
+  | 'reply' | 'merge' | 'export' | 'reports' | 'publish' | 'delete_tickets' | 'delete_tasks' | 'delete_articles' | 'delete_contacts'
+  | 'manage_templates' | 'manage_scenarios' | 'manage_rules' | 'manage_notices' | 'manage_clients' | 'manage_fields' | 'manage_sla'
+  | 'manage_tags' | 'manage_boards' | 'purge_tickets'
+
+export interface CustomRole {
+  id: number
+  name: string
+  description: string
+  base: 'agent' | 'viewer'
+  permissions: Permission[]
+  updated_at: string
+  people: { id: number; name: string; status: string }[]
+}
+
 export interface Agent {
   id: number
   email: string
   name: string
   role: Role
+  role_id: number | null // custom role; role is then its base
+  role_name: string
   modules: Module[]
   status: 'invited' | 'active' | 'deactivated'
   totp_enabled: boolean
@@ -31,7 +49,7 @@ export interface InviteResult { agent: Agent; invite_url: string; mail_sent: boo
 
 export interface Me {
   state: AuthState
-  user?: { id: number; email: string; name: string; role: Role; modules: Module[]; totp_enabled: boolean; scopes: Scopes; notify_email: boolean; away: boolean; away_until: string | null; away_note: string; signature: string }
+  user?: { id: number; email: string; name: string; role: Role; role_id: number | null; role_name: string; permissions: Permission[]; modules: Module[]; totp_enabled: boolean; scopes: Scopes; notify_email: boolean; away: boolean; away_until: string | null; away_note: string; signature: string }
   recovery_codes_remaining?: number
 }
 

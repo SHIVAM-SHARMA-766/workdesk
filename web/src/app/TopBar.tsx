@@ -38,7 +38,7 @@ function NewMenuIfAllowed() {
 
 export function NewMenu() {
   const navigate = useNavigate()
-  const { can } = useAccess()
+  const { can, allows } = useAccess()
   const spaces = useQuery({ queryKey: ['kb-spaces'], queryFn: () => get<{ items: KBSpace[] }>('/api/kb/spaces'), enabled: can('kb') })
   const stamp = () => fmtDateTime(new Date(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
   const page = useMutation({
@@ -62,7 +62,7 @@ export function NewMenu() {
     )}>
       {(close) => (
         <div role="menu">
-          {can('tickets') && <button role="menuitem" className={item} onClick={() => { close(); navigate('/tickets/new') }}><Ticket size={15} className="text-zinc-500" />Ticket (send an email)</button>}
+          {allows('reply') && <button role="menuitem" className={item} onClick={() => { close(); navigate('/tickets/new') }}><Ticket size={15} className="text-zinc-500" />Ticket (send an email)</button>}
           {can('tickets') && <button role="menuitem" className={item} onClick={() => { close(); navigate('/tickets/new?mode=log') }}><Phone size={15} className="text-zinc-500" />Ticket (log a call or visit)</button>}
           {can('boards') && <button role="menuitem" className={item} onClick={() => { close(); navigate('/boards') }}><KanbanSquare size={15} className="text-zinc-500" />Board task</button>}
           {can('kb') && <button role="menuitem" className={item} disabled={page.isPending} onClick={() => { close(); page.mutate() }}><BookOpen size={15} className="text-zinc-500" />Knowledge page</button>}

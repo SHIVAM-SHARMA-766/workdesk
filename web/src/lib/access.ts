@@ -1,5 +1,5 @@
 import { useMe } from '../auth/useMe'
-import type { Module, Role } from './types'
+import type { Module, Permission, Role } from './types'
 
 export const MODULES: { key: Module; label: string; hint: string }[] = [
   { key: 'tickets', label: 'Tickets', hint: 'Mail, tickets, views and replies' },
@@ -18,6 +18,9 @@ export const ROLES: { key: Exclude<Role, 'owner'>; label: string; hint: string }
 
 export const ROLE_LABEL: Record<Role, string> = { owner: 'Owner', admin: 'Admin', agent: 'Agent', viewer: 'Viewer' }
 
+// A custom role shows under its own name.
+export const roleLabel = (p: { role: Role; role_name?: string }) => p.role_name || ROLE_LABEL[p.role]
+
 // What the signed-in person may do. Owners and admins see everything.
 export function useAccess() {
   const { data } = useMe()
@@ -30,5 +33,7 @@ export function useAccess() {
     readOnly: u?.role === 'viewer',
     // The server's list already gives admins everything the workspace has on.
     can: (m: Module) => !!u?.modules.includes(m),
+    // What their role lets them do inside those modules (admins: everything).
+    allows: (p: Permission) => !!u?.permissions.includes(p),
   }
 }

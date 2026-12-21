@@ -17,7 +17,7 @@ interface Facets {
 
 // Areas group the kinds of item the log records.
 const AREAS: { key: string; label: string; types: string[] }[] = [
-  { key: 'people', label: 'People and sign-ins', types: ['user', 'team'] },
+  { key: 'people', label: 'People and sign-ins', types: ['user', 'role', 'team'] },
   { key: 'tickets', label: 'Tickets', types: ['ticket', 'bounce'] },
   { key: 'setup', label: 'Ticket setup', types: ['ticket_project', 'ticket_group', 'ticket_status', 'ticket_field', 'mailbox', 'tag', 'saved_view', 'reply_template', 'settings'] },
   { key: 'automation', label: 'Automation and SLA', types: ['automation_rule', 'scenario', 'sla_policy', 'business_calendar'] },
@@ -31,7 +31,7 @@ const areaOf = (type: string) => AREAS.find((a) => a.types.includes(type))
 
 const NOUN: Record<string, string> = {
   ticket: 'ticket', user: 'person', issue: 'task', project: 'board', sprint: 'sprint', page: 'page', space: 'space', drawing: 'drawing',
-  contact: 'contact', company: 'company', tag: 'tag', team: 'team', mailbox: 'mailbox', saved_view: 'view',
+  contact: 'contact', company: 'company', tag: 'tag', team: 'team', role: 'role', mailbox: 'mailbox', saved_view: 'view',
   sla_policy: 'SLA policy', business_calendar: 'business hours', ticket_field: 'ticket field', ticket_project: 'client',
   ticket_group: 'group', ticket_status: 'status', automation_rule: 'rule', scenario: 'scenario', reply_template: 'reply template', settings: 'settings', bounce: 'bounced address', data_export: 'data export',
 }
@@ -81,6 +81,7 @@ function hrefOf(e: AuditEvent): string | null {
     case 'business_calendar': return `/settings/business-hours/${id}`
     case 'ticket_field': return `/settings/ticket-fields/${id}`
     case 'ticket_status': return `/settings/ticket-statuses/${id}`
+    case 'role': return `/settings/roles/${id}`
     case 'team': return `/settings/teams/${id}`
     case 'saved_view': return `/tickets/views/${id}`
     case 'data_export': return '/settings/data-export'

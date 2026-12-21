@@ -11,7 +11,7 @@ import type { SLACounts, SLAReport, SLARow } from './types'
 
 export function SlaTab({ data }: { data: SLAReport }) {
   const { prevLabel, tickets, fileStem } = useReport()
-  const { isAdmin } = useAccess()
+  const canManage = useAccess().allows('manage_sla')
   const { current: c, previous: p, now, range } = data
   const s = c.sla
   const created = { created: true }
@@ -31,7 +31,7 @@ export function SlaTab({ data }: { data: SLAReport }) {
 
   if (s.with_policy === 0 && data.no_policy > 0) {
     return (
-      <Empty icon={Gauge} title="No ticket in this period had an SLA policy" action={isAdmin && <Link to="/settings/sla-policies" className="btn-primary">Set up SLA policies</Link>}>
+      <Empty icon={Gauge} title="No ticket in this period had an SLA policy" action={canManage && <Link to="/settings/sla-policies" className="btn-primary">Set up SLA policies</Link>}>
         {num(data.no_policy)} {data.no_policy === 1 ? 'ticket was' : 'tickets were'} created without targets.
       </Empty>
     )
@@ -76,7 +76,7 @@ export function SlaTab({ data }: { data: SLAReport }) {
 
       <Card title="By policy" csvName={`sla-by-policy-${fileStem}`} table={{ head: ['Policy', ...head.slice(1)], rows: tableRows(data.by_policy, (r) => r.label) }}>
         <SortTable<SLARow> label="SLA by policy" rows={data.by_policy} rowKey={(r) => r.key} initial="n"
-          cols={cols('Policy', (r) => isAdmin ? <Link to={`/settings/sla-policies/${r.key}`} className="hover:text-brand-700 hover:underline">{r.label}</Link> : r.label)} />
+          cols={cols('Policy', (r) => canManage ? <Link to={`/settings/sla-policies/${r.key}`} className="hover:text-brand-700 hover:underline">{r.label}</Link> : r.label)} />
       </Card>
       <Card title="By priority" csvName={`sla-by-priority-${fileStem}`} table={{ head: ['Priority', ...head.slice(1)], rows: tableRows(data.by_priority, (r) => PRIORITY_LABEL[r.key as keyof typeof PRIORITY_LABEL] ?? r.key) }}>
         <SortTable<SLARow> label="SLA by priority" rows={data.by_priority.filter((r) => r.sla.with_policy > 0)} rowKey={(r) => r.key} initial="order"

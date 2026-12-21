@@ -24,7 +24,8 @@ export function usePublicArticle(pageId: number) {
 
 export function PublicPage() {
   const pageId = Number(useParams().id)
-  const { isAdmin } = useAccess()
+  const { isAdmin, allows } = useAccess()
+  const canPublish = allows('publish')
   const detail = useQuery({ queryKey: ['kb-page', pageId], queryFn: () => get<KBPageDetail>(`/api/kb/pages/${pageId}`) })
   const site = useQuery({ queryKey: ['settings'], queryFn: () => get<{ help_centre_enabled: boolean }>('/api/settings') })
   const { publish, withdraw } = usePublicArticle(pageId)
@@ -60,12 +61,12 @@ export function PublicPage() {
           {a.stale ? (
             <div className="mt-4 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900">
               <p>The article changed since the public page was updated {ago(a.updated_at)}. Readers still see the earlier text.</p>
-              <button className="btn-primary mt-2" disabled={!on || publish.isPending} onClick={() => publish.mutate(d.page.version)}>{publish.isPending ? 'Updating…' : 'Update public page'}</button>
+              <button className="btn-primary mt-2" disabled={!on || !canPublish || publish.isPending} onClick={() => publish.mutate(d.page.version)}>{publish.isPending ? 'Updating…' : 'Update public page'}</button>
             </div>
           ) : <p className="mt-3 flex items-center gap-1.5 text-sm text-emerald-700"><Check size={14} />The public page shows the latest text.</p>}
-          <div className="mt-5 border-t border-zinc-100 pt-4">
+          {canPublish && <div className="mt-5 border-t border-zinc-100 pt-4">
             <ConfirmButton className="btn-ghost text-red-600" confirmLabel="Take it off the help centre?" onConfirm={() => withdraw.mutate()}>Stop being public</ConfirmButton>
-          </div>
+          </div>}
         </section>
       ) : !article ? <p className="mt-4 text-sm text-zinc-600">Only knowledge base articles can be public. Move this page into a category first.</p>
         : !d.page.published_at ? <p className="mt-4 text-sm text-zinc-600">This is a draft. <Link className="text-brand-600 hover:underline" to={`/kb/${pageId}`}>Publish it</Link> first, then make it public.</p>
@@ -77,11 +78,12 @@ export function PublicPage() {
                 <li>Links to other public articles work. Names of private articles, tickets and tasks show as plain text, so check none of them is a secret.</li>
                 <li>Later edits stay with your team until you update the public page.</li>
               </ul>
-              <button className="btn-primary mt-4" disabled={!on || publish.isPending} onClick={() => publish.mutate(d.page.version)}><Globe size={14} />{publish.isPending ? 'Making it public…' : 'Make public'}</button>
+              <button className="btn-primary mt-4" disabled={!on || !canPublish || publish.isPending} onClick={() => publish.mutate(d.page.version)}><Globe size={14} />{publish.isPending ? 'Making it public…' : 'Make public'}</button>
             </section>
           )}
       <FormError error={publish.error || withdraw.error} />
-      <p className="mt-6 text-sm text-zinc-500">Only for one person? Use a <Link className="text-brand-600 hover:underline" to={`/kb/${pageId}/share`}>share link</Link> that expires.</p>
+      {!canPublish && <p className="mt-4 text-sm text-zinc-500">Your role does not include sharing articles outside. Ask an admin if this one should change.</p>}
+      {canPublish && <p className="mt-6 text-sm text-zinc-500">Only for one person? Use a <Link className="text-brand-600 hover:underline" to={`/kb/${pageId}/share`}>share link</Link> that expires.</p>}
     </div>
   )
 }

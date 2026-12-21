@@ -10,6 +10,7 @@ import { prepareImage } from '../../lib/images'
 import { ago } from '../../lib/format'
 import { toggleTask } from '../../lib/markdown'
 import type { KBPage, KBPageDetail } from '../../lib/types'
+import { useAccess } from '../../lib/access'
 import { usePublicArticle } from './PublicPage'
 
 const Editor = lazy(() => import('./Editor'))
@@ -18,6 +19,7 @@ type SaveState = 'idle' | 'dirty' | 'saving' | 'saved' | 'conflict' | 'error'
 
 export function PageView() {
   const { id } = useParams()
+  const { allows } = useAccess()
   const pageId = Number(id)
   const [params, setParams] = useSearchParams()
   const editing = params.get('edit') === '1'
@@ -198,18 +200,18 @@ export function PageView() {
               {[
                 ...(isArticle && !draft ? [{ label: d.public ? 'Unpublish (also public)' : 'Unpublish', icon: EyeOff, fn: () => publish.mutate(false) }] : []),
                 { label: 'History', icon: History, fn: () => nav(`/kb/${pageId}/history`) },
-                ...(isArticle ? [{ label: 'Public page', icon: Globe, fn: () => nav(`/kb/${pageId}/public`) }] : []),
-                { label: 'Share link', icon: Link2, fn: () => nav(`/kb/${pageId}/share`) },
+                ...(isArticle && (allows('publish') || d.public) ? [{ label: 'Public page', icon: Globe, fn: () => nav(`/kb/${pageId}/public`) }] : []),
+                ...(allows('publish') ? [{ label: 'Share link', icon: Link2, fn: () => nav(`/kb/${pageId}/share`) }] : []),
                 ...(!isDaily ? [{ label: 'Move', icon: FolderInput, fn: () => nav(`/kb/${pageId}/move`) }] : []),
               ].map((m) => (
                 <button key={m.label} className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-zinc-100" onClick={() => { setMenu(false); m.fn() }}>
                   <m.icon size={14} />{m.label}
                 </button>
               ))}
-              <button className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-left ${delArmed ? 'bg-red-600 text-white' : 'text-red-600 hover:bg-zinc-100'}`}
+              {allows('delete_articles') && <button className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-left ${delArmed ? 'bg-red-600 text-white' : 'text-red-600 hover:bg-zinc-100'}`}
                 onClick={() => { if (delArmed) { setMenu(false); setDelArmed(false); remove.mutate() } else setDelArmed(true) }} onBlur={() => setDelArmed(false)}>
                 <Trash2 size={14} />{delArmed ? (d.children.length ? `Delete it and the ${d.children.length + ' ' + noun}${d.children.length === 1 ? '' : 's'} under it?` : 'Click again to delete') : 'Delete'}
-              </button>
+              </button>}
             </div>
           )}
         </div>
@@ -227,7 +229,7 @@ export function PageView() {
       {d.public?.stale && !editing && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-sky-200 bg-sky-50 px-4 py-2 text-sm text-sky-900 md:px-6" data-testid="public-stale">
           Readers outside still see the earlier version of this article.
-          <button className="font-medium underline disabled:opacity-50" disabled={updatePublic.isPending || state === 'dirty' || state === 'saving'} onClick={() => updatePublic.mutate(d.page.version)}>{updatePublic.isPending ? 'Updating…' : 'Update public page'}</button>
+          {allows('publish') && <button className="font-medium underline disabled:opacity-50" disabled={updatePublic.isPending || state === 'dirty' || state === 'saving'} onClick={() => updatePublic.mutate(d.page.version)}>{updatePublic.isPending ? 'Updating…' : 'Update public page'}</button>}
         </div>
       )}
       {updatePublic.error && <div className="px-6 pt-2"><FormError error={updatePublic.error} /></div>}

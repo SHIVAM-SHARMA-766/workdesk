@@ -24,6 +24,19 @@ type Scope struct {
 	// Modules the person can open at all (tickets, boards, kb, canvas,
 	// contacts, journal); nil means every module.
 	Modules []string
+	// Permissions the person's role gives them (auth/roles.go).
+	Permissions []string
+}
+
+// ManageScenarios lets someone who is not an admin change shared scenarios.
+// It is here because that handler checks it itself: anyone may change their
+// own scenarios, so the path alone does not say.
+const ManageScenarios = "manage_scenarios"
+
+// Has reports whether the person's role gives them a permission. It is false
+// without a scope: admins and jobs are asked about first.
+func (s *Scope) Has(permission string) bool {
+	return s != nil && slices.Contains(s.Permissions, permission)
 }
 
 // Can reports whether a module is open to the person at all.

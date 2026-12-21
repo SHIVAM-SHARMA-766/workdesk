@@ -33,7 +33,7 @@ export const matches = (t: ReplyTemplate, term: string) => !term || `${t.name} $
 
 export function TemplatesSection() {
   const list = useQuery({ queryKey: ['reply-templates'], queryFn: () => get<{ items: ReplyTemplate[] }>('/api/reply-templates') })
-  const { isAdmin } = useAccess()
+  const canEdit = useAccess().allows('manage_templates')
   const [q, setQ] = useState('')
   const items = list.data?.items ?? []
   const term = q.trim()
@@ -50,26 +50,26 @@ export function TemplatesSection() {
             {q && <button type="button" className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700" aria-label="Clear search" onClick={() => setQ('')}><X size={14} /></button>}
           </div>
           <span className="text-xs text-zinc-500">{items.length} template{items.length === 1 ? '' : 's'}{folders ? ` · ${folders} folder${folders === 1 ? '' : 's'}` : ''}</span>
-          {isAdmin && <Link to="/settings/templates/new" className="btn-primary ml-auto"><Plus size={15} />New template</Link>}
+          {canEdit && <Link to="/settings/templates/new" className="btn-primary ml-auto"><Plus size={15} />New template</Link>}
         </div>
       )}
       {list.isPending && <p className="text-sm text-zinc-500">Loading…</p>}
       <FormError error={list.error} />
       {list.data && items.length === 0 && (
-        <Empty icon={MessageSquareText} title="No templates yet" action={isAdmin ? <Link to="/settings/templates/new" className="btn-primary"><Plus size={15} />Write your own</Link> : undefined}
-          extra={isAdmin ? STARTERS.map((s) => (
+        <Empty icon={MessageSquareText} title="No templates yet" action={canEdit ? <Link to="/settings/templates/new" className="btn-primary"><Plus size={15} />Write your own</Link> : undefined}
+          extra={canEdit ? STARTERS.map((s) => (
             <Link key={s.name} to="/settings/templates/new" state={{ starter: s }} className="rounded-lg border border-zinc-200 p-3 hover:border-brand-400">
               <span className="block text-sm font-medium">{s.name}</span>
               <span className="mt-1 line-clamp-3 whitespace-pre-line text-xs text-zinc-500">{s.body.replace('{{requester.first_name}}', 'Priya')}</span>
             </Link>
           )) : undefined}>
-          {isAdmin ? 'Start from one of these and make it yours, or write your own.' : 'An admin adds templates here; you insert them from the reply box.'}
+          {canEdit ? 'Start from one of these and make it yours, or write your own.' : 'An admin adds templates here; you insert them from the reply box.'}
         </Empty>
       )}
       {items.length > 0 && groups.length === 0 && <p className="card px-4 py-6 text-center text-sm text-zinc-500">No template matches “{term}”.</p>}
       {groups.map((g) => (
         <section key={g.folder || '-'} className="card overflow-hidden" aria-label={g.folder ? `Folder ${g.folder}` : 'No folder'} data-folder={g.folder}>
-          <FolderHead folder={g.folder} count={g.items.length} others={groups.length > 1 || !!g.folder} canEdit={isAdmin && !term} />
+          <FolderHead folder={g.folder} count={g.items.length} others={groups.length > 1 || !!g.folder} canEdit={canEdit && !term} />
           <ul className="divide-y divide-zinc-100">
             {g.items.map((t) => (
               <li key={t.id}>

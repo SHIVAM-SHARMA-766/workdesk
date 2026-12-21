@@ -39,7 +39,7 @@ export function TaskPage() {
 
 function Task({ id, d }: { id: number; d: IssueDetail }) {
   const nav = useNavigate()
-  const { readOnly: ro } = useAccess()
+  const { readOnly: ro, allows } = useAccess()
   const edit = useTaskEdit(id, () => nav(`/boards/${d.issue.project_id}`))
   const { issue: is, project, parent } = d
   // Time, links and dates: beside the details on a wide screen, after the
@@ -79,7 +79,7 @@ function Task({ id, d }: { id: number; d: IssueDetail }) {
             <button className="btn-ghost px-2 py-1 text-xs" onClick={copyLink} aria-label="Copy link to this task">
               {copied ? <Check size={13} /> : <Link2 size={13} />}{copied ? 'Copied' : 'Copy link'}
             </button>
-            {!ro && (
+            {allows('delete_tasks') && (
               <ConfirmButton className="btn-ghost px-2 py-1 text-xs text-red-600" onConfirm={() => edit.remove.mutate()}
                 confirmLabel={deleteLabel(d)}>
                 <Trash2 size={13} />Delete

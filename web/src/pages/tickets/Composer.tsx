@@ -87,6 +87,7 @@ export function Composer({ ticket, messages = [], others = [], forwardOf, bounce
   const ref = useRef<HTMLTextAreaElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const note = mode === 'note'
+  const canReply = useAccess().allows('reply')
   const forward = mode === 'forward'
 
   const toRef = useRef<HTMLInputElement>(null)
@@ -174,10 +175,10 @@ export function Composer({ ticket, messages = [], others = [], forwardOf, bounce
       className={`overflow-hidden rounded-xl border shadow-sm ${note ? 'border-amber-300 bg-amber-50/70' : 'border-brand-300 bg-white'}`}>
       <div className={`flex items-center gap-1 border-b px-2 py-1.5 text-sm ${note ? 'border-amber-200' : 'border-zinc-100'}`}>
         <div role="tablist" aria-label="Reply, note or forward" className="flex gap-0.5">
-          <button role="tab" aria-selected={mode === 'reply'} className={`btn py-1 ${mode === 'reply' ? 'bg-zinc-100 font-medium' : 'text-zinc-500'}`} onClick={() => onMode('reply')}><CornerUpLeft size={14} />Reply</button>
+          {canReply && <button role="tab" aria-selected={mode === 'reply'} className={`btn py-1 ${mode === 'reply' ? 'bg-zinc-100 font-medium' : 'text-zinc-500'}`} onClick={() => onMode('reply')}><CornerUpLeft size={14} />Reply</button>}
           <button role="tab" aria-selected={note} className={`btn py-1 ${note ? 'bg-amber-200/70 font-medium' : 'text-zinc-500'}`} onClick={() => onMode('note')}><StickyNote size={14} />Note</button>
-          <button role="tab" aria-selected={forward} className={`btn py-1 ${forward ? 'bg-violet-100 font-medium text-violet-900' : 'text-zinc-500'}`} onClick={() => onMode('forward')} disabled={emails.length === 0}
-            title={emails.length === 0 ? 'No email on this ticket to forward' : 'Send an email of this ticket to someone else (f)'}><Forward size={14} />Forward</button>
+          {canReply && <button role="tab" aria-selected={forward} className={`btn py-1 ${forward ? 'bg-violet-100 font-medium text-violet-900' : 'text-zinc-500'}`} onClick={() => onMode('forward')} disabled={emails.length === 0}
+            title={emails.length === 0 ? 'No email on this ticket to forward' : 'Send an email of this ticket to someone else (f)'}><Forward size={14} />Forward</button>}
         </div>
         <span className="ml-auto text-xs text-zinc-400" aria-live="polite">{savedNote}</span>
         {body.trim()

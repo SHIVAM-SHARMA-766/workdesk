@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -93,17 +94,12 @@ var routeModule = map[string]string{
 	"contacts": "contacts", "companies": "contacts", "interactions": "contacts", "crm": "contacts", "calendar": "contacts",
 }
 
-// adminWrites are resources only admins may change (reading stays open to
-// anyone with the module, so agents can see mailboxes, groups and rules).
+// adminWrites are resources only admins may change, whatever someone's role
+// says (reading stays open to anyone with the module, so agents can see
+// mailboxes). Settings a role can open up are in manageWrites (roles.go).
 var adminWrites = map[string]bool{
-	"mailboxes": true, "automation-rules": true, "ticket-projects": true, "ticket-groups": true,
-	"reply-templates": true, "settings": true, "agents": true, "ticket-fields": true, "sla-policies": true, "business-hours": true, "customer-notifications": true, "teams": true, "ticket-statuses": true, "data-exports": true,
+	"mailboxes": true, "settings": true, "agents": true, "roles": true, "teams": true, "data-exports": true,
 }
-
-// adminPaths are admin-only writes inside otherwise open resources: making
-// a board and changing its settings and columns (tasks and sprints stay
-// open), and deleting tickets for good (moving them to Trash stays open).
-var adminPaths = regexp.MustCompile(`^/api/(projects|projects/\d+|projects/\d+/columns|columns/\d+|tickets/purge|tickets/empty-trash)$`)
 
 // ticketWork is any change under one ticket (replies, notes, tags, merges,
 // a task or article made from it); none is allowed while it is in Trash.
@@ -156,10 +152,14 @@ func (h *Handler) Gate(next http.Handler) http.Handler {
 		u := s.User
 		r = r.WithContext(access.WithUser(r.Context(), u.ID))
 		if !u.IsAdmin() {
-			r = r.WithContext(access.With(r.Context(), &access.Scope{Limits: u.Scopes, Modules: u.EffectiveModules()}))
+			r = r.WithContext(access.With(r.Context(), &access.Scope{Limits: u.Scopes, Modules: u.EffectiveModules(), Permissions: u.EffectivePermissions()}))
 		} else if len(u.Off) > 0 {
 			// Admins see every item, but not a module switched off for the workspace.
 			r = r.WithContext(access.With(r.Context(), &access.Scope{Modules: u.EffectiveModules()}))
+		}
+		if signedID.MatchString(r.URL.Path) {
+			httpx.Fail(w, r, httpx.ErrNotFound)
+			return
 		}
 		seg, _, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/api/"), "/")
 		write := r.Method != http.MethodGet && r.Method != http.MethodHead
@@ -187,14 +187,18 @@ func (h *Handler) Gate(next http.Handler) http.Handler {
 			case u.Role == RoleViewer:
 				httpx.Fail(w, r, errReadOnly)
 				return
-			case (adminWrites[seg] || adminPaths.MatchString(r.URL.Path)) && !u.IsAdmin():
-				httpx.Fail(w, r, errAdminOnly)
-				return
-			case seg == "tags" && r.Method != http.MethodPost && !u.IsAdmin():
-				// Anyone can create a tag while working; renaming and deleting is admin.
+			case adminWrites[seg] && !u.IsAdmin():
 				httpx.Fail(w, r, errAdminOnly)
 				return
 			}
+		}
+		if p := neededPerm(r.Method, r.URL.Path, seg); p != "" && !u.Allows(p) {
+			if d, _ := findPerm(p); d.manage && u.RoleID == nil {
+				httpx.Fail(w, r, errAdminOnly)
+				return
+			}
+			httpx.Fail(w, r, errNotAllowed)
+			return
 		}
 		// Admins skip scopes but not the journal: daily logs are private to everyone.
 		if err := h.checkItem(r.Context(), u, r.URL.Path); err != nil {
@@ -279,6 +283,8 @@ type Agent struct {
 	Email       string     `json:"email"`
 	Name        string     `json:"name"`
 	Role        string     `json:"role"`
+	RoleID      *int64     `json:"role_id"` // custom role; Role is then its base
+	RoleName    string     `json:"role_name"`
 	Modules     []string   `json:"modules"`
 	Status      string     `json:"status"`
 	TOTPEnabled bool       `json:"totp_enabled"`
@@ -303,7 +309,8 @@ const agentCols = `u.id, u.email, u.name, u.role, u.modules, u.status, u.totp_en
 	t.created_at, t.expires_at, u.created_at, u.scoped, u.notify_email,
 	(SELECT coalesce(jsonb_object_agg(module, ids), '{}') FROM (
 		SELECT module, array_agg(ref_id ORDER BY ref_id) AS ids FROM user_access WHERE user_id = u.id GROUP BY module) x),
-	` + AwaySQL + `, CASE WHEN ` + AwaySQL + ` THEN u.away_until END, CASE WHEN ` + AwaySQL + ` THEN u.away_note ELSE '' END`
+	` + AwaySQL + `, CASE WHEN ` + AwaySQL + ` THEN u.away_until END, CASE WHEN ` + AwaySQL + ` THEN u.away_note ELSE '' END,
+	u.role_id, coalesce((SELECT name FROM custom_roles WHERE id = u.role_id), '')`
 
 const agentFrom = ` FROM users u LEFT JOIN LATERAL (
 	SELECT created_at, expires_at FROM user_tokens WHERE user_id = u.id AND purpose = 'invite' AND used_at IS NULL
@@ -314,7 +321,7 @@ func scanAgent(row pgx.Row) (Agent, error) {
 	var scoped []string
 	var ids map[string][]int64
 	err := row.Scan(&a.ID, &a.Email, &a.Name, &a.Role, &a.Modules, &a.Status, &a.TOTPEnabled, &a.LastLoginAt,
-		&a.InvitedBy, &a.InviteSent, &a.InviteEnds, &a.CreatedAt, &scoped, &a.NotifyEmail, &ids, &a.Away, &a.AwayUntil, &a.AwayNote)
+		&a.InvitedBy, &a.InviteSent, &a.InviteEnds, &a.CreatedAt, &scoped, &a.NotifyEmail, &ids, &a.Away, &a.AwayUntil, &a.AwayNote, &a.RoleID, &a.RoleName)
 	if a.Modules == nil {
 		a.Modules = []string{}
 	}
@@ -351,16 +358,23 @@ func (s *Service) GetAgent(ctx context.Context, id int64) (Agent, error) {
 
 // AgentInput is what an admin fills in on the agent form.
 type AgentInput struct {
-	Email   string   `json:"email"`
-	Name    string   `json:"name"`
-	Role    string   `json:"role"`
-	Modules []string `json:"modules"`
+	Email string `json:"email"`
+	Name  string `json:"name"`
+	Role  string `json:"role"`
+	// RoleID picks a custom role; Role is then taken from it.
+	RoleID   *int64 `json:"role_id"`
+	roleName string
+	Modules  []string `json:"modules"`
 	// Scopes narrows tickets/boards/kb to the listed ticket projects, boards
 	// or spaces. Leave a module out to give all of it.
 	Scopes map[string][]int64 `json:"scopes"`
 	// NotifyEmail turns email copies of notifications on or off; nil keeps it.
 	NotifyEmail *bool `json:"notify_email"`
 }
+
+// roleLabel is what the history calls the role: a custom one by its name.
+func (in AgentInput) roleLabel() string { return cmp.Or(in.roleName, in.Role) }
+func (a Agent) roleLabel() string       { return cmp.Or(a.RoleName, a.Role) }
 
 func cleanModules(in []string) []string {
 	out := []string{}
@@ -504,14 +518,18 @@ func (s *Service) issueToken(ctx context.Context, tx pgx.Tx, userID, by int64, p
 // InviteAgent creates an invited account and returns the one-time token for
 // the invitation link.
 func (s *Service) InviteAgent(ctx context.Context, by *Session, in AgentInput) (Agent, string, error) {
+	if err := s.resolveRole(ctx, &in); err != nil {
+		return Agent{}, "", err
+	}
 	if err := in.validate(true); err != nil {
 		return Agent{}, "", err
 	}
 	var id int64
 	var tok string
 	err := pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
-		err := tx.QueryRow(ctx, `INSERT INTO users (email, password_hash, name, role, modules, status, invited_by, notify_email)
-			VALUES ($1, '', $2, $3, $4, 'invited', $5, coalesce($6, true)) RETURNING id`, in.Email, in.Name, in.Role, in.Modules, by.UserID, in.NotifyEmail).Scan(&id)
+		err := tx.QueryRow(ctx, `INSERT INTO users (email, password_hash, name, role, modules, status, invited_by, notify_email, role_id)
+			VALUES ($1, '', $2, coalesce((SELECT base FROM custom_roles WHERE id=$7), $3), $4, 'invited', $5, coalesce($6, true), $7) RETURNING id`,
+			in.Email, in.Name, in.Role, in.Modules, by.UserID, in.NotifyEmail, in.RoleID).Scan(&id)
 		if err != nil {
 			if strings.Contains(err.Error(), "users_email_key") {
 				return httpx.NewError(http.StatusConflict, "email_taken", "Someone with this email is already on the team.")
@@ -524,7 +542,7 @@ func (s *Service) InviteAgent(ctx context.Context, by *Session, in AgentInput) (
 		if tok, err = s.issueToken(ctx, tx, id, by.UserID, "invite", inviteTTL); err != nil {
 			return err
 		}
-		return activity.Record(ctx, tx, "user", id, "invited", map[string]any{"by": by.UserID, "role": in.Role, "modules": in.Modules, "scopes": in.Scopes})
+		return activity.Record(ctx, tx, "user", id, "invited", map[string]any{"by": by.UserID, "role": in.roleLabel(), "modules": in.Modules, "scopes": in.Scopes})
 	})
 	if err != nil {
 		return Agent{}, "", err
@@ -583,6 +601,9 @@ func (s *Service) UpdateAgent(ctx context.Context, by *Session, id int64, in Age
 	if err := guardTarget(by, target); err != nil {
 		return Agent{}, err
 	}
+	if err := s.resolveRole(ctx, &in); err != nil {
+		return Agent{}, err
+	}
 	if err := in.validate(false); err != nil {
 		return Agent{}, err
 	}
@@ -590,16 +611,17 @@ func (s *Service) UpdateAgent(ctx context.Context, by *Session, id int64, in Age
 		return Agent{}, httpx.NewError(http.StatusForbidden, "admin_peer", "Only the owner can make someone an admin.")
 	}
 	err = pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `UPDATE users SET name=$2, role=$3, modules=$4, notify_email=coalesce($5, notify_email), updated_at=now() WHERE id=$1`,
-			id, in.Name, in.Role, in.Modules, in.NotifyEmail); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE users SET name=$2, role=coalesce((SELECT base FROM custom_roles WHERE id=$6), $3), modules=$4,
+			notify_email=coalesce($5, notify_email), role_id=$6, updated_at=now() WHERE id=$1`,
+			id, in.Name, in.Role, in.Modules, in.NotifyEmail, in.RoleID); err != nil {
 			return err
 		}
 		if err := saveScopes(ctx, tx, id, in.Scopes); err != nil {
 			return err
 		}
 		return activity.Record(ctx, tx, "user", id, "updated", map[string]any{"by": by.UserID,
-			"from": map[string]any{"role": target.Role, "modules": target.Modules, "scopes": target.Scopes},
-			"to":   map[string]any{"role": in.Role, "modules": in.Modules, "scopes": in.Scopes}})
+			"from": map[string]any{"role": target.roleLabel(), "modules": target.Modules, "scopes": target.Scopes},
+			"to":   map[string]any{"role": in.roleLabel(), "modules": in.Modules, "scopes": in.Scopes}})
 	})
 	if err != nil {
 		return Agent{}, err

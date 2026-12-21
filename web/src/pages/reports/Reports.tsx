@@ -64,6 +64,7 @@ const ReportCtx = createContext<Ctx>({ prevLabel: '', tickets: () => '/tickets',
 export const useReport = () => useContext(ReportCtx)
 
 export function Reports() {
+  const { allows } = useAccess()
   const [params, setParams] = useSearchParams()
   const tab = (TABS.find((t) => t.key === params.get('tab'))?.key ?? 'overview') as TabKey
   const period = PERIODS.find((p) => p.key === params.get('period'))?.key ?? (params.get('from') ? 'custom' : '30')
@@ -130,9 +131,9 @@ export function Reports() {
       <div className="mx-auto max-w-7xl px-4 py-5 md:px-8 md:py-8">
         <PageTitle title="Reports" actions={<div className="flex items-center gap-3">
           {q.isFetching && <span className="inline-flex items-center gap-1.5 text-xs text-zinc-500" role="status"><Loader2 size={13} className="animate-spin" />Updating…</span>}
-          <a className="btn-ghost border border-zinc-200 py-1.5" href={`/api/tickets/export?${exportQs}`} download title="Every ticket created in this period that matches the filters">
+          {allows('export') && <a className="btn-ghost border border-zinc-200 py-1.5" href={`/api/tickets/export?${exportQs}`} download title="Every ticket created in this period that matches the filters">
             <Download size={15} />Export tickets
-          </a>
+          </a>}
         </div>} />
 
         <div className="card mb-4 p-3">

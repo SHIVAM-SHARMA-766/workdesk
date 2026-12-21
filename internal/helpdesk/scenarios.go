@@ -92,6 +92,17 @@ func isAdmin(ctx context.Context, q interface {
 	return role == "owner" || role == "admin", err
 }
 
+// managesScenarios: admins, and people whose role lets them change the
+// shared scenarios.
+func managesScenarios(ctx context.Context, q interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}) (bool, error) {
+	if access.From(ctx).Has(access.ManageScenarios) {
+		return true, nil
+	}
+	return isAdmin(ctx, q)
+}
+
 const scenarioCols = `id, name, description, actions, owner_id, uses, last_used_at, updated_at`
 
 func scanScenario(row pgx.Row, me int64, admin bool) (Scenario, error) {
@@ -110,7 +121,7 @@ func scanScenario(row pgx.Row, me int64, admin bool) (Scenario, error) {
 
 // Scenarios lists the shared ones and the caller's own.
 func (s *Service) Scenarios(ctx context.Context) ([]Scenario, error) {
-	admin, err := isAdmin(ctx, s.DB)
+	admin, err := managesScenarios(ctx, s.DB)
 	if err != nil {
 		return nil, err
 	}
@@ -131,7 +142,7 @@ func (s *Service) Scenarios(ctx context.Context) ([]Scenario, error) {
 func (s *Service) scenario(ctx context.Context, q interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
 }, id int64) (Scenario, error) {
-	admin, err := isAdmin(ctx, q)
+	admin, err := managesScenarios(ctx, q)
 	if err != nil {
 		return Scenario{}, err
 	}
@@ -143,13 +154,13 @@ func (s *Service) scenario(ctx context.Context, q interface {
 	return sc, err
 }
 
-var errSharedAdmin = httpx.NewError(http.StatusForbidden, "forbidden", "Only admins can change shared scenarios. You can make a personal one.")
+var errSharedAdmin = httpx.NewError(http.StatusForbidden, "forbidden", "Your role does not let you change shared scenarios. You can make a personal one.")
 
 func (s *Service) SaveScenario(ctx context.Context, id int64, in ScenarioInput) (Scenario, error) {
 	if err := in.validate(); err != nil {
 		return Scenario{}, err
 	}
-	admin, err := isAdmin(ctx, s.DB)
+	admin, err := managesScenarios(ctx, s.DB)
 	if err != nil {
 		return Scenario{}, err
 	}

@@ -29,6 +29,8 @@ func (h *Handler) TeamRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/agents/{id}/deactivate", RequireAdmin(h.setActive(false)))
 	mux.HandleFunc("POST /api/agents/{id}/reactivate", RequireAdmin(h.setActive(true)))
 
+	h.roleRoutes(mux)
+
 	mux.HandleFunc("PATCH /api/auth/profile", Require(h.updateProfile))
 	mux.HandleFunc("PUT /api/auth/availability", Require(h.setAvailability(false)))
 	mux.HandleFunc("PUT /api/agents/{id}/availability", RequireAdmin(h.setAvailability(true)))
@@ -131,7 +133,7 @@ The link works once and expires on %s. After choosing a password you will set up
 
 If you were not expecting this invitation, you can ignore this email.
 
-— %s`, a.Name, inviter, org, roleWithArticle(a.Role), link, time.Now().Add(inviteTTL).In(h.loc(ctx)).Format("Mon, 2 Jan 2006"), org)
+— %s`, a.Name, inviter, org, roleWithArticle(a), link, time.Now().Add(inviteTTL).In(h.loc(ctx)).Format("Mon, 2 Jan 2006"), org)
 	if err := h.Mailer.SendSystem(ctx, a.Email, fmt.Sprintf("%s invited you to %s", inviter, org), body); err != nil {
 		slog.WarnContext(ctx, "invite mail failed", "user", a.ID, "err", err)
 		res.MailError = "The invitation email could not be sent: " + err.Error()
@@ -141,8 +143,11 @@ If you were not expecting this invitation, you can ignore this email.
 	return res
 }
 
-func roleWithArticle(role string) string {
-	switch role {
+func roleWithArticle(a Agent) string {
+	if a.RoleName != "" {
+		return "“" + a.RoleName + "”"
+	}
+	switch a.Role {
 	case RoleAdmin:
 		return "an admin"
 	case RoleViewer:

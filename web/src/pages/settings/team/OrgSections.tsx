@@ -5,7 +5,8 @@ import { Link } from 'react-router-dom'
 import { FormError } from '../../../auth/AuthLayout'
 import { useRefreshMe } from '../../../auth/useMe'
 import { ApiError, del, get, patch, post } from '../../../lib/api'
-import { MODULES, ROLE_LABEL, useAccess } from '../../../lib/access'
+import { RoleDiff } from './RolesList'
+import { MODULES, roleLabel, useAccess } from '../../../lib/access'
 import type { Mailbox, NotifyEvent, NotifyPrefs } from '../../../lib/types'
 import { AvailabilityPanel } from '../../../components/Availability'
 import { browserZone, LOCALES } from '../../../lib/format'
@@ -236,7 +237,8 @@ export function ProfileSection() {
       <NotifyPrefsCard />
       <section className="card p-5 text-sm">
         <h3 className="font-semibold">Role and access</h3>
-        <p className="mt-2"><span className="text-zinc-500">Role:</span> {ROLE_LABEL[user.role]}</p>
+        <p className="mt-2"><span className="text-zinc-500">Role:</span> {roleLabel(user)}</p>
+        {user.role_id !== null && <div className="mt-1.5 space-y-0.5"><RoleDiff role={{ base: user.role === 'viewer' ? 'viewer' : 'agent', permissions: user.permissions }} /></div>}
         <p className="mt-1 text-zinc-500">You can open:</p>
         <ul className="mt-2 grid gap-x-6 gap-y-2 sm:grid-cols-2" aria-label="What you can open">
           {MODULES.filter((m) => user.modules.includes(m.key)).map((m) => (

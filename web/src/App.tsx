@@ -6,7 +6,7 @@ import { MfaPage } from './auth/MfaPage'
 import { TotpSetupPage } from './auth/TotpSetupPage'
 import { ForgotPage, InvitePage, ResetPage } from './auth/TeamPages'
 import { useAccess } from './lib/access'
-import type { Module } from './lib/types'
+import type { Module, Permission } from './lib/types'
 import { useMe } from './auth/useMe'
 import { BoardsHome, ProjectPage } from './pages/boards/Boards'
 import { CompanyPage, ContactPage, NewContactPage } from './pages/crm/Detail'
@@ -41,6 +41,7 @@ import { OAuthCallback } from './pages/settings/OAuthCallback'
 import { PolicyEditor } from './pages/settings/sla/PolicyEditor'
 import { BusinessHoursEditor } from './pages/settings/sla/BusinessHours'
 import { NoticeEditor } from './pages/settings/notices/NoticeEditor'
+import { RoleEditor } from './pages/settings/team/RoleEditor'
 import { TeamEditor } from './pages/settings/team/TeamEditor'
 import { TemplateEditor } from './pages/settings/TemplateEditor'
 import { SettingsHome, SettingsLayout, SettingsPage } from './pages/settings/Settings'
@@ -71,10 +72,10 @@ export function App() {
         <Route index element={<Home />} />
         <Route path="tickets" element={<Need m="tickets"><Tickets /></Need>} />
         <Route path="tickets/new" element={<Need m="tickets"><NewTicket /></Need>} />
-        <Route path="tickets/merge" element={<Need m="tickets"><MergeTickets /></Need>} />
+        <Route path="tickets/merge" element={<Need m="tickets" p="merge"><MergeTickets /></Need>} />
         <Route path="tickets/views/:viewId" element={<Need m="tickets"><ViewEditor /></Need>} />
         <Route path="tickets/:id" element={<Need m="tickets"><TicketPage /></Need>} />
-        <Route path="reports" element={<Need m="tickets"><Suspense fallback={<p className="p-6 text-sm text-zinc-500">Loading reports…</p>}><Reports /></Suspense></Need>} />
+        <Route path="reports" element={<Need m="tickets" p="reports"><Suspense fallback={<p className="p-6 text-sm text-zinc-500">Loading reports…</p>}><Reports /></Suspense></Need>} />
         <Route path="search" element={<SearchPage />} />
         <Route path="notifications" element={<Notifications />} />
         <Route path="inbox" element={<InboxRedirect />} />
@@ -92,7 +93,7 @@ export function App() {
           <Route path="c/:spaceId" element={<CategoryPage />} />
           <Route path=":id" element={<KeyedPage />} />
           <Route path=":id/history" element={<HistoryPage />} />
-          <Route path=":id/share" element={<SharePage />} />
+          <Route path=":id/share" element={<Need m="kb" p="publish"><SharePage /></Need>} />
           <Route path=":id/public" element={<PublicPage />} />
           <Route path=":id/move" element={<MovePage />} />
         </Route>
@@ -108,27 +109,29 @@ export function App() {
         <Route path="settings" element={<SettingsLayout />}>
           <Route index element={<SettingsHome />} />
           <Route path="agents/new" element={<AdminOnly><AgentEditor /></AdminOnly>} />
+          <Route path="roles/new" element={<AdminOnly><RoleEditor /></AdminOnly>} />
+          <Route path="roles/:roleId" element={<AdminOnly><RoleEditor /></AdminOnly>} />
           <Route path="agents/:agentId" element={<AdminOnly><AgentEditor /></AdminOnly>} />
-          <Route path="sla-policies/new" element={<AdminOnly><PolicyEditor /></AdminOnly>} />
-          <Route path="sla-policies/:policyId" element={<AdminOnly><PolicyEditor /></AdminOnly>} />
-          <Route path="business-hours/new" element={<AdminOnly><BusinessHoursEditor /></AdminOnly>} />
-          <Route path="business-hours/:calendarId" element={<AdminOnly><BusinessHoursEditor /></AdminOnly>} />
+          <Route path="sla-policies/new" element={<AdminOnly or="manage_sla"><PolicyEditor /></AdminOnly>} />
+          <Route path="sla-policies/:policyId" element={<AdminOnly or="manage_sla"><PolicyEditor /></AdminOnly>} />
+          <Route path="business-hours/new" element={<AdminOnly or="manage_sla"><BusinessHoursEditor /></AdminOnly>} />
+          <Route path="business-hours/:calendarId" element={<AdminOnly or="manage_sla"><BusinessHoursEditor /></AdminOnly>} />
           <Route path="teams/:teamId" element={<AdminOnly><TeamEditor /></AdminOnly>} />
-          <Route path="projects/new" element={<AdminOnly><ClientEditor /></AdminOnly>} />
-          <Route path="projects/:clientId" element={<AdminOnly><ClientEditor /></AdminOnly>} />
-          <Route path="projects/:clientId/groups/:groupId" element={<AdminOnly><GroupEditor /></AdminOnly>} />
-          <Route path="templates/:templateId" element={<Need m="tickets"><TemplateEditor /></Need>} />
-          <Route path="customer-notifications/:event" element={<AdminOnly><NoticeEditor /></AdminOnly>} />
+          <Route path="projects/new" element={<AdminOnly or="manage_clients"><ClientEditor /></AdminOnly>} />
+          <Route path="projects/:clientId" element={<AdminOnly or="manage_clients"><ClientEditor /></AdminOnly>} />
+          <Route path="projects/:clientId/groups/:groupId" element={<AdminOnly or="manage_clients"><GroupEditor /></AdminOnly>} />
+          <Route path="templates/:templateId" element={<AdminOnly or="manage_templates"><TemplateEditor /></AdminOnly>} />
+          <Route path="customer-notifications/:event" element={<AdminOnly or="manage_notices"><NoticeEditor /></AdminOnly>} />
           <Route path="mailboxes/new" element={<AdminOnly><MailboxEditor /></AdminOnly>} />
           <Route path="mailboxes/sign-in-apps" element={<AdminOnly><SignInApps /></AdminOnly>} />
           <Route path="mailboxes/oauth/callback" element={<AdminOnly><OAuthCallback /></AdminOnly>} />
           <Route path="mailboxes/:mailboxId" element={<AdminOnly><MailboxEditor /></AdminOnly>} />
-          <Route path="ticket-statuses/new" element={<AdminOnly><StatusEditor /></AdminOnly>} />
-          <Route path="ticket-statuses/:statusId" element={<AdminOnly><StatusEditor /></AdminOnly>} />
-          <Route path="ticket-fields/new" element={<AdminOnly><FieldEditor /></AdminOnly>} />
-          <Route path="ticket-fields/:fieldId" element={<AdminOnly><FieldEditor /></AdminOnly>} />
-          <Route path="rules/new" element={<AdminOnly><RuleEditor /></AdminOnly>} />
-          <Route path="rules/:ruleId" element={<AdminOnly><RuleEditor /></AdminOnly>} />
+          <Route path="ticket-statuses/new" element={<AdminOnly or="manage_fields"><StatusEditor /></AdminOnly>} />
+          <Route path="ticket-statuses/:statusId" element={<AdminOnly or="manage_fields"><StatusEditor /></AdminOnly>} />
+          <Route path="ticket-fields/new" element={<AdminOnly or="manage_fields"><FieldEditor /></AdminOnly>} />
+          <Route path="ticket-fields/:fieldId" element={<AdminOnly or="manage_fields"><FieldEditor /></AdminOnly>} />
+          <Route path="rules/new" element={<AdminOnly or="manage_rules"><RuleEditor /></AdminOnly>} />
+          <Route path="rules/:ruleId" element={<AdminOnly or="manage_rules"><RuleEditor /></AdminOnly>} />
           <Route path="scenarios/:scenarioId" element={<Need m="tickets"><ScenarioEditor /></Need>} />
           <Route path=":key" element={<SettingsPage />} />
         </Route>
@@ -154,19 +157,20 @@ function InboxRedirect() {
 }
 
 // A module page for someone without access to it.
-function Need({ m, children }: { m: Module; children: ReactNode }) {
-  const { can } = useAccess()
-  if (can(m)) return <>{children}</>
+function Need({ m, p, children }: { m: Module; p?: Permission; children: ReactNode }) {
+  const { can, allows } = useAccess()
+  if (can(m) && (!p || allows(p))) return <>{children}</>
   return (
     <div className="mx-auto max-w-md px-6 py-20 text-center">
       <p className="text-base font-semibold">You do not have access to this</p>
-      <p className="mt-1 text-sm text-zinc-500">Ask an admin to add this area to your account in Settings → Agents.</p>
+      <p className="mt-1 text-sm text-zinc-500">{can(m) ? 'Your role leaves this out. Ask an admin if you need it.' : 'Ask an admin to add this area to your account in Settings → Agents.'}</p>
       <a href="/" className="btn-ghost mt-5 inline-flex border border-zinc-200">Go to Home</a>
     </div>
   )
 }
 
-function AdminOnly({ children }: { children: ReactNode }) {
-  const { isAdmin } = useAccess()
-  return isAdmin ? <>{children}</> : <Navigate to="/settings" replace />
+// Admins, and people whose role has the `or` permission.
+function AdminOnly({ or, children }: { or?: Permission; children: ReactNode }) {
+  const { isAdmin, allows } = useAccess()
+  return isAdmin || (or && allows(or)) ? <>{children}</> : <Navigate to="/settings" replace />
 }

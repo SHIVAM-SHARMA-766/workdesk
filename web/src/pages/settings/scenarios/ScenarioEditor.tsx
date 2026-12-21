@@ -22,7 +22,7 @@ export function ScenarioEditor() {
   const [params] = useSearchParams()
   const nav = useNavigate()
   const qc = useQueryClient()
-  const { isAdmin } = useAccess()
+  const canShare = useAccess().allows('manage_scenarios')
   const list = useScenarios()
   const { names, people } = useRuleNames()
   const existing = isNew ? undefined : list.data?.find((s) => String(s.id) === scenarioId)
@@ -35,13 +35,13 @@ export function ScenarioEditor() {
     if (isNew) {
       const t = params.get('template')
       const tpl = t !== null && /^\d+$/.test(t) ? SCENARIO_TEMPLATES[Number(t)] : undefined
-      next = tpl ? { name: tpl.name, description: tpl.description, shared: isAdmin, actions: structuredClone(tpl.actions) }
-        : { name: '', description: '', shared: isAdmin, actions: [{ type: 'set_status', value: '' }] }
+      next = tpl ? { name: tpl.name, description: tpl.description, shared: canShare, actions: structuredClone(tpl.actions) }
+        : { name: '', description: '', shared: canShare, actions: [{ type: 'set_status', value: '' }] }
     } else if (existing) {
       next = { name: existing.name, description: existing.description, shared: existing.shared, actions: structuredClone(existing.actions) }
     }
     if (next) { setD(next); setOriginal(JSON.stringify(next)) }
-  }, [d, isNew, existing, params, isAdmin])
+  }, [d, isNew, existing, params, canShare])
 
   const save = useMutation({
     mutationFn: () => isNew ? post<Scenario>('/api/scenarios', d) : patch<Scenario>(`/api/scenarios/${scenarioId}`, d),
@@ -88,11 +88,11 @@ export function ScenarioEditor() {
               <p className="label">Who can run it</p>
               <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Who can run it">
                 {[[true, 'Everyone (shared)'], [false, 'Only me']].map(([v, l]) => (
-                  <button key={String(v)} type="button" role="radio" aria-checked={d.shared === v} disabled={!isAdmin && v === true} onClick={() => set({ shared: v as boolean })}
+                  <button key={String(v)} type="button" role="radio" aria-checked={d.shared === v} disabled={!canShare && v === true} onClick={() => set({ shared: v as boolean })}
                     className={`rounded-full border px-3 py-1 text-sm disabled:opacity-40 ${d.shared === v ? 'border-brand-500 bg-brand-50 font-medium text-brand-800' : 'border-zinc-200 hover:border-zinc-300'}`}>{l as string}</button>
                 ))}
               </div>
-              {!isAdmin && <p className="mt-1 text-xs text-zinc-500">Only admins make shared scenarios.</p>}
+              {!canShare && <p className="mt-1 text-xs text-zinc-500">Your role can make scenarios for yourself, not shared ones.</p>}
             </div>
           </section>
 

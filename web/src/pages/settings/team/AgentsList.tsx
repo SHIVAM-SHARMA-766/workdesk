@@ -5,7 +5,7 @@ import { ChevronRight, Search, ShieldAlert, ShieldCheck, UserPlus, UserRound, Us
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { get } from '../../../lib/api'
-import { MODULES, ROLE_LABEL, useAccess } from '../../../lib/access'
+import { MODULES, roleLabel, useAccess } from '../../../lib/access'
 import { ago, fmtDate, fullTime, initials } from '../../../lib/format'
 import type { Agent } from '../../../lib/types'
 
@@ -19,8 +19,8 @@ const ROLE_STYLE: Record<string, string> = {
   owner: 'bg-zinc-900 text-white', admin: 'bg-brand-50 text-brand-700', agent: 'bg-sky-50 text-sky-800', viewer: 'bg-zinc-100 text-zinc-700',
 }
 
-export function RoleBadge({ role }: { role: Agent['role'] }) {
-  return <span className={`inline-flex rounded px-1.5 py-0.5 text-[11px] font-medium ${ROLE_STYLE[role]}`}>{ROLE_LABEL[role]}</span>
+export function RoleBadge({ a }: { a: Pick<Agent, 'role' | 'role_name'> }) {
+  return <span className={`inline-block max-w-full truncate rounded px-1.5 py-0.5 align-middle text-[11px] font-medium ${ROLE_STYLE[a.role]}`} title={a.role_name ? `Your own role, ${a.role === 'viewer' ? 'read-only' : 'based on Agent'}` : undefined}>{roleLabel(a)}</span>
 }
 
 export function Avatar({ a, size = 'h-9 w-9' }: { a: Pick<Agent, 'name' | 'email'>; size?: string }) {
@@ -54,7 +54,7 @@ export function AgentsList() {
   const all = list.data?.items ?? []
   const count = (k: string) => all.filter((a) => a.status === k).length
   const needle = q.trim().toLowerCase()
-  const rows = all.filter((a) => a.status === tab && (!needle || `${a.name} ${a.email}`.toLowerCase().includes(needle)))
+  const rows = all.filter((a) => a.status === tab && (!needle || `${a.name} ${a.email} ${roleLabel(a)}`.toLowerCase().includes(needle)))
   const no2fa = all.filter((a) => a.status === 'active' && !a.totp_enabled).length
 
   return (
@@ -63,7 +63,7 @@ export function AgentsList() {
         <Segmented label="Agent status" value={tab} onChange={setTab} options={TABS.map((t) => ({ key: t.key, label: t.label, count: count(t.key) }))} />
         <div className="relative min-w-48 flex-1">
           <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-400" />
-          <input className="input py-1.5 pl-8" placeholder="Search by name or email" aria-label="Search agents" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input className="input py-1.5 pl-8" placeholder="Search by name, email or role" aria-label="Search agents" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
         <Link to="/settings/agents/new" className="btn-primary"><UserPlus size={15} />New agent</Link>
       </div>
@@ -75,7 +75,7 @@ export function AgentsList() {
       )}
 
       <div className="card mt-4 overflow-hidden">
-        <div className={`hidden grid-cols-[minmax(0,2fr)_6rem_minmax(0,1.6fr)_minmax(0,1.2fr)_1.5rem] gap-4 border-b border-zinc-200 bg-zinc-50 px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-zinc-500 ${list.data && rows.length === 0 ? '' : 'md:grid'}`}>
+        <div className={`hidden grid-cols-[minmax(0,2fr)_8rem_minmax(0,1.6fr)_minmax(0,1.2fr)_1.5rem] gap-4 border-b border-zinc-200 bg-zinc-50 px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-zinc-500 ${list.data && rows.length === 0 ? '' : 'md:grid'}`}>
           <span>Name</span><span>Role</span><span>Access</span><span>{tab === 'invited' ? 'Invitation' : 'Last sign-in'}</span><span />
         </div>
         {list.isPending && <p className="px-4 py-6 text-sm text-zinc-500">Loading…</p>}
@@ -92,7 +92,7 @@ export function AgentsList() {
             return (
               <li key={a.id} className="border-b border-zinc-100 last:border-0">
                 <button onClick={() => nav(`/settings/agents/${a.id}`)} data-agent={a.id}
-                  className="grid w-full grid-cols-[minmax(0,1fr)_1.5rem] items-center gap-4 px-4 py-3 text-left hover:bg-zinc-50 md:grid-cols-[minmax(0,2fr)_6rem_minmax(0,1.6fr)_minmax(0,1.2fr)_1.5rem]">
+                  className="grid w-full grid-cols-[minmax(0,1fr)_1.5rem] items-center gap-4 px-4 py-3 text-left hover:bg-zinc-50 md:grid-cols-[minmax(0,2fr)_8rem_minmax(0,1.6fr)_minmax(0,1.2fr)_1.5rem]">
                   <span className="flex min-w-0 items-center gap-3">
                     <Avatar a={a} />
                     <span className="min-w-0 flex-1">
@@ -105,10 +105,10 @@ export function AgentsList() {
                         {a.status === 'active' && a.away && <span className="shrink-0 rounded bg-amber-50 px-1.5 text-[10px] font-medium text-amber-700" title={a.away_until ? `Until ${fullTime(a.away_until)}` : 'Until they switch back'}>Away</span>}
                       </span>
                       <span className="block truncate text-xs text-zinc-500" title={a.email}>{a.email}</span>
-                      <span className="mt-1 flex items-center gap-2 md:hidden"><RoleBadge role={a.role} /><Access a={a} /></span>
+                      <span className="mt-1 flex items-center gap-2 md:hidden"><RoleBadge a={a} /><Access a={a} /></span>
                     </span>
                   </span>
-                  <span className="hidden md:block"><RoleBadge role={a.role} /></span>
+                  <span className="hidden min-w-0 md:block"><RoleBadge a={a} /></span>
                   <span className="hidden md:block"><Access a={a} /></span>
                   <span className="hidden text-xs text-zinc-500 md:block">
                     {a.status === 'invited'

@@ -52,6 +52,13 @@ type User struct {
 	Email       string   `json:"email"`
 	Name        string   `json:"name"`
 	Role        string   `json:"role"`
+	// RoleID and RoleName: the custom role, when they have one; Role is then
+	// its base. RolePerms is what it holds and Permissions what they can
+	// really use (filled for the browser only).
+	RoleID      *int64   `json:"role_id"`
+	RoleName    string   `json:"role_name"`
+	RolePerms   []string `json:"-"`
+	Permissions []string `json:"permissions"`
 	Modules     []string `json:"modules"`
 	// Off: modules switched off for the whole workspace (not sent; the
 	// effective list already leaves them out).
@@ -248,11 +255,13 @@ func (s *Service) Lookup(ctx context.Context, token string) (*Session, error) {
 	var status string
 	var scoped []string
 	err := s.DB.QueryRow(ctx, `SELECT s.id, s.user_id, s.mfa_passed, s.last_seen_at, s.expires_at, u.email, u.totp_enabled,
-		u.name, u.role, u.modules, u.status, u.scoped, u.notify_email, u.away, u.away_until, u.away_note, u.signature
-		FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash=$1`, h[:]).
+		u.name, u.role, u.modules, u.status, u.scoped, u.notify_email, u.away, u.away_until, u.away_note, u.signature,
+		u.role_id, coalesce(cr.name, ''), cr.permissions
+		FROM sessions s JOIN users u ON u.id = s.user_id LEFT JOIN custom_roles cr ON cr.id = u.role_id WHERE s.token_hash=$1`, h[:]).
 		Scan(&sess.ID, &sess.UserID, &sess.MFAPassed, &lastSeen, &expires, &sess.User.Email, &sess.User.TOTPEnabled,
 			&sess.User.Name, &sess.User.Role, &sess.User.Modules, &status, &scoped, &sess.User.NotifyEmail,
-			&sess.User.Away, &sess.User.AwayUntil, &sess.User.AwayNote, &sess.User.Signature)
+			&sess.User.Away, &sess.User.AwayUntil, &sess.User.AwayNote, &sess.User.Signature,
+			&sess.User.RoleID, &sess.User.RoleName, &sess.User.RolePerms)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}

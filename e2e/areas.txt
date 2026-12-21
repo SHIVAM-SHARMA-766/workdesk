@@ -35,7 +35,8 @@
 ^web/src/pages/settings/(SignInApps|OAuthCallback)          oauth
 ^web/src/pages/settings/.*[Ss]ecurity                       security
 ^web/src/pages/settings/.*([Oo]rg|[Dd]ate)                  org dates
-^web/src/pages/settings/.*([Tt]eam|[Aa]gent|[Pp]eople|[Ii]nvite)   teams scopes assign
+^web/src/pages/settings/.*([Tt]eam|[Aa]gent|[Pp]eople|[Ii]nvite)   teams scopes assign roles
+^web/src/pages/settings/team/Role|^web/src/lib/(permissions|access)     roles
 ^web/src/pages/settings/.*([Aa]utomation|[Rr]ule|[Ss]cenario)      automation rulesphone
 ^web/src/pages/settings/.*[Ee]xport                         export
 ^web/src/pages/settings/                                    settings headers account
@@ -84,7 +85,7 @@
 ^internal/boards/                                           tasks taskdrawer boardcolumns boardsettings calendar sync tickettask
 ^internal/kb/                                               kb publickb
 ^internal/canvas/                                           canvas
-^internal/core/(auth|access)/                               signin security scopes teams account
+^internal/core/(auth|access)/                               signin security scopes teams account roles
 ^internal/core/export/                                      export
 ^internal/core/settings/                                    org dates
 ^internal/core/notify/                                      notifications

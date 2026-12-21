@@ -48,7 +48,7 @@ export function ContactPage() {
   const id = Number(useParams().id)
   const qc = useQueryClient()
   const nav = useNavigate()
-  const { can } = useAccess()
+  const { can, allows } = useAccess()
   const key = ['contact', id]
   const d = useQuery({ queryKey: key, queryFn: () => get<ContactDetail>(`/api/contacts/${id}`) })
   const refresh = () => { qc.invalidateQueries({ queryKey: key }); qc.invalidateQueries({ queryKey: ['contacts'] }); qc.invalidateQueries({ queryKey: ['history'] }) }
@@ -97,7 +97,7 @@ export function ContactPage() {
             )}
           </Card>
           <Card title="Linked"><LinkedItems type="contact" id={id} /></Card>
-          <ConfirmButton className="btn-ghost w-full justify-center border border-red-200 text-red-700 hover:bg-red-50" onConfirm={() => remove.mutate()} confirmLabel={`Delete ${c.name}?`}><Trash2 size={14} />Delete contact</ConfirmButton>
+          {allows('delete_contacts') && <ConfirmButton className="btn-ghost w-full justify-center border border-red-200 text-red-700 hover:bg-red-50" onConfirm={() => remove.mutate()} confirmLabel={`Delete ${c.name}?`}><Trash2 size={14} />Delete contact</ConfirmButton>}
         </aside>
       </div>
     </Page>
@@ -149,7 +149,7 @@ export function CompanyPage() {
   const id = Number(useParams().id)
   const qc = useQueryClient()
   const nav = useNavigate()
-  const { can } = useAccess()
+  const { can, allows } = useAccess()
   const key = ['company', id]
   const d = useQuery({ queryKey: key, queryFn: () => get<CompanyDetail>(`/api/companies/${id}`) })
   const refresh = () => { qc.invalidateQueries({ queryKey: key }); qc.invalidateQueries({ queryKey: ['companies'] }); qc.invalidateQueries({ queryKey: ['history'] }) }
@@ -199,7 +199,7 @@ export function CompanyPage() {
               ))}
             </ul>
           </Card>
-          <ConfirmButton className="btn-ghost w-full justify-center border border-red-200 text-red-700 hover:bg-red-50" onConfirm={() => remove.mutate()} confirmLabel={`Delete ${c.name}?`}><Trash2 size={14} />Delete company</ConfirmButton>
+          {allows('delete_contacts') && <ConfirmButton className="btn-ghost w-full justify-center border border-red-200 text-red-700 hover:bg-red-50" onConfirm={() => remove.mutate()} confirmLabel={`Delete ${c.name}?`}><Trash2 size={14} />Delete company</ConfirmButton>}
         </aside>
       </div>
     </Page>

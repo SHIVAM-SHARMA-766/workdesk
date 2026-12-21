@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import {
   Archive, Building2, CalendarClock, CircleUser, ClipboardList, Clock, Gauge, FolderKanban, Info, Keyboard, KanbanSquare, Mail, MailCheck, MessageSquareText, Scissors, ScrollText, ShieldCheck, ShieldOff, Tags, UsersRound, Wand2, Workflow,
   type LucideIcon,
-  Globe,
+  Globe, KeyRound,
 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useMe } from '../../auth/useMe'
@@ -26,11 +26,12 @@ import { TemplatesSection } from './TemplatesSection'
 import { AgentsList } from './team/AgentsList'
 import { FieldsList } from './fields/FieldsList'
 import { NoticesList } from './notices/NoticesList'
-import type { NoticeTemplate } from '../../lib/types'
+import type { NoticeTemplate, Permission } from '../../lib/types'
 import { PoliciesList } from './sla/PoliciesList'
 import { BusinessHoursList } from './sla/BusinessHours'
 import { OrganisationSection, ProfileSection } from './team/OrgSections'
 import { TeamsList } from './team/TeamsList'
+import { RolesList, useRoles } from './team/RolesList'
 import { useAccess } from '../../lib/access'
 import { useTeams } from '../../lib/team'
 
@@ -52,6 +53,7 @@ export interface SettingItem {
   element?: () => ReactNode
   href?: string // lives elsewhere in the app
   admin?: boolean // overrides the group's flag (agents run scenarios, read About)
+  or?: Permission // in an admin group: also open to a role with this permission
 }
 
 // personal groups are reached from the account menu under your name, not the
@@ -72,7 +74,7 @@ export const GROUPS: SettingGroup[] = [
         element: () => <MailboxesSection />,
       },
       {
-        key: 'customer-notifications', title: 'Customer notifications', icon: MailCheck, keywords: 'auto acknowledgement auto reply autoresponder email template resolved closed notify customer bounce',
+        key: 'customer-notifications', or: 'manage_notices', title: 'Customer notifications', icon: MailCheck, keywords: 'auto acknowledgement auto reply autoresponder email template resolved closed notify customer bounce',
         desc: 'Automatic emails to customers: acknowledgement, resolved, closed',
         about: 'Emails customers get without anyone writing them. Each mailbox can use the default wording, its own, or none.',
         help: { title: 'Good automatic emails', points: [<>Keep them short: say you received it, give the ticket number, set expectations.</>, <>Give a client’s mailbox its own wording when they expect their name or terms.</>, <>Bounced addresses, spam and automated mail never get these emails.</>, <>They do not stop the SLA clock: only a real reply counts.</>] },
@@ -84,20 +86,20 @@ export const GROUPS: SettingGroup[] = [
     key: 'workflow', title: 'Ticket workflow', desc: 'How tickets are sorted, tracked, timed and answered', icon: Workflow, admin: true,
     items: [
       {
-        key: 'projects', help: { title: 'How routing works', points: [<>New mail becomes a ticket in its mailbox’s default client. One client is enough for most teams.</>, <>Rules can move it into a group, or another client, as it arrives.</>, <>Anything no rule matched stays “Ungrouped”: sort those by hand or add a rule.</>, <>Boards are separate. Any ticket can still become a board task from its page.</>] }, title: 'Clients & groups', icon: FolderKanban, keywords: 'client project group queue routing github security team',
+        key: 'projects', or: 'manage_clients', help: { title: 'How routing works', points: [<>New mail becomes a ticket in its mailbox’s default client. One client is enough for most teams.</>, <>Rules can move it into a group, or another client, as it arrives.</>, <>Anything no rule matched stays “Ungrouped”: sort those by hand or add a rule.</>, <>Boards are separate. Any ticket can still become a board task from its page.</>] }, title: 'Clients & groups', icon: FolderKanban, keywords: 'client project group queue routing github security team',
         desc: 'Where tickets live: clients, and groups inside each one',
         about: 'A client keeps one customer’s or department’s tickets apart. Groups sort the tickets inside it: Billing, Security, Bugs.',
         element: () => <ClientsList />,
       },
       {
-        key: 'ticket-statuses', title: 'Statuses', icon: Tags, keywords: 'custom status workflow in progress on hold waiting vendor third party sla pause stage',
+        key: 'ticket-statuses', or: 'manage_fields', title: 'Statuses', icon: Tags, keywords: 'custom status workflow in progress on hold waiting vendor third party sla pause stage',
         desc: 'Your own steps of the ticket workflow',
         about: 'Add statuses for the steps your team really has, like In progress, On hold or Waiting on vendor. Each behaves like Open or Waiting on them, and can pause the SLA or keep it running.',
         help: { title: 'Good statuses', points: [<>Add one only when it changes what someone does next; tags cover the rest.</>, <>“Behaves like” decides which views show it and what a customer reply does.</>, <>Use <b>SLA paused</b> for waiting you are not accountable for, <b>keeps running</b> for waiting you are.</>, <>Deleting one puts its tickets back on the built-in status.</>] },
         element: () => <StatusesList />,
       },
       {
-        key: 'ticket-fields', title: 'Ticket fields', icon: ClipboardList, keywords: 'custom fields type dropdown form properties environment required category',
+        key: 'ticket-fields', or: 'manage_fields', title: 'Ticket fields', icon: ClipboardList, keywords: 'custom fields type dropdown form properties environment required category',
         desc: 'Type and your own fields on every ticket',
         about: 'Fields agents fill in on a ticket: the built-in Type and your own (dropdowns, text, dates, checkboxes…). You can filter tickets and write rules by them.',
         help: { title: 'Good fields', points: [<>Prefer dropdowns: they filter and report cleanly; free text does not.</>, <>Mark a field <b>Required when resolving</b> when a ticket is not done without it.</>, <>Limit a field to some clients when only one needs it.</>, <>Renaming a choice keeps it on tickets; removing one clears it.</>, <>Archive a field you no longer use: its values stay and it can come back.</>] },
@@ -118,26 +120,26 @@ export const GROUPS: SettingGroup[] = [
         element: () => <SpamSection />,
       },
       {
-        key: 'rules', help: { title: 'Writing good rules', points: [<>Put specific rules above broad ones.</>, <>Tick “Stop” on routing rules so a later, broader rule cannot override them.</>, <>Use “contains any of” with commas: github.com, gitlab.com.</>, <>Click Preview before saving to see which tickets match.</>, <>Scheduled rules act once per ticket, and again only after the ticket stopped matching.</>, <>Check the preview of a scheduled rule that emails customers: it acts on every match within 5 minutes.</>] }, title: 'Automation rules', icon: Workflow, keywords: 'automation filter triage priority status tag condition action trigger update scheduled time reminder escalate chase close',
+        key: 'rules', or: 'manage_rules', help: { title: 'Writing good rules', points: [<>Put specific rules above broad ones.</>, <>Tick “Stop” on routing rules so a later, broader rule cannot override them.</>, <>Use “contains any of” with commas: github.com, gitlab.com.</>, <>Click Preview before saving to see which tickets match.</>, <>Scheduled rules act once per ticket, and again only after the ticket stopped matching.</>, <>Check the preview of a scheduled rule that emails customers: it acts on every match within 5 minutes.</>] }, title: 'Automation rules', icon: Workflow, keywords: 'automation filter triage priority status tag condition action trigger update scheduled time reminder escalate chase close',
         desc: 'On new email, on ticket updates and on a schedule',
         about: 'Work that happens by itself: sort and route new mail, react to changes on a ticket, chase quiet customers and close what is done.',
         element: () => <RulesList />,
       },
       {
-        key: 'sla-policies', title: 'SLA policies', icon: Gauge, keywords: 'sla service level response resolution due overdue escalation reminder targets priority',
+        key: 'sla-policies', or: 'manage_sla', title: 'SLA policies', icon: Gauge, keywords: 'sla service level response resolution due overdue escalation reminder targets priority',
         desc: 'Response and resolution targets, reminders and escalation',
         about: 'How fast tickets must be answered and resolved, per priority, for each client or kind of ticket.',
         help: { title: 'Setting good targets', points: [<>Start with the default policy; add one per client only when a client has different terms.</>, <>Put narrow policies (one client, one type) above broad ones.</>, <>Use business hours for office-hours support and calendar hours for 24×7 promises.</>, <>Keep “Pause while waiting” on so time spent waiting on the customer does not count.</>, <>Add an escalation to a lead so missed targets never go unseen.</>] },
         element: () => <PoliciesList />,
       },
       {
-        key: 'business-hours', title: 'Business hours', icon: Clock, keywords: 'working hours office time zone holidays calendar weekend sla',
+        key: 'business-hours', or: 'manage_sla', title: 'Business hours', icon: Clock, keywords: 'working hours office time zone holidays calendar weekend sla',
         desc: 'Working days, hours and holidays for SLA clocks',
         about: 'When your team works. SLA clocks set to business hours run only inside these hours and skip the holidays.',
         element: () => <BusinessHoursList />,
       },
       {
-        key: 'templates', help: { title: 'Good templates', points: [<>Add variables such as First name while writing one; each reply fills them in for its customer.</>, <>Keep one template per situation: confirm a slot, ask for details, close the loop.</>] }, title: 'Reply templates', icon: MessageSquareText, keywords: 'canned responses snippets macros reply',
+        key: 'templates', or: 'manage_templates', help: { title: 'Good templates', points: [<>Add variables such as First name while writing one; each reply fills them in for its customer.</>, <>Keep one template per situation: confirm a slot, ask for details, close the loop.</>] }, title: 'Reply templates', icon: MessageSquareText, keywords: 'canned responses snippets macros reply',
         desc: 'Reusable replies you insert from the reply box',
         about: 'Replies you send often, ready to insert from the reply box on any ticket.',
         element: () => <TemplatesSection />,
@@ -157,7 +159,7 @@ export const GROUPS: SettingGroup[] = [
         element: () => <ScenariosList />,
       },
       {
-        key: 'tags', help: { title: 'Tags vs groups', points: [<>A ticket lives in one group; it can carry many tags.</>, <>Use groups for where work belongs (GitHub, Security) and tags for cross-cutting labels (invoice, follow-up).</>] }, title: 'Tags', icon: Tags, keywords: 'labels colors categories',
+        key: 'tags', or: 'manage_tags', help: { title: 'Tags vs groups', points: [<>A ticket lives in one group; it can carry many tags.</>, <>Use groups for where work belongs (GitHub, Security) and tags for cross-cutting labels (invoice, follow-up).</>] }, title: 'Tags', icon: Tags, keywords: 'labels colors categories',
         desc: 'Shared tags for tickets, tasks, pages, boards and contacts',
         about: 'One set of labels, shared by tickets, tasks, pages, boards and contacts.',
         element: () => <TagsSection />,
@@ -173,6 +175,12 @@ export const GROUPS: SettingGroup[] = [
         about: 'Everyone who signs in to this workdesk. Invite them by email and choose what each one can open and change. Two-factor sign-in is required for everyone.',
         help: { title: 'Roles at a glance', points: [<><b>Owner</b>: you. Everything, including other admins.</>, <><b>Admin</b>: agents, mailboxes, rules and every module.</>, <><b>Agent</b>: works in the modules you pick; no workspace settings.</>, <><b>Viewer</b>: read-only in the modules you pick — clients, auditors.</>, <>Deactivate someone who leaves: sign-in stops at once and their history stays.</>] },
         element: () => <AgentsList />,
+      },
+      {
+        key: 'roles', title: 'Roles', icon: KeyRound, keywords: 'custom role permissions access rights allow deny l1 lead auditor restrict delete export',
+        desc: 'What agents may do: make your own roles',
+        about: 'A role says what someone may do; their modules and clients say where. Use the built-in ones, or make your own.',
+        element: () => <RolesList />,
       },
       {
         key: 'teams', title: 'Teams', icon: UsersRound, keywords: 'agent groups l1 l2 soc devops queue round robin members lead cover availability',
@@ -215,7 +223,7 @@ export const GROUPS: SettingGroup[] = [
         element: () => <ClipperSection />,
       },
       {
-        key: 'boards', title: 'Board settings', icon: KanbanSquare, keywords: 'columns wip sprint workflow project',
+        key: 'boards', or: 'manage_boards', title: 'Board settings', icon: KanbanSquare, keywords: 'columns wip sprint workflow project',
         desc: 'Columns, WIP limits and sprints live on each board', href: '/boards',
       },
       {
@@ -252,8 +260,8 @@ export const ITEMS = GROUPS.flatMap((g) => g.items.map((i) => ({ ...i, group: g 
 // The settings the signed-in person may open: admin areas are hidden from
 // agents and viewers (the API refuses them anyway).
 export function useSettings() {
-  const { isAdmin } = useAccess()
-  const items = ITEMS.filter((i) => isAdmin || !(i.admin ?? i.group.admin))
+  const { isAdmin, allows } = useAccess()
+  const items = ITEMS.filter((i) => isAdmin || !(i.admin ?? i.group.admin) || (i.or && allows(i.or)))
   const groups = GROUPS
     .map((g) => ({ ...g, items: g.items.filter((i) => items.some((v) => v.key === i.key)) }))
     .filter((g) => g.items.length > 0)
@@ -280,17 +288,18 @@ const count = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? on
 // that edits the data, so the hub and the pages never disagree.
 export function useStatuses(): Record<string, Status | undefined> {
   const { data: me } = useMe()
-  const { isAdmin } = useAccess()
+  const { isAdmin, allows } = useAccess()
   const version = useVersion()
   const agents = useQuery({ queryKey: ['agents'], queryFn: () => get<{ items: { status: string }[] }>('/api/agents'), enabled: isAdmin })
   const mbs = useQuery({ queryKey: ['mailboxes'], queryFn: () => get<{ items: { enabled: boolean }[] }>('/api/mailboxes'), enabled: isAdmin })
-  const rules = useQuery({ queryKey: ['rules'], queryFn: () => get<{ items: { enabled: boolean }[] }>('/api/automation-rules'), enabled: isAdmin })
-  const tpl = useQuery({ queryKey: ['reply-templates'], queryFn: () => get<{ items: unknown[] }>('/api/reply-templates'), enabled: isAdmin })
+  const rules = useQuery({ queryKey: ['rules'], queryFn: () => get<{ items: { enabled: boolean }[] }>('/api/automation-rules'), enabled: allows('manage_rules') })
+  const tpl = useQuery({ queryKey: ['reply-templates'], queryFn: () => get<{ items: unknown[] }>('/api/reply-templates'), enabled: allows('manage_templates') })
   const tags = useQuery({ queryKey: ['tags'], queryFn: () => get<{ items: unknown[] }>('/api/tags') })
-  const projects = useQuery({ queryKey: ['project-counts'], queryFn: () => get<{ items: unknown[] }>('/api/tickets/project-counts'), enabled: isAdmin })
-  const groups = useQuery({ queryKey: ['ticket-groups'], queryFn: () => get<{ items: unknown[] }>('/api/ticket-groups'), enabled: isAdmin })
+  const projects = useQuery({ queryKey: ['project-counts'], queryFn: () => get<{ items: unknown[] }>('/api/tickets/project-counts'), enabled: allows('manage_clients') })
+  const groups = useQuery({ queryKey: ['ticket-groups'], queryFn: () => get<{ items: unknown[] }>('/api/ticket-groups'), enabled: allows('manage_clients') })
   const teamsQ = useTeams()
-  const notices = useQuery({ queryKey: ['customer-notifications'], queryFn: () => get<{ items: NoticeTemplate[] }>('/api/customer-notifications'), enabled: isAdmin })
+  const roles = useRoles(isAdmin)
+  const notices = useQuery({ queryKey: ['customer-notifications'], queryFn: () => get<{ items: NoticeTemplate[] }>('/api/customer-notifications'), enabled: allows('manage_notices') })
   const nOn = notices.data?.items.filter((n) => n.enabled).length
   const feed = useQuery({ queryKey: ['cal-feed'], queryFn: () => get<{ active: boolean }>('/api/calendar/feed'), enabled: isAdmin })
   const codes = me?.recovery_codes_remaining ?? 10
@@ -302,6 +311,7 @@ export function useStatuses(): Record<string, Status | undefined> {
     rules: rules.data && { text: rules.data.items.length ? `${count(rules.data.items.length, 'rule')} · ${rules.data.items.filter((r) => r.enabled).length} on` : 'No rules yet', ok: rules.data.items.length > 0 },
     templates: tpl.data && { text: tpl.data.items.length ? count(tpl.data.items.length, 'template') : 'No templates yet', ok: tpl.data.items.length > 0 },
     projects: projects.data && groups.data && { text: `${count(projects.data.items.length, 'client')} · ${count(groups.data.items.length, 'group')}`, ok: groups.data.items.length > 0 },
+    roles: roles.data && { text: roles.data.items.length ? `${roles.data.items.length} of your own` : 'Built-in ones only' },
     teams: teamsQ.data && { text: teamsQ.data.length ? count(teamsQ.data.length, 'team') : 'No teams yet', ok: teamsQ.data.length > 0 },
     'customer-notifications': notices.data && { text: nOn ? `${nOn} of ${notices.data.items.length} on` : 'All off', ok: !!nOn },
     tags: tags.data && { text: tags.data.items.length ? count(tags.data.items.length, 'tag') : 'No tags yet', ok: tags.data.items.length > 0 },
