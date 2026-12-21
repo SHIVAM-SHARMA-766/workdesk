@@ -475,17 +475,17 @@ export interface Drawing {
 export interface DrawingPage extends DrawingPageMeta { drawing_id: number; scene: { elements: unknown[]; appState: Record<string, unknown> } }
 export interface DrawingVersion { id: number; version: number; created_at: string; updated_at: string; elements: number; scene?: DrawingPage['scene'] }
 
-export interface Company { id: number; name: string; domain: string; domains: string[]; linked?: number; website: string; location: string; notes: string; contacts: number; tickets: number; open_tickets: number; last_activity: string | null; created_at: string; updated_at: string }
+export interface Company { id: number; name: string; domain: string; domains: string[]; linked?: number; website: string; location: string; notes: string; notes_updated_at: string | null; notes_updated_by: string; contacts: number; tickets: number; open_tickets: number; last_activity: string | null; created_at: string; updated_at: string }
 export interface Contact {
   id: number; company_id: number | null; company_name: string; name: string; emails: string[]; title: string; phone: string
-  linkedin: string; source: string; notes: string; created_at: string; updated_at: string; last_contact: string | null; tickets: number
+  linkedin: string; source: string; notes: string; notes_updated_at: string | null; notes_updated_by: string; created_at: string; updated_at: string; last_contact: string | null; tickets: number
 }
 export interface ContactDetail { contact: Contact }
 export interface MailItem {
   message_id: number; ticket_id: number; ticket_subject: string; ticket_status: TicketStatus; direction: 'in' | 'out'; subject: string; snippet: string
   from_name: string; from_email: string; to: { name: string; email: string }[]; mailbox: string; sent_at: string
 }
-export interface HistoryItem { kind: 'note' | 'call' | 'meeting' | 'message' | 'email_in' | 'email_out'; at: string; id: number; editable: boolean; body?: string; mail?: MailItem }
+export interface HistoryItem { kind: 'note' | 'call' | 'meeting' | 'message' | 'email_in' | 'email_out'; at: string; id: number; editable: boolean; body?: string; by?: string; edited?: string; mail?: MailItem }
 export interface HistoryPage {
   items: HistoryItem[]; next?: string; logged: number; emails: string[]
   mail: { received: number; sent: number; tickets: number; first: string | null; last: string | null }

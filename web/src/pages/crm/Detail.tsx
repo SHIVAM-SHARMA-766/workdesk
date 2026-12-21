@@ -12,6 +12,7 @@ import { ago, fmtNum } from '../../lib/format'
 import type { Company, CompanyDetail, Contact, ContactDetail } from '../../lib/types'
 import { Field } from './shared'
 import { History } from './History'
+import { NoteBox } from './NoteBox'
 
 // Contacts and companies each have a page of their own (they used to open
 // in a drawer over the list). Fields save when you leave them.
@@ -80,7 +81,8 @@ export function ContactPage() {
               <Field label="LinkedIn" value={c.linkedin} onSave={(v) => update.mutate({ linkedin: v })} />
               <Field label="How we met" value={c.source} onSave={(v) => update.mutate({ source: v })} />
             </div>
-            <div className="mt-3"><Field label="Notes" multiline value={c.notes} onSave={(v) => update.mutate({ notes: v })} /></div>
+            <div className="mt-4"><NoteBox label="Notes" testId="contact-notes" value={c.notes} at={c.notes_updated_at} by={c.notes_updated_by} onSave={(v) => update.mutateAsync({ notes: v })}
+              placeholder="What the team should know about them: how they like to be reached, past problems, context." empty="Nothing noted yet. Notes show on every ticket from them." /></div>
           </Card>
           <Card title="Communication history"><History base={`/api/contacts/${id}`} target={{ contact_id: id }} /></Card>
         </div>
@@ -172,7 +174,8 @@ export function CompanyPage() {
               <Field label="Website" value={c.website} onSave={(v) => update.mutate({ website: v })} />
               <Field label="Location" value={c.location} onSave={(v) => update.mutate({ location: v })} />
             </div>
-            <div className="mt-3"><Field label="Notes" multiline value={c.notes} onSave={(v) => update.mutate({ notes: v })} /></div>
+            <div className="mt-4"><NoteBox label="Notes" testId="company-notes" value={c.notes} at={c.notes_updated_at} by={c.notes_updated_by} onSave={(v) => update.mutateAsync({ notes: v })}
+              placeholder="What the team should know about this company: plan, renewal, key people, special handling." empty="Nothing noted yet. Notes show on every ticket from its people." /></div>
           </Card>
           <Card title="Communication history"><History base={`/api/companies/${id}`} target={{ company_id: id }} /></Card>
         </div>

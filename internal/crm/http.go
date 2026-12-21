@@ -34,6 +34,7 @@ func (h *Handler) Routes(mux *http.ServeMux) {
 	r("DELETE /api/contacts/{id}", h.deleteContact)
 	r("POST /api/tickets/{id}/contact", h.fromTicket)
 	r("POST /api/interactions", h.addInteraction)
+	r("PATCH /api/interactions/{id}", h.editInteraction)
 	r("DELETE /api/interactions/{id}", h.deleteInteraction)
 	r("GET /api/calendar/events", h.events)
 	r("GET /api/calendar/feed", h.feed)
@@ -184,6 +185,11 @@ func (h *Handler) fromTickets(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) addInteraction(w http.ResponseWriter, r *http.Request) {
 	do(201, func(ctx context.Context, _ int64, in InteractionInput) (any, error) {
 		return h.Svc.AddInteraction(ctx, in)
+	})(w, r)
+}
+func (h *Handler) editInteraction(w http.ResponseWriter, r *http.Request) {
+	do(200, func(ctx context.Context, id int64, in InteractionEdit) (any, error) {
+		return h.Svc.EditInteraction(ctx, id, in)
 	})(w, r)
 }
 func (h *Handler) deleteInteraction(w http.ResponseWriter, r *http.Request) {

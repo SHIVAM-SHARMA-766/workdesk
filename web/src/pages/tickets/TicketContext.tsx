@@ -1,22 +1,24 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Building2, Check, ChevronDown, Clock, Copy, History, Info, Link2, Mail, MailX, MoreHorizontal, UserPlus, UserRound } from 'lucide-react'
+import { Building2, Check, ChevronDown, Clock, Copy, History, Info, Link2, Mail, MailX, MoreHorizontal, StickyNote, UserPlus, UserRound } from 'lucide-react'
 import { useAccess } from '../../lib/access'
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { FormError } from '../../auth/AuthLayout'
 import { LinkedItems } from '../../components/LinkedItems'
 import { TimePanel } from '../../components/Timer'
-import { get, post } from '../../lib/api'
+import { get, patch, post } from '../../lib/api'
 import { ago, fullTime, initials } from '../../lib/format'
-import type { BouncedAddress, LinkItem, Ticket } from '../../lib/types'
+import type { BouncedAddress, CompanyDetail, Contact, LinkItem, Ticket } from '../../lib/types'
+import { NoteBox } from '../crm/NoteBox'
 import { useClearBounce } from './Bounced'
 import { STATUS_LABEL, STATUS_STYLE } from './shared'
 
 const TAB_LABEL: Record<string, string> = { updates: 'Updates', promotions: 'Promotions', social: 'Social', forums: 'Forums' }
 
-type SectionId = 'contact' | 'timeline' | 'time' | 'linked' | 'info'
+type SectionId = 'contact' | 'notes' | 'timeline' | 'time' | 'linked' | 'info'
 const SECTIONS: { id: SectionId; title: string; icon: typeof Info }[] = [
   { id: 'contact', title: 'Contact info', icon: UserRound },
+  { id: 'notes', title: 'Customer notes', icon: StickyNote },
   { id: 'timeline', title: 'Recent timeline', icon: History },
   { id: 'time', title: 'Time logs', icon: Clock },
   { id: 'linked', title: 'Linked items', icon: Link2 },
@@ -50,7 +52,7 @@ export function TicketContext({ t, bounced = [], leave, onNavigate }: { t: Ticke
   const clearBounce = useClearBounce()
   const flag = bounced.find((b) => b.email === t.requester_email.toLowerCase())
   const [copied, setCopied] = useState(false)
-  const [active, setActive] = useState<SectionId | null>(() => {
+  const [picked, setActive] = useState<SectionId | null>(() => {
     const v = localStorage.getItem(ACTIVE_KEY)
     // Unset: open on phones (an accordion) and on wide screens; between, start
     // folded to the rail so the conversation keeps its room.
@@ -61,9 +63,28 @@ export function TicketContext({ t, bounced = [], leave, onNavigate }: { t: Ticke
 
   const contact = useQuery({
     queryKey: ['contact-by-email', t.requester_email],
-    queryFn: () => get<{ contact: { id: number; name: string } | null }>(`/api/contacts/by-email?email=${encodeURIComponent(t.requester_email)}`).then((r) => r.contact),
+    queryFn: () => get<{ contact: Contact | null }>(`/api/contacts/by-email?email=${encodeURIComponent(t.requester_email)}`).then((r) => r.contact),
     enabled: !!t.requester_email,
   })
+  // Customer notes: the requester's and their company's standing notes.
+  const crm = can('contacts')
+  const company = useQuery({
+    queryKey: ['company', t.company_id],
+    queryFn: () => get<CompanyDetail>(`/api/companies/${t.company_id}`).then((r) => r.company),
+    enabled: crm && !!t.company_id,
+  })
+  const notesChanged = () => {
+    qc.invalidateQueries({ queryKey: ['contact-by-email'] }); qc.invalidateQueries({ queryKey: ['contact'] })
+    qc.invalidateQueries({ queryKey: ['company'] }); qc.invalidateQueries({ queryKey: ['contacts'] }); qc.invalidateQueries({ queryKey: ['companies'] })
+  }
+  // A requester who is not a contact yet becomes one with their first note.
+  const saveContactNotes = async (notes: string) => {
+    const id = contact.data?.id ?? (await post<{ contact: { id: number } }>(`/api/tickets/${t.id}/contact`)).contact.id
+    await patch(`/api/contacts/${id}`, { notes })
+    notesChanged()
+  }
+  const saveCompanyNotes = async (notes: string) => { await patch(`/api/companies/${t.company_id}`, { notes }); notesChanged() }
+  const nNotes = (contact.data?.notes ? 1 : 0) + (t.company_id && company.data?.notes ? 1 : 0)
   const toContact = useMutation({
     mutationFn: () => post<{ contact: { id: number } }>(`/api/tickets/${t.id}/contact`),
     onSuccess: (r) => { qc.invalidateQueries({ queryKey: ['contact-by-email'] }); onNavigate(`/contacts/people/${r.contact.id}`) },
@@ -83,12 +104,16 @@ export function TicketContext({ t, bounced = [], leave, onNavigate }: { t: Ticke
   const mins = time.data?.total_minutes ?? 0
 
   const summary: Partial<Record<SectionId, ReactNode>> = {
+    notes: contact.isSuccess && (!t.company_id || company.isSuccess) ? (nNotes ? `${nNotes} note${nNotes === 1 ? '' : 's'}` : 'None') : undefined,
     timeline: totalTheirs !== undefined ? `${totalTheirs} ticket${totalTheirs === 1 ? '' : 's'}` : undefined,
     time: time.data ? (mins ? hm(mins) : 'None') : undefined,
     linked: links.data ? (nLinks ? `${nLinks}` : 'None') : undefined,
     info: `#${t.id}`,
   }
 
+  const sections = SECTIONS.filter((x) => x.id !== 'notes' || crm)
+  // A remembered section this person cannot see folds the column.
+  const active = sections.some((x) => x.id === picked) ? picked : null
   const body: Record<SectionId, ReactNode> = {
     contact: (
       <>
@@ -143,6 +168,20 @@ export function TicketContext({ t, bounced = [], leave, onNavigate }: { t: Ticke
         <FormError error={toContact.error} />
       </>
     ),
+    notes: (
+      <div className="space-y-4">
+        <NoteBox label={`About ${contact.data?.name || t.requester_name || t.requester_email}`} testId="ticket-contact-notes"
+          value={contact.data?.notes ?? ''} at={contact.data?.notes_updated_at ?? null} by={contact.data?.notes_updated_by ?? ''} onSave={saveContactNotes}
+          placeholder="How they like to be reached, past problems, anything the next agent should know."
+          empty={contact.data ? 'Nothing noted yet.' : 'Nothing noted yet. Adding a note saves them as a contact.'} />
+        {t.company_id && company.data && (
+          <NoteBox label={`About ${company.data.name}`} testId="ticket-company-notes"
+            value={company.data.notes} at={company.data.notes_updated_at} by={company.data.notes_updated_by} onSave={saveCompanyNotes}
+            placeholder="Plan, renewal, key people, special handling." empty="Nothing noted yet." />
+        )}
+        <p className="text-[11px] text-zinc-400">Only your team sees these. They show on every ticket from {t.company_id && company.data ? 'this person and company' : 'this person'}.</p>
+      </div>
+    ),
     timeline: (
       <>
         {history.isPending && <p className="text-xs text-zinc-500">Loading…</p>}
@@ -190,17 +229,18 @@ export function TicketContext({ t, bounced = [], leave, onNavigate }: { t: Ticke
   return (
     <div className="flex h-full text-sm">
       <div className={`min-w-0 flex-1 lg:w-72 lg:flex-none lg:overflow-y-auto ${active ? '' : 'lg:hidden'}`}>
-        {SECTIONS.map((x) => (
+        {sections.map((x) => (
           <Fold key={x.id} id={x.id} icon={<x.icon size={15} />} title={x.title} summary={summary[x.id]} open={active === x.id} onToggle={() => pick(x.id)}>
             {body[x.id]}
           </Fold>
         ))}
       </div>
       <nav aria-label="Ticket sidebar" className={`hidden w-11 shrink-0 flex-col items-center gap-1 bg-zinc-50/60 py-2 lg:flex ${active ? 'border-l border-zinc-200' : ''}`}>
-        {SECTIONS.map((x) => (
+        {sections.map((x) => (
           <button key={x.id} onClick={() => pick(x.id)} aria-label={x.title} aria-pressed={active === x.id} title={active === x.id ? `Hide ${x.title.toLowerCase()}` : x.title}
             className={`relative flex h-8 w-8 items-center justify-center rounded-md transition-colors ${active === x.id ? 'bg-white text-brand-600 shadow-sm ring-1 ring-zinc-200' : 'text-zinc-500 hover:bg-white hover:text-zinc-800'}`}>
             <x.icon size={16} />
+            {x.id === 'notes' && nNotes > 0 && <span data-testid="notes-dot" className="absolute right-1 top-1 h-2 w-2 rounded-full bg-amber-500 ring-2 ring-zinc-50" aria-label={`${nNotes} customer note${nNotes === 1 ? '' : 's'}`} />}
             {x.id === 'linked' && nLinks > 0 && <span className="absolute -right-0.5 -top-0.5 min-w-3.5 rounded-full bg-brand-600 px-1 text-[9px] font-semibold leading-3.5 text-white">{nLinks}</span>}
           </button>
         ))}

@@ -4,7 +4,7 @@ Updated 2026-12-17. **Done** = shipped and tested. **Partial** = works but short
 
 ## Summary
 
-**336 items: 219 done (65%), 18 partial, 0 next, 99 later.**
+**336 items: 220 done (65%), 17 partial, 0 next, 99 later.**
 
 | Area | Items | Done | Partial | Next | Later |
 |---|---|---|---|---|---|
@@ -15,7 +15,7 @@ Updated 2026-12-17. **Done** = shipped and tested. **Partial** = works but short
 | 5. SLA | 15 | 15 | 0 | 0 | 0 |
 | 6. Automation | 20 | 19 | 0 | 0 | 1 |
 | 7. Views, search, filtering | 22 | 22 | 0 | 0 | 0 |
-| 8. Customers and contacts | 15 | 9 | 1 | 0 | 5 |
+| 8. Customers and contacts | 15 | 10 | 0 | 0 | 5 |
 | 9. Knowledge base and portal | 20 | 10 | 1 | 0 | 9 |
 | 10. Notifications | 17 | 15 | 0 | 0 | 2 |
 | 11. Reports and analytics | 22 | 18 | 0 | 0 | 4 |
@@ -27,7 +27,7 @@ Updated 2026-12-17. **Done** = shipped and tested. **Partial** = works but short
 | 17. AI | 15 | 0 | 0 | 0 | 15 |
 | 18. Security and compliance | 20 | 12 | 4 | 0 | 4 |
 | 19. Advanced / ITSM | 15 | 0 | 0 | 0 | 15 |
-| **Total** | **336** | **219** | **18** | **0** | **99** |
+| **Total** | **336** | **220** | **17** | **0** | **99** |
 
 ## Suggested order for “Next”
 
@@ -235,7 +235,7 @@ Every customer who writes in is filed as a contact (with a company for business 
 | CM-06 | Many contacts per company | Done | People count opens People filtered to the company |
 | CM-07 | Custom fields | Later |  |
 | CM-08 | Segmentation | Later |  |
-| CM-09 | Customer notes | Partial | CRM interactions |
+| CM-09 | Customer notes | Done | Contact and company notes on every ticket's sidebar ("Customer notes", a dot on the rail when there are any), edited in place with who changed them last; a first note saves the requester as a contact. Logged calls, meetings and notes show who logged them and edit in place |
 | CM-10 | Merge | Later |  |
 | CM-11 | Search | Done |  |
 | CM-12 | Communication history | Done | Every email with a contact or company across tickets plus logged calls and notes; summary, tabs, search, read in place, paged; follows ticket access |

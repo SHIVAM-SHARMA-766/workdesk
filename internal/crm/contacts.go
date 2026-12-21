@@ -15,6 +15,7 @@ import (
 
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/boards"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/activity"
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/auth"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/entity"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/files"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/links"
@@ -68,13 +69,14 @@ func clean(s string, max int, field string) (string, error) {
 // --- companies ---
 
 type Company struct {
-	ID        int64     `json:"id"`
-	Name      string    `json:"name"`
-	Domain    string    `json:"domain"`  // the domains, comma-separated (for display and search)
-	Domains   []string  `json:"domains"` // email domains whose people belong here
-	Website   string    `json:"website"`
-	Location  string    `json:"location"`
-	Notes     string    `json:"notes"`
+	ID       int64    `json:"id"`
+	Name     string   `json:"name"`
+	Domain   string   `json:"domain"`  // the domains, comma-separated (for display and search)
+	Domains  []string `json:"domains"` // email domains whose people belong here
+	Website  string   `json:"website"`
+	Location string   `json:"location"`
+	Notes    string   `json:"notes"`
+	NoteMeta
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
 	Contacts  int       `json:"contacts"`
@@ -95,7 +97,29 @@ const companyTickets = `(SELECT company_for_email(e.email) AS cid, sum(e.n)::int
 		count(*) FILTER (WHERE t.status IN ('new','open','pending')) AS open, max(t.last_message_at) AS last_at
 		FROM tickets t WHERE t.status <> 'spam' AND t.deleted_at IS NULL GROUP BY 1) e GROUP BY 1)`
 
-const companySelect = `SELECT c.id, c.name, c.domain, c.website, c.location, c.notes, c.created_at, c.updated_at,
+// NoteMeta is who last changed a contact's or company's notes, and when.
+type NoteMeta struct {
+	NotesUpdatedAt *time.Time `json:"notes_updated_at"`
+	NotesUpdatedBy string     `json:"notes_updated_by"` // their name ("" once they are removed)
+}
+
+// caller is the signed-in person, or nil (background work and tests).
+func caller(ctx context.Context) *int64 {
+	if s := auth.FromContext(ctx); s != nil && s.UserID != 0 {
+		id := s.UserID
+		return &id
+	}
+	return nil
+}
+
+// noteStamp moves the notes stamp when an update changes the notes ($N is
+// the new notes; the bare "notes" is the old value).
+func noteStamp(n, by string) string {
+	return `notes_updated_at = CASE WHEN ` + n + `::text IS DISTINCT FROM notes AND ` + n + ` IS NOT NULL THEN now() ELSE notes_updated_at END,
+		notes_updated_by = CASE WHEN ` + n + `::text IS DISTINCT FROM notes AND ` + n + ` IS NOT NULL THEN ` + by + `::bigint ELSE notes_updated_by END`
+}
+
+const companySelect = `SELECT c.id, c.name, c.domain, c.website, c.location, c.notes, c.notes_updated_at, ` + "coalesce((SELECT coalesce(nullif(u.name, ''), u.email) FROM users u WHERE u.id = c.notes_updated_by), '')" + `, c.created_at, c.updated_at,
 	(SELECT count(*) FROM contacts x WHERE x.company_id = c.id),
 	coalesce((SELECT array_agg(d.domain ORDER BY d.domain) FROM company_domains d WHERE d.company_id = c.id), '{}'),
 	coalesce(tk.n, 0), coalesce(tk.open, 0),
@@ -105,7 +129,7 @@ const companySelect = `SELECT c.id, c.name, c.domain, c.website, c.location, c.n
 
 func scanCompany(row pgx.Row) (Company, error) {
 	var c Company
-	err := row.Scan(&c.ID, &c.Name, &c.Domain, &c.Website, &c.Location, &c.Notes, &c.CreatedAt, &c.UpdatedAt, &c.Contacts, &c.Domains,
+	err := row.Scan(&c.ID, &c.Name, &c.Domain, &c.Website, &c.Location, &c.Notes, &c.NotesUpdatedAt, &c.NotesUpdatedBy, &c.CreatedAt, &c.UpdatedAt, &c.Contacts, &c.Domains,
 		&c.Tickets, &c.OpenTickets, &c.LastActivity)
 	return c, err
 }
@@ -178,15 +202,15 @@ func (s *Service) SaveCompany(ctx context.Context, id int64, in CompanyInput) (C
 	linked := 0
 	err := pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
 		if id == 0 {
-			if err := tx.QueryRow(ctx, `INSERT INTO companies (name, website, location, notes)
-				VALUES ($1, coalesce($2,''), coalesce($3,''), coalesce($4,'')) RETURNING id`,
-				in.Name, in.Website, in.Location, in.Notes).Scan(&id); err != nil {
+			if err := tx.QueryRow(ctx, `INSERT INTO companies (name, website, location, notes, notes_updated_at, notes_updated_by)
+				VALUES ($1, coalesce($2,''), coalesce($3,''), coalesce($4,''), CASE WHEN coalesce($4,'') <> '' THEN now() END, CASE WHEN coalesce($4,'') <> '' THEN $5::bigint END) RETURNING id`,
+				in.Name, in.Website, in.Location, in.Notes, caller(ctx)).Scan(&id); err != nil {
 				return err
 			}
 		} else {
 			tag, err := tx.Exec(ctx, `UPDATE companies SET name=coalesce($2,name), website=coalesce($3,website),
-				location=coalesce($4,location), notes=coalesce($5,notes), updated_at=now() WHERE id=$1`,
-				id, in.Name, in.Website, in.Location, in.Notes)
+				location=coalesce($4,location), `+noteStamp("$5", "$6")+`, notes=coalesce($5,notes), updated_at=now() WHERE id=$1`,
+				id, in.Name, in.Website, in.Location, in.Notes, caller(ctx))
 			if err != nil {
 				return err
 			}
@@ -260,16 +284,17 @@ func (s *Service) DeleteCompany(ctx context.Context, id int64) error {
 // --- contacts ---
 
 type Contact struct {
-	ID          int64      `json:"id"`
-	CompanyID   *int64     `json:"company_id"`
-	CompanyName string     `json:"company_name"`
-	Name        string     `json:"name"`
-	Emails      []string   `json:"emails"`
-	Title       string     `json:"title"`
-	Phone       string     `json:"phone"`
-	LinkedIn    string     `json:"linkedin"`
-	Source      string     `json:"source"`
-	Notes       string     `json:"notes"`
+	ID          int64    `json:"id"`
+	CompanyID   *int64   `json:"company_id"`
+	CompanyName string   `json:"company_name"`
+	Name        string   `json:"name"`
+	Emails      []string `json:"emails"`
+	Title       string   `json:"title"`
+	Phone       string   `json:"phone"`
+	LinkedIn    string   `json:"linkedin"`
+	Source      string   `json:"source"`
+	Notes       string   `json:"notes"`
+	NoteMeta
 	CreatedAt   time.Time  `json:"created_at"`
 	UpdatedAt   time.Time  `json:"updated_at"`
 	LastContact *time.Time `json:"last_contact"` // latest interaction or ticket mail
@@ -278,14 +303,14 @@ type Contact struct {
 
 const contactSelect = `SELECT x.id, x.company_id, coalesce(c.name, ''), x.name,
 	coalesce((SELECT array_agg(e.email ORDER BY e.email) FROM contact_emails e WHERE e.contact_id = x.id), '{}'),
-	x.title, x.phone, x.linkedin, x.source, x.notes, x.created_at, x.updated_at,
+	x.title, x.phone, x.linkedin, x.source, x.notes, x.notes_updated_at, ` + "coalesce((SELECT coalesce(nullif(u.name, ''), u.email) FROM users u WHERE u.id = x.notes_updated_by), '')" + `, x.created_at, x.updated_at,
 	GREATEST((SELECT max(i.at) FROM interactions i WHERE i.contact_id = x.id), tk.last_at), coalesce(tk.n, 0)::int
 	FROM contacts x LEFT JOIN LATERAL (SELECT max(t.last_message_at) AS last_at, count(*) AS n FROM tickets t
 		WHERE lower(t.requester_email) IN (SELECT e.email FROM contact_emails e WHERE e.contact_id = x.id) AND t.status <> 'spam' AND t.deleted_at IS NULL) tk ON true LEFT JOIN companies c ON c.id = x.company_id`
 
 func scanContact(row pgx.Row) (Contact, error) {
 	var c Contact
-	err := row.Scan(&c.ID, &c.CompanyID, &c.CompanyName, &c.Name, &c.Emails, &c.Title, &c.Phone, &c.LinkedIn, &c.Source, &c.Notes,
+	err := row.Scan(&c.ID, &c.CompanyID, &c.CompanyName, &c.Name, &c.Emails, &c.Title, &c.Phone, &c.LinkedIn, &c.Source, &c.Notes, &c.NotesUpdatedAt, &c.NotesUpdatedBy,
 		&c.CreatedAt, &c.UpdatedAt, &c.LastContact, &c.Tickets)
 	return c, err
 }
@@ -407,9 +432,10 @@ func (s *Service) SaveContact(ctx context.Context, id int64, in ContactInput) (C
 			}
 		}
 		if id == 0 {
-			if err := tx.QueryRow(ctx, `INSERT INTO contacts (company_id, name, title, phone, linkedin, source, notes)
-				VALUES ($1,$2,coalesce($3,''),coalesce($4,''),coalesce($5,''),coalesce($6,''),coalesce($7,'')) RETURNING id`,
-				company, in.Name, in.Title, in.Phone, in.LinkedIn, in.Source, in.Notes).Scan(&id); err != nil {
+			if err := tx.QueryRow(ctx, `INSERT INTO contacts (company_id, name, title, phone, linkedin, source, notes, notes_updated_at, notes_updated_by)
+				VALUES ($1,$2,coalesce($3,''),coalesce($4,''),coalesce($5,''),coalesce($6,''),coalesce($7,''),
+				CASE WHEN coalesce($7,'') <> '' THEN now() END, CASE WHEN coalesce($7,'') <> '' THEN $8::bigint END) RETURNING id`,
+				company, in.Name, in.Title, in.Phone, in.LinkedIn, in.Source, in.Notes, caller(ctx)).Scan(&id); err != nil {
 				return err
 			}
 			if err := activity.Record(ctx, tx, "contact", id, "created", nil); err != nil {
@@ -417,9 +443,9 @@ func (s *Service) SaveContact(ctx context.Context, id int64, in ContactInput) (C
 			}
 		} else {
 			tag, err := tx.Exec(ctx, `UPDATE contacts SET name=coalesce($2,name), title=coalesce($3,title), phone=coalesce($4,phone),
-				linkedin=coalesce($5,linkedin), source=coalesce($6,source), notes=coalesce($7,notes),
+				linkedin=coalesce($5,linkedin), source=coalesce($6,source), `+noteStamp("$7", "$10")+`, notes=coalesce($7,notes),
 				company_id = CASE WHEN $8 THEN NULL WHEN $9::bigint IS NOT NULL THEN $9 ELSE company_id END, updated_at=now() WHERE id=$1`,
-				id, in.Name, in.Title, in.Phone, in.LinkedIn, in.Source, in.Notes, clearCompany, company)
+				id, in.Name, in.Title, in.Phone, in.LinkedIn, in.Source, in.Notes, clearCompany, company, caller(ctx))
 			if err != nil {
 				return err
 			}
@@ -566,12 +592,13 @@ func (s *Service) ContactsFromTickets(ctx context.Context) (int, error) {
 // --- interactions & timeline ---
 
 type Interaction struct {
-	ID        int64     `json:"id"`
-	ContactID *int64    `json:"contact_id"`
-	CompanyID *int64    `json:"company_id"`
-	Kind      string    `json:"kind"`
-	Body      string    `json:"body"`
-	At        time.Time `json:"at"`
+	ID        int64      `json:"id"`
+	ContactID *int64     `json:"contact_id"`
+	CompanyID *int64     `json:"company_id"`
+	Kind      string     `json:"kind"`
+	Body      string     `json:"body"`
+	At        time.Time  `json:"at"`
+	UpdatedAt *time.Time `json:"updated_at"` // last edit, if any
 }
 
 type InteractionInput struct {
@@ -603,12 +630,44 @@ func (s *Service) AddInteraction(ctx context.Context, in InteractionInput) (Inte
 		at = *in.At
 	}
 	var it Interaction
-	err = s.DB.QueryRow(ctx, `INSERT INTO interactions (contact_id, company_id, kind, body, at) VALUES ($1,$2,$3,$4,$5)
-		RETURNING id, contact_id, company_id, kind, body, at`, in.ContactID, in.CompanyID, in.Kind, body, at).
-		Scan(&it.ID, &it.ContactID, &it.CompanyID, &it.Kind, &it.Body, &it.At)
+	err = s.DB.QueryRow(ctx, `INSERT INTO interactions (contact_id, company_id, kind, body, at, created_by) VALUES ($1,$2,$3,$4,$5,$6)
+		RETURNING id, contact_id, company_id, kind, body, at, updated_at`, in.ContactID, in.CompanyID, in.Kind, body, at, caller(ctx)).
+		Scan(&it.ID, &it.ContactID, &it.CompanyID, &it.Kind, &it.Body, &it.At, &it.UpdatedAt)
 	if err != nil && strings.Contains(err.Error(), "foreign key") {
 		return it, invalid("contact or company not found")
 	}
+	return it, err
+}
+
+// InteractionEdit changes a logged entry's type or text.
+type InteractionEdit struct {
+	Kind *string `json:"kind"`
+	Body *string `json:"body"`
+}
+
+func (s *Service) EditInteraction(ctx context.Context, id int64, in InteractionEdit) (Interaction, error) {
+	if in.Kind != nil {
+		switch *in.Kind {
+		case "note", "call", "meeting", "message":
+		default:
+			return Interaction{}, invalid("kind must be note, call, meeting or message")
+		}
+	}
+	if in.Body != nil {
+		body, err := clean(*in.Body, 20000, "text")
+		if err != nil {
+			return Interaction{}, err
+		}
+		if body == "" {
+			return Interaction{}, invalid("text is empty: delete the entry instead")
+		}
+		in.Body = &body
+	}
+	var it Interaction
+	err := s.DB.QueryRow(ctx, `UPDATE interactions SET kind=coalesce($2,kind), body=coalesce($3,body),
+		updated_at = CASE WHEN coalesce($2,kind) <> kind OR coalesce($3,body) <> body THEN now() ELSE updated_at END
+		WHERE id=$1 RETURNING id, contact_id, company_id, kind, body, at, updated_at`, id, in.Kind, in.Body).
+		Scan(&it.ID, &it.ContactID, &it.CompanyID, &it.Kind, &it.Body, &it.At, &it.UpdatedAt)
 	return it, err
 }
 

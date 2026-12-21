@@ -4,7 +4,7 @@ import { useDeferredValue, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { FormError } from '../../auth/AuthLayout'
 import { ConfirmButton } from '../../components/ConfirmButton'
-import { del, get, post } from '../../lib/api'
+import { del, get, patch, post } from '../../lib/api'
 import { useAccess } from '../../lib/access'
 import { ago, fmtDate, fmtNum, fullTime } from '../../lib/format'
 import type { HistoryItem, HistoryPage } from '../../lib/types'
@@ -118,27 +118,61 @@ function LogForm({ target, onAdded }: { target: { contact_id?: number; company_i
   )
 }
 
+// A logged note, call, meeting or message: who logged it, edit in place.
+function LogEntry({ it, onRemoved, remove }: { it: HistoryItem; onRemoved: () => void; remove: { mutate: () => void; error: unknown } }) {
+  const [editing, setEditing] = useState(false)
+  const [kind, setKind] = useState(it.kind as keyof typeof LOG_LABEL)
+  const [body, setBody] = useState(it.body ?? '')
+  const save = useMutation({
+    mutationFn: () => patch(`/api/interactions/${it.id}`, { kind, body }),
+    onSuccess: () => { setEditing(false); onRemoved() },
+  })
+  const start = () => { setKind(it.kind as keyof typeof LOG_LABEL); setBody(it.body ?? ''); save.reset(); setEditing(true) }
+  const Icon = LOG_ICON[it.kind as keyof typeof LOG_ICON] ?? StickyNote
+  const submit = (e: FormEvent) => { e.preventDefault(); if (body.trim()) save.mutate() }
+  return (
+    <li className="group relative" data-history="log">
+      <span className="absolute -left-[29px] top-0 flex h-5 w-5 items-center justify-center rounded-full border border-zinc-200 bg-white text-zinc-500"><Icon size={11} /></span>
+      <div className="flex items-start gap-2">
+        <p className="min-w-0 flex-1 text-xs text-zinc-500">
+          <span className="font-medium text-zinc-700">{LOG_LABEL[it.kind as keyof typeof LOG_LABEL] ?? it.kind}</span> · <span title={fullTime(it.at)}>{fmtDate(it.at)}</span>
+          {it.by && <> · {it.by}</>}
+          {it.edited && <span title={`Edited ${fullTime(it.edited)}`}> · edited</span>}
+        </p>
+        {it.editable && !editing && (
+          <div className="-my-1 flex items-center opacity-100 lg:opacity-0 lg:group-hover:opacity-100 lg:focus-within:opacity-100">
+            <button type="button" className="btn-ghost px-1.5 py-0.5 text-xs text-zinc-500" onClick={start} aria-label="Edit entry">Edit</button>
+            <ConfirmButton className="btn-ghost px-1.5 py-0.5 text-xs text-zinc-500" confirmLabel="Delete entry?" ariaLabel="Delete entry" onConfirm={() => remove.mutate()}>Delete</ConfirmButton>
+          </div>
+        )}
+      </div>
+      {editing ? (
+        <form className="mt-1 space-y-1.5" onSubmit={submit} aria-label="Edit entry">
+          <select className="input w-28 py-1 text-sm" value={kind} onChange={(e) => setKind(e.target.value as typeof kind)} aria-label="Entry type">
+            {Object.entries(LOG_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+          </select>
+          <textarea className="input min-h-20 py-1.5 text-sm" value={body} onChange={(e) => setBody(e.target.value)} aria-label="What happened" autoFocus
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') { e.preventDefault(); setEditing(false) }
+              if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); if (body.trim()) save.mutate() }
+            }} />
+          <div className="flex items-center gap-2">
+            <button className="btn-primary py-1 text-xs" disabled={save.isPending || !body.trim()}>{save.isPending ? 'Saving…' : 'Save'}</button>
+            <button type="button" className="btn-ghost py-1 text-xs" onClick={() => setEditing(false)}>Cancel</button>
+          </div>
+          <FormError error={save.error} />
+        </form>
+      ) : <p className="mt-0.5 whitespace-pre-wrap text-sm text-zinc-800">{it.body}</p>}
+      <FormError error={remove.error} />
+    </li>
+  )
+}
+
 function Entry({ it, onRemoved }: { it: HistoryItem; onRemoved: () => void }) {
   const [open, setOpen] = useState(false)
   const remove = useMutation({ mutationFn: () => del(`/api/interactions/${it.id}`), onSuccess: onRemoved })
   const m = it.mail
-  if (!m) {
-    const kind = it.kind as keyof typeof LOG_ICON
-    const Icon = LOG_ICON[kind] ?? StickyNote
-    return (
-      <li className="group relative" data-history="log">
-        <span className="absolute -left-[29px] top-0 flex h-5 w-5 items-center justify-center rounded-full border border-zinc-200 bg-white text-zinc-500"><Icon size={11} /></span>
-        <div className="flex items-start gap-2">
-          <p className="min-w-0 flex-1 text-xs text-zinc-500"><span className="font-medium text-zinc-700">{LOG_LABEL[kind] ?? it.kind}</span> · <span title={fullTime(it.at)}>{fmtDate(it.at)}</span></p>
-          {it.editable && (
-            <ConfirmButton className="btn-ghost -my-1 px-1.5 py-0.5 text-xs text-zinc-500 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 lg:focus:opacity-100" confirmLabel="Delete entry?" ariaLabel="Delete entry" onConfirm={() => remove.mutate()}>Delete</ConfirmButton>
-          )}
-        </div>
-        <p className="mt-0.5 whitespace-pre-wrap text-sm text-zinc-800">{it.body}</p>
-        <FormError error={remove.error} />
-      </li>
-    )
-  }
+  if (!m) return <LogEntry it={it} onRemoved={onRemoved} remove={remove} />
   const inbound = m.direction === 'in'
   const to = m.to.map((a) => a.name || a.email).join(', ')
   return (

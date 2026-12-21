@@ -25,6 +25,9 @@ type HistoryItem struct {
 	ID       int64     `json:"id"` // message id (emails) or interaction id
 	Editable bool      `json:"editable"`
 	Body     string    `json:"body,omitempty"` // a logged entry's text
+	// Logged entries only: who logged it and when it was last edited.
+	By     string     `json:"by,omitempty"`
+	Edited *time.Time `json:"edited,omitempty"`
 	// Emails only.
 	Mail *helpdesk.MailItem `json:"mail,omitempty"`
 }
@@ -201,14 +204,15 @@ func (s *Service) history(ctx context.Context, where string, id int64, emails []
 				cond += " AND (i.at, i.id) < (" + arg(before.at) + ", " + arg(before.id) + ")"
 			}
 		}
-		rows, err := s.DB.Query(ctx, `SELECT i.id, i.kind, i.body, i.at FROM interactions i WHERE `+cond+
+		rows, err := s.DB.Query(ctx, `SELECT i.id, i.kind, i.body, i.at, i.updated_at,
+			coalesce((SELECT coalesce(nullif(u.name, ''), u.email) FROM users u WHERE u.id = i.created_by), '') FROM interactions i WHERE `+cond+
 			` ORDER BY i.at DESC, i.id DESC LIMIT `+arg(q.Limit+1), args...)
 		if err != nil {
 			return nil, err
 		}
 		logged, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (HistoryItem, error) {
 			var it HistoryItem
-			err := r.Scan(&it.ID, &it.Kind, &it.Body, &it.At)
+			err := r.Scan(&it.ID, &it.Kind, &it.Body, &it.At, &it.Edited, &it.By)
 			it.Editable = true
 			return it, err
 		})
