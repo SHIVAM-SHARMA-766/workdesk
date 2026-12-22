@@ -230,7 +230,7 @@ Every customer who writes in is filed as a contact (with a company for business 
 | CM-01 | Customer profiles | Done | Made from requesters automatically; earlier requesters added in one click |
 | CM-02 | Contact info | Done |  |
 | CM-03 | Customer ticket history | Done | Recent timeline on the ticket |
-| CM-04 | Company profiles | Done | Companies table: domains, people, open and all tickets, last activity; sortable; side panel with fields, domains, people, timeline |
+| CM-04 | Company profiles | Done | Companies table: domains, people, open and all tickets, last activity; sortable; a page per company with fields, domains, people, timeline and linked knowledge pages; New company has its own page (name, domains, website, location; a name in use is pointed out); a knowledge page started from the company starts from the Company profile template and is linked to it |
 | CM-05 | Company association | Done | By saved contact or email domain (subdomains too) |
 | CM-06 | Many contacts per company | Done | People count opens People filtered to the company |
 | CM-07 | Custom fields | Later |  |
@@ -248,7 +248,7 @@ Every customer who writes in is filed as a contact (with a company for business 
 | ID | Feature | Status | Notes |
 |---|---|---|---|
 | KB-01 | Knowledge base | Done | Front page with search, categories, drafts and recent articles; page tree |
-| KB-02 | Articles | Done | Markdown editor, help-centre templates (How-to, Troubleshooting, FAQ), ticket → article |
+| KB-02 | Articles | Done | Markdown editor, help-centre templates (How-to, Troubleshooting, FAQ), team templates (Runbook, Postmortem, ADR, Company profile, Meeting notes), ticket → article |
 | KB-03 | Categories | Done | Name, description and colour, edited inline; a page per category |
 | KB-04 | Folders | Done | Nested pages |
 | KB-05 | Search | Done | Agents |

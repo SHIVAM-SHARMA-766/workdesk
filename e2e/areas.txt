@@ -43,8 +43,8 @@
 ^web/src/pages/settings/.*[Ee]xport                         export
 ^web/src/pages/settings/                                    settings headers account
 # Other sections
-^web/src/pages/crm/                                         contacts companies history customernotes
-^web/src/pages/kb/                                          kb publickb
+^web/src/pages/crm/                                         contacts companies newcompany history customernotes
+^web/src/pages/kb/                                          kb publickb newcompany
 ^web/src/pages/canvas/                                      canvas polish
 ^web/src/pages/(tasks|boards)/                              tasks taskforms taskdrawer boardcolumns boardsettings calendar
 ^web/src/pages/reports/                                     reports
@@ -83,7 +83,7 @@
 ^internal/helpdesk/(notify|notices|bounce)                  notices notifications
 ^internal/helpdesk/(groups|projects|clients)                clients
 ^internal/helpdesk/forward                                  forward
-^internal/crm/                                              contacts companies history customernotes
+^internal/crm/                                              contacts companies newcompany history customernotes
 ^internal/boards/                                           tasks taskdrawer boardcolumns boardsettings calendar sync tickettask
 ^internal/kb/                                               kb publickb
 ^internal/canvas/                                           canvas

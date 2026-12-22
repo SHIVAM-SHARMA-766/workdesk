@@ -145,6 +145,49 @@ export function NewContactPage() {
   )
 }
 
+export function NewCompanyPage() {
+  const qc = useQueryClient()
+  const nav = useNavigate()
+  const [params] = useSearchParams()
+  const companies = useQuery({ queryKey: ['companies', ''], queryFn: () => get<{ items: Company[] }>('/api/companies') })
+  const [f, setF] = useState({ name: params.get('name') ?? '', domains: '', website: '', location: '' })
+  const name = f.name.trim()
+  const taken = name ? companies.data?.items.find((c) => c.name.toLowerCase() === name.toLowerCase()) : undefined
+  const create = useMutation({
+    mutationFn: () => post<Company>('/api/companies', { name, domains: f.domains.split(/[\s,]+/).filter(Boolean), website: f.website.trim(), location: f.location.trim() }),
+    onSuccess: (c) => { qc.invalidateQueries({ queryKey: ['companies'] }); nav(`/contacts/companies/${c.id}`, { replace: true }) },
+  })
+  const field = (k: keyof typeof f, label: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}, hint?: string) => (
+    <label className="block text-sm">
+      <span className="mb-1 block font-medium">{label}</span>
+      <input className="input" value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} {...props} />
+      {hint && <span className="mt-1 block text-xs text-zinc-500">{hint}</span>}
+    </label>
+  )
+  return (
+    <Page>
+      <div className="mx-auto max-w-2xl">
+        <EditorHeader crumbs={[{ label: 'Companies', to: '/contacts/companies' }]} current="New company" icon={<Building2 size={22} />} title="New company"
+          subtitle="Companies also appear on their own when a contact names one." />
+        <form className="card space-y-4 p-5 md:p-6" onSubmit={(e: FormEvent) => { e.preventDefault(); if (name && !taken) create.mutate() }}>
+          {field('name', 'Name', { required: true, autoFocus: true, maxLength: 120, 'aria-describedby': taken ? 'company-taken' : undefined })}
+          {taken && <p id="company-taken" className="-mt-2 text-sm text-amber-800" role="status">{taken.name} is already a company. <Link to={`/contacts/companies/${taken.id}`} className="font-medium underline">Open it</Link></p>}
+          {field('domains', 'Email domains', { placeholder: 'acme.com, acme.io', autoCapitalize: 'none', spellCheck: false }, 'People who email from these join the company on their own, and so do their tickets.')}
+          <div className="grid gap-4 sm:grid-cols-2">
+            {field('website', 'Website', { placeholder: 'https://acme.com', maxLength: 300 })}
+            {field('location', 'Location', { placeholder: 'e.g. Bengaluru', maxLength: 120 })}
+          </div>
+          <FormError error={create.error} />
+          <div className="flex items-center gap-2 border-t border-zinc-100 pt-4">
+            <button className="btn-primary" disabled={create.isPending || !name || !!taken}>{create.isPending ? 'Adding…' : 'Add company'}</button>
+            <Link to="/contacts/companies" className="btn-ghost">Cancel</Link>
+          </div>
+        </form>
+      </div>
+    </Page>
+  )
+}
+
 export function CompanyPage() {
   const id = Number(useParams().id)
   const qc = useQueryClient()
@@ -198,6 +241,10 @@ export function CompanyPage() {
                 </Link></li>
               ))}
             </ul>
+          </Card>
+          <Card title="Knowledge and links" right={can('kb') && <Link to={`/kb/new?company=${id}`} className="inline-flex items-center gap-1 text-xs font-medium text-brand-700 hover:underline"><Plus size={12} />New page</Link>}>
+            <LinkedItems type="company" id={id} />
+            <p className="text-xs text-zinc-500 [&:not(:first-child)]:hidden">{can('kb') ? 'Keep what this company needs and what you learn about it in a knowledge page. New page starts one from the company profile template.' : 'Tickets, tasks and pages linked to this company show here.'}</p>
           </Card>
           {allows('delete_contacts') && <ConfirmButton className="btn-ghost w-full justify-center border border-red-200 text-red-700 hover:bg-red-50" onConfirm={() => remove.mutate()} confirmLabel={`Delete ${c.name}?`}><Trash2 size={14} />Delete company</ConfirmButton>}
         </aside>

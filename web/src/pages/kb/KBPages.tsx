@@ -1,15 +1,15 @@
 // Knowledge base sub-pages: new article, history, share link and move. Each is
 // a page inside the knowledge layout (no popups), with a way back to the article.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Copy, FilePlus, FolderInput, History, Link2 } from 'lucide-react'
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { Building2, Copy, FilePlus, FolderInput, History, Link2 } from 'lucide-react'
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { FormError } from '../../auth/AuthLayout'
 import { EditorHeader, SaveBar } from '../../components/EditorPage'
 import { MarkdownView } from '../../components/MarkdownView'
 import { del, get, patch, post } from '../../lib/api'
 import { ago, fmtDate, fullTime } from '../../lib/format'
-import type { KBPage, KBPageDetail, KBSpace, KBTemplate, KBTreeNode, KBVersion, ShareLink } from '../../lib/types'
+import type { CompanyDetail, KBPage, KBPageDetail, KBSpace, KBTemplate, KBTreeNode, KBVersion, ShareLink } from '../../lib/types'
 
 function SubPage({ back, backLabel, icon, title, children, wide }: { back: string; backLabel: string; icon: ReactNode; title: string; children: ReactNode; wide?: boolean }) {
   return (
@@ -37,24 +37,29 @@ export function NewArticle() {
   const parentId = Number(params.get('parent')) || undefined
   const parent = useQuery({ queryKey: ['kb-page', parentId], queryFn: () => get<KBPageDetail>(`/api/kb/pages/${parentId}`), enabled: !!parentId })
   const categories = spaces.data?.items.filter((s) => s.kind === 'normal') ?? []
+  // /kb/new?company=ID: a page about that company, linked to it.
+  const companyId = Number(params.get('company')) || undefined
+  const company = useQuery({ queryKey: ['company', companyId], queryFn: () => get<CompanyDetail>(`/api/companies/${companyId}`), enabled: !!companyId })
   const [title, setTitle] = useState('')
   const [picked, setPicked] = useState<number | null>(null)
-  const [template, setTemplate] = useState('')
+  const [template, setTemplate] = useState(companyId ? 'company' : '')
+  const companyName = company.data?.company.name
+  useEffect(() => { if (companyName) setTitle((t) => t || companyName) }, [companyName])
   const space = parent.data?.space.id ?? picked ?? (Number(params.get('space')) || categories[0]?.id)
   const spaceInfo = parent.data?.space ?? spaces.data?.items.find((s) => s.id === space)
   const article = spaceInfo?.kind !== 'journal' && spaceInfo?.kind !== 'inbox'
   const create = useMutation({
-    mutationFn: () => post<KBPage>('/api/kb/pages', { space_id: space, parent_id: parentId, title, template: template || undefined }),
+    mutationFn: () => post<KBPage>('/api/kb/pages', { space_id: space, parent_id: parentId, title, template: template || undefined, company_id: companyId }),
     onSuccess: (p) => {
       qc.invalidateQueries({ queryKey: ['kb-tree'] }); qc.invalidateQueries({ queryKey: ['kb-spaces'] })
-      qc.invalidateQueries({ queryKey: ['kb-page'] }); qc.invalidateQueries({ queryKey: ['kb-overview'] })
+      qc.invalidateQueries({ queryKey: ['kb-page'] }); qc.invalidateQueries({ queryKey: ['kb-overview'] }); qc.invalidateQueries({ queryKey: ['links'] })
       nav(`/kb/${p.id}?edit=1`, { replace: true })
     },
   })
   const submit = (e: FormEvent) => { e.preventDefault(); if (space) create.mutate() }
   const back = parentId ? `/kb/${parentId}` : '/kb'
   const dirty = !!title.trim() || template !== '' || picked !== null
-  const heading = article ? 'New article' : 'New page'
+  const heading = companyId ? 'New company page' : article ? 'New article' : 'New page'
   return (
     <div className="mx-auto w-full max-w-2xl px-4 pt-5 md:px-8 md:pt-8">
       <EditorHeader crumbs={[{ label: 'Knowledge base', to: '/kb' }, ...(parent.data ? [{ label: parent.data.page.title, to: back }] : [])]} current={heading}
@@ -64,6 +69,11 @@ export function NewArticle() {
           <span className="mb-1 block text-sm font-medium">Title</span>
           <input className="input" autoFocus required maxLength={200} placeholder={article ? 'e.g. How to reset your password' : 'Title'} value={title} onChange={(e) => setTitle(e.target.value)} />
         </label>
+        {companyId && (
+          <p className="flex items-center gap-1.5 rounded-lg bg-brand-50 px-3 py-2 text-sm text-brand-900" data-testid="for-company">
+            <Building2 size={14} className="shrink-0" /><span>{company.data ? <>Linked to <Link className="font-medium underline" to={`/contacts/companies/${companyId}`}>{company.data.company.name}</Link>; it shows on the company's page.</> : company.isError ? 'That company was not found.' : 'Loading the company…'}</span>
+          </p>
+        )}
         {parent.data ? (
           <p className="text-sm text-zinc-600">Goes under <Link className="font-medium text-brand-700 hover:underline" to={back}>{parent.data.page.title}</Link> in {parent.data.space.name}.</p>
         ) : article && (
@@ -89,7 +99,7 @@ export function NewArticle() {
             ))}
           </div>
         </fieldset>
-        {article && <p className="text-sm text-zinc-500">It starts as a draft. Publish it when it's ready, and it will be offered in replies.</p>}
+        {article && !companyId && <p className="text-sm text-zinc-500">It starts as a draft. Publish it when it's ready, and it will be offered in replies.</p>}
       </form>
       <SaveBar form="kb-new-form" label={article ? 'Create draft' : 'Create'} pending={create.isPending} pendingLabel="Creating…" disabled={!space}
         dirty={dirty} isNew cancelTo={back} error={create.error} />

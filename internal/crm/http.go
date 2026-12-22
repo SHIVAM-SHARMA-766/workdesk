@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -48,11 +49,25 @@ func fail(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, pgx.ErrNoRows):
 		err = httpx.ErrNotFound
 	case errors.Is(err, ErrInvalid):
-		err = httpx.NewError(http.StatusBadRequest, "invalid", err.Error())
+		err = httpx.NewError(http.StatusBadRequest, "invalid", sentence(err, ErrInvalid))
 	case errors.Is(err, ErrConflict):
-		err = httpx.NewError(http.StatusConflict, "conflict", err.Error())
+		err = httpx.NewError(http.StatusConflict, "conflict", sentence(err, ErrConflict))
 	}
 	httpx.Fail(w, r, err)
+}
+
+// sentence turns "conflict: a company with that name exists" into
+// "A company with that name exists." for people to read.
+func sentence(err, kind error) string {
+	s := strings.TrimPrefix(err.Error(), kind.Error()+": ")
+	if s == "" || s == kind.Error() {
+		return "That cannot be saved."
+	}
+	s = strings.ToUpper(s[:1]) + s[1:]
+	if !strings.HasSuffix(s, ".") {
+		s += "."
+	}
+	return s
 }
 
 func pid(r *http.Request) (int64, error) {

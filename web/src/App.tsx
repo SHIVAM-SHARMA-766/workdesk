@@ -10,7 +10,7 @@ import type { Module, Permission } from './lib/types'
 import { BlockedPage } from './auth/BlockedPage'
 import { useMe } from './auth/useMe'
 import { BoardsHome, ProjectPage } from './pages/boards/Boards'
-import { CompanyPage, ContactPage, NewContactPage } from './pages/crm/Detail'
+import { CompanyPage, ContactPage, NewCompanyPage, NewContactPage } from './pages/crm/Detail'
 import { ClientEditor } from './pages/settings/clients/ClientEditor'
 import { GroupEditor } from './pages/settings/clients/GroupEditor'
 import { BoardSettingsPage } from './pages/boards/ProjectSettings'
@@ -106,6 +106,7 @@ export function App() {
         {['pipeline', 'questions', 'offers'].map((t) => <Route key={t} path={`contacts/${t}`} element={<Navigate to="/contacts/people" replace />} />)}
         <Route path="contacts/people/new" element={<Need m="contacts"><NewContactPage /></Need>} />
         <Route path="contacts/people/:id" element={<Need m="contacts"><ContactPage /></Need>} />
+        <Route path="contacts/companies/new" element={<Need m="contacts"><NewCompanyPage /></Need>} />
         <Route path="contacts/companies/:id" element={<Need m="contacts"><CompanyPage /></Need>} />
         <Route path="contacts/:tab" element={<Need m="contacts"><CRM /></Need>} />
         <Route path="settings" element={<SettingsLayout />}>

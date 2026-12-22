@@ -250,6 +250,9 @@ type PageInput struct {
 	// Published publishes (true) or unpublishes (false) a knowledge article.
 	// On create, nil means a draft.
 	Published *bool `json:"published"`
+	// CompanyID links a new page to that company (Contacts), in the same
+	// transaction, so a company's research and requirements live with it.
+	CompanyID *int64 `json:"company_id"`
 }
 
 func cleanTitle(t string) (string, error) {
@@ -289,8 +292,16 @@ func (s *Service) CreatePage(ctx context.Context, in PageInput) (Page, error) {
 	err := pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
 		var err error
 		id, err = s.insertPage(ctx, tx, *in.SpaceID, in.ParentID, title, body, nil, "")
-		if err != nil || in.Published == nil || !*in.Published {
+		if err != nil {
 			return err
+		}
+		if in.CompanyID != nil {
+			if err := linkCompany(ctx, tx, *in.CompanyID, id); err != nil {
+				return err
+			}
+		}
+		if in.Published == nil || !*in.Published {
+			return nil
 		}
 		tag, err := tx.Exec(ctx, `UPDATE pages SET published_at = now() WHERE id=$1
 			AND (SELECT kind FROM spaces WHERE id = pages.space_id) = 'normal'`, id)
@@ -303,6 +314,25 @@ func (s *Service) CreatePage(ctx context.Context, in PageInput) (Page, error) {
 		return Page{}, err
 	}
 	return s.Page(ctx, id)
+}
+
+// linkCompany ties a page to a company the person can see in Contacts.
+func linkCompany(ctx context.Context, tx pgx.Tx, companyID, pageID int64) error {
+	if !access.From(ctx).Can("contacts") {
+		return invalid("you do not have access to contacts")
+	}
+	var name string
+	if err := tx.QueryRow(ctx, `SELECT name FROM companies WHERE id=$1`, companyID).Scan(&name); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return invalid("company not found")
+		}
+		return err
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO links (src_type, src_id, dst_type, dst_id, kind) VALUES ('company', $1, 'page', $2, 'related')
+		ON CONFLICT DO NOTHING`, companyID, pageID); err != nil {
+		return err
+	}
+	return activity.Record(ctx, tx, "company", companyID, "linked", map[string]any{"to": "page", "id": pageID, "name": name})
 }
 
 func (s *Service) insertPage(ctx context.Context, tx pgx.Tx, spaceID int64, parentID *int64, title, body string, daily *string, source string) (int64, error) {

@@ -119,6 +119,35 @@ We will …
 ## Consequences
 What becomes easier, what becomes harder, what we must watch.
 `, "team"},
+	{"company", "Company profile", "What a company needs, who is who, research with sources", `# {{title}}
+
+**Updated:** {{date}} · **Website:** · **Where:**
+
+## At a glance
+What they do, how big they are, what stage they are at.
+
+## What they need
+- Must have:
+- Nice to have:
+- Timeline or deadline:
+
+## People
+| Name | Role | Notes |
+|------|------|-------|
+|      |      |       |
+
+## Research
+What we found, newest first. Say where each point comes from.
+
+## Open questions
+- 
+
+## Next steps
+- [ ] 
+
+## Sources
+- 
+`, "team"},
 	{"meeting", "Meeting notes", "Agenda, notes, decisions, actions", `# {{title}}
 
 **Date:** {{date}} · **Attendees:**

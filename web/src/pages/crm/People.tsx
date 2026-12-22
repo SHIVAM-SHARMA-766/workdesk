@@ -90,11 +90,8 @@ export function Companies() {
   // Older links opened a drawer with ?company=ID; companies have a page now.
   const legacy = Number(params.get('company')) || 0
   const nav = useNavigate()
-  const qc = useQueryClient()
   const [q, setQ] = useState('')
-  const [name, setName] = useState('')
   const list = useQuery({ queryKey: ['companies', q], queryFn: () => get<{ items: Company[] }>(`/api/companies?q=${encodeURIComponent(q)}`) })
-  const create = useMutation({ mutationFn: () => post<Company>('/api/companies', { name }), onSuccess: (c) => { setName(''); qc.invalidateQueries({ queryKey: ['companies'] }); open(c.id) } })
   const open = (cid: number) => nav(`/contacts/companies/${cid}`)
   const { can } = useAccess()
   const [sort, setSort] = useState<CompanySort>(() => readSort())
@@ -105,12 +102,8 @@ export function Companies() {
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <div className="relative w-full sm:w-72"><Search size={14} className="absolute left-2.5 top-2.5 text-zinc-400" />
           <input className="input py-1.5 pl-8" placeholder="Search companies" value={q} onChange={(e) => setQ(e.target.value)} /></div>
-        <form className="flex w-full gap-2 sm:ml-auto sm:w-auto" onSubmit={(e) => { e.preventDefault(); if (name.trim()) create.mutate() }}>
-          <input className="input py-1.5" placeholder="New company" value={name} onChange={(e) => setName(e.target.value)} />
-          <button className="btn-primary"><Plus size={14} />Add</button>
-        </form>
+        <Link className="btn-primary ml-auto" to={`/contacts/companies/new${q.trim() ? `?name=${encodeURIComponent(q.trim())}` : ''}`}><Plus size={14} />New company</Link>
       </div>
-      <FormError error={create.error} />
       {/* Phones: cards, with the table's sort as a dropdown */}
       <div className="space-y-2 md:hidden">
         {items.length > 1 && (
@@ -157,8 +150,8 @@ export function Companies() {
         </tbody>
       </table>
       {list.isSuccess && items.length === 0 && (q.trim()
-        ? <Empty icon={Search} title={`No companies match “${q.trim()}”`} action={<ClearButton onClick={() => setQ('')} />} />
-        : <Empty icon={Building2} title="No companies yet">Add one above, or give a contact a company name. With its email domains filled in, people and tickets join it on their own.</Empty>)}
+        ? <Empty icon={Search} title={`No companies match “${q.trim()}”`} action={<><ClearButton onClick={() => setQ('')} /><Link className="btn-primary" to={`/contacts/companies/new?name=${encodeURIComponent(q.trim())}`}><Plus size={14} />Add “{q.trim()}”</Link></>} />
+        : <Empty icon={Building2} title="No companies yet">Add one with New company, or give a contact a company name. With its email domains filled in, people and tickets join it on their own.</Empty>)}
     </div>
   )
 }
