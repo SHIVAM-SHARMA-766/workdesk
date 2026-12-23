@@ -1,5 +1,6 @@
-// Ticket list density: comfortable cards show full subjects (two lines) and hide
-// the property chevrons and a "Normal" priority until hover; compact shows one
+// Ticket list density: the list is a table with a column head; comfortable rows
+// show the subject with a second line of details and hide the property chevrons
+// until hover; compact shows one
 // line per ticket, is remembered, keeps status editable in place, and is never
 // used on phones.
 const { execFileSync } = require('child_process')
@@ -27,10 +28,18 @@ run('ticketlist', async ({ browser, errs, step }) => {
     return chev ? getComputedStyle(chev).opacity : 'none'
   })
   if (quiet !== '0') throw new Error('chevron visible without hover: ' + quiet)
-  const clamp = await page.evaluate(() => getComputedStyle(document.querySelector('[data-row="0"] .line-clamp-2')).webkitLineClamp)
-  if (clamp !== '2') throw new Error('subject not allowed two lines: ' + clamp)
+  // Table rows: a column header, the subject on one line (full text on hover)
+  // with a second line for who, number and tags.
+  await page.waitForSelector('[data-testid=list-head]')
+  const subj = await page.evaluate(() => {
+    const el = [...document.querySelectorAll('[data-row="0"] span[title]')].find((s) => s.textContent.startsWith('E2E density'))
+    return el ? el.title : ''
+  })
+  if (!subj.endsWith('half way through')) throw new Error('full subject not on hover: ' + subj)
+  if (!(await page.locator('[data-row="0"]').textContent()).includes('#' + tid)) throw new Error('ticket number not on the row')
   const cardH = await page.locator('[data-row="0"]').evaluate((e) => e.getBoundingClientRect().height)
-  step(`comfortable: chevrons hidden until hover, subjects wrap (row ${Math.round(cardH)}px)`)
+  if (cardH > 70) throw new Error('comfortable row too tall: ' + cardH)
+  step(`comfortable: table head, chevrons hidden until hover, two-line rows (${Math.round(cardH)}px)`)
 
   await page.click('button[aria-label="Compact rows"]')
   const rowH = await page.locator('[data-row="0"]').evaluate((e) => e.getBoundingClientRect().height)

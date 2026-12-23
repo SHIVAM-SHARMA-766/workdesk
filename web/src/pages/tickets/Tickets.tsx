@@ -1,9 +1,9 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  AlertCircle, Archive, ArchiveRestore, Bookmark, Rows2, Rows4, Building2, BookmarkPlus, Check, CheckCircle2, ChevronDown, Download, Filter, Mail, MailOpen, Merge, PanelLeftOpen, Users, RefreshCw, RotateCcw, ShieldCheck, ShieldOff, Trash2, X, Wand2,
+  AlertCircle, Archive, ArchiveRestore, ArrowDown, MoreHorizontal, Bookmark, Rows2, Rows4, Building2, BookmarkPlus, Check, CheckCircle2, ChevronDown, Download, Filter, Mail, MailOpen, Merge, PanelLeftOpen, Users, RefreshCw, RotateCcw, ShieldCheck, ShieldOff, Trash2, X, Wand2,
   Inbox, Search,
 } from 'lucide-react'
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { ClearButton, Empty } from '../../components/Empty'
 import { FormError } from '../../auth/AuthLayout'
@@ -34,8 +34,8 @@ const SORTS = [
   { key: 'due', label: 'Due soonest' }, { key: 'priority', label: 'Priority' },
 ]
 
-const AVATAR = ['#6366f1', '#0ea5e9', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#14b8a6']
-const avatarColor = (s: string) => AVATAR[[...s].reduce((a, c) => a + c.charCodeAt(0), 0) % AVATAR.length]
+const BULK_SELECT = 'input w-auto max-w-40 py-1 text-sm'
+const MENU_ITEM = 'flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-zinc-100 disabled:opacity-50'
 
 export function Tickets() {
   const { people } = useTeam()
@@ -219,6 +219,15 @@ export function Tickets() {
   const open = (id: number) => nav(`/tickets/${id}`, { state: { back: location.search, ids: tickets.map((t) => t.id) } })
   const toggle = (id: number) => setSelected((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n })
   const allOn = tickets.length > 0 && tickets.every((t) => selected.has(t.id))
+  // The next page loads by itself when "Load more" scrolls into view.
+  const moreRef = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    const el = moreRef.current
+    if (!el) return
+    const io = new IntersectionObserver((es) => { if (es[0].isIntersecting && list.hasNextPage && !list.isFetchingNextPage) list.fetchNextPage() }, { rootMargin: '200px' })
+    io.observe(el)
+    return () => io.disconnect()
+  })
 
   const vdef = VIEWS.find((v) => v.key === view) ?? VIEWS[0]
   const total = list.data?.pages[0]?.total ?? 0
@@ -248,7 +257,6 @@ export function Tickets() {
           <div className="flex flex-wrap items-center gap-2">
             <div className="mr-auto flex min-w-0 items-center gap-2">
               {!showViews && <button className="btn-ghost hidden p-1.5 lg:flex" onClick={toggleViews} aria-label="Show views" title="Show views"><PanelLeftOpen size={16} /></button>}
-               <input type="checkbox" className="hidden md:block" aria-label="Select all on this page" title="Select all on this page" checked={allOn} onChange={() => setSelected(allOn ? new Set() : new Set(tickets.map((t) => t.id)))} />
               {/* Phones (and a hidden column): the views as a menu */}
               <div className={`min-w-0 ${showViews ? 'lg:hidden' : ''}`}>
                 <Popover width="w-72" button={(o, t) => (
@@ -315,7 +323,6 @@ export function Tickets() {
                 {SORTS.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
               </select>
             </label>
-            <span className="hidden text-xs tabular-nums text-zinc-500 md:inline">{total > tickets.length ? `${tickets.length} of ${total} shown` : ''}</span>
             <button className="btn-ghost hidden p-2 md:flex" onClick={() => setDensity(compactPref ? 'comfortable' : 'compact')} aria-pressed={compactPref}
               title={compactPref ? 'Show roomier rows' : 'Show compact rows (one line per ticket)'} aria-label="Compact rows">
               {compactPref ? <Rows2 size={15} /> : <Rows4 size={15} />}
@@ -391,56 +398,71 @@ export function Tickets() {
           </div>
         )}
         {selected.size > 0 && view !== 'trash' && view !== 'archive' && (
-          <div className="flex flex-wrap items-center gap-1.5 border-b border-brand-200 bg-brand-50 px-3 py-2 text-sm md:px-5" role="toolbar" aria-label="Bulk actions">
-            <span className="mr-2 font-medium">{selected.size} selected</span>
-            <select className="input w-auto py-1 text-sm" value="" onChange={(e) => e.target.value && bulk.mutate({ patch: { status: e.target.value } })} aria-label="Set status">
-              <option value="">Status…</option>{statusChoices(customStatuses.data?.items, STATUSES.filter((s) => s !== 'snoozed')).map(([v, l]) => <option key={v} value={v}>{/^s\d+$/.test(v) ? `\u2003${l}` : l}</option>)}
-            </select>
-            <select className="input w-auto py-1 text-sm" value="" onChange={(e) => e.target.value && bulk.mutate({ patch: { priority: e.target.value } })} aria-label="Set priority">
-              <option value="">Priority…</option>{PRIORITIES.map((p) => <option key={p} value={p}>{PRIORITY_LABEL[p]}</option>)}
-            </select>
-            <select className="input w-auto py-1 text-sm" value="" onChange={(e) => e.target.value !== '' && bulk.mutate({ patch: { assignee_id: Number(e.target.value) } })} aria-label="Assign to">
-              <option value="">Assign to…</option>
-              <option value="0">Unassigned</option>
-              {people.map((p) => <option key={p.id} value={p.id}>{optionLabel(p, me?.id)}</option>)}
-            </select>
-            {typeField && (
-              <select className="input w-auto py-1 text-sm" value="" aria-label="Set type"
-                onChange={(e) => e.target.value !== '' && bulk.mutate({ patch: { fields: { [String(typeField.id)]: e.target.value === '-' ? null : e.target.value } } })}>
-                <option value="">Type…</option>
-                {typeField.choices.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
-                <option value="-">Clear type</option>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-brand-200 bg-brand-50 px-3 py-2 text-sm md:px-5" role="toolbar" aria-label="Bulk actions">
+            <span className="font-medium tabular-nums">{selected.size} selected</span>
+            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Change selected tickets">
+              <select className={BULK_SELECT} value="" onChange={(e) => e.target.value && bulk.mutate({ patch: { status: e.target.value } })} aria-label="Set status">
+                <option value="">Status</option>{statusChoices(customStatuses.data?.items, STATUSES.filter((s) => s !== 'snoozed')).map(([v, l]) => <option key={v} value={v}>{/^s\d+$/.test(v) ? `\u2003${l}` : l}</option>)}
               </select>
-            )}
-            <MovePicker compact onPick={(d) => bulk.mutate({ patch: d.group_id ? { group_id: d.group_id } : { project_id: d.project_id, group_id: 0 } })} />
-            <select className="input w-auto py-1 text-sm" value="" onChange={(e) => e.target.value && bulk.mutate({ add_tag: Number(e.target.value) })} aria-label="Add tag">
-              <option value="">Add tag…</option>{tags.data?.items.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-            </select>
-            <button className="btn-ghost py-1" onClick={() => bulk.mutate({ patch: { unread: false } })} title="Mark as read"><MailOpen size={14} />Read</button>
-            <button className="btn-ghost py-1" onClick={() => bulk.mutate({ patch: { unread: true } })} title="Mark as unread"><Mail size={14} />Unread</button>
-            <button className="btn-ghost py-1" onClick={() => bulk.mutate({ patch: { status: 'resolved' } })}><CheckCircle2 size={14} />Resolve</button>
-            {allows('merge') && selected.size >= 2 && selected.size <= 21 && (
-              <button className="btn-ghost py-1" title="Merge the selected tickets into one"
-                onClick={() => nav(`/tickets/merge?ids=${[...selected].join(',')}`, { state: { back: `/tickets${location.search}` } })}><Merge size={14} />Merge</button>
-            )}
-            {!readOnly && <button className="btn-ghost py-1" disabled={archAct.isPending} onClick={() => archAct.mutate({ act: 'archive', ids: [...selected] })} title="Archive the resolved and closed ones"><Archive size={14} />Archive</button>}
-            {view === 'spam'
-              ? <button className="btn-ghost py-1" onClick={() => bulk.mutate({ patch: { status: 'open' } })} title="Back to the inbox as open"><ShieldCheck size={14} />Not spam</button>
-              : <button className="btn-ghost py-1 text-red-600" onClick={() => bulk.mutate({ patch: { status: 'spam' } })}><ShieldOff size={14} />Spam</button>}
-            {allows('delete_tickets') && <button className="btn-ghost py-1 text-red-600" disabled={trashAct.isPending} onClick={() => trashAct.mutate({ act: 'trash', ids: [...selected] })} title="Move to Trash (restore within 30 days)"><Trash2 size={14} />Delete</button>}
-            {(scenarios.data?.length ?? 0) > 0 && (armedScenario ? (
+              <select className={BULK_SELECT} value="" onChange={(e) => e.target.value && bulk.mutate({ patch: { priority: e.target.value } })} aria-label="Set priority">
+                <option value="">Priority</option>{PRIORITIES.map((p) => <option key={p} value={p}>{PRIORITY_LABEL[p]}</option>)}
+              </select>
+              <select className={BULK_SELECT} value="" onChange={(e) => e.target.value !== '' && bulk.mutate({ patch: { assignee_id: Number(e.target.value) } })} aria-label="Assign to">
+                <option value="">Assign</option>
+                <option value="0">Unassigned</option>
+                {people.map((p) => <option key={p.id} value={p.id}>{optionLabel(p, me?.id)}</option>)}
+              </select>
+              {typeField && (
+                <select className={BULK_SELECT} value="" aria-label="Set type"
+                  onChange={(e) => e.target.value !== '' && bulk.mutate({ patch: { fields: { [String(typeField.id)]: e.target.value === '-' ? null : e.target.value } } })}>
+                  <option value="">Type</option>
+                  {typeField.choices.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+                  <option value="-">Clear type</option>
+                </select>
+              )}
+              <select className={BULK_SELECT} value="" onChange={(e) => e.target.value && bulk.mutate({ add_tag: Number(e.target.value) })} aria-label="Add tag">
+                <option value="">Add tag</option>{tags.data?.items.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+              </select>
+              <MovePicker compact onPick={(d) => bulk.mutate({ patch: d.group_id ? { group_id: d.group_id } : { project_id: d.project_id, group_id: 0 } })} />
+              {(scenarios.data?.length ?? 0) > 0 && !armedScenario && (
+                <select className={BULK_SELECT} value="" aria-label="Run scenario"
+                  onChange={(e) => setArmedScenario(scenarios.data?.find((x) => String(x.id) === e.target.value) ?? null)}>
+                  <option value="">Scenario</option>{scenarios.data?.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                </select>
+              )}
+            </div>
+            {armedScenario && (
               <span className="flex items-center gap-1.5 rounded-md bg-violet-50 px-2 py-0.5 text-sm text-violet-900" role="group" aria-label="Confirm scenario">
                 <Wand2 size={14} />Run “{armedScenario.name}” on {selected.size}?
                 <button className="btn-primary py-0.5 text-xs" disabled={bulkScenario.isPending} onClick={() => bulkScenario.mutate(armedScenario)}>{bulkScenario.isPending ? 'Running…' : 'Run'}</button>
                 <button className="btn-ghost py-0.5 text-xs" onClick={() => setArmedScenario(null)}>Cancel</button>
               </span>
-            ) : (
-              <select className="input w-auto py-1 text-sm" value="" aria-label="Run scenario"
-                onChange={(e) => setArmedScenario(scenarios.data?.find((x) => String(x.id) === e.target.value) ?? null)}>
-                <option value="">Run scenario…</option>{scenarios.data?.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
-              </select>
-            ))}
-            <button className="btn-ghost ml-auto py-1" onClick={() => { setSelected(new Set()); setArmedScenario(null) }}><X size={14} />Clear</button>
+            )}
+            <div className="flex items-center gap-1" role="group" aria-label="Act on selected tickets">
+              <button className="btn-ghost py-1" onClick={() => bulk.mutate({ patch: { status: 'resolved' } })}><CheckCircle2 size={14} />Resolve</button>
+              {allows('merge') && selected.size >= 2 && selected.size <= 21 && (
+                <button className="btn-ghost py-1" title="Merge the selected tickets into one"
+                  onClick={() => nav(`/tickets/merge?ids=${[...selected].join(',')}`, { state: { back: `/tickets${location.search}` } })}><Merge size={14} />Merge</button>
+              )}
+              <Popover width="w-56" button={(o, t) => (
+                <button className="btn-ghost py-1" onClick={t} aria-haspopup="menu" aria-expanded={o} title="More actions"><MoreHorizontal size={14} />More</button>
+              )}>
+                {(close) => (
+                  <div role="menu">
+                    <button role="menuitem" className={MENU_ITEM} onClick={() => { close(); bulk.mutate({ patch: { unread: false } }) }}><MailOpen size={14} />Mark as read</button>
+                    <button role="menuitem" className={MENU_ITEM} onClick={() => { close(); bulk.mutate({ patch: { unread: true } }) }}><Mail size={14} />Mark as unread</button>
+                    {!readOnly && <button role="menuitem" className={MENU_ITEM} disabled={archAct.isPending} title="Archive the resolved and closed ones" onClick={() => { close(); archAct.mutate({ act: 'archive', ids: [...selected] }) }}><Archive size={14} />Archive</button>}
+                  </div>
+                )}
+              </Popover>
+            </div>
+            <div className="ml-auto flex items-center gap-1">
+              {view === 'spam'
+                ? <button className="btn-ghost py-1" onClick={() => bulk.mutate({ patch: { status: 'open' } })} title="Back to the inbox as open"><ShieldCheck size={14} />Not spam</button>
+                : <button className="btn-ghost py-1 text-red-600" onClick={() => bulk.mutate({ patch: { status: 'spam' } })}><ShieldOff size={14} />Spam</button>}
+              {allows('delete_tickets') && <button className="btn-ghost py-1 text-red-600" disabled={trashAct.isPending} onClick={() => trashAct.mutate({ act: 'trash', ids: [...selected] })} title="Move to Trash (restore within 30 days)"><Trash2 size={14} />Delete</button>}
+              <button className="btn-ghost p-1.5" onClick={() => { setSelected(new Set()); setArmedScenario(null) }} aria-label="Clear selection" title="Clear selection"><X size={15} /></button>
+            </div>
             <FormError error={bulk.error || bulkScenario.error || trashAct.error || archAct.error} />
             {bulkNote && <p className="w-full text-xs text-amber-800" role="status">{bulkNote}</p>}
           </div>
@@ -456,16 +478,23 @@ export function Tickets() {
               </button>
             </div>
           )}
-          <ul className={`@container ${compact ? 'border-t border-zinc-200 md:border-t-0' : 'space-y-1.5 p-2 md:p-3'}`} aria-label="Tickets">
-            {tickets.map((t, i) => (
-              <TicketRow key={t.id} t={t} index={i} active={cursor === i} selected={selected.has(t.id)} compact={compact} onToggle={() => toggle(t.id)} onOpen={() => open(t.id)}
-                groupsByProject={groupsByProject} projects={projects.data?.items ?? []} people={people} meId={me?.id} typeField={typeField} mailbox={mixed ? boxName.get(t.mailbox_id) ?? t.mailbox_email : undefined} onQuick={(body) => quick.mutate({ id: t.id, body })} />
-            ))}
-          </ul>
+          <div className="@container">
+            {!phone && tickets.length > 0 && (
+              <TableHead allOn={allOn} someOn={selected.size > 0} trash={view === 'trash'} sort={f.sort ?? ''} onSort={(k) => set({ sort: k })}
+                onAll={() => setSelected(allOn ? new Set() : new Set(tickets.map((t) => t.id)))} />
+            )}
+            <ul className={phone ? 'space-y-1.5 p-2' : ''} aria-label="Tickets">
+              {tickets.map((t, i) => (
+                <TicketRow key={t.id} t={t} index={i} active={cursor === i} selected={selected.has(t.id)} compact={compact} phone={phone} onToggle={() => toggle(t.id)} onOpen={() => open(t.id)}
+                  groupsByProject={groupsByProject} projects={projects.data?.items ?? []} people={people} meId={me?.id} typeField={typeField} mailbox={mixed ? boxName.get(t.mailbox_id) ?? t.mailbox_email : undefined} onQuick={(body) => quick.mutate({ id: t.id, body })} />
+              ))}
+            </ul>
+          </div>
           {!list.isPending && tickets.length === 0 && <EmptyState view={view} filtered={activeFilters > 0} onClear={() => set(Object.fromEntries(PANEL_KEYS.map((k) => [k, ''])) as Filters)} />}
-          {list.hasNextPage && (
-            <div className="p-4 text-center">
-              <button className="btn-ghost" onClick={() => list.fetchNextPage()} disabled={list.isFetchingNextPage}>{list.isFetchingNextPage ? 'Loading…' : 'Load more'}</button>
+          {tickets.length > 0 && (
+            <div className="flex items-center justify-center gap-3 px-4 py-4 text-xs text-zinc-500">
+              <span className="tabular-nums" data-testid="list-count">{total > tickets.length ? `Showing ${tickets.length} of ${total}` : `All ${total} shown`}</span>
+              {list.hasNextPage && <button ref={moreRef} className="btn-ghost border border-zinc-200 py-1 text-xs" onClick={() => list.fetchNextPage()} disabled={list.isFetchingNextPage}>{list.isFetchingNextPage ? 'Loading…' : 'Load more'}</button>}
             </div>
           )}
         </div>
@@ -475,12 +504,47 @@ export function Tickets() {
   )
 }
 
-// One ticket. Comfortable: a card with avatar, badges, a subject that may wrap
-// to two lines, and timing. Compact (desktop): one line per ticket. Properties
-// are editable in place either way; their chevrons and default values
-// ("Normal") only show when the row is hovered or focused.
-function TicketRow({ t, index, active, selected, compact, onToggle, onOpen, groupsByProject, projects, people, meId, typeField, mailbox, onQuick }: {
-  t: Ticket; index: number; active: boolean; selected: boolean; compact: boolean; onToggle: () => void; onOpen: () => void
+// The list as a table on wider screens: one grid template for the header and
+// every row, with columns that drop out as the list narrows (filters open, a
+// small laptop). Order: select, subject, status, priority, agent, client,
+// due, updated. Hidden cells leave the grid, so each width lists only the
+// columns it shows.
+const GRID = 'grid items-center gap-x-3 grid-cols-[1.25rem_minmax(0,1fr)_7.5rem_8rem_3.5rem] @3xl:grid-cols-[1.25rem_minmax(0,1fr)_7.5rem_5.5rem_8.5rem_3.5rem] @6xl:grid-cols-[1.25rem_minmax(0,1fr)_8rem_5.5rem_9rem_10rem_7rem_3.5rem]'
+const COL_PRIORITY = 'hidden @3xl:flex'
+const COL_WIDE = 'hidden @6xl:flex'
+const SHOW_NARROW = '@6xl:hidden' // in the subject's second line while its column is hidden
+
+function TableHead({ allOn, someOn, onAll, sort, onSort, trash }: {
+  allOn: boolean; someOn: boolean; onAll: () => void; sort: string; onSort: (s: string) => void; trash: boolean
+}) {
+  const col = (label: string, key: string | null, cls = '') => key === null
+    ? <span className={`truncate ${cls}`}>{label}</span>
+    : (
+      <button type="button" onClick={() => onSort(key)} aria-label={`Sort by ${label.toLowerCase()}`} title={`Sort by ${label.toLowerCase()}`}
+        className={`flex min-w-0 items-center gap-1 rounded text-left uppercase hover:text-zinc-900 ${sort === key ? 'text-zinc-900' : ''} ${cls}`}>
+        <span className="truncate">{label}</span>{sort === key && <ArrowDown size={11} className="shrink-0" aria-hidden />}
+      </button>
+    )
+  return (
+    <div className={`${GRID} sticky top-0 z-10 border-b border-zinc-200 bg-zinc-50/95 py-2 pl-4 pr-3 text-[11px] font-semibold uppercase tracking-wide text-zinc-500 backdrop-blur`} role="row" data-testid="list-head">
+      <input type="checkbox" className="h-4 w-4" aria-label="Select all on this page" title="Select all on this page" checked={allOn}
+        ref={(el) => { if (el) el.indeterminate = someOn && !allOn }} onChange={onAll} />
+      <span>Subject</span>
+      <span className="px-2">Status</span>
+      {col('Priority', 'priority', `${COL_PRIORITY} px-2`)}
+      <span className="px-2">Agent</span>
+      <span className={`${COL_WIDE} px-2`}>Client</span>
+      {trash ? <span className={COL_WIDE}>Deleted for good</span> : col('Due', 'due', COL_WIDE)}
+      {col('Updated', '', 'justify-end text-right')}
+    </div>
+  )
+}
+
+// One ticket. On a phone, a card; wider, a table row. Comfortable rows give
+// the subject a second line (who, company, number, tags); compact ones are a
+// single line. Status, priority, agent and client change in place.
+function TicketRow({ t, index, active, selected, compact, phone, onToggle, onOpen, groupsByProject, projects, people, meId, typeField, mailbox, onQuick }: {
+  t: Ticket; index: number; active: boolean; selected: boolean; compact: boolean; phone: boolean; onToggle: () => void; onOpen: () => void
   groupsByProject: Map<number, TicketGroup[]>; projects: { project_id: number; name: string; key: string; color: string }[]
   people: Teammate[]; meId?: number; typeField?: TicketField; mailbox?: string // named only in a list of several mailboxes
   onQuick: (body: Record<string, unknown>) => void
@@ -502,18 +566,23 @@ function TicketRow({ t, index, active, selected, compact, onToggle, onOpen, grou
   const trashed = t.deleted_at != null
   const locked = trashed || t.archived_at != null // read only in Trash and the Archive
   const left = t.purge_at ? Math.max(0, Math.ceil((new Date(t.purge_at).getTime() - now) / 86400000)) : 0
+  // The deadline that matters most now: anything overdue, else the nearest.
+  const next = [resp && { label: t.first_response ? 'First response' : 'Response', ...resp, iso: t.sla_due_at! }, res && { label: 'Resolution', ...res, iso: t.resolution_due! }, own && { label: 'Due date', ...own, iso: t.due_at! }]
+    .filter((x): x is { label: string; level: 'overdue' | 'soon' | 'ok'; text: string; iso: string } => !!x)
+    .sort((a, b) => new Date(a.iso).getTime() - new Date(b.iso).getTime())[0]
+  const dueTitle = [resp && `${t.first_response ? 'First response' : 'Response'} ${resp.text}`, res && `Resolution ${res.text}`, own && own.text.replace(/^./, (c) => c.toUpperCase())].filter(Boolean).join(' · ')
 
   const statusSel = (
-    <RowSelect key="status" label={`Status of ticket ${t.id}`} value={t.status === 'snoozed' ? '' : statusKeyOf(t)} onChange={(v) => onQuick({ status: v })}
+    <RowSelect key="status" disabled={locked} label={`Status of ticket ${t.id}`} value={t.status === 'snoozed' ? '' : statusKeyOf(t)} onChange={(v) => onQuick({ status: v })}
       display={t.status_name
         ? <><span className="h-2 w-2 shrink-0 rounded-full" style={{ background: t.status_color }} /><span className="truncate">{t.status_name}</span></>
         : <><span className={`h-2 w-2 shrink-0 rounded-full ${STATUS_DOT[t.status]}`} /><span className="truncate">{STATUS_LABEL[t.status]}</span></>}>
       {t.status === 'snoozed' && <option value="">Snoozed</option>}
-      {statusChoices(customStatuses.data?.items, STATUSES.filter((s) => s !== 'snoozed')).map(([v, l]) => <option key={v} value={v}>{/^s\d+$/.test(v) ? ` ${l}` : l}</option>)}
+      {statusChoices(customStatuses.data?.items, STATUSES.filter((s) => s !== 'snoozed')).map(([v, l]) => <option key={v} value={v}>{/^s\d+$/.test(v) ? ` ${l}` : l}</option>)}
     </RowSelect>
   )
   const agentSel = (
-    <RowSelect key="agent" label={`Agent of ticket ${t.id}`} value={String(t.assignee_id ?? 0)} onChange={(v) => onQuick({ assignee_id: Number(v) })}
+    <RowSelect key="agent" disabled={locked} label={`Agent of ticket ${t.id}`} value={String(t.assignee_id ?? 0)} onChange={(v) => onQuick({ assignee_id: Number(v) })}
       display={t.assignee_id
         ? <><span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-brand-100 text-[8px] font-semibold text-brand-700">{initials(t.assignee_name, '')}</span><span className="truncate">{t.assignee_id === meId ? 'Me' : t.assignee_name}</span></>
         : <span className="truncate text-zinc-400">Unassigned</span>}>
@@ -523,16 +592,16 @@ function TicketRow({ t, index, active, selected, compact, onToggle, onOpen, grou
     </RowSelect>
   )
   const prioritySel = (cls = '') => (
-    <RowSelect key="priority" className={cls} quiet={t.priority === 'normal'} label={`Priority of ticket ${t.id}`} value={t.priority} onChange={(v) => onQuick({ priority: v })}
+    <RowSelect key="priority" disabled={locked} className={cls} quiet={t.priority === 'normal'} label={`Priority of ticket ${t.id}`} value={t.priority} onChange={(v) => onQuick({ priority: v })}
       display={<><span className={`h-2 w-2 shrink-0 rounded-full ${PRIORITY_DOT[t.priority]}`} />{PRIORITY_LABEL[t.priority]}</>}>
       {PRIORITIES.map((p) => <option key={p} value={p}>{PRIORITY_LABEL[p]}</option>)}
     </RowSelect>
   )
   const groupSel = (cls = '') => (
-    <RowSelect key="group" className={cls} label={`Group of ticket ${t.id}`} value={groupValue}
+    <RowSelect key="group" disabled={locked} className={cls} label={`Group of ticket ${t.id}`} value={groupValue}
       onChange={(v) => onQuick(v.startsWith('g') ? { group_id: Number(v.slice(1)) } : { project_id: Number(v.slice(1)), group_id: 0 })}
       display={<><span className="h-2 w-2 shrink-0 rounded-sm" style={{ background: t.group_color || t.project_color || '#a1a1aa' }} />
-        <span className="truncate">{!t.project_key ? 'No client' : projects.length === 1 ? (t.group_name || 'Ungrouped') : `${t.project_key} / ${t.group_name || 'Ungrouped'}`}</span></>}>
+        <span className="truncate">{!t.project_key ? 'No client' : projects.length === 1 ? (t.group_name || 'Ungrouped') : t.group_name ? `${t.project_key} / ${t.group_name}` : t.project_key}</span></>}>
       {!groupValue && <option value="">No client</option>}
       {projects.length === 1 ? [
         <option key="p" value={`p${projects[0].project_id}`}>Ungrouped</option>,
@@ -553,47 +622,65 @@ function TicketRow({ t, index, active, selected, compact, onToggle, onOpen, grou
       {t.status === 'snoozed' && <Badge cls="bg-violet-100 text-violet-800">Snoozed</Badge>}
     </>
   )
+  const stripe = (t.priority === 'high' || t.priority === 'urgent') && <span className={`absolute inset-y-0 left-0 w-1 ${PRIORITY_DOT[t.priority]}`} aria-hidden />
+  const unreadDot = <span className={`h-2 w-2 shrink-0 rounded-full ${t.unread ? 'bg-brand-500' : ''}`} title={t.unread ? 'Unread' : undefined} aria-label={t.unread ? 'Unread' : undefined} />
+  const clientText = !t.project_key ? '' : t.group_name ? `${t.project_key} / ${t.group_name}` : t.project_key
 
-  if (compact) {
+  if (!phone) {
+    const meta = (
+      <>
+        <span className="max-w-[45%] shrink-0 truncate font-medium text-zinc-600" title={`${who} <${t.requester_email}>`}>{who}</span>
+        {t.company_name && <span className="inline-flex min-w-0 items-center gap-1 truncate" title="Company"><Building2 size={11} className="shrink-0 text-zinc-400" />{t.company_name}</span>}
+        <span className="shrink-0 font-mono text-[11px] text-zinc-400">#{t.id}</span>
+        {t.source && t.source !== 'email' && <span className="inline-flex shrink-0 items-center gap-1" title={`Source: ${SOURCE_LABEL[t.source]}`} data-testid="row-source"><SourceIcon source={t.source} className="h-3 w-3 shrink-0 text-zinc-400" />{SOURCE_LABEL[t.source]}</span>}
+        {mailbox && <MailboxTag t={t} name={mailbox} className="max-w-40 shrink-0" />}
+        {!!t.copies?.length && <CopyMark copies={t.copies} />}
+        {typeText && <Badge cls="bg-sky-50 text-sky-800">{typeText}</Badge>}
+        {t.category && <Badge cls="bg-zinc-100 text-zinc-600">{CATEGORY_LABEL[t.category]}</Badge>}
+        {t.tags.slice(0, 3).map((g) => <span key={g.id} className="shrink-0 rounded px-1.5 text-[10px] font-medium leading-4 text-white" style={{ background: g.color }}>{g.name}</span>)}
+        {clientText && <span className={`shrink-0 truncate ${SHOW_NARROW}`}>{clientText}</span>}
+        {next && !trashed && <span className={`shrink-0 whitespace-nowrap ${SHOW_NARROW} ${dueTone(next.level)}`} title={dueTitle} data-testid="row-due">{next.label} {next.text}</span>}
+        {trashed && t.purge_at && <span className={`shrink-0 text-red-600 ${SHOW_NARROW}`} title={fullTime(t.purge_at)}>Gone for good {daysLeft(t.purge_at)}</span>}
+      </>
+    )
     return (
       <li data-row={index} data-ticket={t.id} onClick={onOpen}
-        className={`group relative flex cursor-pointer items-center gap-2.5 border-b border-zinc-200 py-1 pl-3 pr-2 text-sm ${selected ? 'bg-brand-50' : t.unread ? 'bg-white' : 'bg-zinc-50/60'} hover:bg-zinc-100/70 ${active ? 'z-10 outline-2 -outline-offset-2 outline-brand-400' : ''}`}>
-        {(t.priority === 'high' || t.priority === 'urgent') && <span className={`absolute inset-y-0 left-0 w-1 ${PRIORITY_DOT[t.priority]}`} aria-hidden />}
-        <input type="checkbox" className="h-4 w-4 shrink-0" aria-label={`Select ticket ${t.id}`} checked={selected} onClick={stop} onChange={onToggle} />
-        <span className={`h-2 w-2 shrink-0 rounded-full ${t.unread ? 'bg-brand-500' : ''}`} title={t.unread ? 'Unread' : undefined} aria-label={t.unread ? 'Unread' : undefined} />
-        <span className={`w-28 shrink-0 truncate @3xl:w-40 ${t.unread ? 'font-semibold text-zinc-900' : 'text-zinc-700'}`} title={`${who} <${t.requester_email}>${t.company_name ? ` · ${t.company_name}` : ''}`}>{who}</span>
-        <span className="flex min-w-0 flex-1 items-center gap-1.5">
-          {badges}
-          <span className={`truncate ${t.unread ? 'font-semibold text-zinc-900' : 'text-zinc-800'}`} title={subject}>{subject}</span>
-          {t.message_count > 1 && <span className="shrink-0 rounded bg-zinc-200/70 px-1 text-[10px] text-zinc-600">{t.message_count}</span>}
-          {typeText && <span className="hidden shrink-0 rounded bg-sky-50 px-1 text-[10px] font-medium text-sky-800 @4xl:inline">{typeText}</span>}
-          {t.tags.slice(0, 2).map((g) => <span key={g.id} className="hidden shrink-0 rounded px-1.5 text-[10px] font-medium leading-4 text-white @4xl:inline" style={{ background: g.color }}>{g.name}</span>)}
-          <span className="shrink-0 font-mono text-[11px] text-zinc-400">#{t.id}</span>
-          {!!t.copies?.length && <span className="hidden text-[11px] @4xl:inline-flex"><CopyMark copies={t.copies} /></span>}
-          {mailbox && <MailboxTag t={t} name={mailbox} className="max-w-32 shrink-0 text-[11px] text-zinc-500 @max-3xl:hidden" />}
-          <PresenceDots others={t.present} />
-        </span>
-        <fieldset disabled={locked} className="grid w-60 shrink-0 grid-cols-2 gap-x-1 @5xl:w-[34rem] @5xl:grid-cols-[1fr_1fr_6rem_1.4fr]" onClick={stop}>
-          {statusSel}{agentSel}{prioritySel('hidden @5xl:flex')}{groupSel('hidden @5xl:flex')}
-        </fieldset>
-        {trashed && t.purge_at ? (
-          <span className="w-16 shrink-0 text-right text-xs tabular-nums text-red-600" title={`Deleted ${fullTime(t.deleted_at!)}${t.deleted_by ? ` by ${t.deleted_by}` : ''}; deleted for good ${daysLeft(t.purge_at)}`}>{left}d left</span>
-        ) : <span className={`w-16 shrink-0 text-right text-xs tabular-nums ${res || resp ? dueTone((res?.level === 'overdue' ? res : resp ?? res)?.level) || 'text-zinc-500' : 'text-zinc-500'}`}
-          title={`Updated ${fullTime(t.last_message_at)}${resp ? ` · ${t.first_response ? 'First response' : 'Response'} ${resp.text}` : ''}${res ? ` · Resolution ${res.text}` : ''}${own ? ` · ${own.text.replace(/^./, (c) => c.toUpperCase())}` : ''}`}>
+        className={`${GRID} group relative cursor-pointer border-b border-zinc-200/80 pl-4 pr-3 text-sm ${compact ? 'py-1' : 'py-2.5'}
+          ${selected ? 'bg-brand-50' : t.unread ? 'bg-white' : 'bg-zinc-50/70'} hover:bg-zinc-100/70 ${active ? 'z-[1] outline-2 -outline-offset-2 outline-brand-400' : ''}`}>
+        {stripe}
+        <input type="checkbox" className="h-4 w-4" aria-label={`Select ticket ${t.id}`} checked={selected} onClick={stop} onChange={onToggle} />
+        <div className="min-w-0">
+          <p className="flex min-w-0 items-center gap-1.5">
+            {unreadDot}
+            {compact && <span className={`hidden w-28 shrink-0 truncate @4xl:block @6xl:w-40 ${t.unread ? 'font-semibold text-zinc-900' : 'text-zinc-600'}`} title={`${who} <${t.requester_email}>`}>{who}</span>}
+            {badges}
+            <span className={`truncate ${t.unread ? 'font-semibold text-zinc-900' : 'text-zinc-700'}`} title={compact ? `${subject} — ${who}` : subject}>{subject}</span>
+            {t.message_count > 1 && <span className="shrink-0 rounded bg-zinc-200/70 px-1 text-[10px] text-zinc-600" title={`${t.message_count} messages`}>{t.message_count}</span>}
+            {t.merged_into_id != null && <span className="shrink-0 rounded bg-sky-50 px-1.5 text-[10px] font-medium text-sky-700">Merged into #{t.merged_into_id}</span>}
+            {compact && <span className="shrink-0 font-mono text-[11px] text-zinc-400">#{t.id}</span>}
+            <PresenceDots others={t.present} />
+          </p>
+          {!compact && <p className="mt-0.5 flex min-w-0 items-center gap-x-2 overflow-hidden pl-3.5 text-xs text-zinc-500">{meta}</p>}
+        </div>
+        {statusSel}
+        {prioritySel(COL_PRIORITY)}
+        {agentSel}
+        {groupSel(COL_WIDE)}
+        {trashed && t.purge_at
+          ? <span className={`${COL_WIDE} text-xs text-red-600`} title={`Deleted ${fullTime(t.deleted_at!)}${t.deleted_by ? ` by ${t.deleted_by}` : ''}; deleted for good ${daysLeft(t.purge_at)}`}>{left}d left</span>
+          : <span className={`${COL_WIDE} min-w-0 truncate text-xs ${next ? dueTone(next.level) || 'text-zinc-600' : 'text-zinc-300'}`} title={dueTitle || undefined}>{next ? next.text.replace(/^due /, '') : '—'}</span>}
+        <span className="text-right text-xs tabular-nums text-zinc-500" title={`Updated ${fullTime(t.last_message_at)} · created ${fullTime(t.created_at)}`}>
           {ago(t.last_message_at).replace(' ago', '').replace(/^on /, '')}
-        </span>}
+        </span>
       </li>
     )
   }
 
   return (
     <li data-row={index} data-ticket={t.id} onClick={onOpen}
-      className={`group relative flex cursor-pointer items-center gap-3 overflow-hidden rounded-lg border bg-white py-2 pl-4 pr-2 transition-shadow hover:shadow-md ${selected ? 'border-brand-300 bg-brand-50/50' : 'border-zinc-200'} ${active ? 'ring-2 ring-brand-400' : ''}`}>
-      {(t.priority === 'high' || t.priority === 'urgent') && <span className={`absolute inset-y-0 left-0 w-1 ${PRIORITY_DOT[t.priority]}`} aria-hidden />}
-      <input type="checkbox" className="h-5 w-5 shrink-0 md:h-4 md:w-4" aria-label={`Select ticket ${t.id}`} checked={selected} onClick={stop} onChange={onToggle} />
-      <span className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-white sm:flex" style={{ background: avatarColor(t.requester_email) }}>
-        {initials(t.requester_name, t.requester_email)}
-      </span>
+      className={`group relative flex cursor-pointer items-center gap-3 overflow-hidden rounded-lg border bg-white py-2 pl-4 pr-2 ${selected ? 'border-brand-300 bg-brand-50/50' : 'border-zinc-200'} ${active ? 'ring-2 ring-brand-400' : ''}`}>
+      {stripe}
+      <input type="checkbox" className="h-5 w-5 shrink-0" aria-label={`Select ticket ${t.id}`} checked={selected} onClick={stop} onChange={onToggle} />
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-1.5 empty:hidden">
           {badges}
@@ -601,8 +688,9 @@ function TicketRow({ t, index, active, selected, compact, onToggle, onOpen, grou
           {t.category && <Badge cls="bg-zinc-100 text-zinc-600">{CATEGORY_LABEL[t.category]}</Badge>}
           {t.tags.slice(0, 3).map((g) => <span key={g.id} className="rounded px-1.5 text-[10px] font-medium leading-4 text-white" style={{ background: g.color }}>{g.name}</span>)}
         </div>
-        <p className="mt-0.5 min-w-0 text-[15px] leading-snug">
-          <span className={`line-clamp-2 break-words ${t.unread ? 'font-semibold text-zinc-900' : 'font-medium text-zinc-800'}`} title={subject}>
+        <p className="mt-0.5 flex min-w-0 items-start gap-1.5 text-[15px] leading-snug">
+          {t.unread && <span className="mt-2 h-2 w-2 shrink-0 rounded-full bg-brand-500" aria-label="Unread" />}
+          <span className={`line-clamp-2 break-words ${t.unread ? 'font-semibold text-zinc-900' : 'font-medium text-zinc-700'}`} title={subject}>
             {subject}
             <span className="ml-1.5 font-mono text-xs font-normal text-zinc-400">#{t.id}</span>
             {t.message_count > 1 && <span className="ml-1.5 rounded bg-zinc-100 px-1 align-middle text-[10px] font-normal text-zinc-500">{t.message_count}</span>}
@@ -611,26 +699,17 @@ function TicketRow({ t, index, active, selected, compact, onToggle, onOpen, grou
           <PresenceDots others={t.present} />
         </p>
         <Meta className="mt-0.5 text-xs text-zinc-500">
-          <span className="flex min-w-0 items-center gap-1.5">
-            <span className="truncate font-medium text-zinc-600">{who}</span>
-          </span>
+          <span className="truncate font-medium text-zinc-600">{who}</span>
           {mailbox && <MailboxTag t={t} name={mailbox} className="max-w-48" />}
           {!!t.copies?.length && <CopyMark copies={t.copies} />}
           {t.source && t.source !== 'email' && <span className="inline-flex items-center gap-1 whitespace-nowrap" title={`Source: ${SOURCE_LABEL[t.source]}`} data-testid="row-source"><SourceIcon source={t.source} className="h-3 w-3 shrink-0 text-zinc-400" />{SOURCE_LABEL[t.source]}</span>}
           {t.company_name && <span className="inline-flex min-w-0 items-center gap-1 truncate" title="Company"><Building2 size={11} className="shrink-0 text-zinc-400" />{t.company_name}</span>}
-          <span className="whitespace-nowrap" title={fullTime(t.created_at)}>Created {ago(t.created_at)}</span>
-          {t.last_message_at !== t.created_at && <span className="whitespace-nowrap" title={fullTime(t.last_message_at)}>Updated {ago(t.last_message_at)}</span>}
-          {resp && <span className={`whitespace-nowrap ${dueTone(resp.level)}`}>{t.first_response ? 'First response' : 'Response'} {resp.text}</span>}
-          {res && <span className={`whitespace-nowrap ${dueTone(res.level)}`}>Resolution {res.text}</span>}
-          {own && <span className={`whitespace-nowrap ${dueTone(own.level)}`} title={`Due by ${fullTime(t.due_at!)}`} data-testid="row-due">{own.text.replace(/^./, (c) => c.toUpperCase())}</span>}
+          {next && !trashed && <span className={`whitespace-nowrap ${dueTone(next.level)}`} data-testid="row-due">{next.label} {next.text}</span>}
           {trashed && t.purge_at && <span className="min-w-0 text-red-600 [overflow-wrap:anywhere]" title={fullTime(t.purge_at)}>Deleted {ago(t.deleted_at!)}{t.deleted_by && ` by ${t.deleted_by}`} · gone for good {daysLeft(t.purge_at)}</span>}
-          <MetaItem className="whitespace-nowrap md:hidden">{t.status_name || STATUS_LABEL[t.status]}</MetaItem>
+          <MetaItem className="whitespace-nowrap">{t.status_name || STATUS_LABEL[t.status]}</MetaItem>
+          <MetaItem className="whitespace-nowrap">{ago(t.last_message_at)}</MetaItem>
         </Meta>
       </div>
-      {/* Properties, editable in place */}
-      <fieldset disabled={locked} className="hidden w-40 shrink-0 grid-cols-1 gap-x-1 md:grid @xl:w-64 @xl:grid-cols-2 @4xl:w-80" onClick={stop}>
-        {statusSel}{agentSel}{prioritySel()}{groupSel()}
-      </fieldset>
     </li>
   )
 }
@@ -639,16 +718,17 @@ function Badge({ cls, children }: { cls: string; children: ReactNode }) {
   return <span className={`shrink-0 rounded px-1.5 text-[10px] font-semibold uppercase leading-4 tracking-wide ${cls}`}>{children}</span>
 }
 
-// A compact property control: shows a label, opens a native select. The chevron
-// (and a "quiet" default value) only show when the row is hovered or focused.
-function RowSelect({ label, value, onChange, display, children, className = '', quiet }: {
-  label: string; value: string; onChange: (v: string) => void; display: ReactNode; children: ReactNode; className?: string; quiet?: boolean
+// A compact property control in a row: shows its value, opens a native
+// select. The chevron only shows when the row is hovered or focused; a quiet
+// value (Normal priority) is greyed.
+function RowSelect({ label, value, onChange, display, children, className = '', quiet, disabled }: {
+  label: string; value: string; onChange: (v: string) => void; display: ReactNode; children: ReactNode; className?: string; quiet?: boolean; disabled?: boolean
 }) {
   return (
-    <label className={`relative flex h-6 min-w-0 cursor-pointer items-center gap-1.5 rounded px-2 text-xs text-zinc-700 hover:bg-zinc-200/60 focus-within:ring-2 focus-within:ring-brand-400 ${className}`} title={label}>
-      <span className={`flex min-w-0 items-center gap-1.5 ${quiet ? 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100' : ''}`}>{display}</span>
-      <ChevronDown size={12} className="ml-auto shrink-0 text-zinc-400 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100" />
-      <select className="absolute inset-0 cursor-pointer opacity-0" aria-label={label} value={value} onChange={(e) => e.target.value && onChange(e.target.value)}>{children}</select>
+    <label onClick={(e) => e.stopPropagation()} className={`relative flex h-7 min-w-0 items-center gap-1.5 rounded px-2 text-xs text-zinc-700 ${disabled ? '' : 'cursor-pointer hover:bg-zinc-200/60 focus-within:ring-2 focus-within:ring-brand-400'} ${className}`} title={label}>
+      <span className={`flex min-w-0 items-center gap-1.5 ${quiet ? 'text-zinc-400' : ''}`}>{display}</span>
+      {!disabled && <ChevronDown size={12} className="ml-auto shrink-0 text-zinc-400 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100" />}
+      <select className="absolute inset-0 cursor-pointer opacity-0 disabled:cursor-default" disabled={disabled} aria-label={label} value={value} onChange={(e) => e.target.value && onChange(e.target.value)}>{children}</select>
     </label>
   )
 }

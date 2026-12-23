@@ -155,11 +155,11 @@ export function Popover({ button, children, align = 'left', width = 'w-64', fit 
   }, [open, pos])
   useEffect(() => {
     if (!open) return
-    const onDown = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false) }
+    const onDown = (e: MouseEvent) => { if (!(e.target instanceof Node && ref.current?.contains(e.target))) setOpen(false) }
     // preventDefault marks the Esc as used, so page-level Esc (go back) skips it.
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); setOpen(false) } }
     // Scrolling the page under an open menu would leave it floating: follow the button.
-    const onMove = (e: Event) => { if (!panel.current?.contains(e.target as Node)) place() }
+    const onMove = (e: Event) => { if (!(e.target instanceof Node && panel.current?.contains(e.target))) place() }
     document.addEventListener('mousedown', onDown)
     document.addEventListener('keydown', onKey)
     window.addEventListener('resize', onMove)
