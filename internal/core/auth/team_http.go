@@ -37,6 +37,7 @@ func (h *Handler) TeamRoutes(mux *http.ServeMux) {
 	// Tokens travel in the body (and in the link's #fragment), never in a
 	// URL path, so they do not end up in access logs.
 	h.ipRoutes(mux)
+	h.tokenRoutes(mux)
 	mux.HandleFunc("POST /api/auth/invite/check", h.rateLimited(h.inviteInfo))
 	mux.HandleFunc("POST /api/auth/invite/accept", h.rateLimited(h.acceptInvite))
 	mux.HandleFunc("POST /api/auth/forgot", h.rateLimited(h.forgot))
@@ -114,6 +115,10 @@ type inviteResult struct {
 func (h *Handler) sendInvite(ctx context.Context, by *Session, a Agent, tok string) inviteResult {
 	link := h.PublicURL + "/invite#" + tok
 	res := inviteResult{Agent: a, InviteURL: link}
+	if by != nil && by.Token != nil {
+		// Never hand a script a way in that outlives its token: email only.
+		res.InviteURL = ""
+	}
 	if h.Mailer == nil {
 		res.MailError = "No mailbox is set up to send workspace mail."
 		return res

@@ -78,10 +78,42 @@ type User struct {
 }
 
 type Session struct {
-	ID        int64
+	ID        int64 // 0 for an API token
 	UserID    int64
 	MFAPassed bool
 	User      User
+	// Token is set when the request came with an API token, not a cookie.
+	Token *TokenUse
+}
+
+// userCols are the person's columns a session or token loads (u: users,
+// cr: their custom role); scan them with userDest and finish with fillUser.
+const userCols = `u.email, u.totp_enabled, u.name, u.role, u.modules, u.status, u.scoped, u.notify_email,
+	u.away, u.away_until, u.away_note, u.signature, u.role_id, coalesce(cr.name, ''), cr.permissions`
+
+func userDest(u *User, status *string, scoped *[]string) []any {
+	return []any{&u.Email, &u.TOTPEnabled, &u.Name, &u.Role, &u.Modules, status, scoped, &u.NotifyEmail,
+		&u.Away, &u.AwayUntil, &u.AwayNote, &u.Signature, &u.RoleID, &u.RoleName, &u.RolePerms}
+}
+
+// fillUser completes a loaded person: switched-off modules, an away time
+// that is over, and their item scopes.
+func (s *Service) fillUser(ctx context.Context, sess *Session, scoped []string) error {
+	if s.OffModules != nil {
+		sess.User.Off = s.OffModules(ctx)
+	}
+	if sess.User.Away && sess.User.AwayUntil != nil && !sess.User.AwayUntil.After(s.now()) {
+		sess.User.Away, sess.User.AwayUntil, sess.User.AwayNote = false, nil, "" // the away time is over
+	}
+	sess.User.ID = sess.UserID
+	sess.User.Scopes = map[string][]int64{}
+	if len(scoped) > 0 && !sess.User.IsAdmin() {
+		var err error
+		if sess.User.Scopes, err = s.loadScopes(ctx, sess.UserID, scoped); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Service) now() time.Time {
@@ -254,27 +286,16 @@ func (s *Service) Lookup(ctx context.Context, token string) (*Session, error) {
 	)
 	var status string
 	var scoped []string
-	err := s.DB.QueryRow(ctx, `SELECT s.id, s.user_id, s.mfa_passed, s.last_seen_at, s.expires_at, u.email, u.totp_enabled,
-		u.name, u.role, u.modules, u.status, u.scoped, u.notify_email, u.away, u.away_until, u.away_note, u.signature,
-		u.role_id, coalesce(cr.name, ''), cr.permissions
+	err := s.DB.QueryRow(ctx, `SELECT s.id, s.user_id, s.mfa_passed, s.last_seen_at, s.expires_at, `+userCols+`
 		FROM sessions s JOIN users u ON u.id = s.user_id LEFT JOIN custom_roles cr ON cr.id = u.role_id WHERE s.token_hash=$1`, h[:]).
-		Scan(&sess.ID, &sess.UserID, &sess.MFAPassed, &lastSeen, &expires, &sess.User.Email, &sess.User.TOTPEnabled,
-			&sess.User.Name, &sess.User.Role, &sess.User.Modules, &status, &scoped, &sess.User.NotifyEmail,
-			&sess.User.Away, &sess.User.AwayUntil, &sess.User.AwayNote, &sess.User.Signature,
-			&sess.User.RoleID, &sess.User.RoleName, &sess.User.RolePerms)
+		Scan(append([]any{&sess.ID, &sess.UserID, &sess.MFAPassed, &lastSeen, &expires}, userDest(&sess.User, &status, &scoped)...)...)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	if s.OffModules != nil {
-		sess.User.Off = s.OffModules(ctx)
-	}
 	now := s.now()
-	if sess.User.Away && sess.User.AwayUntil != nil && !sess.User.AwayUntil.After(now) {
-		sess.User.Away, sess.User.AwayUntil, sess.User.AwayNote = false, nil, "" // the away time is over
-	}
 	if now.After(expires) || (sess.MFAPassed && now.Sub(lastSeen) > s.IdleTTL) || status != "active" {
 		_, _ = s.DB.Exec(ctx, `DELETE FROM sessions WHERE id=$1`, sess.ID)
 		return nil, nil
@@ -282,12 +303,8 @@ func (s *Service) Lookup(ctx context.Context, token string) (*Session, error) {
 	if now.Sub(lastSeen) > touchEvery {
 		_, _ = s.DB.Exec(ctx, `UPDATE sessions SET last_seen_at=$2 WHERE id=$1`, sess.ID, now)
 	}
-	sess.User.ID = sess.UserID
-	sess.User.Scopes = map[string][]int64{}
-	if len(scoped) > 0 && !sess.User.IsAdmin() {
-		if sess.User.Scopes, err = s.loadScopes(ctx, sess.UserID, scoped); err != nil {
-			return nil, err
-		}
+	if err := s.fillUser(ctx, &sess, scoped); err != nil {
+		return nil, err
 	}
 	return &sess, nil
 }

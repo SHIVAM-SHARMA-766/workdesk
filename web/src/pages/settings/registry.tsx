@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import {
-  Archive, BellRing, Building2, CalendarClock, CircleUser, ClipboardList, Clock, Gauge, FolderKanban, Info, Keyboard, KanbanSquare, LockKeyhole, Mail, MailCheck, MessageSquareText, Scissors, ScrollText, ShieldCheck, ShieldOff, Tags, UsersRound, Wand2, Workflow,
+  Archive, BellRing, Building2, CalendarClock, CircleUser, ClipboardList, Clock, Gauge, FolderKanban, Info, Keyboard, KanbanSquare, KeySquare, LockKeyhole, Mail, MailCheck, MessageSquareText, Scissors, ScrollText, ShieldCheck, ShieldOff, Tags, UsersRound, Wand2, Workflow,
   type LucideIcon,
   Globe, KeyRound,
 } from 'lucide-react'
@@ -14,6 +14,7 @@ import { DataExport } from './DataExport'
 import { StatusesList } from './statuses/StatusesList'
 import { ClipperSection } from './ClipperSection'
 import { IpAccess } from './IpAccess'
+import { TokensList } from './tokens/TokensList'
 import { ArchiveSection } from './ArchiveSection'
 import { SpamSection } from './SpamSection'
 import { HelpCentreSection } from './HelpCentreSection'
@@ -261,6 +262,13 @@ export const GROUPS: SettingGroup[] = [
         key: 'security', help: { title: 'Staying safe', points: [<>Keep recovery codes somewhere offline; each works once.</>, <>Make new codes if fewer than three are left.</>, <>Sign out any device you don’t recognise, then ask an admin to reset your password.</>] }, title: 'Security', icon: ShieldCheck, keywords: '2fa totp recovery codes sessions devices sign out password',
         desc: 'Two-factor, recovery codes and signed-in devices',
         element: () => <SecuritySection />,
+      },
+      {
+        key: 'api-tokens', title: 'API tokens', icon: KeySquare, keywords: 'api token rest bearer script integration automation developer key access curl json',
+        desc: 'Let scripts and other tools work as you',
+        about: 'A token lets a script or another tool use workdesk as you, with your role and clients. Make one per tool and revoke it when the tool goes.',
+        help: { title: 'Keeping tokens safe', points: [<>Pick “Read only” unless the tool must change things.</>, <>Keep tokens out of code and chats; put them in the tool’s secret settings.</>, <>Give each tool an end date; make a new token when it comes.</>, <>IP restrictions apply to tokens too.</>] },
+        element: () => <TokensList />,
       },
       {
         key: 'shortcuts', title: 'Keyboard shortcuts', icon: Keyboard, keywords: 'keys hotkeys',

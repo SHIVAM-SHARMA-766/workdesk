@@ -74,6 +74,17 @@ func LimitFor(ctx context.Context, module string) ([]int64, bool) { return From(
 // AllowsIn is Allows read straight from a context.
 func AllowsIn(ctx context.Context, module string, id int64) bool { return From(ctx).Allows(module, id) }
 
+type viaKey struct{}
+
+// WithVia says the request comes through something other than the person's
+// own browser (an API token), for the audit log.
+func WithVia(ctx context.Context, via string) context.Context {
+	return context.WithValue(ctx, viaKey{}, via)
+}
+
+// Via is what WithVia stored, "" for the browser.
+func Via(ctx context.Context) string { v, _ := ctx.Value(viaKey{}).(string); return v }
+
 type userKey struct{}
 
 // WithUser records who is making the request (set for everyone, admins too).

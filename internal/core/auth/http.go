@@ -24,6 +24,7 @@ type Handler struct {
 	Svc           *Service
 	SecureCookies bool
 	limiter       *ipLimiter
+	tokenLimiter  *limiter[int64]
 	// Team mail: invitations and password resets.
 	Mailer    Mailer
 	PublicURL string
@@ -33,7 +34,7 @@ type Handler struct {
 }
 
 func NewHandler(svc *Service, secure bool) *Handler {
-	return &Handler{Svc: svc, SecureCookies: secure, limiter: newIPLimiter(10, time.Minute)}
+	return &Handler{Svc: svc, SecureCookies: secure, limiter: newIPLimiter(10, time.Minute), tokenLimiter: newLimiter[int64](tokenPerMinute, time.Minute)}
 }
 
 // Middleware refuses the API to addresses outside the IP restrictions, then
@@ -49,6 +50,23 @@ func (h *Handler) Middleware(next http.Handler) http.Handler {
 				httpx.Fail(w, r, err)
 				return
 			}
+		}
+		// A request with an API token is that token's, whatever cookies it has.
+		if tok, ok := bearer(r); ok {
+			sess, err := h.Svc.LookupToken(r.Context(), tok)
+			switch {
+			case err != nil:
+				httpx.Fail(w, r, err)
+			case sess == nil:
+				w.Header().Set("WWW-Authenticate", `Bearer realm="workdesk"`)
+				httpx.Fail(w, r, errBadToken)
+			case !h.tokenLimiter.allow(sess.Token.ID, time.Now()):
+				w.Header().Set("Retry-After", "60")
+				httpx.Fail(w, r, errTokenLimit)
+			default:
+				next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, sess)))
+			}
+			return
 		}
 		c, err := r.Cookie(CookieName)
 		if err == nil {
@@ -259,25 +277,30 @@ func (h *Handler) rateLimited(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-// ipLimiter is a fixed-window counter per IP; enough for a single-user app.
-type ipLimiter struct {
+// limiter is a fixed-window counter per key (an IP, a token); enough for one
+// server.
+type limiter[K comparable] struct {
 	mu     sync.Mutex
 	max    int
 	window time.Duration
-	hits   map[netip.Addr]*window
+	hits   map[K]*window
 	sweep  time.Time
 }
+
+type ipLimiter = limiter[netip.Addr]
 
 type window struct {
 	start time.Time
 	n     int
 }
 
-func newIPLimiter(max int, w time.Duration) *ipLimiter {
-	return &ipLimiter{max: max, window: w, hits: map[netip.Addr]*window{}}
+func newIPLimiter(max int, w time.Duration) *ipLimiter { return newLimiter[netip.Addr](max, w) }
+
+func newLimiter[K comparable](max int, w time.Duration) *limiter[K] {
+	return &limiter[K]{max: max, window: w, hits: map[K]*window{}}
 }
 
-func (l *ipLimiter) allow(ip netip.Addr, now time.Time) bool {
+func (l *limiter[K]) allow(ip K, now time.Time) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if now.Sub(l.sweep) > l.window {

@@ -38,6 +38,11 @@ func Record(ctx context.Context, db DBTX, entityType string, entityID int64, act
 	if data == nil {
 		data = map[string]any{}
 	}
+	if v := access.Via(ctx); v != "" {
+		if _, ok := data["via"]; !ok {
+			data["via"] = v
+		}
+	}
 	b, err := json.Marshal(data)
 	if err != nil {
 		return err

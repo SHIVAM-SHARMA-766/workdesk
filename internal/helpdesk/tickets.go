@@ -15,6 +15,7 @@ import (
 
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/access"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/activity"
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/platform/httpx"
 )
 
 type TagRef struct {
@@ -1014,6 +1015,14 @@ func setTagTx(ctx context.Context, tx pgx.Tx, ticketID, tagID int64, on bool) er
 			q = `INSERT INTO entity_tags (tag_id, entity_type, entity_id)
 				SELECT $1, 'ticket', $2 WHERE EXISTS (SELECT 1 FROM tickets WHERE id=$2) ON CONFLICT DO NOTHING`
 			action = "tag_added"
+		}
+		// An unknown tag is the caller's mistake (a missing ticket stays a quiet no-op).
+		var known bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM tags WHERE id=$1)`, tagID).Scan(&known); err != nil {
+			return err
+		}
+		if !known {
+			return httpx.ErrNotFound
 		}
 		ct, err := tx.Exec(ctx, q, tagID, ticketID)
 		if err != nil || ct.RowsAffected() == 0 {

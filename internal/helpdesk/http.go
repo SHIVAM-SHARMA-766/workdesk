@@ -360,7 +360,9 @@ func (h *Handler) getTicket(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, err)
 		return
 	}
-	d, err := h.Svc.GetTicket(r.Context(), id, r.URL.Query().Get("peek") != "1")
+	// A script reading tickets with an API token is not the person reading them.
+	peek := r.URL.Query().Get("peek") == "1" || auth.FromContext(r.Context()).Token != nil
+	d, err := h.Svc.GetTicket(r.Context(), id, !peek)
 	if err != nil {
 		fail(w, r, err)
 		return

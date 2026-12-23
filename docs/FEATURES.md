@@ -4,7 +4,7 @@ Updated 2026-12-21. **Done** = shipped and tested. **Partial** = works but short
 
 ## Summary
 
-**336 items: 227 done (68%), 10 partial, 0 next, 99 later.**
+**336 items: 235 done (70%), 3 partial, 0 next, 98 later.**
 
 | Area | Items | Done | Partial | Next | Later |
 |---|---|---|---|---|---|
@@ -23,11 +23,11 @@ Updated 2026-12-21. **Done** = shipped and tested. **Partial** = works but short
 | 13. Agent productivity | 15 | 13 | 0 | 0 | 2 |
 | 14. Channels | 12 | 3 | 0 | 0 | 9 |
 | 15. Administration, roles, permissions | 26 | 20 | 0 | 0 | 6 |
-| 16. API and integrations | 15 | 0 | 7 | 0 | 8 |
+| 16. API and integrations | 15 | 7 | 1 | 0 | 7 |
 | 17. AI | 15 | 0 | 0 | 0 | 15 |
-| 18. Security and compliance | 20 | 13 | 3 | 0 | 4 |
+| 18. Security and compliance | 20 | 14 | 2 | 0 | 4 |
 | 19. Advanced / ITSM | 15 | 0 | 0 | 0 | 15 |
-| **Total** | **336** | **227** | **10** | **0** | **99** |
+| **Total** | **336** | **235** | **3** | **0** | **98** |
 
 ## Suggested order for “Next”
 
@@ -409,14 +409,14 @@ Email is the product; other channels later.
 
 | ID | Feature | Status | Notes |
 |---|---|---|---|
-| API-01 | REST API | Partial | Internal JSON API (session auth) |
-| API-02 | Ticket API | Partial | Same |
-| API-03 | Contact API | Partial |  |
-| API-04 | Agent API | Partial |  |
+| API-01 | REST API | Done | The app's own JSON API, open to scripts with an API token; reference in docs/API.md |
+| API-02 | Ticket API | Done | List with every filter, read, new email or logged call, change properties, reply, note, tags, watchers, bulk, trash, archive, CSV |
+| API-03 | Contact API | Done | Contacts and companies: search, read, create, change, delete, history |
+| API-04 | Agent API | Done | List; admins invite, change, deactivate and set availability |
 | API-05 | Webhooks | Later |  |
-| API-06 | API tokens | Later |  |
-| API-07 | Rate limiting | Partial | Sign-in endpoints only |
-| API-08 | API logs | Partial | Request logs |
+| API-06 | API tokens | Done | Settings → API tokens: personal, read only or read and write, expiry, shown once, last use with IP; acts as its owner (role, clients, IP restrictions); cannot manage sign-in or tokens; admins see and revoke everyone's |
+| API-07 | Rate limiting | Done | Sign-in per IP; 300 requests a minute per API token |
+| API-08 | API logs | Done | Each token's last use and address; every change made with a token is in the audit log with the token's name; server request logs |
 | API-09 | Integration management | Later |  |
 | API-10 | Microsoft 365 | Later |  |
 | API-11 | Google Workspace | Partial | Gmail over IMAP/SMTP |
@@ -469,7 +469,7 @@ Later; Gemini is the planned engine.
 | SC-16 | Security events | Done |  |
 | SC-17 | Spam protection | Partial | No public endpoints to abuse yet |
 | SC-18 | Backup and recovery | Done | Daily backup + monthly restore drill |
-| SC-19 | API security | Partial | Session + CSRF header; no tokens yet |
+| SC-19 | API security | Done | Session + CSRF header in the browser; hashed, expiring, revocable API tokens, read-only by default, rate limited |
 | SC-20 | Tenant isolation | Later | One company per server |
 
 ## 19. Advanced / ITSM

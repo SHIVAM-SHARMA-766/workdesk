@@ -256,7 +256,9 @@ func RequireJSON(next http.Handler) http.Handler {
 					return
 				}
 			}
-			if r.Header.Get("X-Workdesk") != "1" {
+			// A cross-site page cannot send an Authorization header without
+			// asking first (and is never allowed), so API tokens skip it.
+			if r.Header.Get("X-Workdesk") != "1" && !strings.HasPrefix(strings.ToLower(r.Header.Get("Authorization")), "bearer ") {
 				Fail(w, r, NewError(http.StatusForbidden, "csrf", "Missing X-Workdesk header."))
 				return
 			}

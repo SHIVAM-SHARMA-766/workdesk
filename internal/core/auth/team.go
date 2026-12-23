@@ -151,6 +151,22 @@ func (h *Handler) Gate(next http.Handler) http.Handler {
 		}
 		u := s.User
 		r = r.WithContext(access.WithUser(r.Context(), u.ID))
+		write := r.Method != http.MethodGet && r.Method != http.MethodHead
+		if t := s.Token; t != nil {
+			switch {
+			case strings.HasPrefix(r.URL.Path, "/api/auth/") && r.URL.Path != "/api/auth/me":
+				httpx.Fail(w, r, errTokenAuth)
+				return
+			case write && !t.Write:
+				httpx.Fail(w, r, errReadToken)
+				return
+			case strings.HasPrefix(r.URL.Path, "/api/data-exports"):
+				// A copy of everything stays a decision made in the browser.
+				httpx.Fail(w, r, errTokenExport)
+				return
+			}
+			r = r.WithContext(access.WithVia(r.Context(), "API token “"+t.Name+"”"))
+		}
 		if !u.IsAdmin() {
 			r = r.WithContext(access.With(r.Context(), &access.Scope{Limits: u.Scopes, Modules: u.EffectiveModules(), Permissions: u.EffectivePermissions()}))
 		} else if len(u.Off) > 0 {
@@ -162,7 +178,6 @@ func (h *Handler) Gate(next http.Handler) http.Handler {
 			return
 		}
 		seg, _, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/api/"), "/")
-		write := r.Method != http.MethodGet && r.Method != http.MethodHead
 		if m, ok := routeModule[seg]; ok && !u.Can(m) {
 			httpx.Fail(w, r, errForbidden)
 			return
@@ -603,6 +618,10 @@ func (s *Service) UpdateAgent(ctx context.Context, by *Session, id int64, in Age
 	}
 	if err := s.resolveRole(ctx, &in); err != nil {
 		return Agent{}, err
+	}
+	if in.Scopes == nil {
+		// Left out: keep their clients, boards and spaces (send {} to open everything).
+		in.Scopes = target.Scopes
 	}
 	if err := in.validate(false); err != nil {
 		return Agent{}, err

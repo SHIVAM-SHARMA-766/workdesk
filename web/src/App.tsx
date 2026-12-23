@@ -43,6 +43,7 @@ import { PolicyEditor } from './pages/settings/sla/PolicyEditor'
 import { BusinessHoursEditor } from './pages/settings/sla/BusinessHours'
 import { NoticeEditor } from './pages/settings/notices/NoticeEditor'
 import { RoleEditor } from './pages/settings/team/RoleEditor'
+import { TokenNew } from './pages/settings/tokens/TokenNew'
 import { TeamEditor } from './pages/settings/team/TeamEditor'
 import { TemplateEditor } from './pages/settings/TemplateEditor'
 import { SettingsHome, SettingsLayout, SettingsPage } from './pages/settings/Settings'
@@ -136,6 +137,7 @@ export function App() {
           <Route path="rules/new" element={<AdminOnly or="manage_rules"><RuleEditor /></AdminOnly>} />
           <Route path="rules/:ruleId" element={<AdminOnly or="manage_rules"><RuleEditor /></AdminOnly>} />
           <Route path="scenarios/:scenarioId" element={<Need m="tickets"><ScenarioEditor /></Need>} />
+          <Route path="api-tokens/new" element={<TokenNew />} />
           <Route path=":key" element={<SettingsPage />} />
         </Route>
         <Route path="*" element={<NotFound />} />

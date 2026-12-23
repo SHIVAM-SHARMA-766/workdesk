@@ -32,6 +32,7 @@
 ^web/src/pages/settings/AuditLog                            audit
 ^web/src/pages/settings/Archive                             archive
 ^web/src/pages/settings/IpAccess|^web/src/auth/BlockedPage|^internal/core/auth/ipaccess      ipaccess
+^web/src/pages/settings/tokens/|^internal/core/auth/tokens  apitokens
 ^web/src/pages/settings/Spam                                spam
 ^web/src/pages/settings/HelpCentre                          publickb
 ^web/src/pages/settings/(SignInApps|OAuthCallback)          oauth
