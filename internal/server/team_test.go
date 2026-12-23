@@ -247,6 +247,11 @@ func TestTeam(t *testing.T) {
 	if st != 204 {
 		t.Fatalf("viewer profile: %d", st)
 	}
+	// Viewers clear their own notifications, nobody else's.
+	st, body = viewer.do("POST", "/api/notifications/read-all", nil)
+	expect(t, st, 204, body, "")
+	st, body = viewer.do("POST", "/api/notifications/999999/read", nil)
+	expect(t, st, 404, body, "")
 	// Email notifications: everyone switches their own; admins can for others.
 	st, _ = viewer.do("PATCH", "/api/auth/profile", map[string]any{"notify_email": false})
 	if st != 204 {

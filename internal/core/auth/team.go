@@ -45,6 +45,10 @@ var Roles = []string{RoleOwner, RoleAdmin, RoleAgent, RoleViewer}
 // are on it (collision detection).
 var selfWatch = regexp.MustCompile(`^/api/tickets/\d+/(?:watch|presence)$`)
 
+// ownInbox is someone marking their own notifications read (the handler
+// only ever touches the caller's).
+var ownInbox = regexp.MustCompile(`^/api/notifications/(?:\d+/read|read-all)$`)
+
 var AllModules = []string{"tickets", "boards", "kb", "canvas", "contacts", "journal"}
 
 const (
@@ -196,7 +200,7 @@ func (h *Handler) Gate(next http.Handler) http.Handler {
 			switch {
 			case seg == "auth":
 				// Everyone manages their own sign-in.
-			case u.Role == RoleViewer && selfWatch.MatchString(r.URL.Path):
+			case u.Role == RoleViewer && (selfWatch.MatchString(r.URL.Path) || ownInbox.MatchString(r.URL.Path)):
 				// Viewers may follow tickets they can read and show they are
 				// reading one (themselves only).
 			case u.Role == RoleViewer:

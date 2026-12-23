@@ -207,7 +207,8 @@ Every request is checked against the token owner's access.
 **Roles.** Owner and admin can do everything. An agent works in the modules
 they were given. A **viewer is read-only**: every write returns
 `403 read_only`, except following a ticket themselves
-(`PUT`/`DELETE /api/tickets/{id}/watch`).
+(`PUT`/`DELETE /api/tickets/{id}/watch`) and marking their own notifications
+read.
 
 **Modules.** Ticket endpoints need the Tickets module. Contact and company
 endpoints need the Contacts module. Without it you get `403 forbidden`.
@@ -659,7 +660,8 @@ curl https://desk.example.com/api/tickets/1042/notes \
 Send `multipart/form-data` with the file in a field named `file` (20 MB at
 most). Returns `201 {"id", "filename", "content_type", "size"}`. Use the `id`
 in `attachment_ids` within a day; unused uploads older than a day are
-removed.
+removed. Only the person (or token owner) who uploaded a file can attach it;
+anyone else gets `400`.
 
 ```sh
 curl https://desk.example.com/api/uploads \

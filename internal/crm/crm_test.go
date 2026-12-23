@@ -57,6 +57,30 @@ func TestCRM(t *testing.T) {
 	clock := time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
 	svc := &Service{DB: pool, Files: &files.Store{Dir: t.TempDir()}, Mail: fakeMail{}, Due: fakeDue{}, PublicURL: "https://desk.example", Now: func() time.Time { return clock }}
 
+	defer func() {
+		// Every change to contacts and companies is in the audit log.
+		co, err := svc.SaveCompany(ctx, 0, CompanyInput{Name: sp("Audit Co")})
+		if err == nil {
+			_, err = svc.SaveCompany(ctx, co.ID, CompanyInput{Website: sp("https://audit.example")})
+		}
+		var c Contact
+		if err == nil {
+			c, err = svc.SaveContact(ctx, 0, ContactInput{Name: sp("Audit Person")})
+		}
+		if err == nil {
+			err = svc.DeleteContact(ctx, c.ID)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got string
+		pool.QueryRow(ctx, `SELECT string_agg(entity_type || ':' || action, ',' ORDER BY entity_type, action) FROM (SELECT DISTINCT entity_type, action FROM activity WHERE entity_type IN ('contact','company')) a`).Scan(&got)
+		for _, w := range []string{"company:created", "company:updated", "contact:created", "contact:updated", "contact:deleted"} {
+			if !strings.Contains(got, w) {
+				t.Errorf("audit lacks %s: %s", w, got)
+			}
+		}
+	}()
 	// Empty state must serialise as [] (the UI calls .find on it).
 	if ev, err := (&Service{DB: pool}).Events(ctx, clock, clock.AddDate(0, 0, 30)); err != nil || ev == nil {
 		t.Fatalf("empty events must be non-nil: %v %v", ev, err)

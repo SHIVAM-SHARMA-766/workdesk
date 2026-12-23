@@ -200,6 +200,7 @@ func (s *Service) SaveCompany(ctx context.Context, id int64, in CompanyInput) (C
 		return Company{}, invalid("company name cannot be empty")
 	}
 	linked := 0
+	created := id == 0
 	err := pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
 		if id == 0 {
 			if err := tx.QueryRow(ctx, `INSERT INTO companies (name, website, location, notes, notes_updated_at, notes_updated_by)
@@ -221,9 +222,12 @@ func (s *Service) SaveCompany(ctx context.Context, id int64, in CompanyInput) (C
 		if domains != nil {
 			n, err := setDomains(ctx, tx, id, domains)
 			linked = n
-			return err
+			if err != nil {
+				return err
+			}
 		}
-		return nil
+		return recordSave(ctx, tx, "company", id, created, map[string]bool{"name": in.Name != nil, "website": in.Website != nil,
+			"location": in.Location != nil, "notes": in.Notes != nil, "domains": domains != nil})
 	})
 	if err != nil {
 		if strings.Contains(err.Error(), "companies_name_key") {
@@ -277,8 +281,32 @@ func (s *Service) DeleteCompany(ctx context.Context, id int64) error {
 	if apps > 0 {
 		return fmt.Errorf("%w: this company holds %d archived job application record(s), kept for data export", ErrConflict, apps)
 	}
-	_, err := s.DB.Exec(ctx, `DELETE FROM companies WHERE id=$1`, id)
-	return err
+	return pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+		var name string
+		if err := tx.QueryRow(ctx, `DELETE FROM companies WHERE id=$1 RETURNING name`, id).Scan(&name); err != nil {
+			return err
+		}
+		return activity.Record(ctx, tx, "company", id, "deleted", map[string]any{"name": name})
+	})
+}
+
+// recordSave writes a contact or company save to the audit log: its name
+// and which fields the request changed.
+func recordSave(ctx context.Context, tx pgx.Tx, entity string, id int64, created bool, sent map[string]bool) error {
+	var name string
+	if err := tx.QueryRow(ctx, `SELECT name FROM `+map[string]string{"company": "companies", "contact": "contacts"}[entity]+` WHERE id=$1`, id).Scan(&name); err != nil {
+		return err
+	}
+	if created {
+		return activity.Record(ctx, tx, entity, id, "created", map[string]any{"name": name})
+	}
+	fields := []string{}
+	for _, k := range []string{"name", "title", "company", "emails", "phone", "linkedin", "source", "website", "location", "domains", "notes"} {
+		if sent[k] {
+			fields = append(fields, k)
+		}
+	}
+	return activity.Record(ctx, tx, entity, id, "updated", map[string]any{"name": name, "fields": strings.Join(fields, ", ")})
 }
 
 // --- contacts ---
@@ -405,6 +433,7 @@ func (s *Service) SaveContact(ctx context.Context, id int64, in ContactInput) (C
 			return Contact{}, err
 		}
 	}
+	created := id == 0
 	err := pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
 		cname := ""
 		if in.CompanyName != nil {
@@ -438,9 +467,6 @@ func (s *Service) SaveContact(ctx context.Context, id int64, in ContactInput) (C
 				company, in.Name, in.Title, in.Phone, in.LinkedIn, in.Source, in.Notes, caller(ctx)).Scan(&id); err != nil {
 				return err
 			}
-			if err := activity.Record(ctx, tx, "contact", id, "created", nil); err != nil {
-				return err
-			}
 		} else {
 			tag, err := tx.Exec(ctx, `UPDATE contacts SET name=coalesce($2,name), title=coalesce($3,title), phone=coalesce($4,phone),
 				linkedin=coalesce($5,linkedin), source=coalesce($6,source), `+noteStamp("$7", "$10")+`, notes=coalesce($7,notes),
@@ -471,7 +497,9 @@ func (s *Service) SaveContact(ctx context.Context, id int64, in ContactInput) (C
 				}
 			}
 		}
-		return nil
+		return recordSave(ctx, tx, "contact", id, created, map[string]bool{"name": in.Name != nil, "title": in.Title != nil,
+			"company": in.CompanyID != nil || in.CompanyName != nil, "emails": in.Emails != nil, "phone": in.Phone != nil,
+			"linkedin": in.LinkedIn != nil, "source": in.Source != nil, "notes": in.Notes != nil})
 	})
 	if err != nil {
 		return Contact{}, err
@@ -480,14 +508,16 @@ func (s *Service) SaveContact(ctx context.Context, id int64, in ContactInput) (C
 }
 
 func (s *Service) DeleteContact(ctx context.Context, id int64) error {
-	tag, err := s.DB.Exec(ctx, `DELETE FROM contacts WHERE id=$1`, id)
-	if err == nil && tag.RowsAffected() == 0 {
-		err = pgx.ErrNoRows
-	}
-	if err == nil {
-		_, _ = s.DB.Exec(ctx, `DELETE FROM links WHERE (src_type='contact' AND src_id=$1) OR (dst_type='contact' AND dst_id=$1)`, id)
-	}
-	return err
+	return pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
+		var name string
+		if err := tx.QueryRow(ctx, `DELETE FROM contacts WHERE id=$1 RETURNING name`, id).Scan(&name); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM links WHERE (src_type='contact' AND src_id=$1) OR (dst_type='contact' AND dst_id=$1)`, id); err != nil {
+			return err
+		}
+		return activity.Record(ctx, tx, "contact", id, "deleted", map[string]any{"name": name})
+	})
 }
 
 var freeMail = map[string]bool{"gmail.com": true, "googlemail.com": true, "yahoo.com": true, "yahoo.in": true, "outlook.com": true,

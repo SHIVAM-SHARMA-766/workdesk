@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/access"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/platform/httpx"
 )
 
@@ -63,8 +64,8 @@ func (h *Handler) upload(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		u := Upload{Filename: name, ContentType: ctype, Size: size}
-		if err := h.Svc.DB.QueryRow(r.Context(), `INSERT INTO uploads (file_sha256, filename, content_type, size)
-			VALUES ($1,$2,$3,$4) RETURNING id`, sha, name, ctype, size).Scan(&u.ID); err != nil {
+		if err := h.Svc.DB.QueryRow(r.Context(), `INSERT INTO uploads (file_sha256, filename, content_type, size, uploaded_by)
+			VALUES ($1,$2,$3,$4,nullif($5::bigint, 0)) RETURNING id`, sha, name, ctype, size, access.User(r.Context())).Scan(&u.ID); err != nil {
 			fail(w, r, err)
 			return
 		}
@@ -80,7 +81,10 @@ func (s *Service) loadUploads(ctx context.Context, ids []int64) ([]Upload, error
 	if len(ids) > 10 {
 		return nil, errors.New("at most 10 attachments per reply")
 	}
-	rows, err := s.DB.Query(ctx, `SELECT id, filename, content_type, size, file_sha256 FROM uploads WHERE id = ANY($1) ORDER BY id`, ids)
+	// Only your own uploads: upload ids are easy to guess. Without a person
+	// (jobs, tests) any; rows from before uploaders were kept have none.
+	rows, err := s.DB.Query(ctx, `SELECT id, filename, content_type, size, file_sha256 FROM uploads
+		WHERE id = ANY($1) AND ($2::bigint = 0 OR uploaded_by IS NULL OR uploaded_by = $2) ORDER BY id`, ids, access.User(ctx))
 	if err != nil {
 		return nil, err
 	}
