@@ -160,6 +160,7 @@ func New(d Deps) http.Handler {
 		httpx.Base(d.Cfg.TrustedProxies),
 		httpx.AllowIPs(d.Cfg.AllowedIPs),
 		httpx.SecurityHeaders,
+		authH.PublicLimit,
 		httpx.RequireJSON,
 		authH.Middleware,
 	)

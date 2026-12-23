@@ -4,7 +4,7 @@ Updated 2026-12-21. **Done** = shipped and tested. **Partial** = works but short
 
 ## Summary
 
-**336 items: 235 done (70%), 3 partial, 0 next, 98 later.**
+**336 items: 236 done (70%), 2 partial, 0 next, 98 later.**
 
 | Area | Items | Done | Partial | Next | Later |
 |---|---|---|---|---|---|
@@ -25,9 +25,9 @@ Updated 2026-12-21. **Done** = shipped and tested. **Partial** = works but short
 | 15. Administration, roles, permissions | 26 | 20 | 0 | 0 | 6 |
 | 16. API and integrations | 15 | 7 | 1 | 0 | 7 |
 | 17. AI | 15 | 0 | 0 | 0 | 15 |
-| 18. Security and compliance | 20 | 14 | 2 | 0 | 4 |
+| 18. Security and compliance | 20 | 15 | 1 | 0 | 4 |
 | 19. Advanced / ITSM | 15 | 0 | 0 | 0 | 15 |
-| **Total** | **336** | **235** | **3** | **0** | **98** |
+| **Total** | **336** | **236** | **2** | **0** | **98** |
 
 ## Suggested order for “Next”
 
@@ -467,7 +467,7 @@ Later; Gemini is the planned engine.
 | SC-14 | Attachment access control | Done | Through the gate |
 | SC-15 | Login audit | Done |  |
 | SC-16 | Security events | Done |  |
-| SC-17 | Spam protection | Partial | No public endpoints to abuse yet |
+| SC-17 | Spam protection | Done | Public pages (help centre, shared pages, calendar feeds) limited to 120 a minute per address and 20 help-centre searches; sign-in, reset and invitations 10 a minute per address, accounts lock after repeated failures; one reset mail per address every 2 minutes and 5 an hour, from any number of addresses; incoming mail spam in AU-14 |
 | SC-18 | Backup and recovery | Done | Daily backup + monthly restore drill |
 | SC-19 | API security | Done | Session + CSRF header in the browser; hashed, expiring, revocable API tokens, read-only by default, rate limited |
 | SC-20 | Tenant isolation | Later | One company per server |

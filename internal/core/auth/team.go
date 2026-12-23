@@ -54,6 +54,11 @@ var AllModules = []string{"tickets", "boards", "kb", "canvas", "contacts", "jour
 const (
 	inviteTTL = 7 * 24 * time.Hour
 	resetTTL  = time.Hour
+	// One address gets at most one reset mail every resetGap and resetPerHour
+	// an hour, from however many addresses the requests come; past that the
+	// answer is the same but nothing is sent and the last link keeps working.
+	resetGap     = 2 * time.Minute
+	resetPerHour = 5
 )
 
 var (
@@ -770,8 +775,9 @@ func (s *Service) AcceptInvite(ctx context.Context, token, name, password, ua st
 }
 
 // StartReset makes a reset link for an active account. It returns ok=false
-// (and no error) for unknown or inactive addresses; callers must answer the
-// same way either way.
+// (and no error) for unknown or inactive addresses, and when the address had
+// a link moments ago or too many this hour; callers must answer the same way
+// either way.
 func (s *Service) StartReset(ctx context.Context, email string) (TokenInfo, string, bool, error) {
 	var uid int64
 	var info TokenInfo
@@ -782,6 +788,15 @@ func (s *Service) StartReset(ctx context.Context, email string) (TokenInfo, stri
 	}
 	if err != nil {
 		return info, "", false, err
+	}
+	var recent, hour int
+	if err := s.DB.QueryRow(ctx, `SELECT count(*) FILTER (WHERE created_at > now() - make_interval(secs => $2)), count(*)
+		FROM user_tokens WHERE user_id=$1 AND purpose='reset' AND created_at > now() - interval '1 hour'`,
+		uid, resetGap.Seconds()).Scan(&recent, &hour); err != nil {
+		return info, "", false, err
+	}
+	if recent > 0 || hour >= resetPerHour {
+		return info, "", false, nil
 	}
 	var tok string
 	err = pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {

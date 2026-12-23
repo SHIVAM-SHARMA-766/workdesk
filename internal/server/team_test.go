@@ -342,7 +342,38 @@ func TestTeam(t *testing.T) {
 	}
 	st, body = anon.do("POST", "/api/auth/login", map[string]string{"email": "v@example.com", "password": newPw})
 	expect(t, st, 200, body, `"mfa_required"`)
+	// One reset mail per address every two minutes, five an hour, whichever
+	// address asks; the answer never changes and the last link stays valid.
+	resets := func() (n int) {
+		pool.QueryRow(ctx, `SELECT count(*) FROM user_tokens t JOIN users u ON u.id=t.user_id WHERE u.email='v@example.com' AND t.purpose='reset'`).Scan(&n)
+		return n
+	}
+	age := func(d string) {
+		if _, err := pool.Exec(ctx, `UPDATE user_tokens SET created_at = created_at - $1::interval WHERE purpose='reset'`, d); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before := resets()
+	st, _ = newClient("203.0.113.15").do("POST", "/api/auth/forgot", map[string]string{"email": "v@example.com"})
+	if st != 204 || resets() != before {
+		t.Fatalf("second reset within two minutes: %d, links %d -> %d", st, before, resets())
+	}
+	for i := 0; i < 4; i++ {
+		age("3 minutes")
+		newClient("203.0.113.2"+itoa(int64(i))).do("POST", "/api/auth/forgot", map[string]string{"email": "v@example.com"})
+	}
+	if resets() != before+4 {
+		t.Fatalf("spaced resets: %d -> %d", before, resets())
+	}
+	age("3 minutes")
+	st, _ = newClient("203.0.113.30").do("POST", "/api/auth/forgot", map[string]string{"email": "v@example.com"})
+	if st != 204 || resets() != before+4 {
+		t.Fatalf("sixth reset in an hour: %d, links %d", st, resets())
+	}
+	age("1 hour")
+
 	// Reset links expire after an hour.
+	anon = newClient("203.0.113.31")
 	anon.do("POST", "/api/auth/forgot", map[string]string{"email": "v@example.com"})
 	rtok = token(t, mailer.last(t, "v@example.com").body)
 	clock = clock.Add(61 * time.Minute)

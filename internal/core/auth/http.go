@@ -25,6 +25,7 @@ type Handler struct {
 	SecureCookies bool
 	limiter       *ipLimiter
 	tokenLimiter  *limiter[int64]
+	public        publicLimits
 	// Team mail: invitations and password resets.
 	Mailer    Mailer
 	PublicURL string
@@ -34,7 +35,7 @@ type Handler struct {
 }
 
 func NewHandler(svc *Service, secure bool) *Handler {
-	return &Handler{Svc: svc, SecureCookies: secure, limiter: newIPLimiter(10, time.Minute), tokenLimiter: newLimiter[int64](tokenPerMinute, time.Minute)}
+	return &Handler{Svc: svc, SecureCookies: secure, limiter: newIPLimiter(10, time.Minute), tokenLimiter: newLimiter[int64](tokenPerMinute, time.Minute), public: newPublicLimits()}
 }
 
 // Middleware refuses the API to addresses outside the IP restrictions, then
