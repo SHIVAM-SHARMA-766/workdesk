@@ -1,6 +1,6 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  AlertCircle, Archive, ArchiveRestore, ArrowDown, MoreHorizontal, Bookmark, Rows2, Rows4, Building2, BookmarkPlus, Check, CheckCircle2, ChevronDown, Download, Filter, Mail, MailOpen, Merge, PanelLeftOpen, Users, RefreshCw, RotateCcw, ShieldCheck, ShieldOff, Trash2, X, Wand2,
+  AlertCircle, Archive, ArchiveRestore, ArrowDown, ChevronLeft, ChevronRight, MoreHorizontal, Bookmark, Rows2, Rows4, Building2, BookmarkPlus, Check, CheckCircle2, ChevronDown, Download, Filter, Mail, MailOpen, Merge, PanelLeftOpen, Users, RefreshCw, RotateCcw, ShieldCheck, ShieldOff, Trash2, X, Wand2,
   Inbox, Search,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -34,6 +34,9 @@ const SORTS = [
   { key: 'due', label: 'Due soonest' }, { key: 'priority', label: 'Priority' },
 ]
 
+const PAGE_SIZES = [25, 50, 100]
+const AVATAR = ['#6366f1', '#0ea5e9', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#14b8a6']
+const avatarColor = (s: string) => AVATAR[[...s].reduce((a, c) => a + c.charCodeAt(0), 0) % AVATAR.length]
 const BULK_SELECT = 'input w-auto max-w-40 py-1 text-sm'
 const MENU_ITEM = 'flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-zinc-100 disabled:opacity-50'
 
@@ -69,8 +72,21 @@ export function Tickets() {
   const set = (patchF: Filters) => {
     const next = new URLSearchParams(params)
     for (const [k, v] of Object.entries(patchF)) v ? next.set(k, v) : next.delete(k)
+    next.delete('page') // new filters start again at page 1
     setParams(next, { replace: true })
   }
+  // Numbered pages: the page is in the URL (Back returns to it), the size is
+  // kept per browser.
+  const page = Math.max(1, Math.floor(Number(params.get('page'))) || 1)
+  const [pageSize, setPageSizeRaw] = useState(() => { const n = Number(localStorage.getItem('wd.tickets.pageSize')); return PAGE_SIZES.includes(n) ? n : 50 })
+  const listTop = useRef<HTMLDivElement>(null)
+  const goPage = (n: number) => {
+    const next = new URLSearchParams(params)
+    if (n > 1) next.set('page', String(n)); else next.delete('page')
+    setParams(next)
+    listTop.current?.scrollTo({ top: 0 })
+  }
+  const setPageSize = (n: number) => { localStorage.setItem('wd.tickets.pageSize', String(n)); setPageSizeRaw(n); goPage(1) }
   const phone = usePhone()
   // Row density, kept per browser. Compact is desktop-only; phones always get cards.
   const [density, setDensityRaw] = useState(() => localStorage.getItem('wd.tickets.density') === 'compact' ? 'compact' : 'comfortable')
@@ -95,20 +111,20 @@ export function Tickets() {
     sp.set('tz', dayZone())
     return sp.toString()
   }, [params]) // eslint-disable-line react-hooks/exhaustive-deps
-  const list = useInfiniteQuery({
-    queryKey: ['tickets', apiQuery],
-    queryFn: ({ pageParam }) => get<{ items: Ticket[]; next_cursor?: string; total: number }>(`/api/tickets?${apiQuery}${pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ''}`),
-    initialPageParam: '',
-    getNextPageParam: (last) => last.next_cursor || undefined,
+  const list = useQuery({
+    queryKey: ['tickets', apiQuery, page, pageSize],
+    // Remembers which rows it holds, so the count matches the rows shown while the next page loads.
+    queryFn: async () => ({ ...(await get<{ items: Ticket[]; total: number }>(`/api/tickets?${apiQuery}&limit=${pageSize}${page > 1 ? `&offset=${(page - 1) * pageSize}` : ''}`)), from: (page - 1) * pageSize + 1 }),
+    placeholderData: keepPreviousData, // the old page stays until the next one is in
   })
-  const tickets = useMemo(() => list.data?.pages.flatMap((p) => p.items) ?? [], [list.data])
-  useEffect(() => setSelected(new Set()), [apiQuery])
+  const tickets = useMemo(() => list.data?.items ?? [], [list.data])
+  useEffect(() => setSelected(new Set()), [apiQuery, page, pageSize])
   // Poll the first page quietly; offer a refresh instead of reshuffling rows under the cursor.
   const fresh = useQuery({
     queryKey: ['tickets-fresh', apiQuery],
     queryFn: () => get<{ items: Ticket[] }>(`/api/tickets?${apiQuery}&limit=25`),
     refetchInterval: 30_000,
-    enabled: list.isSuccess,
+    enabled: list.isSuccess && page === 1, // later pages shift anyway; the count above says so
   })
   const changed = useMemo(() => {
     const seen = new Map(tickets.map((t) => [t.id, t.last_message_at]))
@@ -219,18 +235,12 @@ export function Tickets() {
   const open = (id: number) => nav(`/tickets/${id}`, { state: { back: location.search, ids: tickets.map((t) => t.id) } })
   const toggle = (id: number) => setSelected((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n })
   const allOn = tickets.length > 0 && tickets.every((t) => selected.has(t.id))
-  // The next page loads by itself when "Load more" scrolls into view.
-  const moreRef = useRef<HTMLButtonElement>(null)
-  useEffect(() => {
-    const el = moreRef.current
-    if (!el) return
-    const io = new IntersectionObserver((es) => { if (es[0].isIntersecting && list.hasNextPage && !list.isFetchingNextPage) list.fetchNextPage() }, { rootMargin: '200px' })
-    io.observe(el)
-    return () => io.disconnect()
-  })
 
   const vdef = VIEWS.find((v) => v.key === view) ?? VIEWS[0]
-  const total = list.data?.pages[0]?.total ?? 0
+  const total = list.data?.total ?? 0
+  const pages = Math.max(1, Math.ceil(total / pageSize))
+  // A page past the end (tickets resolved away meanwhile): go to the last one.
+  useEffect(() => { if (list.isSuccess && !list.isPlaceholderData && page > pages) goPage(pages) }) // eslint-disable-line react-hooks/exhaustive-deps
   const activeFilters = countFilters(f, PANEL_KEYS)
   const boxes = mailboxes.data?.items ?? []
   const boxName = useMemo(() => mailboxNames(mailboxes.data?.items ?? []), [mailboxes.data])
@@ -257,6 +267,9 @@ export function Tickets() {
           <div className="flex flex-wrap items-center gap-2">
             <div className="mr-auto flex min-w-0 items-center gap-2">
               {!showViews && <button className="btn-ghost hidden p-1.5 lg:flex" onClick={toggleViews} aria-label="Show views" title="Show views"><PanelLeftOpen size={16} /></button>}
+              {/* Cards have no column head, so select-all sits here */}
+              {!compact && tickets.length > 0 && <input type="checkbox" className="hidden md:block" aria-label="Select all on this page" title="Select all on this page" checked={allOn}
+                ref={(el) => { if (el) el.indeterminate = !allOn && selected.size > 0 }} onChange={() => setSelected(allOn ? new Set() : new Set(tickets.map((t) => t.id)))} />}
               {/* Phones (and a hidden column): the views as a menu */}
               <div className={`min-w-0 ${showViews ? 'lg:hidden' : ''}`}>
                 <Popover width="w-72" button={(o, t) => (
@@ -468,7 +481,7 @@ export function Tickets() {
           </div>
         )}
 
-        <div className="min-h-0 flex-1 overflow-y-auto bg-zinc-50">
+        <div ref={listTop} className="min-h-0 flex-1 overflow-y-auto bg-zinc-50">
           {list.isError && <div className="p-4"><FormError error={list.error} /></div>}
           {changed > 0 && (
             // Floats over the list (zero height) so rows never shift under the cursor.
@@ -479,11 +492,11 @@ export function Tickets() {
             </div>
           )}
           <div className="@container">
-            {!phone && tickets.length > 0 && (
+            {compact && tickets.length > 0 && (
               <TableHead allOn={allOn} someOn={selected.size > 0} trash={view === 'trash'} sort={f.sort ?? ''} onSort={(k) => set({ sort: k })}
                 onAll={() => setSelected(allOn ? new Set() : new Set(tickets.map((t) => t.id)))} />
             )}
-            <ul className={phone ? 'space-y-1.5 p-2' : ''} aria-label="Tickets">
+            <ul className={compact ? '' : 'space-y-1.5 p-2 md:p-3'} aria-label="Tickets">
               {tickets.map((t, i) => (
                 <TicketRow key={t.id} t={t} index={i} active={cursor === i} selected={selected.has(t.id)} compact={compact} phone={phone} onToggle={() => toggle(t.id)} onOpen={() => open(t.id)}
                   groupsByProject={groupsByProject} projects={projects.data?.items ?? []} people={people} meId={me?.id} typeField={typeField} mailbox={mixed ? boxName.get(t.mailbox_id) ?? t.mailbox_email : undefined} onQuick={(body) => quick.mutate({ id: t.id, body })} />
@@ -491,16 +504,45 @@ export function Tickets() {
             </ul>
           </div>
           {!list.isPending && tickets.length === 0 && <EmptyState view={view} filtered={activeFilters > 0} onClear={() => set(Object.fromEntries(PANEL_KEYS.map((k) => [k, ''])) as Filters)} />}
-          {tickets.length > 0 && (
-            <div className="flex items-center justify-center gap-3 px-4 py-4 text-xs text-zinc-500">
-              <span className="tabular-nums" data-testid="list-count">{total > tickets.length ? `Showing ${tickets.length} of ${total}` : `All ${total} shown`}</span>
-              {list.hasNextPage && <button ref={moreRef} className="btn-ghost border border-zinc-200 py-1 text-xs" onClick={() => list.fetchNextPage()} disabled={list.isFetchingNextPage}>{list.isFetchingNextPage ? 'Loading…' : 'Load more'}</button>}
-            </div>
-          )}
         </div>
+        {total > 0 && <Pager page={page} pages={pages} from={list.data?.from ?? 1} total={total} size={pageSize} shown={tickets.length} busy={list.isPlaceholderData} onPage={goPage} onSize={setPageSize} />}
       </div>
       {showFilters && <FilterPanel f={f} set={set} onClose={toggleFilters} mailboxes={mailboxes.data?.items ?? []} tags={tags.data?.items ?? []} fieldKeys={fieldKeys} />}
     </div>
+  )
+}
+
+// Under the list: which tickets are shown, how many per page, and the pages
+// (first, last and two either side of this one).
+function Pager({ page, pages, from, size, total, shown, busy, onPage, onSize }: {
+  page: number; pages: number; from: number; size: number; total: number; shown: number; busy: boolean; onPage: (n: number) => void; onSize: (n: number) => void
+}) {
+  const nums: (number | '…')[] = []
+  for (let n = 1; n <= pages; n++) {
+    if (n === 1 || n === pages || Math.abs(n - page) <= 2) nums.push(n)
+    else if (nums[nums.length - 1] !== '…') nums.push('…')
+  }
+  const btn = 'flex h-7 min-w-7 items-center justify-center rounded-md px-1.5 text-xs tabular-nums disabled:cursor-default disabled:opacity-40'
+  return (
+    <nav className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-t border-zinc-200 bg-white px-3 py-2 text-xs text-zinc-600 md:px-5" aria-label="Pages">
+      <span className="tabular-nums" data-testid="list-count">{shown ? `${from}–${from + shown - 1} of ${total}` : `0 of ${total}`}</span>
+      <label className="hidden items-center gap-1.5 sm:flex">
+        Per page
+        <select className="input w-auto py-0.5 pl-2 pr-7 text-xs" value={size} onChange={(e) => onSize(Number(e.target.value))} aria-label="Tickets per page">
+          {PAGE_SIZES.map((n) => <option key={n} value={n}>{n}</option>)}
+        </select>
+      </label>
+      {pages > 1 && (
+        <div className={`ml-auto flex items-center gap-0.5 ${busy ? 'opacity-60' : ''}`}>
+          <button className={`${btn} hover:bg-zinc-100`} onClick={() => onPage(page - 1)} disabled={page <= 1} aria-label="Previous page" title="Previous page"><ChevronLeft size={15} /></button>
+          {nums.map((n, i) => n === '…'
+            ? <span key={`gap${i}`} className="hidden px-1 text-zinc-400 sm:inline">…</span>
+            : <button key={n} className={`${btn} hidden sm:flex ${n === page ? 'bg-brand-600 font-semibold text-white' : 'hover:bg-zinc-100'}`} onClick={() => onPage(n)} aria-label={`Page ${n}`} aria-current={n === page ? 'page' : undefined}>{n}</button>)}
+          <span className="px-2 tabular-nums sm:hidden">{page} / {pages}</span>
+          <button className={`${btn} hover:bg-zinc-100`} onClick={() => onPage(page + 1)} disabled={page >= pages} aria-label="Next page" title="Next page"><ChevronRight size={15} /></button>
+        </div>
+      )}
+    </nav>
   )
 }
 
@@ -624,44 +666,29 @@ function TicketRow({ t, index, active, selected, compact, phone, onToggle, onOpe
   )
   const stripe = (t.priority === 'high' || t.priority === 'urgent') && <span className={`absolute inset-y-0 left-0 w-1 ${PRIORITY_DOT[t.priority]}`} aria-hidden />
   const unreadDot = <span className={`h-2 w-2 shrink-0 rounded-full ${t.unread ? 'bg-brand-500' : ''}`} title={t.unread ? 'Unread' : undefined} aria-label={t.unread ? 'Unread' : undefined} />
-  const clientText = !t.project_key ? '' : t.group_name ? `${t.project_key} / ${t.group_name}` : t.project_key
 
-  if (!phone) {
-    const meta = (
-      <>
-        <span className="max-w-[45%] shrink-0 truncate font-medium text-zinc-600" title={`${who} <${t.requester_email}>`}>{who}</span>
-        {t.company_name && <span className="inline-flex min-w-0 items-center gap-1 truncate" title="Company"><Building2 size={11} className="shrink-0 text-zinc-400" />{t.company_name}</span>}
-        <span className="shrink-0 font-mono text-[11px] text-zinc-400">#{t.id}</span>
-        {t.source && t.source !== 'email' && <span className="inline-flex shrink-0 items-center gap-1" title={`Source: ${SOURCE_LABEL[t.source]}`} data-testid="row-source"><SourceIcon source={t.source} className="h-3 w-3 shrink-0 text-zinc-400" />{SOURCE_LABEL[t.source]}</span>}
-        {mailbox && <MailboxTag t={t} name={mailbox} className="max-w-40 shrink-0" />}
-        {!!t.copies?.length && <CopyMark copies={t.copies} />}
-        {typeText && <Badge cls="bg-sky-50 text-sky-800">{typeText}</Badge>}
-        {t.category && <Badge cls="bg-zinc-100 text-zinc-600">{CATEGORY_LABEL[t.category]}</Badge>}
-        {t.tags.slice(0, 3).map((g) => <span key={g.id} className="shrink-0 rounded px-1.5 text-[10px] font-medium leading-4 text-white" style={{ background: g.color }}>{g.name}</span>)}
-        {clientText && <span className={`shrink-0 truncate ${SHOW_NARROW}`}>{clientText}</span>}
-        {next && !trashed && <span className={`shrink-0 whitespace-nowrap ${SHOW_NARROW} ${dueTone(next.level)}`} title={dueTitle} data-testid="row-due">{next.label} {next.text}</span>}
-        {trashed && t.purge_at && <span className={`shrink-0 text-red-600 ${SHOW_NARROW}`} title={fullTime(t.purge_at)}>Gone for good {daysLeft(t.purge_at)}</span>}
-      </>
-    )
+  // Compact: a table row under the column head (one line per ticket).
+  if (compact) {
     return (
       <li data-row={index} data-ticket={t.id} onClick={onOpen}
-        className={`${GRID} group relative cursor-pointer border-b border-zinc-200/80 pl-4 pr-3 text-sm ${compact ? 'py-1' : 'py-2.5'}
+        className={`${GRID} group relative cursor-pointer border-b border-zinc-200/80 py-1 pl-4 pr-3 text-sm
           ${selected ? 'bg-brand-50' : t.unread ? 'bg-white' : 'bg-zinc-50/70'} hover:bg-zinc-100/70 ${active ? 'z-[1] outline-2 -outline-offset-2 outline-brand-400' : ''}`}>
         {stripe}
         <input type="checkbox" className="h-4 w-4" aria-label={`Select ticket ${t.id}`} checked={selected} onClick={stop} onChange={onToggle} />
-        <div className="min-w-0">
-          <p className="flex min-w-0 items-center gap-1.5">
-            {unreadDot}
-            {compact && <span className={`hidden w-28 shrink-0 truncate @4xl:block @6xl:w-40 ${t.unread ? 'font-semibold text-zinc-900' : 'text-zinc-600'}`} title={`${who} <${t.requester_email}>`}>{who}</span>}
-            {badges}
-            <span className={`truncate ${t.unread ? 'font-semibold text-zinc-900' : 'text-zinc-700'}`} title={compact ? `${subject} — ${who}` : subject}>{subject}</span>
-            {t.message_count > 1 && <span className="shrink-0 rounded bg-zinc-200/70 px-1 text-[10px] text-zinc-600" title={`${t.message_count} messages`}>{t.message_count}</span>}
-            {t.merged_into_id != null && <span className="shrink-0 rounded bg-sky-50 px-1.5 text-[10px] font-medium text-sky-700">Merged into #{t.merged_into_id}</span>}
-            {compact && <span className="shrink-0 font-mono text-[11px] text-zinc-400">#{t.id}</span>}
-            <PresenceDots others={t.present} />
-          </p>
-          {!compact && <p className="mt-0.5 flex min-w-0 items-center gap-x-2 overflow-hidden pl-3.5 text-xs text-zinc-500">{meta}</p>}
-        </div>
+        <p className="flex min-w-0 items-center gap-1.5">
+          {unreadDot}
+          <span className={`hidden w-28 shrink-0 truncate @4xl:block @6xl:w-40 ${t.unread ? 'font-semibold text-zinc-900' : 'text-zinc-600'}`} title={`${who} <${t.requester_email}>${t.company_name ? ` · ${t.company_name}` : ''}`}>{who}</span>
+          {badges}
+          <span className={`truncate ${t.unread ? 'font-semibold text-zinc-900' : 'text-zinc-700'}`} title={`${subject} — ${who}`}>{subject}</span>
+          {t.message_count > 1 && <span className="shrink-0 rounded bg-zinc-200/70 px-1 text-[10px] text-zinc-600" title={`${t.message_count} messages`}>{t.message_count}</span>}
+          {t.merged_into_id != null && <span className="shrink-0 rounded bg-sky-50 px-1.5 text-[10px] font-medium text-sky-700">Merged into #{t.merged_into_id}</span>}
+          {t.source && t.source !== 'email' && <span className="hidden shrink-0 @4xl:inline-flex" title={`Source: ${SOURCE_LABEL[t.source]}`} data-testid="row-source"><SourceIcon source={t.source} className="h-3 w-3 text-zinc-400" /></span>}
+          {t.tags.slice(0, 2).map((g) => <span key={g.id} className="hidden shrink-0 rounded px-1.5 text-[10px] font-medium leading-4 text-white @4xl:inline" style={{ background: g.color }}>{g.name}</span>)}
+          <span className="shrink-0 font-mono text-[11px] text-zinc-400">#{t.id}</span>
+          {mailbox && <span className="hidden shrink-0 @5xl:inline-flex"><MailboxTag t={t} name={mailbox} className="max-w-32 text-[11px] text-zinc-500" /></span>}
+          {next && !trashed && next.level !== 'ok' && <span className={`hidden shrink-0 whitespace-nowrap text-[11px] @4xl:inline ${SHOW_NARROW} ${dueTone(next.level)}`} title={dueTitle} data-testid="row-due">{next.text.replace(/^due /, '')}</span>}
+          <PresenceDots others={t.present} />
+        </p>
         {statusSel}
         {prioritySel(COL_PRIORITY)}
         {agentSel}
@@ -676,11 +703,18 @@ function TicketRow({ t, index, active, selected, compact, phone, onToggle, onOpe
     )
   }
 
+  // Comfortable (and every phone): a card with the subject over two lines, the
+  // details under it and the properties beside it.
   return (
     <li data-row={index} data-ticket={t.id} onClick={onOpen}
-      className={`group relative flex cursor-pointer items-center gap-3 overflow-hidden rounded-lg border bg-white py-2 pl-4 pr-2 ${selected ? 'border-brand-300 bg-brand-50/50' : 'border-zinc-200'} ${active ? 'ring-2 ring-brand-400' : ''}`}>
+      className={`group relative flex cursor-pointer items-center gap-3 overflow-hidden rounded-lg border py-2 pl-4 pr-2 transition-shadow hover:shadow-md ${selected ? 'border-brand-300 bg-brand-50/50' : `border-zinc-200 ${t.unread ? 'bg-white' : 'bg-zinc-50/80'}`} ${active ? 'ring-2 ring-brand-400' : ''}`}>
       {stripe}
-      <input type="checkbox" className="h-5 w-5 shrink-0" aria-label={`Select ticket ${t.id}`} checked={selected} onClick={stop} onChange={onToggle} />
+      <input type="checkbox" className="h-5 w-5 shrink-0 md:h-4 md:w-4" aria-label={`Select ticket ${t.id}`} checked={selected} onClick={stop} onChange={onToggle} />
+      {!phone && (
+        <span className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-semibold text-white sm:flex" style={{ background: avatarColor(t.requester_email) }} aria-hidden>
+          {initials(t.requester_name, t.requester_email)}
+        </span>
+      )}
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-1.5 empty:hidden">
           {badges}
@@ -689,7 +723,7 @@ function TicketRow({ t, index, active, selected, compact, phone, onToggle, onOpe
           {t.tags.slice(0, 3).map((g) => <span key={g.id} className="rounded px-1.5 text-[10px] font-medium leading-4 text-white" style={{ background: g.color }}>{g.name}</span>)}
         </div>
         <p className="mt-0.5 flex min-w-0 items-start gap-1.5 text-[15px] leading-snug">
-          {t.unread && <span className="mt-2 h-2 w-2 shrink-0 rounded-full bg-brand-500" aria-label="Unread" />}
+          {t.unread && <span className="mt-2 h-2 w-2 shrink-0 rounded-full bg-brand-500" title="Unread" aria-label="Unread" />}
           <span className={`line-clamp-2 break-words ${t.unread ? 'font-semibold text-zinc-900' : 'font-medium text-zinc-700'}`} title={subject}>
             {subject}
             <span className="ml-1.5 font-mono text-xs font-normal text-zinc-400">#{t.id}</span>
@@ -699,16 +733,21 @@ function TicketRow({ t, index, active, selected, compact, phone, onToggle, onOpe
           <PresenceDots others={t.present} />
         </p>
         <Meta className="mt-0.5 text-xs text-zinc-500">
-          <span className="truncate font-medium text-zinc-600">{who}</span>
+          <span className="truncate font-medium text-zinc-600" title={t.requester_email}>{who}</span>
           {mailbox && <MailboxTag t={t} name={mailbox} className="max-w-48" />}
           {!!t.copies?.length && <CopyMark copies={t.copies} />}
           {t.source && t.source !== 'email' && <span className="inline-flex items-center gap-1 whitespace-nowrap" title={`Source: ${SOURCE_LABEL[t.source]}`} data-testid="row-source"><SourceIcon source={t.source} className="h-3 w-3 shrink-0 text-zinc-400" />{SOURCE_LABEL[t.source]}</span>}
           {t.company_name && <span className="inline-flex min-w-0 items-center gap-1 truncate" title="Company"><Building2 size={11} className="shrink-0 text-zinc-400" />{t.company_name}</span>}
-          {next && !trashed && <span className={`whitespace-nowrap ${dueTone(next.level)}`} data-testid="row-due">{next.label} {next.text}</span>}
+          {!phone && <span className="whitespace-nowrap" title={fullTime(t.created_at)}>Created {ago(t.created_at)}</span>}
+          {(phone || t.last_message_at !== t.created_at) && <span className="whitespace-nowrap" title={fullTime(t.last_message_at)}>{phone ? ago(t.last_message_at) : `Updated ${ago(t.last_message_at)}`}</span>}
+          {next && !trashed && <span className={`whitespace-nowrap ${dueTone(next.level)}`} title={dueTitle} data-testid="row-due">{next.label} {next.text}</span>}
           {trashed && t.purge_at && <span className="min-w-0 text-red-600 [overflow-wrap:anywhere]" title={fullTime(t.purge_at)}>Deleted {ago(t.deleted_at!)}{t.deleted_by && ` by ${t.deleted_by}`} · gone for good {daysLeft(t.purge_at)}</span>}
-          <MetaItem className="whitespace-nowrap">{t.status_name || STATUS_LABEL[t.status]}</MetaItem>
-          <MetaItem className="whitespace-nowrap">{ago(t.last_message_at)}</MetaItem>
+          <MetaItem className="whitespace-nowrap md:hidden">{t.status_name || STATUS_LABEL[t.status]}</MetaItem>
         </Meta>
+      </div>
+      {/* Properties, editable in place */}
+      <div className="hidden w-40 shrink-0 grid-cols-1 gap-x-1 md:grid @xl:w-64 @xl:grid-cols-2 @4xl:w-80">
+        {statusSel}{agentSel}{prioritySel()}{groupSel()}
       </div>
     </li>
   )
@@ -749,7 +788,7 @@ function EmptyState({ view, filtered, onClear }: { view: string; filtered: boole
   if (view === 'inbox') return <Empty card={false} icon={CheckCircle2} good title="All caught up">New mail turns into tickets here on its own.</Empty>
   const v = VIEWS.find((x) => x.key === view)
   const todo = TO_DO.includes(view)
-  return <Empty card={false} icon={todo ? CheckCircle2 : v?.icon ?? Inbox} good={todo} title={v ? `Nothing in ${v.label}` : 'No tickets here'}>{HOLDS[view]}</Empty>
+  return <Empty card={false} icon={todo ? CheckCircle2 : v?.icon ?? Inbox} good={todo} title={v?.empty ?? 'No tickets here'}>{HOLDS[view]}</Empty>
 }
 
 function ActiveChips({ f, set, tags, mailboxes, projectName, groupName }: {

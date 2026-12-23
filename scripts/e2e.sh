@@ -96,5 +96,8 @@ case "$mode" in
   *)
     run_list 1 "$@" ;;
 esac
+# Mail the suites sent to the support mailbox comes back as tickets after they
+# finish; this run removes the ones earlier runs left.
+node scripts/e2e-cleanup.cjs local || echo "e2e cleanup failed" >&2
 echo "---- $(( (SECONDS - t0) / 60 ))m $(( (SECONDS - t0) % 60 ))s; failed: ${#FAILED[@]}${FAILED[*]:+ (${FAILED[*]})}"
 [ ${#FAILED[@]} -eq 0 ]

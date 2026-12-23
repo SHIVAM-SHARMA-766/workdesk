@@ -107,3 +107,7 @@ body { @apply bg-zinc-50 text-zinc-900 antialiased; }
   padding-right: 1.5rem;
   scrollbar-width: none;
 }
+
+/* A visually hidden switch input is absolutely positioned; keep it inside its
+   label, or it escapes to the page and makes the whole page scroll. */
+label:has(> input.sr-only) { position: relative; }

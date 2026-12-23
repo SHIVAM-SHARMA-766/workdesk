@@ -301,6 +301,7 @@ func (h *Handler) listTickets(w http.ResponseWriter, r *http.Request) {
 // list query string and saved views' params use the same keys.
 func filterFromValues(q url.Values) ListFilter {
 	limit, _ := strconv.Atoi(q.Get("limit"))
+	offset, _ := strconv.Atoi(q.Get("offset"))
 	project, _ := strconv.ParseInt(q.Get("project"), 10, 64)
 	group, _ := strconv.ParseInt(q.Get("group"), 10, 64)
 	if q.Get("group") == "none" {
@@ -335,7 +336,7 @@ func filterFromValues(q url.Values) ListFilter {
 		return &t
 	}
 	return ListFilter{
-		View: q.Get("view"), MailboxIDs: ids(split("mailbox")), TagIDs: ids(split("tag")), Query: q.Get("q"), Cursor: q.Get("cursor"), Limit: limit,
+		View: q.Get("view"), MailboxIDs: ids(split("mailbox")), TagIDs: ids(split("tag")), Query: q.Get("q"), Cursor: q.Get("cursor"), Offset: offset, Limit: limit,
 		ProjectID: project, GroupID: group, Statuses: split("status"), Priorities: split("priority"), Sources: split("source"), Companies: ids(split("company")),
 		CreatedGTE: day("from", 0), CreatedLT: day("to", 1),
 		ActiveGTE: day("active_from", 0), ActiveLT: day("active_to", 1), ResolvedGTE: day("resolved_from", 0), ResolvedLT: day("resolved_to", 1),

@@ -63,8 +63,8 @@ run('unifiedinbox', async ({ browser, errs, step }) => {
     // Moving to another default view stays in the mailbox, with its counts.
     await page.goto(`${BASE}/tickets?mailbox=${box}`)
     await row(c).waitFor()
-    const col = page.getByRole('button', { name: /^Unassigned/ }).first()
-    await page.waitForFunction(() => [...document.querySelectorAll('button')].some((x) => /^Unassigned\s*2$/.test(x.innerText.trim())))
+    const col = page.getByRole('button', { name: /^Unassigned tickets/ }).first()
+    await page.waitForFunction(() => [...document.querySelectorAll('button')].some((x) => /^Unassigned tickets\s*2$/.test(x.innerText.trim())))
     await col.click()
     await page.waitForURL((u) => u.searchParams.get('view') === 'unassigned' && u.searchParams.get('mailbox') === String(box))
     await row(b).waitFor()

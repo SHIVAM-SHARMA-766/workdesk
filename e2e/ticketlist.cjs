@@ -1,8 +1,8 @@
-// Ticket list density: the list is a table with a column head; comfortable rows
-// show the subject with a second line of details and hide the property chevrons
-// until hover; compact shows one
+// Ticket list: comfortable cards show full subjects (two lines) and hide the
+// property chevrons until hover; compact is a table with a column head, one
 // line per ticket, is remembered, keeps status editable in place, and is never
-// used on phones.
+// used on phones. The list pages (25/50/100 a page) instead of loading on scroll,
+// and an open filter panel never makes the whole page scroll.
 const { execFileSync } = require('child_process')
 const { BASE, signIn, run } = require('./lib.cjs')
 
@@ -28,18 +28,12 @@ run('ticketlist', async ({ browser, errs, step }) => {
     return chev ? getComputedStyle(chev).opacity : 'none'
   })
   if (quiet !== '0') throw new Error('chevron visible without hover: ' + quiet)
-  // Table rows: a column header, the subject on one line (full text on hover)
-  // with a second line for who, number and tags.
-  await page.waitForSelector('[data-testid=list-head]')
-  const subj = await page.evaluate(() => {
-    const el = [...document.querySelectorAll('[data-row="0"] span[title]')].find((s) => s.textContent.startsWith('E2E density'))
-    return el ? el.title : ''
-  })
-  if (!subj.endsWith('half way through')) throw new Error('full subject not on hover: ' + subj)
-  if (!(await page.locator('[data-row="0"]').textContent()).includes('#' + tid)) throw new Error('ticket number not on the row')
+  // Comfortable: cards, subjects over two lines, no column head.
+  const clamp = await page.evaluate(() => getComputedStyle(document.querySelector('[data-row="0"] .line-clamp-2')).webkitLineClamp)
+  if (clamp !== '2') throw new Error('subject not allowed two lines: ' + clamp)
+  if (await page.locator('[data-testid=list-head]').count()) throw new Error('column head shown on cards')
   const cardH = await page.locator('[data-row="0"]').evaluate((e) => e.getBoundingClientRect().height)
-  if (cardH > 70) throw new Error('comfortable row too tall: ' + cardH)
-  step(`comfortable: table head, chevrons hidden until hover, two-line rows (${Math.round(cardH)}px)`)
+  step(`comfortable: cards, chevrons hidden until hover, subjects wrap (row ${Math.round(cardH)}px)`)
 
   await page.click('button[aria-label="Compact rows"]')
   const rowH = await page.locator('[data-row="0"]').evaluate((e) => e.getBoundingClientRect().height)
@@ -49,7 +43,8 @@ run('ticketlist', async ({ browser, errs, step }) => {
   if ((await page.locator('button[aria-label="Compact rows"]').getAttribute('aria-pressed')) !== 'true') throw new Error('density not remembered')
   const h2 = await page.locator('[data-row="0"]').evaluate((e) => e.getBoundingClientRect().height)
   if (h2 > 40) throw new Error('compact not restored after reload: ' + h2)
-  step(`compact: ${Math.round(rowH)}px rows, remembered after reload`)
+  await page.waitForSelector('[data-testid=list-head] >> text=Subject')
+  step(`compact: a table with a column head, ${Math.round(rowH)}px rows, remembered after reload`)
 
   // Status stays editable in place in compact rows (change and change back).
   const id = tid
@@ -61,6 +56,35 @@ run('ticketlist', async ({ browser, errs, step }) => {
   await page.locator(`select[aria-label="Status of ticket ${id}"]`).selectOption(before)
   await page.waitForFunction(([i, v]) => document.querySelector(`select[aria-label="Status of ticket ${i}"]`)?.value === v, [id, before])
   step('status editable in place in a compact row')
+
+  // Numbered pages instead of endless scrolling; the size is remembered.
+  await page.goto(BASE + '/tickets?view=all')
+  await page.waitForSelector('[data-row="0"]')
+  await page.selectOption('select[aria-label="Tickets per page"]', '25')
+  await page.waitForFunction(() => document.querySelectorAll('[data-row]').length === 25)
+  const count1 = await page.textContent('[data-testid=list-count]')
+  if (!/^1–25 of \d+$/.test(count1)) throw new Error('page 1 count: ' + count1)
+  const first1 = await page.getAttribute('[data-row="0"]', 'data-ticket')
+  await page.click('button[aria-label="Next page"]')
+  await page.waitForFunction(() => /^26–/.test(document.querySelector('[data-testid=list-count]')?.textContent ?? ''))
+  if (new URL(page.url()).searchParams.get('page') !== '2') throw new Error('page not in the URL')
+  if (await page.getAttribute('[data-row="0"]', 'data-ticket') === first1) throw new Error('page 2 shows page 1')
+  if (await page.locator('[data-testid=list-load-more], button:has-text("Load more")').count()) throw new Error('load more still offered')
+  await page.reload()
+  await page.waitForFunction(() => /^26–50 of/.test(document.querySelector('[data-testid=list-count]')?.textContent ?? ''))
+  await page.click('button[aria-label="Page 1"]')
+  await page.waitForFunction(() => /^1–25 of/.test(document.querySelector('[data-testid=list-count]')?.textContent ?? ''))
+  step('25 a page, Next goes to page 2 (kept in the URL and after reload), page links go back')
+  await page.evaluate(() => localStorage.removeItem('wd.tickets.pageSize'))
+
+  // Filters open on a wide screen do not make the whole page scroll.
+  await page.evaluate(() => localStorage.setItem('wd.tickets.filters', '1'))
+  await page.reload()
+  await page.waitForSelector('aside[aria-label=Filters]')
+  const extra = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)
+  if (extra > 0) throw new Error('page scrolls by ' + extra + 'px with filters open')
+  await page.evaluate(() => localStorage.removeItem('wd.tickets.filters'))
+  step('filters open: the page itself does not scroll')
 
   // Phones always get cards.
   await page.setViewportSize({ width: 390, height: 844 })

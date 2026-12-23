@@ -19,7 +19,7 @@ run('empty', async ({ browser, errs, step }) => {
   // [name, page, [api pattern, reply][], title]
   const cases = [
     ['tickets-inbox', '/tickets?view=inbox', [[/\/api\/tickets\?/, { items: [], next_cursor: null }]], 'All caught up'],
-    ['tickets-spam', '/tickets?view=spam', [[/\/api\/tickets\?/, { items: [], next_cursor: null }]], 'Nothing in Spam'],
+    ['tickets-spam', '/tickets?view=spam', [[/\/api\/tickets\?/, { items: [], next_cursor: null }]], 'No spam'],
     ['notifications', '/notifications', [[/\/api\/notifications(\?|$)/, { items: [], unread: 0 }]], 'No notifications yet'],
     ['people', '/contacts/people', [[/\/api\/contacts\?/, none]], 'No contacts yet'],
     ['companies', '/contacts/companies', [[/\/api\/companies(\?|$)/, none]], 'No companies yet'],

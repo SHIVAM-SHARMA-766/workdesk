@@ -11,21 +11,21 @@ import { del, patch, post } from '../../lib/api'
 import type { SavedView } from '../../lib/types'
 import { Popover } from './shared'
 
-export const VIEWS: { key: string; label: string; icon: LucideIcon; hint: string; bottom?: boolean }[] = [
-  { key: 'mine', label: 'Assigned to me', icon: UserRound, hint: 'New, open and waiting tickets you own' },
-  { key: 'watching', label: 'Watching', icon: Eye, hint: 'Unresolved tickets you watch' },
-  { key: 'unassigned', label: 'Unassigned', icon: UserX, hint: 'New, open and waiting tickets nobody owns yet' },
-  { key: 'inbox', label: 'Inbox', icon: InboxIcon, hint: 'Tickets that need you: new and open, from people (plus raised alerts)' },
-  { key: 'overdue', label: 'Overdue', icon: AlarmClock, hint: 'Past a response target or their due date' },
-  { key: 'pending', label: 'Waiting on them', icon: Clock, hint: 'You replied; waiting for an answer' },
-  { key: 'snoozed', label: 'Snoozed', icon: Bell, hint: 'Hidden until a set time' },
-  { key: 'updates', label: 'Updates', icon: Layers, hint: 'Newsletters, notifications, Gmail tabs' },
-  { key: 'active', label: 'All active', icon: Layers, hint: 'New, open and waiting, automated included' },
-  { key: 'all', label: 'All tickets', icon: Mail, hint: 'Everything except spam, the Archive and Trash' },
-  { key: 'resolved', label: 'Resolved', icon: CheckCircle2, hint: 'Resolved and closed', bottom: true },
-  { key: 'archive', label: 'Archive', icon: Archive, hint: 'Resolved and closed tickets put away; a new email brings one back', bottom: true },
-  { key: 'spam', label: 'Spam', icon: ShieldOff, hint: 'Marked as spam', bottom: true },
-  { key: 'trash', label: 'Trash', icon: Trash2, hint: 'Deleted tickets; gone for good 30 days after deleting', bottom: true },
+export const VIEWS: { key: string; label: string; icon: LucideIcon; hint: string; empty: string; bottom?: boolean }[] = [
+  { key: 'mine', label: 'My tickets', empty: 'No tickets of yours', icon: UserRound, hint: 'New, open and waiting tickets you own' },
+  { key: 'watching', label: 'Tickets I follow', empty: 'No tickets you follow', icon: Eye, hint: 'Unresolved tickets you watch' },
+  { key: 'unassigned', label: 'Unassigned tickets', empty: 'No unassigned tickets', icon: UserX, hint: 'New, open and waiting tickets nobody owns yet' },
+  { key: 'inbox', label: 'New and open', empty: 'All caught up', icon: InboxIcon, hint: 'Tickets that need you: new and open, from people (plus raised alerts)' },
+  { key: 'overdue', label: 'Overdue tickets', empty: 'No overdue tickets', icon: AlarmClock, hint: 'Past a response target or their due date' },
+  { key: 'pending', label: 'Waiting on them', empty: 'No tickets waiting on them', icon: Clock, hint: 'You replied; waiting for an answer' },
+  { key: 'snoozed', label: 'Snoozed tickets', empty: 'No snoozed tickets', icon: Bell, hint: 'Hidden until a set time' },
+  { key: 'updates', label: 'Automated tickets', empty: 'No automated tickets', icon: Layers, hint: 'Newsletters, notifications, Gmail tabs' },
+  { key: 'active', label: 'All unresolved', empty: 'No unresolved tickets', icon: Layers, hint: 'New, open and waiting, automated included' },
+  { key: 'all', label: 'All tickets', empty: 'No tickets', icon: Mail, hint: 'Everything except spam, archived and deleted tickets' },
+  { key: 'resolved', label: 'Resolved tickets', empty: 'No resolved tickets', icon: CheckCircle2, hint: 'Resolved and closed', bottom: true },
+  { key: 'archive', label: 'Archived tickets', empty: 'No archived tickets', icon: Archive, hint: 'Resolved and closed tickets put away; a new email brings one back', bottom: true },
+  { key: 'spam', label: 'Spam', empty: 'No spam', icon: ShieldOff, hint: 'Marked as spam', bottom: true },
+  { key: 'trash', label: 'Deleted tickets', empty: 'No deleted tickets', icon: Trash2, hint: 'Deleted tickets; gone for good 30 days after deleting', bottom: true },
 ]
 
 function useFold(id: string) {
@@ -136,7 +136,7 @@ export function ViewsColumn({ view, savedId, saved, counts, currentParams, onPic
                   <label className="mt-1.5 flex items-center gap-1.5 text-xs text-zinc-700">
                     <input type="checkbox" checked={shareNext} onChange={(e) => setShareNext(e.target.checked)} />Share it with my team next
                   </label>
-                  <p className="mt-1 text-[11px] text-zinc-500">{Object.keys(currentParams).length ? `Saves ${Object.keys(currentParams).length} filter setting${Object.keys(currentParams).length === 1 ? '' : 's'} from the list.` : 'No filters set: the view will show the Inbox.'}</p>
+                  <p className="mt-1 text-[11px] text-zinc-500">{Object.keys(currentParams).length ? `Saves ${Object.keys(currentParams).length} filter setting${Object.keys(currentParams).length === 1 ? '' : 's'} from the list.` : 'No filters set: the view will show New and open.'}</p>
                   <div className="mt-2 flex gap-1.5">
                     <button className="btn-primary px-2.5 py-1 text-xs" disabled={!name.trim() || create.isPending}>{create.isPending ? 'Saving…' : 'Save view'}</button>
                     <button type="button" className="btn-ghost px-2 py-1 text-xs" onClick={() => { setCreating(false); setName('') }}>Cancel</button>

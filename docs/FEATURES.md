@@ -80,7 +80,7 @@ Agreed with the owner on 2026-12-09: these stay out until the core is complete.
 | TM-23 | Source | Done | Every ticket has a source: Email, Outbound email (an agent wrote first), Phone, Chat, In person or Other. New ticket → Log a call or visit finds the caller by name, email or phone number and logs what they asked (no email sent; optional straight to resolved; draft kept). Source is editable in properties (in history), shown on the row and ticket, filterable, in saved views and the CSV |
 | TM-24 | Related tickets | Done | Related tickets in the ticket fields: Link ticket searches by #number, subject or email (the requester’s other tickets suggested), shows status and agent, on both tickets and in their history; unlink from either; tickets in Trash, merged ones and other clients’ (for scoped agents) stay out |
 | TM-25 | Parent-child tickets | Later |  |
-| TM-26 | List table and density | Done | The list is a table: sticky column head (select all, Subject, Status, Priority, Agent, Client, Due, Updated; columns drop as the pane narrows), sort by clicking Priority, Due or Updated, unread rows white and bold, read rows grey, high/urgent marked with a side stripe, more rows load on scroll. Comfortable rows add a details line (who, company, number, tags); compact rows are one line. Remembered per browser; properties edited in place, chevrons shown on hover; phones always get cards. The bulk bar is two lines with rarer actions under More |
+| TM-26 | List density and pages | Done | Comfortable cards (subjects wrap to two lines, avatar, details line, properties beside) or a compact table: sticky column head (select all, Subject, Status, Priority, Agent, Client, Due, Updated; columns drop as the pane narrows), sort by clicking Priority, Due or Updated, unread rows white and bold. Remembered per browser; properties edited in place, chevrons on hover; high/urgent marked with a side stripe; phones always get cards. Numbered pages under the list (25, 50 or 100 a page, remembered; the page is in the URL). The bulk bar is two lines with rarer actions under More |
 
 ## 2. Conversation and communication
 
@@ -199,9 +199,9 @@ Agreed with the owner on 2026-12-09: these stay out until the core is complete.
 | ID | Feature | Status | Notes |
 |---|---|---|---|
 | VW-01 | All tickets | Done |  |
-| VW-02 | My tickets | Done | Assigned to me |
-| VW-03 | Unassigned | Done |  |
-| VW-04 | Open | Done |  |
+| VW-02 | My tickets | Done | New, open and waiting tickets you own |
+| VW-03 | Unassigned | Done | “Unassigned tickets” |
+| VW-04 | Open | Done | “New and open”: from people, automated mail apart in “Automated tickets”; “All unresolved” has both. Default views are named as tickets (Tickets I follow, Snoozed, Resolved, Archived, Deleted tickets), not mail folders |
 | VW-05 | Pending | Done | Waiting on them |
 | VW-06 | Resolved | Done |  |
 | VW-07 | Overdue | Done |  |

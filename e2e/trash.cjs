@@ -46,7 +46,7 @@ run('trash', async ({ browser, errs, step }) => {
 
     // Trash view: the row says when it goes; the ticket is read only.
     await page.goto(`${BASE}/tickets?view=trash&q=${tok}`)
-    await page.waitForSelector('nav[aria-label="Ticket views"] button[aria-current=page]:has-text("Trash")')
+    await page.waitForSelector('nav[aria-label="Ticket views"] button[aria-current=page]:has-text("Deleted tickets")')
     await page.waitForSelector('text=Deleted tickets stay here for 30 days')
     await page.waitForSelector(`li[data-ticket="${a}"] >> text=gone for good in 30 days`)
     if (!(await page.isDisabled(`li[data-ticket="${a}"] select[aria-label="Status of ticket ${a}"]`))) throw new Error('status editable in Trash')
@@ -125,7 +125,7 @@ run('trash', async ({ browser, errs, step }) => {
       await page.click('button:has-text("Empty trash")')
       await page.click(`button:has-text("Delete all ${inTrash.length} for good? This cannot be undone")`)
       await page.waitForSelector(`[role=status] >> text=Deleted ${inTrash.length} ticket`)
-      await page.waitForSelector('text=Nothing in Trash')
+      await page.waitForSelector('text=No deleted tickets')
       if ((await peek(page, c)).status !== 404) throw new Error('empty trash left #' + c)
       step('Empty trash')
     } else {

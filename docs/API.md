@@ -314,7 +314,7 @@ To clear a value, send `null`, `""` or `[]`.
 
 Returns `{"items": [ticket...], "next_cursor": "...", "total": 312}`.
 `next_cursor` is left out on the last page. `total` is set on the first page
-only (it is `0` on later pages).
+and on any page asked for by `offset` (it is `0` on pages reached by `cursor`).
 
 **View and paging**
 
@@ -324,6 +324,7 @@ only (it is `0` on later pages).
 | `sort` | `activity` (latest message first), `created` (newest first), `due` (soonest target first), `priority` (urgent first) | `activity` |
 | `limit` | 1–100 | 50 |
 | `cursor` | `next_cursor` from the previous page | |
+| `offset` | Rows to skip, 0–99,999: jumps straight to a numbered page in any sort (the app's pages use it); wins over `cursor` | |
 | `q` | Search text (see below) | |
 
 What the views hold:

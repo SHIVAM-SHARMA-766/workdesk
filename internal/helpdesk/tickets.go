@@ -246,6 +246,8 @@ type ListFilter struct {
 	// Teams: tickets any of these teams covers; -1 = the caller's teams.
 	Teams  []int64
 	Cursor string
+	// Offset jumps straight to a page (any sort); it wins over Cursor.
+	Offset int
 	Limit  int
 }
 
@@ -564,8 +566,11 @@ func (s *Service) ListTickets(ctx context.Context, f ListFilter) (*ListResult, e
 	case "priority":
 		order = "CASE t.priority WHEN 'urgent' THEN 0 WHEN 'high' THEN 1 WHEN 'normal' THEN 2 ELSE 3 END, t.last_message_at DESC, t.id DESC"
 	}
-	keyset := f.Sort == "" || f.Sort == "activity"
-	if f.Cursor != "" {
+	keyset := (f.Sort == "" || f.Sort == "activity") && f.Offset == 0
+	if f.Offset > 0 && f.Offset < 100000 {
+		offset = f.Offset
+		f.Cursor = ""
+	} else if f.Cursor != "" {
 		if keyset {
 			if ts, id, ok := decodeCursor(f.Cursor); ok {
 				conds = append(conds, "(t.last_message_at, t.id) < ("+arg(ts)+", "+arg(id)+")")
@@ -610,9 +615,10 @@ func (s *Service) ListTickets(ctx context.Context, f ListFilter) (*ListResult, e
 		res.Items = []Ticket{}
 	}
 	// The first page also says how many there are in all ("1–50 of 312").
+	// A numbered page (offset) needs it too, for the page links.
 	if f.Cursor == "" {
-		if res.NextCursor == "" {
-			res.Total = len(res.Items)
+		if res.NextCursor == "" && (offset == 0 || len(res.Items) > 0) {
+			res.Total = offset + len(res.Items)
 		} else if res.Total, err = s.CountTickets(ctx, f); err != nil {
 			return nil, err
 		}

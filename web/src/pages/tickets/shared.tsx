@@ -20,8 +20,7 @@ export const STATUS_DOT: Record<TicketStatus, string> = {
   new: 'bg-sky-500', open: 'bg-brand-500', pending: 'bg-amber-500', snoozed: 'bg-violet-500', resolved: 'bg-emerald-500', closed: 'bg-zinc-400', spam: 'bg-red-500',
 }
 export const VIEW_LABEL: Record<string, string> = {
-  mine: 'Assigned to me', watching: 'Watching', unassigned: 'Unassigned', inbox: 'Inbox', overdue: 'Overdue', pending: 'Waiting on them', snoozed: 'Snoozed', updates: 'Updates',
-  active: 'All active', resolved: 'Resolved', archive: 'Archive', all: 'All tickets', spam: 'Spam', trash: 'Trash',
+  mine: 'My tickets', watching: 'Tickets I follow', unassigned: 'Unassigned tickets', inbox: 'New and open', overdue: 'Overdue tickets', pending: 'Waiting on them', snoozed: 'Snoozed tickets', updates: 'Automated tickets', active: 'All unresolved', all: 'All tickets', resolved: 'Resolved tickets', archive: 'Archived tickets', spam: 'Spam', trash: 'Deleted tickets',
 }
 export const PRIORITY_LABEL: Record<Priority, string> = { low: 'Low', normal: 'Normal', high: 'High', urgent: 'Urgent' }
 export const PRIORITY_DOT: Record<Priority, string> = { low: 'bg-zinc-400', normal: 'bg-sky-500', high: 'bg-amber-500', urgent: 'bg-red-600' }
