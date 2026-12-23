@@ -14,7 +14,7 @@ import type { KBSpace, Mailbox, Priority, Project, Scenario, Tag, Teammate, Tick
 import { Composer, loadDraft, type ComposeMode } from './Composer'
 import { PresenceBar, usePresence, type PresenceState } from './Presence'
 import { MessageCard, snoozeOptions } from './Conversation'
-import { Popover, PRIORITIES, PRIORITY_DOT, PRIORITY_LABEL, ProjectChip, SOURCE_LABEL, SOURCES, SourceIcon, STATUS_DOT, STATUS_LABEL, StatusPill, statusChoices, statusKeyOf, useCustomStatuses, useGroups, useProjectCounts, useSingleProject, VIEW_LABEL } from './shared'
+import { Popover, PRIORITIES, PRIORITY_DOT, PRIORITY_LABEL, ProjectChip, SOURCE_LABEL, SOURCES, SourceIcon, STATUS_DOT, STATUS_LABEL, statusChoices, statusKeyOf, useCustomStatuses, useGroups, useProjectCounts, useSingleProject, VIEW_LABEL } from './shared'
 import { TicketContext } from './TicketContext'
 import { SpamBanner } from './SpamBanner'
 import { TicketTasks, useTicketTasks } from './TicketTasks'
@@ -310,7 +310,8 @@ export function TicketPage() {
   const startCompose = (mode: ComposeMode, fwd?: number) => { if (!mayCompose(mode)) return; setCompose({ id, mode, fwd }); setTab('conversation') }
   const stopCompose = () => setCompose({ id, mode: null })
 
-  const [showActivity, setShowActivity] = useState(() => localStorage.getItem('wd.ticket.activity') !== '0')
+  // Changes between messages are off until someone turns them on (Activities).
+  const [showActivity, setShowActivity] = useState(() => localStorage.getItem('wd.ticket.activity') === '1')
   const [openRuns, setOpenRuns] = useState<Set<number>>(new Set())
   const [expandAll, setExpandAll] = useState<number | null>(null)
 
@@ -393,12 +394,9 @@ export function TicketPage() {
   const properties = (
     <section className="flex flex-col xl:h-full" aria-label="Properties">
       <fieldset disabled={frozen} className="min-w-0 flex-1 xl:overflow-y-auto">
-        <div className="border-b border-zinc-200 px-4 py-3">
+        <div className="border-b border-zinc-200 px-4 py-2.5">
           <div className="flex items-center justify-between gap-2">
-            <p className="flex min-w-0 items-center gap-2 text-lg font-semibold">
-              <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${t.status_name ? '' : STATUS_DOT[t.status]}`} style={t.status_name ? { background: t.status_color || '#64748b' } : undefined} aria-hidden />
-              <span className="truncate">{t.status_name || STATUS_LABEL[t.status]}</span>
-            </p>
+            <p className="text-sm font-semibold">Ticket details</p>
             <span className="ml-auto" />
             <span className="text-xs font-medium" role="status">
               {save.isError && dirty ? <span className="text-red-700">Not saved</span>
@@ -407,7 +405,7 @@ export function TicketPage() {
             </span>
             <button className="btn-ghost hidden p-1 lg:flex" onClick={togglePanel} aria-label="Hide ticket fields" title="Hide ticket fields"><PanelRightClose size={15} /></button>
           </div>
-          <div className="mt-1.5 space-y-1.5 text-xs">
+          <div className="space-y-1.5 text-xs empty:hidden [&:has(*)]:mt-2">
             <SlaBlock t={t} />
             {t.status === 'snoozed' && t.snoozed_until && <p className="text-violet-700">Snoozed until {fullTime(t.snoozed_until)}</p>}
             {t.follow_up_at && <p className="text-sky-700" title="Reopens if they have not replied">Follow up {fullTime(t.follow_up_at)}</p>}
@@ -415,21 +413,23 @@ export function TicketPage() {
         </div>
 
 
-        <div className="space-y-4 p-4 text-sm">
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-zinc-500">Properties</p>
-          <PropField label="Tags" changed={mark('tags')}>
-            <div className="flex flex-wrap items-center gap-1.5">
-              {eff.tags.map((tid) => {
-                const g = allTags.find((x) => x.id === tid) ?? t.tags.find((x) => x.id === tid)
-                if (!g) return null
-                const fresh = !base.tags.includes(tid)
-                return (
-                  <span key={tid} className={`inline-flex items-center gap-1 rounded-full py-0.5 pl-2 pr-1 text-xs text-white ${fresh ? 'ring-2 ring-amber-400 ring-offset-1' : ''}`} style={{ background: g.color }}>
-                    {g.name}<button className="rounded-full px-1 hover:bg-black/20" onClick={() => edit({ tags: eff.tags.filter((x) => x !== tid) })} aria-label={`Remove tag ${g.name}`}>×</button>
-                  </span>
-                )
-              })}
-              <TagPicker all={allTags} picked={eff.tags} onChange={(tags) => edit({ tags })} />
+        <div className="space-y-3.5 p-4 text-sm">
+          <PropField label="Status" htmlFor="prop-status" changed={mark('status')} required>
+            <div className="relative">
+              <span className={`pointer-events-none absolute left-2.5 top-1/2 h-2 w-2 -translate-y-1/2 rounded-full ${statusDot.cls}`} style={statusDot.style} aria-hidden />
+              <select id="prop-status" className={`input py-1.5 pl-7 ${mark('status') ? 'border-amber-400' : ''}`} value={eff.status} onChange={(e) => edit({ status: e.target.value })}>
+                {statusChoices(customStatuses.data?.items, [...(base.status === 'new' ? ['new' as const] : []), 'open', 'pending', ...(base.status === 'snoozed' ? ['snoozed' as const] : []), 'resolved', 'closed', 'spam'])
+                  .map(([v, l]) => <option key={v} value={v}>{/^s\d+$/.test(v) ? `\u2003${l}` : l}</option>)}
+              </select>
+            </div>
+          </PropField>
+
+          <PropField label="Priority" htmlFor="prop-priority" changed={mark('priority')}>
+            <div className="relative">
+              <span className={`pointer-events-none absolute left-2.5 top-1/2 h-2 w-2 -translate-y-1/2 rounded-sm ${PRIORITY_DOT[eff.priority]}`} />
+              <select id="prop-priority" className={`input py-1.5 pl-7 ${mark('priority') ? 'border-amber-400' : ''}`} value={eff.priority} onChange={(e) => edit({ priority: e.target.value as Priority })}>
+                {PRIORITIES.map((p) => <option key={p} value={p}>{PRIORITY_LABEL[p]}</option>)}
+              </select>
             </div>
           </PropField>
 
@@ -457,22 +457,48 @@ export function TicketPage() {
 
           {typeField && appliesTo(typeField, eff.project_id) && fieldRow(typeField)}
 
-          <PropField label="Status" htmlFor="prop-status" changed={mark('status')} required>
-            <div className="relative">
-              <span className={`pointer-events-none absolute left-2.5 top-1/2 h-2 w-2 -translate-y-1/2 rounded-full ${statusDot.cls}`} style={statusDot.style} aria-hidden />
-              <select id="prop-status" className={`input py-1.5 pl-7 ${mark('status') ? 'border-amber-400' : ''}`} value={eff.status} onChange={(e) => edit({ status: e.target.value })}>
-                {statusChoices(customStatuses.data?.items, [...(base.status === 'new' ? ['new' as const] : []), 'open', 'pending', ...(base.status === 'snoozed' ? ['snoozed' as const] : []), 'resolved', 'closed', 'spam'])
-                  .map(([v, l]) => <option key={v} value={v}>{/^s\d+$/.test(v) ? `\u2003${l}` : l}</option>)}
-              </select>
-            </div>
-          </PropField>
+          {(!singleProject || eff.project_id === null) && <PropField label="Client" htmlFor="prop-project" changed={mark('project_id')}>
+            <select id="prop-project" className={`input py-1.5 ${mark('project_id') ? 'border-amber-400' : ''}`} value={eff.project_id ?? ''}
+              onChange={(e) => {
+                const pid = Number(e.target.value)
+                // A group belongs to one project: moving project clears it, unless
+                // the user is just going back to where the ticket already is.
+                edit({ project_id: pid, group_id: pid === base.project_id ? base.group_id : null })
+              }}>
+              {eff.project_id === null && <option value="">No client</option>}
+              {projectCounts.data?.items.map((p) => <option key={p.project_id} value={p.project_id}>{p.name} ({p.key})</option>)}
+            </select>
+          </PropField>}
 
-          <PropField label="Priority" htmlFor="prop-priority" changed={mark('priority')}>
-            <div className="relative">
-              <span className={`pointer-events-none absolute left-2.5 top-1/2 h-2 w-2 -translate-y-1/2 rounded-sm ${PRIORITY_DOT[eff.priority]}`} />
-              <select id="prop-priority" className={`input py-1.5 pl-7 ${mark('priority') ? 'border-amber-400' : ''}`} value={eff.priority} onChange={(e) => edit({ priority: e.target.value as Priority })}>
-                {PRIORITIES.map((p) => <option key={p} value={p}>{PRIORITY_LABEL[p]}</option>)}
-              </select>
+          <PropField label="Group" htmlFor="prop-group" changed={mark('group_id')}>
+            <select id="prop-group" className={`input py-1.5 ${mark('group_id') ? 'border-amber-400' : ''}`} value={eff.group_id ?? 0} disabled={eff.project_id === null}
+              onChange={(e) => edit({ group_id: Number(e.target.value) || null })}>
+              <option value={0}>Ungrouped</option>
+              {projectGroups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+            </select>
+            {group?.auto_resolve_days && <p className="mt-1 text-xs text-zinc-500">Auto-resolves after {group.auto_resolve_days} quiet days</p>}
+            {projectGroups.length === 0 && eff.project_id !== null && <p className="mt-1 text-xs text-zinc-500">{singleProject ? 'No groups yet.' : 'This client has no groups.'} <Link to="/settings/projects" className="text-brand-600 hover:underline">Add groups</Link></p>}
+          </PropField>
+          <div aria-label="Teams">
+            <p className="label">Team</p>
+            {ticketTeams.length > 0
+              ? <div className="flex flex-wrap gap-1.5">{ticketTeams.map((x) => <span key={x.id} className="inline-flex items-center gap-1.5 rounded-full border border-zinc-200 px-2 py-0.5 text-xs"><span className="h-2 w-2 rounded-full" style={{ background: x.color }} />{x.name}</span>)}</div>
+              : <p className="text-xs text-zinc-500">No team covers this client or group.{me?.role === 'owner' || me?.role === 'admin' ? <> <Link to="/settings/teams" className="text-brand-600 hover:underline">Set up teams</Link></> : null}</p>}
+          </div>
+          <div className="space-y-3.5 border-t border-zinc-100 pt-3.5" aria-label="More details">
+          <PropField label="Tags" changed={mark('tags')}>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {eff.tags.map((tid) => {
+                const g = allTags.find((x) => x.id === tid) ?? t.tags.find((x) => x.id === tid)
+                if (!g) return null
+                const fresh = !base.tags.includes(tid)
+                return (
+                  <span key={tid} className={`inline-flex items-center gap-1 rounded-full py-0.5 pl-2 pr-1 text-xs text-white ${fresh ? 'ring-2 ring-amber-400 ring-offset-1' : ''}`} style={{ background: g.color }}>
+                    {g.name}<button className="rounded-full px-1 hover:bg-black/20" onClick={() => edit({ tags: eff.tags.filter((x) => x !== tid) })} aria-label={`Remove tag ${g.name}`}>×</button>
+                  </span>
+                )
+              })}
+              <TagPicker all={allTags} picked={eff.tags} onChange={(tags) => edit({ tags })} />
             </div>
           </PropField>
 
@@ -519,33 +545,6 @@ export function TicketPage() {
             )}
           </PropField>
 
-          {(!singleProject || eff.project_id === null) && <PropField label="Client" htmlFor="prop-project" changed={mark('project_id')}>
-            <select id="prop-project" className={`input py-1.5 ${mark('project_id') ? 'border-amber-400' : ''}`} value={eff.project_id ?? ''}
-              onChange={(e) => {
-                const pid = Number(e.target.value)
-                // A group belongs to one project: moving project clears it, unless
-                // the user is just going back to where the ticket already is.
-                edit({ project_id: pid, group_id: pid === base.project_id ? base.group_id : null })
-              }}>
-              {eff.project_id === null && <option value="">No client</option>}
-              {projectCounts.data?.items.map((p) => <option key={p.project_id} value={p.project_id}>{p.name} ({p.key})</option>)}
-            </select>
-          </PropField>}
-
-          <PropField label="Group" htmlFor="prop-group" changed={mark('group_id')}>
-            <select id="prop-group" className={`input py-1.5 ${mark('group_id') ? 'border-amber-400' : ''}`} value={eff.group_id ?? 0} disabled={eff.project_id === null}
-              onChange={(e) => edit({ group_id: Number(e.target.value) || null })}>
-              <option value={0}>Ungrouped</option>
-              {projectGroups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
-            </select>
-            {group?.auto_resolve_days && <p className="mt-1 text-xs text-zinc-500">Auto-resolves after {group.auto_resolve_days} quiet days</p>}
-            {projectGroups.length === 0 && eff.project_id !== null && <p className="mt-1 text-xs text-zinc-500">{singleProject ? 'No groups yet.' : 'This client has no groups.'} <Link to="/settings/projects" className="text-brand-600 hover:underline">Add groups</Link></p>}
-          </PropField>
-          <div aria-label="Teams">
-            <p className="label">Team</p>
-            {ticketTeams.length > 0
-              ? <div className="flex flex-wrap gap-1.5">{ticketTeams.map((x) => <span key={x.id} className="inline-flex items-center gap-1.5 rounded-full border border-zinc-200 px-2 py-0.5 text-xs"><span className="h-2 w-2 rounded-full" style={{ background: x.color }} />{x.name}</span>)}</div>
-              : <p className="text-xs text-zinc-500">No team covers this client or group.{me?.role === 'owner' || me?.role === 'admin' ? <> <Link to="/settings/teams" className="text-brand-600 hover:underline">Set up teams</Link></> : null}</p>}
           </div>
           {customFields.length > 0 && (
             <div className="space-y-4 border-t border-zinc-100 pt-4" aria-label="Ticket fields">
@@ -638,8 +637,9 @@ export function TicketPage() {
 
   return (
     <div className="flex h-full min-h-0">
+      {/* The list pane needs room: below 1400px the conversation would be squeezed. */}
       {listOpen && (
-        <div className="hidden lg:flex">
+        <div className="hidden min-[1400px]:flex">
           <TicketListPane search={navState.back ?? ''} currentId={id} onIds={setPaneIds} onCollapse={toggleList}
             onOpen={(tid) => tid !== id && leave(() => go(tid))} />
         </div>
@@ -648,13 +648,15 @@ export function TicketPage() {
         {/* Toolbar */}
         <header className={`@container border-b border-zinc-200 bg-white ${covered ? 'invisible' : ''}`}>
           <div className="flex items-center gap-1.5 overflow-x-auto px-3 py-2 md:px-4" role="toolbar" aria-label="Ticket actions">
-            {!listOpen && <button className="btn-ghost hidden shrink-0 p-1.5 lg:flex" onClick={toggleList} aria-label="Show ticket list" title="Show ticket list"><PanelLeftOpen size={16} /></button>}
+            {!listOpen && <button className="btn-ghost hidden shrink-0 p-1.5 min-[1400px]:flex" onClick={toggleList} aria-label="Show ticket list" title="Show ticket list"><PanelLeftOpen size={16} /></button>}
             <button className="btn-ghost shrink-0 p-1.5" onClick={() => leave(() => nav(back))} aria-label="Back to tickets" title="Back to tickets (Esc)"><ArrowLeft size={17} /></button>
             <span className="mx-0.5 h-5 w-px shrink-0 bg-zinc-200" />
             {!frozen && <>
-            {canReply && <button className={barBtn} onClick={() => startCompose('reply')} title="Reply (r)"><CornerUpLeft size={14} />Reply</button>}
-            {!readOnly && <button className={`${barBtn} ${canReply ? 'hidden md:flex' : ''}`} onClick={() => startCompose('note')} title="Add an internal note (n)" aria-label="Note"><StickyNote size={14} /><span className={canReply ? 'hidden @md:inline' : ''}>Note</span></button>}
-            {canReply && <button className={`${barBtn} hidden md:flex`} onClick={() => startCompose('forward')} title="Forward an email of this ticket to someone else (f)" aria-label="Forward"><Forward size={14} /><span className={lbl1}>Forward</span></button>}
+            {/* One way in to the editor from the top; notes and forwarding are in
+                the editor's tabs, the box under the conversation and More. */}
+            {canReply
+              ? <button className="btn-primary shrink-0 py-1.5" onClick={() => startCompose('reply')} title="Reply (r)"><CornerUpLeft size={14} />Reply</button>
+              : !readOnly && <button className={barBtn} onClick={() => startCompose('note')} title="Add an internal note (n)" aria-label="Note"><StickyNote size={14} />Note</button>}
             {done
               ? <button className={barBtn} onClick={() => update.mutate({ status: 'open' })} disabled={update.isPending}><RotateCcw size={14} />Reopen</button>
               : <button className={`${barBtn} text-emerald-700`} onClick={() => closeOut.mutate({ status: 'resolved', tid: id })} disabled={closeOut.isPending}
@@ -693,12 +695,16 @@ export function TicketPage() {
                 </div>
               ) : (
                 <div className="max-h-[70vh] overflow-y-auto text-sm" role="menu">
+                  {!frozen && (canReply || !readOnly) && (
+                    <div className="border-b border-zinc-100 pb-1">
+                      {!readOnly && canReply && <MenuItem icon={<StickyNote size={14} />} onClick={() => { close(); startCompose('note') }}>Add a note<kbd className="kbd ml-auto">n</kbd></MenuItem>}
+                      {canReply && <MenuItem icon={<Forward size={14} />} onClick={() => { close(); startCompose('forward') }}>Forward an email<kbd className="kbd ml-auto">f</kbd></MenuItem>}
+                    </div>
+                  )}
                   {!frozen && (
                     <div className="border-b border-zinc-100 pb-1 md:hidden">
-                      {!readOnly && <MenuItem icon={<StickyNote size={14} />} onClick={() => { close(); startCompose('note') }}>Add a note</MenuItem>}
                       <MenuItem icon={<Bell size={14} />} onClick={() => go('snooze')}>Snooze…</MenuItem>
                       {!readOnly && <MenuItem icon={<Wand2 size={14} />} disabled={runScenario.isPending} onClick={() => go('scenarios')}>{runScenario.isPending ? 'Running scenario…' : 'Run a scenario…'}</MenuItem>}
-                      {canReply && <MenuItem icon={<Forward size={14} />} onClick={() => { close(); startCompose('forward') }}>Forward</MenuItem>}
                       <MenuItem icon={<Eye size={14} />} disabled={setWatch.isPending} onClick={() => { close(); setWatch.mutate({ on: !watching }) }}>{watching ? 'Stop watching' : 'Watch'}{watchers.length > 0 && <span className="ml-auto text-xs text-zinc-400">{watchers.length} watching</span>}</MenuItem>
                       {unsubKind && !(lastUnsub && lastUnsub.data?.method !== 'link') && (
                         <MenuConfirm icon={<MailMinus size={14} />} confirm={unsubKind === 'email' ? 'Tap again to send the unsubscribe email' : 'Tap again to unsubscribe'} onConfirm={() => { close(); unsubscribe.mutate() }}>Unsubscribe from this sender</MenuConfirm>
@@ -831,7 +837,6 @@ export function TicketPage() {
                 <div className="min-w-0 flex-1">
                   <h1 className="text-lg font-semibold leading-snug sm:text-xl" title={t.subject}>{t.subject || '(no subject)'}</h1>
                   <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                    <StatusPill s={t.status} name={t.status_name} color={t.status_color} />
                     {typeField && fieldText(typeField, t.fields?.[String(typeField.id)]) && (
                       <span className="whitespace-nowrap rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-medium text-sky-800" title="Type">{fieldText(typeField, t.fields[String(typeField.id)])}</span>
                     )}
@@ -866,7 +871,7 @@ export function TicketPage() {
                     <div className="rounded-xl border border-zinc-200 bg-white shadow-sm" aria-label="Start a reply">
                       <div className="flex items-center gap-1 px-2 pt-2">
                         <button className="btn py-1 text-brand-700 hover:bg-brand-50" onClick={() => startCompose('reply')}><CornerUpLeft size={14} />Reply</button>
-                        <button className="btn py-1 text-zinc-600 hover:bg-amber-50" onClick={() => startCompose('note')}><StickyNote size={14} />Note</button>
+                        <button className="btn py-1 text-zinc-600 hover:bg-amber-50" onClick={() => startCompose('note')} title="Add an internal note (n)"><StickyNote size={14} />Note</button>
                         <span className="ml-auto hidden pr-2 text-xs text-zinc-400 sm:inline"><kbd className="kbd">r</kbd> reply · <kbd className="kbd">n</kbd> note · <kbd className="kbd">e</kbd> resolve</span>
                       </div>
                       <button className="block w-full px-4 pb-4 pt-2 text-left text-sm text-zinc-400 hover:text-zinc-600" onClick={() => startCompose('reply')}>Type your response here…</button>

@@ -9,8 +9,8 @@
 ^web/src/pages/tickets/Mailboxes\.tsx                      unifiedinbox ticketlist
 ^internal/helpdesk/unified                                 unifiedinbox ticketlist
 # Tickets: the ticket page and the conversation
-^web/src/pages/tickets/(TicketPage|TicketContext)\.tsx      phonebars watchers related duedate collision logticket archive trash aliases spam customernotes unifiedinbox
-^web/src/pages/tickets/(Conversation|Composer)\.tsx         composer forward signature logticket aliases
+^web/src/pages/tickets/(TicketPage|TicketContext)\.tsx      ticketlayout phonebars watchers related duedate collision logticket archive trash aliases spam customernotes unifiedinbox
+^web/src/pages/tickets/(Conversation|Composer)\.tsx         ticketlayout composer forward signature logticket aliases
 ^web/src/pages/tickets/(NewTicket|LogTicket)\.tsx           newticket logticket aliases
 ^web/src/pages/tickets/(MergeTickets)\.tsx                  merge
 ^web/src/pages/tickets/(RelatedTickets)\.tsx                related

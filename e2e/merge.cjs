@@ -28,6 +28,7 @@ run('merge', async ({ browser, errs, step }) => {
     const page = await (await browser.newContext({ viewport: { width: 1500, height: 950 } })).newPage()
     page.on('pageerror', (e) => errs.push(e.message))
     await signIn(page)
+    await page.evaluate(() => localStorage.setItem('wd.ticket.activity', '1')) // these checks read the change lines
 
     // From ticket B's more-menu to the merge page with B already in it.
     await page.goto(`${BASE}/tickets/${b}`)

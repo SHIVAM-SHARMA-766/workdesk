@@ -21,6 +21,7 @@ run('logticket', async ({ browser, errs, step }) => {
     const page = await (await browser.newContext({ viewport: { width: 1500, height: 950 } })).newPage()
     page.on('pageerror', (e) => errs.push(e.message))
     await signIn(page)
+    await page.evaluate(() => localStorage.setItem('wd.ticket.activity', '1')) // these checks read the change lines
     const c = await api(page, 'POST', '/api/contacts', { name: `E2E Ravi ${tok}`, emails: [email], phone: `+91 98 ${digits.slice(0, 2)}-${digits.slice(2)} 00` })
     if (c.status !== 201 && c.status !== 200) throw new Error('contact ' + c.status)
     made.contact = c.body.id ?? c.body.contact?.id

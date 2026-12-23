@@ -48,10 +48,11 @@ run('forward', async ({ browser, errs, step }) => {
     await page.screenshot({ path: path.join(STATE, 'forward-card.png') })
     step('the forward is a Forward card; the ticket stays Open')
 
-    // A note cannot be forwarded; the toolbar Forward picks the newest email.
+    // A note cannot be forwarded; More → Forward an email picks the newest email.
     const bad = await api(page, 'POST', `/api/tickets/${tid}/forward`, { message_id: 999999999, to: [self] })
     if (bad.status !== 400) throw new Error('forward of a foreign message: ' + bad.status)
-    await page.click('button[title^="Forward an email"]')
+    await page.click('[aria-label="More actions"]')
+    await page.click('[role=menuitem]:has-text("Forward an email")')
     await page.waitForSelector('section[aria-label=Forward] select[aria-label="Email to forward"]')
     await page.click('section[aria-label=Forward] button[aria-label="Close editor"]')
 

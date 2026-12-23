@@ -4,7 +4,7 @@ Updated 2026-12-21. **Done** = shipped and tested. **Partial** = works but short
 
 ## Summary
 
-**336 items: 240 done (71%), 2 partial, 0 next, 94 later.**
+**337 items: 241 done (72%), 2 partial, 0 next, 94 later.**
 
 | Area | Items | Done | Partial | Next | Later |
 |---|---|---|---|---|---|
@@ -81,6 +81,7 @@ Agreed with the owner on 2026-12-09: these stay out until the core is complete.
 | TM-24 | Related tickets | Done | Related tickets in the ticket fields: Link ticket searches by #number, subject or email (the requester’s other tickets suggested), shows status and agent, on both tickets and in their history; unlink from either; tickets in Trash, merged ones and other clients’ (for scoped agents) stay out |
 | TM-25 | Parent-child tickets | Later |  |
 | TM-26 | List density and pages | Done | Comfortable cards (subjects wrap to two lines, avatar, details line, properties beside) or a compact table: sticky column head (select all, Subject, Status, Priority, Agent, Client, Due, Updated; columns drop as the pane narrows), sort by clicking Priority, Due or Updated, unread rows white and bold. Remembered per browser; properties edited in place, chevrons on hover; high/urgent marked with a side stripe; phones always get cards. Numbered pages under the list (25, 50 or 100 a page, remembered; the page is in the URL). The bulk bar is two lines with rarer actions under More |
+| TM-27 | Ticket page layout | Done | One Reply in the toolbar (primary); notes and forwarding in the editor’s tabs, the reply box under the conversation and More. The status shows once, as the first property; Status, Priority, Agent, Type, Client, Group and Team first, then tags, source, due date and custom fields. One time per message (“3 h ago” within a day, else the date). Changes between messages hidden until Activities is turned on (remembered). The list pane gives way below 1400px so the conversation keeps its room. Client chips name the client |
 
 ## 2. Conversation and communication
 

@@ -92,27 +92,30 @@ function BounceCard({ m }: { m: Message }) {
   )
 }
 
-// "17 hours ago (Tue, 8 Dec 2026, 5:17 PM)"
+// One time per message: "17 h ago" within a day, else "Dec 9, 2:26 PM";
+// the full date is on hover.
 function When({ iso }: { iso: string }) {
   const d = new Date(iso)
   const full = fmtDateTime(d, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })
   const short = fmtDateTime(d, { day: 'numeric', month: 'short', ...(d.getFullYear() !== new Date().getFullYear() && { year: 'numeric' }), hour: 'numeric', minute: '2-digit' })
   return (
     <time dateTime={iso} title={full} className="whitespace-nowrap text-xs text-zinc-500">
-      {ago(iso)}<span className="hidden text-zinc-400 sm:inline"> · {short}</span>
+      {Date.now() - d.getTime() < 86400_000 ? ago(iso) : short}
     </time>
   )
 }
 
 function Avatar({ name, email, tone }: { name: string; email: string; tone: 'in' | 'out' | 'note' }) {
   const cls = tone === 'out' ? 'bg-brand-600 text-white' : tone === 'note' ? 'bg-amber-200 text-amber-900' : 'bg-zinc-100 text-zinc-600'
-  return <span className={`mt-1 hidden h-8 w-8 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold sm:flex ${cls}`}>{initials(name, email)}</span>
+  // Nobody named (a rule or the system wrote it): an icon, not a "?".
+  const who = name.trim() || email.trim()
+  return <span className={`mt-1 hidden h-8 w-8 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold sm:flex ${cls}`} aria-hidden>{who ? initials(name, email) : <Zap size={14} />}</span>
 }
 
 function NoteCard({ m }: { m: Message }) {
   return (
     <div className="flex gap-3">
-      <Avatar name={m.from_name} email={m.from_email} tone="note" />
+      <Avatar name={m.author_name || m.from_name} email={m.author_name ? '' : m.from_email} tone="note" />
       <div className="min-w-0 flex-1 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm">
         <p className="mb-1.5 flex flex-wrap items-center gap-x-1.5 text-sm">
           <StickyNote size={13} className="text-amber-600" /><span className="font-medium text-amber-800">Private note</span>

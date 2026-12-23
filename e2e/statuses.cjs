@@ -6,7 +6,7 @@
 const { execFileSync } = require('child_process')
 const crypto = require('crypto')
 const path = require('path')
-const { BASE, STATE, signIn, api, run } = require('./lib.cjs')
+const { BASE, STATE, signIn, api, run, until } = require('./lib.cjs')
 
 const DB = process.env.WORKDESK_DATABASE_URL || 'postgres://workdesk:workdesk@127.0.0.1:55432/workdesk?sslmode=disable'
 const sql = (q) => execFileSync('psql', [DB, '-Atqc', q], { encoding: 'utf8' }).trim()
@@ -46,7 +46,7 @@ run('statuses', async ({ browser, errs, step }) => {
     // Put the ticket in it from its properties.
     await page.goto(`${BASE}/tickets/${tid}`)
     await page.selectOption('#prop-status', `s${sid}`)
-    await page.waitForSelector(`h1 + div >> text=${name}`)
+    await until(page, async ([id, n]) => (await (await fetch(`/api/tickets/${id}?peek=1`)).json()).ticket.status_name === n, [tid, name])
     const d = (await api(page, 'GET', `/api/tickets/${tid}?peek=1`)).body.ticket
     if (d.status !== 'open' || d.status_id !== sid || d.status_name !== name || !d.sla_paused) throw new Error('ticket ' + JSON.stringify({ s: d.status, id: d.status_id, n: d.status_name, p: d.sla_paused }))
     await page.screenshot({ path: path.join(STATE, 'statuses-ticket.png') })

@@ -52,6 +52,7 @@ run('watchers', async ({ browser, errs, step }) => {
     const owner = await (await browser.newContext({ viewport: { width: 1600, height: 950 } })).newPage()
     owner.on('pageerror', (e) => errs.push('owner: ' + e.message))
     await signIn(owner)
+    await owner.evaluate(() => localStorage.setItem('wd.ticket.activity', '1')) // these checks read the change lines
     await owner.goto(`${BASE}/tickets/${tid}`)
     await owner.waitForSelector('div[aria-label=Watchers] >> text=Vera Viewer')
     await owner.selectOption('#prop-watcher', String(aid))

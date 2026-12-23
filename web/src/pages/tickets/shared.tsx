@@ -97,7 +97,7 @@ export function ProjectChip({ name, color, keyText, group, groupColor }: { name:
   return (
     <span className="inline-flex min-w-0 max-w-full items-center gap-1 whitespace-nowrap rounded-full bg-zinc-100 px-2 py-0.5 text-[11px] font-medium text-zinc-700" title={group ? `${name} / ${group}` : name}>
       <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: (group && groupColor) || color || '#6366f1' }} />
-      <span className="shrink-0 font-semibold">{keyText || name.slice(0, 3).toUpperCase()}</span>
+      <span className="min-w-0 truncate font-semibold" title={keyText ? `${name} (${keyText})` : name}>{name}</span>
       <span className="text-zinc-400">/</span>
       <span className={`truncate ${group ? '' : 'text-zinc-500'}`}>{group || 'Ungrouped'}</span>
     </span>

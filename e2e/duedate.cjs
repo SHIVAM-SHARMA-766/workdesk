@@ -27,6 +27,7 @@ run('duedate', async ({ browser, errs, step }) => {
     const page = await (await browser.newContext({ viewport: { width: 1500, height: 950 } })).newPage()
     page.on('pageerror', (e) => errs.push(e.message))
     await signIn(page)
+    await page.evaluate(() => localStorage.setItem('wd.ticket.activity', '1')) // these checks read the change lines
     const peek = async () => (await api(page, 'GET', `/api/tickets/${a}?peek=1`)).body.ticket
 
     // Quick pick: tomorrow 17:00 local, saved on its own.
