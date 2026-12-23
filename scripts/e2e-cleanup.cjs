@@ -46,7 +46,13 @@ async function prod() {
     return data
   }
   const login = await call('POST', '/api/auth/login', { email, password })
-  if (login.state === 'mfa_required') await call('POST', '/api/auth/mfa', { code: totp(secret) })
+  if (login.state === 'mfa_required') {
+    // A code is good once: if a sign-in a moment ago used it, wait for the next one.
+    try { await call('POST', '/api/auth/mfa', { code: totp(secret) }) } catch {
+      await new Promise((r) => setTimeout(r, (30 - (Math.floor(Date.now() / 1000) % 30) + 1) * 1000))
+      await call('POST', '/api/auth/mfa', { code: totp(secret) })
+    }
+  }
   const boxes = new Set(((await call('GET', '/api/mailboxes')).items ?? []).map((m) => m.email.toLowerCase()))
   const ours = (t) => SUBJECT.test(t.subject) && (boxes.has(t.requester_email.toLowerCase()) || /@example\.invalid$/i.test(t.requester_email))
   const found = new Map() // id -> in trash already
