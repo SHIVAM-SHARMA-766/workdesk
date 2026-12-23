@@ -28,6 +28,7 @@ import (
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/canvas"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/activity"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/auth"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/entity"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/export"
@@ -38,6 +39,7 @@ import (
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/settings"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/testdata"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/timetrack"
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/webhooks"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/crm"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/helpdesk"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/kb"
@@ -263,7 +265,11 @@ func run(ctx context.Context, cfg *config.Config, args []string) error {
 			"contact": cr.ResolveContact, "company": cr.ResolveCompany}
 		exp := &export.Service{DB: pool, Files: hd.Files, Dir: filepath.Join(cfg.DataDir, "exports"), Version: server.Version}
 		go exp.Run(ctx)
-		return serve(ctx, cfg, server.Deps{Cfg: cfg, DB: pool, Auth: authSvc, Helpdesk: hd, Runner: runner, Export: exp,
+		wh := &webhooks.Service{DB: pool, Box: box, PublicURL: cfg.PublicURL, AllowPrivate: cfg.WebhooksPrivate,
+			Describe: map[string]webhooks.Describer{"ticket": helpdesk.WebhookTicket, "contact": crm.WebhookContact, "company": crm.WebhookCompany}}
+		activity.OnRecord(wh.Queue)
+		go wh.Run(ctx)
+		return serve(ctx, cfg, server.Deps{Cfg: cfg, DB: pool, Auth: authSvc, Helpdesk: hd, Runner: runner, Export: exp, Webhooks: wh,
 			Boards: bd, Time: &timetrack.Service{DB: pool, Entities: ents, Loc: (&settings.Store{DB: pool}).Location}, Links: &links.Service{DB: pool, Entities: ents},
 			KB: kbs, Canvas: cv, CRM: cr,
 			Search: map[string]search.Searcher{"ticket": hd.Search, "issue": bd.Search, "page": kbs.Search, "drawing": cv.Search, "crm": cr.Search},

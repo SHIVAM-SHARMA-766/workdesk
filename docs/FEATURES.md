@@ -4,7 +4,7 @@ Updated 2026-12-21. **Done** = shipped and tested. **Partial** = works but short
 
 ## Summary
 
-**336 items: 236 done (70%), 2 partial, 0 next, 98 later.**
+**336 items: 240 done (71%), 2 partial, 0 next, 94 later.**
 
 | Area | Items | Done | Partial | Next | Later |
 |---|---|---|---|---|---|
@@ -13,7 +13,7 @@ Updated 2026-12-21. **Done** = shipped and tested. **Partial** = works but short
 | 3. Email integration | 18 | 17 | 0 | 0 | 1 |
 | 4. Assignment and agents | 16 | 10 | 0 | 0 | 6 |
 | 5. SLA | 15 | 15 | 0 | 0 | 0 |
-| 6. Automation | 20 | 19 | 0 | 0 | 1 |
+| 6. Automation | 20 | 20 | 0 | 0 | 0 |
 | 7. Views, search, filtering | 22 | 22 | 0 | 0 | 0 |
 | 8. Customers and contacts | 15 | 10 | 0 | 0 | 5 |
 | 9. Knowledge base and portal | 20 | 11 | 0 | 0 | 9 |
@@ -23,11 +23,11 @@ Updated 2026-12-21. **Done** = shipped and tested. **Partial** = works but short
 | 13. Agent productivity | 15 | 13 | 0 | 0 | 2 |
 | 14. Channels | 12 | 3 | 0 | 0 | 9 |
 | 15. Administration, roles, permissions | 26 | 20 | 0 | 0 | 6 |
-| 16. API and integrations | 15 | 7 | 1 | 0 | 7 |
+| 16. API and integrations | 15 | 10 | 1 | 0 | 4 |
 | 17. AI | 15 | 0 | 0 | 0 | 15 |
 | 18. Security and compliance | 20 | 15 | 1 | 0 | 4 |
 | 19. Advanced / ITSM | 15 | 0 | 0 | 0 | 15 |
-| **Total** | **336** | **236** | **2** | **0** | **98** |
+| **Total** | **336** | **240** | **2** | **0** | **94** |
 
 ## Suggested order for “Next”
 
@@ -187,7 +187,7 @@ Agreed with the owner on 2026-12-09: these stay out until the core is complete.
 | AU-12 | Auto-close | Done | Per group, after N quiet days |
 | AU-13 | Auto follow-up email | Done | Rule action “Email the customer” with placeholders; same safety skips as notifications |
 | AU-14 | Spam | Done | Gmail's filter first; then mark as spam (ticket, list, rules), blocked senders by address or domain (from a spam ticket's banner or Settings → Spam; shared services and your own domains refused) whose new mail arrives already spam with no rules, SLA, notifications or acknowledgement; Not spam on the ticket and in bulk; old spam moves to Trash after a chosen delay |
-| AU-15 | Webhooks | Later |  |
+| AU-15 | Webhooks | Done | Settings → Webhooks: a signed JSON POST on ticket, contact and company events (see API-05) |
 | AU-16 | Conditional workflows | Done | All / any conditions |
 | AU-17 | Execution history | Done | Hits, last hit, ‘rule applied’ in ticket history |
 | AU-18 | Order | Done |  |
@@ -413,7 +413,7 @@ Email is the product; other channels later.
 | API-02 | Ticket API | Done | List with every filter, read, new email or logged call, change properties, reply, note, tags, watchers, bulk, trash, archive, CSV |
 | API-03 | Contact API | Done | Contacts and companies: search, read, create, change, delete, history |
 | API-04 | Agent API | Done | List; admins invite, change, deactivate and set availability |
-| API-05 | Webhooks | Later |  |
+| API-05 | Webhooks | Done | 15 events (ticket created, updated, replied either way, note, merged, trashed, restored, deleted; contact and company created, updated, deleted); payload carries the object as the API shows it, who did it and what changed; HMAC-SHA256 signature over timestamp and body; queued in the change's own transaction; per-webhook log with the request and answer, test send and resend; admins only |
 | API-06 | API tokens | Done | Settings → API tokens: personal, read only or read and write, expiry, shown once, last use with IP; acts as its owner (role, clients, IP restrictions); cannot manage sign-in or tokens; admins see and revoke everyone's |
 | API-07 | Rate limiting | Done | Sign-in per IP; 300 requests a minute per API token |
 | API-08 | API logs | Done | Each token's last use and address; every change made with a token is in the audit log with the token's name; server request logs |
@@ -422,8 +422,8 @@ Email is the product; other channels later.
 | API-11 | Google Workspace | Partial | Gmail over IMAP/SMTP |
 | API-12 | Slack | Later |  |
 | API-13 | Teams | Later |  |
-| API-14 | Custom webhooks | Later |  |
-| API-15 | Integration retries | Later |  |
+| API-14 | Custom webhooks | Done | Any https address, the events you choose, up to 5 extra headers (stored encrypted, never shown again); private and link-local addresses refused unless the server allows a private network |
+| API-15 | Integration retries | Done | 6 tries over about 10 hours (1 min, 5 min, 30 min, 2 h, 8 h); a webhook failing for 3 days turns itself off; log kept 30 days |
 
 ## 17. AI
 

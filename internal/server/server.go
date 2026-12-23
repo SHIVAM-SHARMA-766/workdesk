@@ -21,6 +21,7 @@ import (
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/settings"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/tags"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/timetrack"
+	"github.com/SHIVAM-SHARMA-766/workdesk/internal/core/webhooks"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/crm"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/helpdesk"
 	"github.com/SHIVAM-SHARMA-766/workdesk/internal/kb"
@@ -47,6 +48,8 @@ type Deps struct {
 	Search   map[string]search.Searcher
 	// Export makes full data exports (optional in tests).
 	Export *export.Service
+	// Webhooks (optional in tests).
+	Webhooks *webhooks.Service
 	// Mailer sends invitations and resets; defaults to the helpdesk's system mailbox.
 	Mailer auth.Mailer
 	Web    fs.FS // built SPA; nil in API-only mode
@@ -111,6 +114,9 @@ func New(d Deps) http.Handler {
 	mux.HandleFunc("GET /api/audit/export", auth.Require(actH.AuditExport))
 	if d.Export != nil {
 		d.Export.Routes(mux, auth.Require)
+	}
+	if d.Webhooks != nil {
+		d.Webhooks.Routes(mux, auth.RequireAdmin)
 	}
 
 	settingsStore.Routes(mux, auth.Require)

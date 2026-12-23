@@ -19,6 +19,7 @@ server code.
 - [Contacts and companies](#contacts-and-companies)
 - [Agents](#agents)
 - [Notifications](#notifications)
+- [Webhooks](#webhooks)
 
 ---
 
@@ -1126,4 +1127,159 @@ curl "https://desk.example.com/api/notifications?unread=1" \
 ```sh
 curl -X POST https://desk.example.com/api/notifications/read-all \
   -H "Authorization: Bearer $WORKDESK_TOKEN"
+```
+
+---
+
+## Webhooks
+
+Instead of asking the API over and over, let workdesk tell you: a webhook is
+a `POST` with a JSON body to your address each time a chosen event happens.
+Admins set them up in **Settings → Webhooks**, or with the endpoints at the
+end of this section (an admin's read-and-write token).
+
+### Events
+
+| Event | When | Object in the body |
+|---|---|---|
+| `ticket.created` | New email from a customer, an email sent from workdesk, or a logged call, chat or visit | `ticket` |
+| `ticket.updated` | Status, priority, assignee, group, client, tags, fields or due date changed, by a person or a rule | `ticket` |
+| `ticket.customer_replied` | An email arrived on an existing ticket | `ticket` |
+| `ticket.agent_replied` | A reply was sent to the customer | `ticket` |
+| `ticket.note_added` | An internal note was added | `ticket` |
+| `ticket.merged` | The ticket was merged into another | `ticket` (the merged one; `merged_into_id` says where) |
+| `ticket.trashed` | Moved to Trash | `ticket` |
+| `ticket.restored` | Brought back from Trash | `ticket` |
+| `ticket.deleted` | Deleted for good | none: only `ticket_id` |
+| `contact.created`, `contact.updated` | | `contact` |
+| `contact.deleted` | | none: only `contact_id` |
+| `company.created`, `company.updated` | | `company` |
+| `company.deleted` | | none: only `company_id` |
+| `ping` | **Send test** on the webhook's page | `webhook` (`id`, `name`) |
+
+`GET /api/webhooks/events` lists them with a label and a description.
+
+### The request
+
+```http
+POST /your/path HTTP/1.1
+Content-Type: application/json
+User-Agent: workdesk-webhooks/1
+X-Workdesk-Event: ticket.updated
+X-Workdesk-Delivery: 8812
+X-Workdesk-Timestamp: 1766487600
+X-Workdesk-Signature: sha256=5f0c…
+```
+
+```json
+{
+  "delivery_id": 8812,
+  "event": "ticket.updated",
+  "occurred_at": "2026-12-23T11:40:00Z",
+  "actor": {"id": 4, "name": "Asha Rao", "email": "asha@example.com"},
+  "via": "API token “Nightly sync”",
+  "changes": {"status": "resolved"},
+  "ticket_id": 1042,
+  "ticket": {"id": 1042, "subject": "Printer on fire", "status": "resolved", "...": "..."},
+  "url": "https://desk.example.com/tickets/1042"
+}
+```
+
+| Field | Notes |
+|---|---|
+| `delivery_id` | Same as `X-Workdesk-Delivery`. A retry keeps it: use it to ignore repeats |
+| `event` | Same as `X-Workdesk-Event` |
+| `occurred_at` | When the change happened (UTC) |
+| `actor` | The person who made the change, or `null` for rules, incoming mail and other automatic work |
+| `via` | Present when the change came through an API token |
+| `changes` | What changed, as the audit log records it (field names vary by event) |
+| `<type>_id` | `ticket_id`, `contact_id` or `company_id` |
+| `<type>` | The object as it was right after the change, the same shape as [the ticket object](#the-ticket-object), [the contact object](#the-contact-object) and [the company object](#the-company-object); `null` once deleted |
+| `url` | Tickets only: the ticket in the app |
+
+Any extra headers set on the webhook (up to five, such as `Authorization`)
+are sent too.
+
+### Checking the signature
+
+`X-Workdesk-Signature` is `sha256=` and the hex HMAC-SHA256 of
+`<X-Workdesk-Timestamp>.<raw body>`, keyed with the webhook's signing secret
+(`whsec_…`, shown on its page). Compare in constant time, against the raw
+bytes you received (not re-encoded JSON), and refuse a timestamp more than
+five minutes old.
+
+```js
+// Node.js (Express with express.raw({ type: 'application/json' }))
+const crypto = require('crypto')
+function verify(req, secret) {
+  const ts = req.get('X-Workdesk-Timestamp')
+  const want = 'sha256=' + crypto.createHmac('sha256', secret).update(`${ts}.`).update(req.body).digest('hex')
+  const got = req.get('X-Workdesk-Signature') || ''
+  return Math.abs(Date.now() / 1000 - Number(ts)) < 300 &&
+    got.length === want.length && crypto.timingSafeEqual(Buffer.from(got), Buffer.from(want))
+}
+```
+
+```python
+# Python (Flask)
+import hashlib, hmac, time
+def verify(request, secret):
+    ts = request.headers["X-Workdesk-Timestamp"]
+    want = "sha256=" + hmac.new(secret.encode(), f"{ts}.".encode() + request.get_data(), hashlib.sha256).hexdigest()
+    return abs(time.time() - int(ts)) < 300 and hmac.compare_digest(want, request.headers.get("X-Workdesk-Signature", ""))
+```
+
+### Answering, retries and order
+
+- Answer with any `2xx` within 10 seconds. Do slow work after answering.
+- Anything else (another code, a timeout, no connection) is tried again
+  after 1 minute, 5 minutes, 30 minutes, 2 hours and 8 hours: 6 tries in all.
+  Redirects are not followed.
+- A webhook whose deliveries all fail for 3 days is turned off; it says so on
+  its page. Turn it on again from **Edit** once the receiver works.
+- Deliveries are queued as part of the change itself, so a change that fails
+  sends nothing. They usually arrive within seconds, in order for one
+  webhook, but a retry can land after a later event: order by `occurred_at`.
+- The address must be `https://` on the public internet. Private, loopback
+  and link-local addresses are refused, after DNS, unless the server sets
+  `WORKDESK_WEBHOOKS_PRIVATE=true` (then plain `http://` and internal
+  addresses work; link-local, including cloud metadata, never does).
+- The log on each webhook's page keeps 30 days: what was sent, the answer
+  code and its first 1 KB, and why a try failed.
+
+### Managing webhooks
+
+Admins only (`403 admin_only` for others, reading included).
+
+| Method and path | What it does | Returns |
+|---|---|---|
+| `GET /api/webhooks` | All webhooks | `[webhook...]` |
+| `POST /api/webhooks` | Make one (`name`, `url`, `events`, optional `active`, `headers`) | `201 {"webhook": …, "secret": "whsec_…"}` |
+| `GET /api/webhooks/{id}` | One | webhook |
+| `PATCH /api/webhooks/{id}` | Change any of `name`, `url`, `events`, `active`, `headers` | webhook |
+| `DELETE /api/webhooks/{id}` | Delete it and its log | `204` |
+| `GET /api/webhooks/{id}/secret` | The signing secret | `{"secret": "whsec_…"}` |
+| `POST /api/webhooks/{id}/secret` | Replace the secret; the old one stops at once | `{"secret": "whsec_…"}` |
+| `POST /api/webhooks/{id}/test` | Queue a `ping`, even while the webhook is off | `202` delivery |
+| `GET /api/webhooks/{id}/deliveries` | The log, newest first; `status` (`pending`, `ok`, `failed`), `before` (a delivery id), `limit` (1–100, default 50) | `[delivery...]` |
+| `GET /api/webhooks/{id}/deliveries/{did}` | One delivery | delivery |
+| `POST /api/webhooks/{id}/deliveries/{did}/resend` | Send a finished delivery again, with 6 new tries | delivery |
+
+A webhook: `id`, `name`, `url`, `events`, `active`, `headers`
+(`{name, set}`; values are never returned), `failing_since`, `disabled_at`,
+`created_by`, `created_at`, `updated_at`, `last_delivery`, `pending`,
+`failed_7d`.
+
+A delivery: `id`, `webhook_id`, `event`, `status`, `attempts`, `next_at`
+(while pending), `response_code`, `response_body`, `error`, `duration_ms`,
+`created_at`, `finished_at`, `payload`.
+
+`headers` on `PATCH` replaces the list. Send a header with an empty `value`
+to keep the value already stored under that name.
+
+```sh
+curl -X POST https://desk.example.com/api/webhooks \
+  -H "Authorization: Bearer $WORKDESK_TOKEN" -H "Content-Type: application/json" \
+  -d '{"name": "n8n", "url": "https://n8n.example.com/webhook/workdesk",
+       "events": ["ticket.created", "ticket.customer_replied"]}'
 ```

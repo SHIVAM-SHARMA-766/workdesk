@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import {
   Archive, BellRing, Building2, CalendarClock, CircleUser, ClipboardList, Clock, Gauge, FolderKanban, Info, Keyboard, KanbanSquare, KeySquare, LockKeyhole, Mail, MailCheck, MessageSquareText, Scissors, ScrollText, ShieldCheck, ShieldOff, Tags, UsersRound, Wand2, Workflow,
   type LucideIcon,
-  Globe, KeyRound,
+  Globe, KeyRound, Webhook,
 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useMe } from '../../auth/useMe'
@@ -15,6 +15,7 @@ import { StatusesList } from './statuses/StatusesList'
 import { ClipperSection } from './ClipperSection'
 import { IpAccess } from './IpAccess'
 import { TokensList } from './tokens/TokensList'
+import { WebhooksList } from './webhooks/WebhooksList'
 import { ArchiveSection } from './ArchiveSection'
 import { SpamSection } from './SpamSection'
 import { HelpCentreSection } from './HelpCentreSection'
@@ -227,6 +228,13 @@ export const GROUPS: SettingGroup[] = [
         desc: 'Download a copy of everything in the workspace',
         about: 'A copy of everything in the workspace, as one zip.',
         element: () => <DataExport />,
+      },
+      {
+        key: 'webhooks', title: 'Webhooks', icon: Webhook, keywords: 'webhook integration n8n zapier make automation callback post json events notify external system slack hmac signature',
+        desc: 'Tell other tools when tickets and contacts change',
+        about: 'A webhook posts a signed JSON message to another tool, such as n8n, Zapier or your own service, each time a ticket, contact or company changes.',
+        help: { title: 'Good to know', points: [<>Answer with any 2xx code within 10 seconds; do slow work after answering.</>, <>Requests may arrive more than once or out of order: use <code>delivery_id</code> and <code>occurred_at</code>.</>, <>Use <b>Send test</b> on a webhook’s page to check the receiver before relying on it.</>] },
+        element: () => <WebhooksList />,
       },
       {
         key: 'calendar-feed', help: { title: 'Subscribing', points: [<>Create the link and copy it.</>, <>Paste it in Google Calendar → Other calendars → From URL.</>, <>Changes take a few hours to show: Google decides when it refreshes.</>, <>If the link leaks, make a new one.</>] }, title: 'Calendar feed', icon: CalendarClock, keywords: 'ics google calendar due dates tasks subscribe url',

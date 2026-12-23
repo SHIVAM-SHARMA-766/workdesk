@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"strconv"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -20,6 +21,28 @@ import (
 type DBTX interface {
 	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
+
+// Recorded is what an OnRecord hook hears about each event.
+type Recorded struct {
+	EntityType string
+	EntityID   int64
+	Action     string
+	Data       map[string]any
+}
+
+var onRecord atomic.Pointer[func(context.Context, DBTX, Recorded) error]
+
+// OnRecord sets a hook that runs after every recorded event, on the same
+// connection or transaction (webhooks queue their deliveries here, so a
+// change that rolls back sends nothing). nil removes it.
+func OnRecord(fn func(context.Context, DBTX, Recorded) error) {
+	if fn == nil {
+		onRecord.Store(nil)
+		return
+	}
+	onRecord.Store(&fn)
 }
 
 type Event struct {
@@ -56,7 +79,13 @@ func Record(ctx context.Context, db DBTX, entityType string, entityID int64, act
 	_, err = db.Exec(ctx, `INSERT INTO activity (entity_type, entity_id, action, data, ip, actor_id)
 		VALUES ($1,$2,$3,$4,$5::inet, nullif($6::bigint, 0))`,
 		entityType, entityID, action, b, ip, access.User(ctx))
-	return err
+	if err != nil {
+		return err
+	}
+	if fn := onRecord.Load(); fn != nil {
+		return (*fn)(ctx, db, Recorded{EntityType: entityType, EntityID: entityID, Action: action, Data: data})
+	}
+	return nil
 }
 
 type Handler struct {

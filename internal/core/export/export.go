@@ -328,6 +328,7 @@ func (s *Service) Expire(ctx context.Context) error {
 // Tables never exported: sign-in secrets and bookkeeping.
 var skipTables = map[string]bool{
 	"sessions": true, "user_tokens": true, "recovery_codes": true, "goose_db_version": true, "data_exports": true,
+	"webhook_deliveries": true,
 }
 
 // Columns never exported besides any *_enc, *_hash and search vectors.
@@ -368,7 +369,8 @@ var FileColumns = []string{"attachments.file_sha256", "uploads.file_sha256", "pa
 // LeftOut is written to the manifest and shown on the page.
 var LeftOut = []string{
 	"Passwords, two-factor secrets and recovery codes",
-	"Mailbox app passwords and API keys",
+	"Mailbox app passwords and API keys, webhook signing secrets and headers",
+	"The webhook delivery log",
 	"Sign-in sessions, invitation and reset links, and the secret part of share and calendar links",
 	"Other people's private journal pages",
 }

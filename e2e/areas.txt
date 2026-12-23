@@ -33,6 +33,8 @@
 ^web/src/pages/settings/Archive                             archive
 ^web/src/pages/settings/IpAccess|^web/src/auth/BlockedPage|^internal/core/auth/ipaccess      ipaccess
 ^web/src/pages/settings/tokens/|^internal/core/auth/tokens  apitokens
+^web/src/pages/settings/webhooks/|^internal/core/webhooks/|^internal/(helpdesk|crm)/webhook\.go  webhooks
+^internal/core/auth/public\.go                             publickb signin security
 ^web/src/pages/settings/Spam                                spam
 ^web/src/pages/settings/HelpCentre                          publickb
 ^web/src/pages/settings/(SignInApps|OAuthCallback)          oauth

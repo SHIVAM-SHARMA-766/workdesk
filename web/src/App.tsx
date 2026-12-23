@@ -44,6 +44,8 @@ import { BusinessHoursEditor } from './pages/settings/sla/BusinessHours'
 import { NoticeEditor } from './pages/settings/notices/NoticeEditor'
 import { RoleEditor } from './pages/settings/team/RoleEditor'
 import { TokenNew } from './pages/settings/tokens/TokenNew'
+import { WebhookDetail } from './pages/settings/webhooks/WebhookDetail'
+import { WebhookEditor } from './pages/settings/webhooks/WebhookEditor'
 import { TeamEditor } from './pages/settings/team/TeamEditor'
 import { TemplateEditor } from './pages/settings/TemplateEditor'
 import { SettingsHome, SettingsLayout, SettingsPage } from './pages/settings/Settings'
@@ -138,6 +140,9 @@ export function App() {
           <Route path="rules/:ruleId" element={<AdminOnly or="manage_rules"><RuleEditor /></AdminOnly>} />
           <Route path="scenarios/:scenarioId" element={<Need m="tickets"><ScenarioEditor /></Need>} />
           <Route path="api-tokens/new" element={<TokenNew />} />
+          <Route path="webhooks/new" element={<AdminOnly><WebhookEditor /></AdminOnly>} />
+          <Route path="webhooks/:hookId" element={<AdminOnly><WebhookDetail /></AdminOnly>} />
+          <Route path="webhooks/:hookId/edit" element={<AdminOnly><WebhookEditor /></AdminOnly>} />
           <Route path=":key" element={<SettingsPage />} />
         </Route>
         <Route path="*" element={<NotFound />} />

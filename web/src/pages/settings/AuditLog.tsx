@@ -26,6 +26,7 @@ const AREAS: { key: string; label: string; types: string[] }[] = [
   { key: 'canvas', label: 'Canvas', types: ['drawing'] },
   { key: 'contacts', label: 'Contacts', types: ['contact', 'company'] },
   { key: 'export', label: 'Data export', types: ['data_export'] },
+  { key: 'integrations', label: 'Webhooks', types: ['webhook'] },
 ]
 const areaOf = (type: string) => AREAS.find((a) => a.types.includes(type))
 
@@ -33,7 +34,7 @@ const NOUN: Record<string, string> = {
   ticket: 'ticket', user: 'person', issue: 'task', project: 'board', sprint: 'sprint', page: 'page', space: 'space', drawing: 'drawing',
   contact: 'contact', company: 'company', tag: 'tag', team: 'team', role: 'role', mailbox: 'mailbox', saved_view: 'view',
   sla_policy: 'SLA policy', business_calendar: 'business hours', ticket_field: 'ticket field', ticket_project: 'client',
-  ticket_group: 'group', ticket_status: 'status', automation_rule: 'rule', scenario: 'scenario', reply_template: 'reply template', settings: 'settings', bounce: 'bounced address', data_export: 'data export',
+  ticket_group: 'group', ticket_status: 'status', automation_rule: 'rule', scenario: 'scenario', reply_template: 'reply template', settings: 'settings', bounce: 'bounced address', data_export: 'data export', webhook: 'webhook',
 }
 
 // What happened, as a verb phrase. Unknown actions read as their name.
@@ -56,6 +57,7 @@ const VERB: Record<string, string> = {
   started: 'started', downloaded: 'downloaded', expired: 'expired', failed: 'failed to make',
   subtask_added: 'added a subtask to', subtask_deleted: 'deleted a subtask of', forward_replied: 'got a forward answer on',
   ticket_linked: 'linked another ticket to', ticket_unlinked: 'unlinked another ticket from',
+  secret_rotated: 'made a new signing secret for', disabled_automatically: 'turned off after failed deliveries:',
   trashed: 'moved to Trash', archived: 'archived', unarchived: 'unarchived', restored_from_trash: 'restored from Trash', deleted_forever: 'deleted for good',
 }
 // Actions about the person themselves read without an item.

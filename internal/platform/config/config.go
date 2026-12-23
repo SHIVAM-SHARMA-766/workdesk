@@ -26,6 +26,9 @@ type Config struct {
 	TrustedProxies []netip.Prefix
 	// AllowedIPs, when non-empty, restricts all access to these networks.
 	AllowedIPs []netip.Prefix
+	// WebhooksPrivate lets webhooks reach private networks, loopback and
+	// plain http (WORKDESK_WEBHOOKS_PRIVATE; on by default in dev).
+	WebhooksPrivate bool
 
 	// DataDir holds attachments and other blobs (files/ subdirectory).
 	DataDir string
@@ -71,6 +74,15 @@ func Load() (*Config, error) {
 			errs = append(errs, fmt.Errorf("WORKDESK_SECURE_COOKIES: %w", err))
 		}
 		c.SecureCookies = b
+	}
+
+	c.WebhooksPrivate = c.Env == "dev"
+	if v := os.Getenv("WORKDESK_WEBHOOKS_PRIVATE"); v != "" {
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("WORKDESK_WEBHOOKS_PRIVATE: %w", err))
+		}
+		c.WebhooksPrivate = b
 	}
 
 	var err error
