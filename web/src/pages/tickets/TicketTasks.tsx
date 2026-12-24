@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, CheckSquare, ListTree, Maximize2, Plus } from 'lucide-react'
+import { Check, CheckSquare, ListTree, Maximize2, Plus, Search } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { FormError } from '../../auth/AuthLayout'
+import { SectionHead } from '../../components/HelpTip'
 import { IssueTypeIcon } from '../../components/IssueTypeIcon'
 import { get, post } from '../../lib/api'
 import { useAccess } from '../../lib/access'
@@ -37,11 +38,16 @@ export function TicketTasks({ ticketId }: { ticketId: number }) {
   const items = tasks.data?.items ?? []
   const open = (boards.data?.items ?? []).filter((p) => !p.archived)
 
+  const done = items.filter((t) => t.completed_at).length
+  const [q, setQ] = useState('')
+  const many = open.length > 5
+  const shown = q ? open.filter((p) => `${p.key} ${p.name}`.toLowerCase().includes(q.trim().toLowerCase())) : open
+
   return (
-    <div>
-      <div className="mb-1.5 flex items-center justify-between">
-        <span className="label mb-0">Board tasks{items.length > 1 && <span className="ml-1 font-normal text-zinc-500">{items.filter((t) => t.completed_at).length}/{items.length} done</span>}</span>
-        {!readOnly && (
+    <div className="relative" aria-label="Board tasks">
+      <SectionHead title="Board tasks" count={items.length ? `${done}/${items.length}` : undefined}
+        help="Work this ticket needs on a board. A new task takes the subject and the first message, and links back here. Click a task to open it beside the ticket."
+        action={!readOnly && (
           <Popover align="right" width="w-64" button={(o, toggle) => (
             <button className={`flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium text-brand-600 hover:bg-brand-50 ${o ? 'bg-brand-50' : ''}`} onClick={toggle}
               aria-haspopup="menu" aria-expanded={o} disabled={create.isPending}>
@@ -51,49 +57,66 @@ export function TicketTasks({ ticketId }: { ticketId: number }) {
             {(close) => (
               <div role="menu" className="text-sm">
                 <p className="px-2 pb-1 pt-1.5 text-[11px] font-medium uppercase tracking-wide text-zinc-400">Create a task on</p>
-                {open.map((p) => (
-                  <button key={p.id} role="menuitem" className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-zinc-100" onClick={() => { close(); create.mutate(p.id) }}>
-                    <span className="rounded px-1 font-mono text-[10px] text-white" style={{ background: p.color }}>{p.key}</span>
-                    <span className="truncate">{p.name}</span>
-                  </button>
-                ))}
+                {many && (
+                  <div className="relative px-1 pb-1">
+                    <Search size={13} className="pointer-events-none absolute left-3.5 top-[calc(50%-2px)] -translate-y-1/2 text-zinc-400" />
+                    <input className="input py-1 pl-7 text-sm" placeholder="Find a board" aria-label="Find a board" value={q} onChange={(e) => setQ(e.target.value)}
+                      onKeyDown={(e) => { if (e.key !== 'Escape') e.stopPropagation() }} />
+                  </div>
+                )}
+                <div className={many ? 'max-h-52 overflow-y-auto' : ''}>
+                  {shown.map((p) => (
+                    <button key={p.id} role="menuitem" className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-zinc-100" onClick={() => { close(); setQ(''); create.mutate(p.id) }}>
+                      <span className="shrink-0 rounded px-1 font-mono text-[10px] text-white" style={{ background: p.color }}>{p.key}</span>
+                      <span className="truncate">{p.name}</span>
+                    </button>
+                  ))}
+                  {many && shown.length === 0 && <p className="px-2 py-1.5 text-xs text-zinc-500">Nothing matches</p>}
+                </div>
                 {boards.data && open.length === 0 && <Link to="/boards" className="block px-2 py-1.5 text-xs text-brand-600">Create a board first</Link>}
-                <p className="border-t border-zinc-100 px-2 pt-1.5 pb-1 text-[11px] text-zinc-500">Takes the subject and first message.</p>
               </div>
             )}
           </Popover>
-        )}
-      </div>
-      {tasks.data && items.length === 0 && <p className="rounded-md border border-dashed border-zinc-300 px-2.5 py-2 text-xs text-zinc-500">No task yet.{!readOnly && ' Make one when this needs work on a board.'}</p>}
-      <ul className="space-y-2">
-        {items.map((is) => <TaskRow key={is.id} is={is} fresh={made === is.id} />)}
-      </ul>
+        )} />
+      {items.length > 1 && (
+        <div className="mb-2 h-1 overflow-hidden rounded-full bg-zinc-100" role="progressbar" aria-label="Tasks done" aria-valuemin={0} aria-valuemax={items.length} aria-valuenow={done}>
+          <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${(done / items.length) * 100}%` }} />
+        </div>
+      )}
+      {tasks.data && items.length === 0 && <p className="text-sm text-zinc-400">None</p>}
+      {items.length > 0 && (
+        <ul className="divide-y divide-zinc-100 overflow-hidden rounded-lg border border-zinc-200 bg-white">
+          {items.map((is) => <TaskRow key={is.id} is={is} fresh={made === is.id} />)}
+        </ul>
+      )}
       <FormError error={tasks.error ?? create.error} />
     </div>
   )
 }
 
+// One task: a status dot, the title (two lines at most), then key, status,
+// due date and owner. The corner button (on hover or focus) opens its page.
 function TaskRow({ is, fresh }: { is: Issue; fresh: boolean }) {
   const done = !!is.completed_at
   return (
-    <li className={`relative overflow-hidden rounded-lg border bg-white shadow-sm transition-colors hover:border-brand-400 ${fresh ? 'border-emerald-400 ring-2 ring-emerald-500/20' : 'border-zinc-200'}`} data-ticket-task={is.key}>
-      <span className={`absolute inset-y-0 left-0 w-1 ${taskTone(is).dot}`} aria-hidden />
-      <Link to={`/tasks/${is.key}`} className="block py-2 pl-3.5 pr-2.5 text-sm outline-none focus-visible:bg-brand-50" title="Open beside this ticket">
-        <span className="flex items-center gap-1.5 pr-7">
-          <IssueTypeIcon type={is.type} /><span className="font-mono text-[11px] text-zinc-500">{is.key}</span>
-          {fresh && <Check size={13} className="text-emerald-600" aria-label="Just created" />}
-        </span>
-        <span className={`mt-0.5 line-clamp-2 leading-snug ${done ? 'text-zinc-500 line-through' : 'text-zinc-900'}`}>{is.title}</span>
-        <span className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-zinc-500">
-          <TaskStatus is={is} />
-          {!done && (is.priority === 'urgent' || is.priority === 'high') && <PriorityTag p={is.priority} />}
-          {is.due_date && <DueTag due={is.due_date} done={done} />}
-          {is.subtask_count > 0 && <span className="flex items-center gap-0.5" title="Subtasks done"><ListTree size={12} />{is.subtasks_done}/{is.subtask_count}</span>}
-          {is.checklist_total > 0 && <span className="flex items-center gap-0.5" title="Checklist items done"><CheckSquare size={12} />{is.checklist_done}/{is.checklist_total}</span>}
-          {is.assignee_id && <span className="ml-auto"><Avatar name={is.assignee_name} /></span>}
+    <li className={`group relative transition-colors ${fresh ? 'bg-emerald-50' : 'hover:bg-zinc-50'}`} data-ticket-task={is.key}>
+      <Link to={`/tasks/${is.key}`} className="flex gap-2 py-2 pl-2.5 pr-8 text-sm outline-none focus-visible:bg-brand-50" title="Open beside this ticket">
+        <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${taskTone(is).dot}`} aria-hidden />
+        <span className="min-w-0 flex-1">
+          <span className={`line-clamp-2 text-[13px] leading-snug ${done ? 'text-zinc-400 line-through' : 'text-zinc-900'}`}>{is.title}</span>
+          <span className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] text-zinc-500">
+            <span className="flex items-center gap-1 font-mono"><IssueTypeIcon type={is.type} />{is.key}</span>
+            {fresh && <Check size={12} className="text-emerald-600" aria-label="Just created" />}
+            <TaskStatus is={is} />
+            {!done && (is.priority === 'urgent' || is.priority === 'high') && <PriorityTag p={is.priority} />}
+            {is.due_date && <DueTag due={is.due_date} done={done} />}
+            {is.subtask_count > 0 && <span className="flex items-center gap-0.5" title="Subtasks done"><ListTree size={11} />{is.subtasks_done}/{is.subtask_count}</span>}
+            {is.checklist_total > 0 && <span className="flex items-center gap-0.5" title="Checklist items done"><CheckSquare size={11} />{is.checklist_done}/{is.checklist_total}</span>}
+            {is.assignee_id && <span className="ml-auto"><Avatar name={is.assignee_name} /></span>}
+          </span>
         </span>
       </Link>
-      <Link to={`/tasks/${is.key}`} data-full-page className="absolute right-1.5 top-1.5 rounded p-1 text-zinc-400 hover:bg-zinc-100 hover:text-brand-700" aria-label={`Open ${is.key} as a full page`} title="Open as a full page"><Maximize2 size={13} /></Link>
+      <Link to={`/tasks/${is.key}`} data-full-page className="absolute right-1.5 top-1.5 rounded p-1 text-zinc-400 opacity-0 hover:bg-zinc-100 hover:text-brand-700 focus-visible:opacity-100 group-hover:opacity-100 max-lg:opacity-100" aria-label={`Open ${is.key} as a full page`} title="Open as a full page"><Maximize2 size={13} /></Link>
     </li>
   )
 }

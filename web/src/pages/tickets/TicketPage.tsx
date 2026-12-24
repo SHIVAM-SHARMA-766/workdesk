@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNo
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { FormError } from '../../auth/AuthLayout'
 import { ConfirmButton } from '../../components/ConfirmButton'
+import { HelpTip } from '../../components/HelpTip'
 import { ApiError, del, get, patch, post, put } from '../../lib/api'
 import { ago, daysLeft, fmtDate, fmtDateTime, fullTime, ymd } from '../../lib/format'
 import { dueState, SlaBlock, useNow } from '../../components/Sla'
@@ -380,14 +381,15 @@ export function TicketPage() {
     const red = resolving && f.required_on_resolve && isEmpty(eff.fields[k])
     const fieldChanged = !sameValue(base.fields[k], eff.fields[k])
     return (
-      <div key={f.id} data-ticket-field={f.id}>
+      <div key={f.id} data-ticket-field={f.id} className="relative">
         <label htmlFor={`field-${f.id}`} className="label flex items-center gap-1">
           {f.label}{f.required_on_resolve && <span className="text-red-500" title="Required when resolving" aria-label="required when resolving">*</span>}
           {fieldChanged && <span className="h-1.5 w-1.5 rounded-full bg-amber-500" aria-label="changed" />}
+          {f.help && <HelpTip label={f.label}>{f.help}</HelpTip>}
         </label>
         <FieldInput f={f} value={eff.fields[k]} disabled={readOnly} invalid={red} changed={fieldChanged}
           onChange={(v) => edit({ fields: { ...eff.fields, [k]: v } })} />
-        {red ? <p className="mt-1 text-xs text-red-600">Required to resolve this ticket.</p> : f.help && <p className="mt-1 text-xs text-zinc-500">{f.help}</p>}
+        {red && <p className="mt-1 text-xs text-red-600">Required to resolve this ticket.</p>}
       </div>
     )
   }
@@ -470,20 +472,25 @@ export function TicketPage() {
             </select>
           </PropField>}
 
-          <PropField label="Group" htmlFor="prop-group" changed={mark('group_id')}>
+          <PropField label="Group" htmlFor="prop-group" changed={mark('group_id')} help={<>
+            A group is a queue inside the client, such as Billing or Technical.
+            {group?.auto_resolve_days ? <> This one resolves a ticket after {group.auto_resolve_days} quiet days waiting on them.</> : null}
+            {projectGroups.length === 0 && eff.project_id !== null && <> {singleProject ? 'There are no groups yet.' : 'This client has no groups yet.'} <Link to="/settings/projects">Add groups</Link></>}
+          </>}>
             <select id="prop-group" className={`input py-1.5 ${mark('group_id') ? 'border-amber-400' : ''}`} value={eff.group_id ?? 0} disabled={eff.project_id === null}
               onChange={(e) => edit({ group_id: Number(e.target.value) || null })}>
               <option value={0}>Ungrouped</option>
               {projectGroups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
             </select>
-            {group?.auto_resolve_days && <p className="mt-1 text-xs text-zinc-500">Auto-resolves after {group.auto_resolve_days} quiet days</p>}
-            {projectGroups.length === 0 && eff.project_id !== null && <p className="mt-1 text-xs text-zinc-500">{singleProject ? 'No groups yet.' : 'This client has no groups.'} <Link to="/settings/projects" className="text-brand-600 hover:underline">Add groups</Link></p>}
           </PropField>
-          <div aria-label="Teams">
-            <p className="label">Team</p>
+          <div aria-label="Teams" className="relative">
+            <p className="label flex items-center gap-1">Team
+              <HelpTip label="Team">The team that covers this client or group; its people are suggested first under Agent.
+                {ticketTeams.length === 0 && (me?.role === 'owner' || me?.role === 'admin') && <> <Link to="/settings/teams">Set up teams</Link></>}</HelpTip>
+            </p>
             {ticketTeams.length > 0
               ? <div className="flex flex-wrap gap-1.5">{ticketTeams.map((x) => <span key={x.id} className="inline-flex items-center gap-1.5 rounded-full border border-zinc-200 px-2 py-0.5 text-xs"><span className="h-2 w-2 rounded-full" style={{ background: x.color }} />{x.name}</span>)}</div>
-              : <p className="text-xs text-zinc-500">No team covers this client or group.{me?.role === 'owner' || me?.role === 'admin' ? <> <Link to="/settings/teams" className="text-brand-600 hover:underline">Set up teams</Link></> : null}</p>}
+              : <p className="text-sm text-zinc-400">None</p>}
           </div>
           <div className="space-y-3.5 border-t border-zinc-100 pt-3.5" aria-label="More details">
           <PropField label="Tags" changed={mark('tags')}>
@@ -522,7 +529,7 @@ export function TicketPage() {
             </PropField>
           )}
 
-          <PropField label="Due by" htmlFor="prop-due" changed={mark('due_at')}>
+          <PropField label="Due by" htmlFor="prop-due" changed={mark('due_at')} help="Your own deadline for this ticket. Today, Tomorrow and In a week set 5 pm. SLA targets run on their own, apart from this date.">
             <DateTimeInput id="prop-due" ariaLabel="Due by" value={eff.due_at} onChange={(v) => edit({ due_at: v })} />
             {eff.due_at ? (() => {
               const st = dueState(new Date(eff.due_at).toISOString(), now)
@@ -540,7 +547,6 @@ export function TicketPage() {
                 {([['Today', 0], ['Tomorrow', 1], ['In a week', 7]] as const).map(([l, d]) => (
                   <button key={l} type="button" className="rounded border border-zinc-200 px-1.5 py-0.5 text-zinc-600 hover:border-brand-300 hover:text-brand-700" onClick={() => edit({ due_at: dueAt(d) })}>{l}</button>
                 ))}
-                <span className="text-zinc-400">5 pm · apart from SLA targets</span>
               </div>
             )}
           </PropField>
@@ -908,11 +914,12 @@ export function TicketPage() {
   )
 }
 
-function PropField({ label, htmlFor, changed, required, children }: { label: string; htmlFor?: string; changed?: boolean; required?: boolean; children: ReactNode }) {
+function PropField({ label, htmlFor, changed, required, help, children }: { label: string; htmlFor?: string; changed?: boolean; required?: boolean; help?: ReactNode; children: ReactNode }) {
   return (
-    <div>
+    <div className="relative">
       <label htmlFor={htmlFor} className="label flex items-center gap-1">
         {label}{required && <span className="text-red-500" aria-hidden>*</span>}{changed && <span className="h-1.5 w-1.5 rounded-full bg-amber-500" aria-label="changed" />}
+        {help && <HelpTip label={label}>{help}</HelpTip>}
       </label>
       {children}
     </div>
@@ -1063,8 +1070,8 @@ function CcField({ t, locked, onSaved }: { t: Ticket; locked: boolean; onSaved: 
     if (more.length) save.mutate([...cc, ...more.filter((x) => !cc.includes(x))])
   }
   return (
-    <div aria-label="Cc on replies">
-      <label htmlFor="prop-cc" className="label">Cc on replies</label>
+    <div aria-label="Cc on replies" className="relative">
+      <label htmlFor="prop-cc" className="label flex items-center gap-1">Cc on replies<HelpTip label="Cc on replies">Addresses added here are filled in as Cc on every reply to this ticket.</HelpTip></label>
       {cc.length > 0 && (
         <ul className="mb-1.5 flex flex-wrap gap-1.5">
           {cc.map((e) => (
@@ -1084,7 +1091,6 @@ function CcField({ t, locked, onSaved }: { t: Ticket; locked: boolean; onSaved: 
         </form>
       )}
       {cc.length === 0 && locked && <p className="text-xs text-zinc-500">Nobody</p>}
-      {cc.length === 0 && !locked && <p className="mt-1 text-xs text-zinc-500">Prefilled as Cc on every reply.</p>}
       {save.error && <FormError error={save.error} />}
     </div>
   )
@@ -1098,8 +1104,8 @@ function WatchersField({ watchers, meId, locked, busy, onSet, error }: {
   const team = useQuery({ queryKey: ['agents'], queryFn: () => get<{ items: Teammate[] }>('/api/agents'), staleTime: 60_000 })
   const addable = (team.data?.items ?? []).filter((p) => (p.status ?? 'active') === 'active' && !watchers.some((w) => w.id === p.id))
   return (
-    <div aria-label="Watchers">
-      <label htmlFor="prop-watcher" className="label">Watchers</label>
+    <div aria-label="Watchers" className="relative">
+      <label htmlFor="prop-watcher" className="label flex items-center gap-1">Watchers<HelpTip label="Watchers">Watchers hear about replies, notes, status and owner changes on this ticket.</HelpTip></label>
       {watchers.length > 0 ? (
         <ul className="mb-1.5 space-y-1">
           {watchers.map((w) => (
@@ -1113,7 +1119,7 @@ function WatchersField({ watchers, meId, locked, busy, onSet, error }: {
             </li>
           ))}
         </ul>
-      ) : <p className="mb-1.5 text-xs text-zinc-500">Nobody is watching. Watchers hear about replies, notes, status and owner changes.</p>}
+      ) : !locked && addable.length > 0 ? null : <p className="mb-1.5 text-sm text-zinc-400">Nobody</p>}
       {!locked && addable.length > 0 && (
         <select id="prop-watcher" className="input py-1 text-xs" value="" disabled={busy} onChange={(e) => e.target.value && onSet(Number(e.target.value), true)}>
           <option value="">Add a watcher…</option>

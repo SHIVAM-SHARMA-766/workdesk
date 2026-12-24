@@ -35,7 +35,7 @@ run('related', async ({ browser, errs, step }) => {
 
     // Empty, then the requester's other ticket is offered first.
     await page.goto(`${BASE}/tickets/${a}`)
-    await page.waitForSelector(`${block} >> text=None.`)
+    await page.waitForSelector(`${block} >> text=None`)
     await page.click(`${block} button:has-text("Link ticket")`)
     await page.waitForSelector(`${block} >> text=Other tickets from this requester`)
     await page.click(`button[aria-label="Link #${b}"]`)

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Building2, Check, ChevronDown, Clock, Copy, History, Info, Link2, Mail, MailX, MoreHorizontal, StickyNote, UserPlus, UserRound } from 'lucide-react'
+import { Building2, Check, ChevronDown, Clock, Copy, History, Info, Link2, Mail, MailX, MoreHorizontal, StickyNote, UserPlus, UserRound, X } from 'lucide-react'
 import { useAccess } from '../../lib/access'
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
@@ -16,13 +16,14 @@ import { STATUS_LABEL, STATUS_STYLE } from './shared'
 const TAB_LABEL: Record<string, string> = { updates: 'Updates', promotions: 'Promotions', social: 'Social', forums: 'Forums' }
 
 type SectionId = 'contact' | 'notes' | 'timeline' | 'time' | 'linked' | 'info'
-const SECTIONS: { id: SectionId; title: string; icon: typeof Info }[] = [
-  { id: 'contact', title: 'Contact info', icon: UserRound },
-  { id: 'notes', title: 'Customer notes', icon: StickyNote },
-  { id: 'timeline', title: 'Recent timeline', icon: History },
-  { id: 'time', title: 'Time logs', icon: Clock },
-  { id: 'linked', title: 'Linked items', icon: Link2 },
-  { id: 'info', title: 'Ticket info', icon: Info },
+// `short` labels the rail button under its icon.
+const SECTIONS: { id: SectionId; title: string; short: string; icon: typeof Info }[] = [
+  { id: 'contact', title: 'Contact info', short: 'Contact', icon: UserRound },
+  { id: 'notes', title: 'Customer notes', short: 'Notes', icon: StickyNote },
+  { id: 'timeline', title: 'Recent timeline', short: 'History', icon: History },
+  { id: 'time', title: 'Time logs', short: 'Time', icon: Clock },
+  { id: 'linked', title: 'Linked items', short: 'Links', icon: Link2 },
+  { id: 'info', title: 'Ticket info', short: 'Info', icon: Info },
 ]
 const ACTIVE_KEY = 'wd.ticket.ctx'
 const hm = (mins: number) => (mins < 60 ? `${mins}m` : `${Math.floor(mins / 60)}h${mins % 60 ? ` ${mins % 60}m` : ''}`)
@@ -32,13 +33,15 @@ const hm = (mins: number) => (mins < 60 ? `${mins}m` : `${Math.floor(mins / 60)}
 function Fold({ id, icon, title, summary, open, onToggle, children }: { id: SectionId; icon: ReactNode; title: string; summary?: ReactNode; open: boolean; onToggle: () => void; children: ReactNode }) {
   return (
     <section id={`ctx-${id}`} className={`border-b border-zinc-200 ${open ? '' : 'lg:hidden'}`} aria-label={title}>
-      <button className="flex w-full items-center gap-2 px-4 py-3 text-left hover:bg-zinc-50" onClick={onToggle} aria-expanded={open}>
-        <span className="text-zinc-400">{icon}</span>
-        <span className="min-w-0 flex-1 truncate text-sm font-medium">{title}</span>
-        {summary != null && <span className="shrink-0 text-xs text-zinc-500">{summary}</span>}
-        <ChevronDown size={15} className={`shrink-0 text-zinc-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+      {/* Phones: an accordion header. Wide screens: the open section's title bar, with X to fold back to the rail. */}
+      <button className="flex w-full items-center gap-2 px-4 py-3 text-left hover:bg-zinc-50 lg:border-b lg:border-zinc-100 lg:py-2.5" onClick={onToggle} aria-expanded={open}>
+        <span className={open ? 'text-brand-600' : 'text-zinc-400'}>{icon}</span>
+        <span className="min-w-0 flex-1 truncate text-sm font-semibold">{title}</span>
+        {summary != null && <span className="shrink-0 rounded-full bg-zinc-100 px-1.5 text-[11px] font-medium text-zinc-600">{summary}</span>}
+        <ChevronDown size={15} className={`shrink-0 text-zinc-400 transition-transform lg:hidden ${open ? 'rotate-180' : ''}`} />
+        <X size={15} className="hidden shrink-0 text-zinc-400 hover:text-zinc-700 lg:block" aria-hidden />
       </button>
-      {open && <div className="px-4 pb-4">{children}</div>}
+      {open && <div className="px-4 pb-4 lg:pt-3">{children}</div>}
     </section>
   )
 }
@@ -235,15 +238,26 @@ export function TicketContext({ t, bounced = [], leave, onNavigate }: { t: Ticke
           </Fold>
         ))}
       </div>
-      <nav aria-label="Ticket sidebar" className={`hidden w-11 shrink-0 flex-col items-center gap-1 bg-zinc-50/60 py-2 lg:flex ${active ? 'border-l border-zinc-200' : ''}`}>
-        {sections.map((x) => (
-          <button key={x.id} onClick={() => pick(x.id)} aria-label={x.title} aria-pressed={active === x.id} title={active === x.id ? `Hide ${x.title.toLowerCase()}` : x.title}
-            className={`relative flex h-8 w-8 items-center justify-center rounded-md transition-colors ${active === x.id ? 'bg-white text-brand-600 shadow-sm ring-1 ring-zinc-200' : 'text-zinc-500 hover:bg-white hover:text-zinc-800'}`}>
-            <x.icon size={16} />
-            {x.id === 'notes' && nNotes > 0 && <span data-testid="notes-dot" className="absolute right-1 top-1 h-2 w-2 rounded-full bg-amber-500 ring-2 ring-zinc-50" aria-label={`${nNotes} customer note${nNotes === 1 ? '' : 's'}`} />}
-            {x.id === 'linked' && nLinks > 0 && <span className="absolute -right-0.5 -top-0.5 min-w-3.5 rounded-full bg-brand-600 px-1 text-[9px] font-semibold leading-3.5 text-white">{nLinks}</span>}
-          </button>
-        ))}
+      {/* The rail: each section as an icon with a short label; the contact
+          shows as the customer's initials. Counts and dots say what is inside. */}
+      <nav aria-label="Ticket sidebar" className={`hidden w-[3.75rem] shrink-0 flex-col items-center gap-0.5 bg-zinc-50 py-2 lg:flex ${active ? 'border-l border-zinc-200' : ''}`}>
+        {sections.map((x) => {
+          const on = active === x.id
+          const count = x.id === 'linked' ? nLinks : x.id === 'timeline' ? others.length : 0
+          return (
+            <button key={x.id} onClick={() => pick(x.id)} aria-label={x.title} aria-pressed={on} title={on ? `Hide ${x.title.toLowerCase()}` : x.title}
+              className={`group relative flex w-[3.25rem] flex-col items-center gap-0.5 rounded-lg px-1 pb-1 pt-1.5 transition-colors ${on ? 'bg-white text-brand-700 shadow-sm ring-1 ring-zinc-200' : 'text-zinc-500 hover:bg-white hover:text-zinc-800'}`}>
+              {on && <span className="absolute -left-1 inset-y-2 w-0.5 rounded-full bg-brand-600" aria-hidden />}
+              {x.id === 'contact'
+                ? <span className={`flex h-[18px] w-[18px] items-center justify-center rounded-full text-[8px] font-bold ${on ? 'bg-brand-600 text-white' : 'bg-zinc-200 text-zinc-700 group-hover:bg-brand-100 group-hover:text-brand-700'}`} aria-hidden>{initials(t.requester_name, t.requester_email)}</span>
+                : <x.icon size={17} aria-hidden />}
+              <span className="text-[10px] font-medium leading-tight">{x.short}</span>
+              {x.id === 'notes' && nNotes > 0 && <span data-testid="notes-dot" className="absolute right-2 top-1 h-2 w-2 rounded-full bg-amber-500 ring-2 ring-zinc-50" aria-label={`${nNotes} customer note${nNotes === 1 ? '' : 's'}`} />}
+              {x.id === 'time' && mins > 0 && <span className="absolute right-2 top-1 h-2 w-2 rounded-full bg-emerald-500 ring-2 ring-zinc-50" aria-label={`${hm(mins)} logged`} />}
+              {count > 0 && <span className="absolute right-0.5 top-0.5 min-w-3.5 rounded-full bg-brand-600 px-1 text-center text-[9px] font-semibold leading-3.5 text-white" aria-hidden>{count}</span>}
+            </button>
+          )
+        })}
       </nav>
     </div>
   )

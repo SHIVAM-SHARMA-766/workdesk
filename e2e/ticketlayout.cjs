@@ -5,7 +5,7 @@
 // gets an icon, not "?"; each message shows one time; and the list pane gives
 // way below 1400px so the conversation keeps its room.
 const { execFileSync } = require('child_process')
-const { BASE, signIn, run } = require('./lib.cjs')
+const { BASE, signIn, api, run } = require('./lib.cjs')
 
 const DB = process.env.WORKDESK_DATABASE_URL || 'postgres://workdesk:workdesk@127.0.0.1:55432/workdesk?sslmode=disable'
 const sql = (q) => execFileSync('psql', [DB, '-Atqc', q], { encoding: 'utf8' }).trim()
@@ -63,6 +63,45 @@ run('ticketlayout', async ({ browser, errs, step }) => {
     const recent = await page.locator('[data-message] time').nth(1).innerText()
     if (!/ago/.test(recent)) throw new Error('recent message time: ' + recent)
     step(`changes hidden until Activities; note icon; one time per message ("${old}", "${recent}")`)
+
+    // Help text sits behind "?" icons: hover or tap shows it, Esc closes it and stays on the ticket.
+    const props = page.locator('section[aria-label=Properties]')
+    for (const gone of ['apart from SLA', 'Nobody is watching', 'Prefilled as Cc', 'No team covers', 'Link tickets about the same']) {
+      if (await props.locator(`text=${gone}`).isVisible()) throw new Error('help text still on show: ' + gone)
+    }
+    const tips = await props.locator('button[aria-label^="About "]').count()
+    if (tips < 5) throw new Error('only ' + tips + ' help icons')
+    await page.click('button[aria-label="About due by"]')
+    await page.mouse.move(5, 5)
+    if (!(await page.locator('[data-help="Due by"]').isVisible())) throw new Error('tapped help not shown')
+    await page.keyboard.press('Escape')
+    if (await page.locator('[data-help="Due by"]').isVisible()) throw new Error('Esc did not close the help')
+    if (!page.url().includes(`/tickets/${tid}`)) throw new Error('Esc on a help tip left the ticket')
+    step(`help behind ${tips} "?" icons; tap shows, Esc closes and stays`)
+
+    // Board tasks: progress, one compact list, done count in the head.
+    const tb = await api(page, 'POST', '/api/projects', { key: 'ETL' + stamp.slice(-3).toUpperCase().replace(/[^A-Z]/g, 'X'), name: `E2E layout tasks ${stamp}` })
+    if (tb.status !== 201) throw new Error('make board: ' + tb.status)
+    boards.push(String(tb.body.id))
+    for (const _ of [0, 1]) { const r = await api(page, 'POST', `/api/tickets/${tid}/issue`, { project_id: tb.body.id }); if (r.status !== 201) throw new Error('make task: ' + r.status) }
+    await page.reload()
+    const tasks = page.locator('[aria-label="Board tasks"]')
+    await tasks.locator('[data-ticket-task]').nth(1).waitFor()
+    if (!(await tasks.locator('[role=progressbar]').count())) throw new Error('no progress bar for tasks')
+    if (!(await tasks.innerText()).includes('0/2')) throw new Error('task count missing')
+    if (await tasks.locator('ul').count() !== 1) throw new Error('tasks not in one list')
+    step('board tasks: 0/2 with a progress bar, in one list')
+
+    // The rail labels its icons and shows the customer's initials for Contact.
+    const rail = page.locator('nav[aria-label="Ticket sidebar"]')
+    const railText = (await rail.innerText()).replace(/\s+/g, ' ')
+    for (const w of ['Contact', 'Notes', 'History', 'Time', 'Links', 'Info']) if (!railText.includes(w)) throw new Error('rail label missing: ' + w + ' in ' + railText)
+    if (!railText.includes('DL')) throw new Error('rail lacks the customer initials')
+    await rail.locator('button[aria-label="Contact info"]').click()
+    await page.waitForSelector('section[aria-label="Contact info"] >> text=dana', { timeout: 5000 }).catch(() => {})
+    if (await rail.locator('button[aria-label="Contact info"][aria-pressed=true]').count() !== 1) throw new Error('rail did not open contact')
+    await rail.locator('button[aria-label="Contact info"]').click()
+    step('rail: labelled icons, customer initials, opens and folds')
 
     if (!(await page.locator('button[aria-label="Hide ticket list"]').isVisible())) throw new Error('list pane missing at 1440')
     await page.setViewportSize({ width: 1100, height: 760 })

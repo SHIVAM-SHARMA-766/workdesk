@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link2, Plus, Search, X } from 'lucide-react'
 import { useDeferredValue, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { SectionHead } from '../../components/HelpTip'
 import { FormError } from '../../auth/AuthLayout'
 import { del, get, post } from '../../lib/api'
 import { useAccess } from '../../lib/access'
@@ -39,15 +40,14 @@ export function RelatedTickets({ t }: { t: Ticket }) {
   const close = () => { setAdding(false); setQ('') }
 
   return (
-    <div data-testid="related-tickets">
-      <div className="mb-1.5 flex items-center justify-between">
-        <span className="label mb-0">Related tickets{items.length > 0 && <span className="ml-1 font-normal text-zinc-500">{items.length}</span>}</span>
-        {!readOnly && !adding && (
+    <div data-testid="related-tickets" className="relative">
+      <SectionHead title="Related tickets" count={items.length || undefined}
+        help="Link tickets about the same problem so they are handled together. Each one shows the other, both ways."
+        action={!readOnly && !adding && (
           <button className="flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium text-brand-600 hover:bg-brand-50" onClick={() => setAdding(true)}>
             <Plus size={12} />Link ticket
           </button>
-        )}
-      </div>
+        )} />
 
       {adding && (
         <div className="mb-2 rounded-lg border border-brand-200 bg-brand-50/40 p-2">
@@ -80,7 +80,7 @@ export function RelatedTickets({ t }: { t: Ticket }) {
       )}
 
       {related.data && items.length === 0 && !adding && (
-        <p className="rounded-md border border-dashed border-zinc-300 px-2.5 py-2 text-xs text-zinc-500">None.{!readOnly && ' Link tickets about the same problem so they are handled together.'}</p>
+        <p className="text-sm text-zinc-400">None</p>
       )}
       <ul className="space-y-1.5" aria-label="Related tickets">
         {items.map((x) => (

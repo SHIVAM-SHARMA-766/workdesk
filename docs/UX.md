@@ -85,6 +85,7 @@ Open (next passes, one at a time):
 - [x] Message header busy (relative + full date in italics); right icon rail unlabeled
 - [x] Phone: row checkbox and chip × too small; view switcher is a bare chevron
 - [x] "Select all" checkbox in front of the title; pager without prev/next
+- [x] Ticket fields crowded with help lines (type, team, due date, Cc, watchers, related tickets, custom field help). Each now sits behind a “?” by its label (`components/HelpTip.tsx`): hover or focus shows it, a tap pins it (links inside work), Esc closes it without leaving the ticket. Empty blocks say “None”. Board tasks are one compact list with a done count and progress bar; the right rail labels its icons, shows the customer's initials for Contact, counts history and links, dots notes and logged time, and the open section has an X to fold it
 
 ## Batch 3: consistency
 
