@@ -32,7 +32,25 @@ export function ListView({ board, selected, filtered, onClear, onAll }: {
   const points = rows.reduce((n, r) => n + (r.story_points ?? 0), 0)
   const open = rows.filter((r) => !r.completed_at).reduce((n, r) => n + (r.story_points ?? 0), 0)
   return (
-    <div className="overflow-x-auto p-3 md:p-6">
+    <div className="p-3 md:p-6">
+      {/* Phones: one stacked row per task instead of a sideways-scrolling table. */}
+      <ul className="card divide-y divide-zinc-100 overflow-hidden md:hidden" aria-label="Tasks">
+        {rows.map((is) => (
+          <li key={is.id} aria-current={selected === is.key || undefined} className={selected === is.key ? 'bg-brand-50' : ''}>
+            <Link to={`/tasks/${is.key}`} className="block px-3 py-2.5 active:bg-zinc-50">
+              <span className={`line-clamp-2 break-words text-sm ${is.completed_at ? 'text-zinc-400 line-through' : 'text-zinc-900'}`}>{is.title}</span>
+              <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-zinc-500">
+                <span className="flex items-center gap-1 font-mono"><IssueTypeIcon type={is.type} />{is.key}</span>
+                <TaskStatus is={is} />
+                <PriorityTag p={is.priority} />
+                {is.due_date && <DueTag due={is.due_date} done={!!is.completed_at} />}
+                {is.assignee_id && <span className="ml-auto flex items-center gap-1"><Avatar name={is.assignee_name} /></span>}
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      <div className="hidden overflow-x-auto md:block">
       <table className="card w-full min-w-[820px] overflow-hidden text-sm">
         <thead className="bg-zinc-50 text-left text-xs text-zinc-500">
           <tr>{['Key', 'Title', 'Status', 'Priority', 'Assignee', 'Points', 'Epic', 'Due', 'Sprint'].map((h) => <th key={h} scope="col" className="px-3 py-2 font-medium">{h}</th>)}</tr>
@@ -43,8 +61,9 @@ export function ListView({ board, selected, filtered, onClear, onAll }: {
               <td className="whitespace-nowrap px-3 py-2">
                 <Link to={`/tasks/${is.key}`} className="flex items-center gap-1.5 font-mono text-xs text-zinc-500 hover:underline"><IssueTypeIcon type={is.type} />{is.key}</Link>
               </td>
-              <td className="px-3 py-2">
-                <Link to={`/tasks/${is.key}`} className={`hover:underline ${is.completed_at ? 'text-zinc-400 line-through' : ''}`}>{is.title}</Link>
+              <td className="max-w-md px-3 py-2">
+                {/* Two lines at most; the full title shows on hover and on the task page. */}
+                <Link to={`/tasks/${is.key}`} title={is.title} className={`line-clamp-2 break-words hover:underline ${is.completed_at ? 'text-zinc-400 line-through' : ''}`}>{is.title}</Link>
                 {is.subtask_count > 0 && <span className="ml-2 text-xs text-zinc-400">{is.subtasks_done}/{is.subtask_count} subtasks</span>}
               </td>
               <td className="whitespace-nowrap px-3 py-2 text-zinc-600"><TaskStatus is={is} /></td>
@@ -65,6 +84,7 @@ export function ListView({ board, selected, filtered, onClear, onAll }: {
           </tfoot>
         )}
       </table>
+      </div>
     </div>
   )
 }

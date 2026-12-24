@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Activity, Archive, ArchiveRestore, ArrowLeft, AtSign, Bell, BookOpen, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CornerUpLeft, Eye, Forward, KanbanSquare, MailMinus,
-  Merge, MailOpen, MoreVertical, PanelLeftOpen, PanelRightClose, PanelRightOpen, RotateCcw, ShieldOff, StickyNote, Trash2, Wand2, X, Zap,
+  Merge, MailOpen, MoreVertical, Search, User, PanelLeftOpen, PanelRightClose, PanelRightOpen, RotateCcw, ShieldOff, StickyNote, Trash2, Wand2, X, Zap,
 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
@@ -721,19 +721,18 @@ export function TicketPage() {
                   )}
                   {allows('delete_tickets') && !trashed && <MenuConfirm icon={<Trash2 size={14} />} danger confirm="Click again: move to Trash and open the next ticket" onConfirm={() => { close(); trash.mutate(id) }}>Delete</MenuConfirm>}
                   {!trashed && !archived && <>
-                  <p className="mt-1 border-t border-zinc-100 px-2 pb-1 pt-2 text-[11px] font-medium uppercase tracking-wide text-zinc-400">Create board task in</p>
-                  {boards.data?.items.filter((p) => !p.archived).map((p) => (
-                    <MenuItem key={p.id} icon={<KanbanSquare size={14} />} disabled={toIssue.isPending} onClick={() => { close(); leave(() => toIssue.mutate(p.id)) }}>
-                      <span className="rounded px-1 font-mono text-[10px] text-white" style={{ background: p.color }}>{p.key}</span>{p.name}
-                    </MenuItem>
-                  ))}
-                  {boards.data?.items.length === 0 && <Link to="/boards" className="block px-2 py-1.5 text-xs text-brand-600">Create a board first</Link>}
-                  <p className="mt-1 border-t border-zinc-100 px-2 pb-1 pt-2 text-[11px] font-medium uppercase tracking-wide text-zinc-400">Draft knowledge article in</p>
-                  {kbSpaces.data?.items.filter((s) => s.kind === 'normal').map((s) => (
-                    <MenuItem key={s.id} icon={<BookOpen size={14} />} disabled={toArticle.isPending} onClick={() => { close(); leave(() => toArticle.mutate(s.id)) }}>
-                      <span className="h-2 w-2 rounded-full" style={{ background: s.color }} />{s.name}
-                    </MenuItem>
-                  ))}
+                  <PickSection label="Create board task in" find="Find a board" empty={<Link to="/boards" className="block px-2 py-1.5 text-xs text-brand-600">Create a board first</Link>}
+                    items={(boards.data?.items ?? []).filter((p) => !p.archived).map((p) => ({ key: p.id, text: `${p.key} ${p.name}`, node: (
+                      <MenuItem key={p.id} icon={<KanbanSquare size={14} />} disabled={toIssue.isPending} onClick={() => { close(); leave(() => toIssue.mutate(p.id)) }}>
+                        <span className="shrink-0 rounded px-1 font-mono text-[10px] text-white" style={{ background: p.color }}>{p.key}</span><span className="truncate">{p.name}</span>
+                      </MenuItem>
+                    ) }))} />
+                  <PickSection label="Draft knowledge article in" find="Find a space"
+                    items={(kbSpaces.data?.items ?? []).filter((s) => s.kind === 'normal').map((s) => ({ key: s.id, text: s.name, node: (
+                      <MenuItem key={s.id} icon={<BookOpen size={14} />} disabled={toArticle.isPending} onClick={() => { close(); leave(() => toArticle.mutate(s.id)) }}>
+                        <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: s.color }} /><span className="truncate">{s.name}</span>
+                      </MenuItem>
+                    ) }))} />
                   </>}
                 </div>
               )}</Stepped>}
@@ -840,6 +839,14 @@ export function TicketPage() {
                     {typeField && fieldText(typeField, t.fields?.[String(typeField.id)]) && (
                       <span className="whitespace-nowrap rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-medium text-sky-800" title="Type">{fieldText(typeField, t.fields[String(typeField.id)])}</span>
                     )}
+                    {/* Who this is with, without opening the contact panel. */}
+                    {t.requester_email && (
+                      <span className="flex min-w-0 max-w-full items-center gap-1 text-xs text-zinc-600" title={t.requester_name ? `${t.requester_name} <${t.requester_email}>` : t.requester_email} data-testid="ticket-requester">
+                        <User size={12} className="shrink-0 text-zinc-400" />
+                        {t.requester_name && <span className="truncate font-medium text-zinc-800">{t.requester_name}</span>}
+                        <span className={`truncate text-zinc-500 ${t.requester_name ? 'hidden sm:inline' : ''}`}>{t.requester_email}</span>
+                      </span>
+                    )}
                     <ProjectChip name={t.project_name} color={t.project_color} keyText={t.project_key} group={t.group_name} groupColor={t.group_color} />
                     {t.category && <span className="whitespace-nowrap rounded-full bg-zinc-100 px-2 py-0.5 text-[11px] font-medium text-zinc-600" title="Gmail sorted this mail into this tab">Gmail · {TAB_LABEL[t.category] ?? t.category}</span>}
                     {t.tags.map((g) => <span key={g.id} className="whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium text-white" style={{ background: g.color }}>{g.name}</span>)}
@@ -920,6 +927,30 @@ function MenuConfirm({ icon, children, confirm, onConfirm, danger }: { icon: Rea
       className={`flex w-full items-center gap-2 rounded px-2 py-1.5 text-left ${armed ? 'bg-red-600 text-white' : danger ? 'text-red-600 hover:bg-red-50' : 'hover:bg-zinc-100'}`}>
       {icon}{armed ? confirm : children}
     </button>
+  )
+}
+
+// A titled group of menu choices. Past five it gets a search box and its own
+// short scrolling list, so many boards never stretch the menu off the screen.
+function PickSection({ label, find, items, empty }: { label: string; find: string; items: { key: number; text: string; node: ReactNode }[]; empty?: ReactNode }) {
+  const [q, setQ] = useState('')
+  const many = items.length > 5
+  const shown = q ? items.filter((i) => i.text.toLowerCase().includes(q.trim().toLowerCase())) : items
+  return (
+    <div role="group" aria-label={label}>
+      <p className="mt-1 border-t border-zinc-100 px-2 pb-1 pt-2 text-[11px] font-medium uppercase tracking-wide text-zinc-400">{label}</p>
+      {many && (
+        <div className="relative px-1 pb-1">
+          <Search size={13} className="pointer-events-none absolute left-3.5 top-[calc(50%-2px)] -translate-y-1/2 text-zinc-400" />
+          <input className="input py-1 pl-7 text-sm" placeholder={find} aria-label={find} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key !== 'Escape') e.stopPropagation() }} />
+        </div>
+      )}
+      <div className={many ? 'max-h-44 overflow-y-auto' : ''}>
+        {shown.map((i) => i.node)}
+        {many && shown.length === 0 && <p className="px-2 py-1.5 text-xs text-zinc-500">Nothing matches</p>}
+      </div>
+      {items.length === 0 && empty}
+    </div>
   )
 }
 

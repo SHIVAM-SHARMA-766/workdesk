@@ -46,6 +46,15 @@ export function ViewEditor() {
   })
   const remove = useMutation({ mutationFn: () => del(`/api/saved-views/${id}`), onSuccess: () => { done(); nav('/tickets') } })
 
+  // A bad id (or /views/new) never loads: say so instead of "Loading…" for ever.
+  const missing = !(id > 0) || (view.error as { status?: number } | null)?.status === 404
+  if (missing) return (
+    <div className="p-8" data-testid="view-missing">
+      <h1 className="text-lg font-semibold">No such view</h1>
+      <p className="mt-1 max-w-prose text-sm text-zinc-600">It may have been deleted. To make a view, filter the ticket list, then press + next to My views.</p>
+      <Link to="/tickets" className="mt-3 inline-block text-sm font-medium text-brand-600 hover:underline">Back to tickets</Link>
+    </div>
+  )
   if (view.isPending) return <p className="p-8 text-sm text-zinc-500">Loading view…</p>
   if (view.isError || !view.data) return <div className="p-8"><FormError error={view.error} /><Link to="/tickets" className="mt-3 inline-block text-sm text-brand-600 hover:underline">Back to tickets</Link></div>
   const v = view.data

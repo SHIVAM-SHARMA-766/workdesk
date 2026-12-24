@@ -233,7 +233,8 @@ function Card({ issue: is, dragging, selected, onOpen, onDragStart, onDragEnd }:
       onKeyDown={(e) => { if (e.key === 'Enter') onOpen(e) }}
       className={`relative cursor-pointer overflow-hidden scroll-m-3 rounded-lg border bg-white p-2.5 text-sm shadow-sm hover:border-brand-400 ${selected ? 'border-brand-500 ring-2 ring-brand-500/25' : 'border-zinc-200'} ${dragging ? 'opacity-40' : ''}`}>
       {!done && (is.priority === 'high' || is.priority === 'urgent') && <span className={`absolute inset-y-0 left-0 w-1 ${PRIORITY_DOT[is.priority]}`} aria-hidden />}
-      <p className={`leading-snug ${done ? 'text-zinc-400 line-through' : ''}`}>{is.title}</p>
+      {/* Long titles stop at three lines (one when done); the task page has the rest. */}
+      <p className={`break-words leading-snug ${done ? 'line-clamp-1 text-zinc-400 line-through' : 'line-clamp-3'}`} title={is.title}>{is.title}</p>
       {is.epic_key && (
         <p className="mt-1 flex items-center gap-1 truncate text-[11px] text-violet-700" title={`Epic ${is.epic_key} ${is.epic_title}`}>
           <Layers size={11} className="shrink-0" /><span className="truncate">{is.epic_title}</span>

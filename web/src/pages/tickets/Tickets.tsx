@@ -263,7 +263,7 @@ export function Tickets() {
       )}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Header: view title and state, sort, count, filters */}
-        <div className="border-b border-zinc-200 bg-white px-3 py-2.5 md:px-5">
+        <div className="@container border-b border-zinc-200 bg-white px-3 py-2.5 md:px-5">
           <div className="flex flex-wrap items-center gap-2">
             <div className="mr-auto flex min-w-0 items-center gap-2">
               {!showViews && <button className="btn-ghost hidden p-1.5 lg:flex" onClick={toggleViews} aria-label="Show views" title="Show views"><PanelLeftOpen size={16} /></button>}
@@ -331,7 +331,7 @@ export function Tickets() {
             {/* With "any of these filters" a mailbox would add tickets, not narrow: leave it to the panel. */}
             {boxes.length > 1 && f.match !== 'any' && <MailboxSwitcher mailboxes={boxes} value={f.mailbox ?? ''} query={apiQuery} onPick={(v) => set({ mailbox: v })} />}
             <label className="flex items-center gap-1 text-sm text-zinc-500">
-              <span className="hidden sm:inline">Sort by:</span>
+              <span className="hidden @2xl:inline">Sort by:</span>
               <select className="select-bare rounded-md border-0 bg-transparent py-1 pl-1 text-sm font-medium text-zinc-800 hover:bg-zinc-100 focus:ring-2 focus:ring-brand-400" value={f.sort ?? ''} onChange={(e) => set({ sort: e.target.value })} aria-label="Sort">
                 {SORTS.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
               </select>
@@ -411,9 +411,10 @@ export function Tickets() {
           </div>
         )}
         {selected.size > 0 && view !== 'trash' && view !== 'archive' && (
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-brand-200 bg-brand-50 px-3 py-2 text-sm md:px-5" role="toolbar" aria-label="Bulk actions">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-2 border-b border-brand-200 bg-brand-50 px-3 py-2 text-sm sm:gap-x-3 md:px-5" role="toolbar" aria-label="Bulk actions">
             <span className="font-medium tabular-nums">{selected.size} selected</span>
-            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Change selected tickets">
+            {/* Phones: the dropdowns become one sideways-scrolling row under the actions, so the bar stays two lines. */}
+            <div className="order-last -mx-3 flex w-[calc(100%+1.5rem)] items-center gap-1.5 overflow-x-auto px-3 [scrollbar-width:none] md:order-none md:mx-0 md:w-auto md:flex-wrap md:overflow-visible md:px-0 [&>*]:shrink-0" role="group" aria-label="Change selected tickets">
               <select className={BULK_SELECT} value="" onChange={(e) => e.target.value && bulk.mutate({ patch: { status: e.target.value } })} aria-label="Set status">
                 <option value="">Status</option>{statusChoices(customStatuses.data?.items, STATUSES.filter((s) => s !== 'snoozed')).map(([v, l]) => <option key={v} value={v}>{/^s\d+$/.test(v) ? `\u2003${l}` : l}</option>)}
               </select>
@@ -458,7 +459,7 @@ export function Tickets() {
                   onClick={() => nav(`/tickets/merge?ids=${[...selected].join(',')}`, { state: { back: `/tickets${location.search}` } })}><Merge size={14} />Merge</button>
               )}
               <Popover width="w-56" button={(o, t) => (
-                <button className="btn-ghost py-1" onClick={t} aria-haspopup="menu" aria-expanded={o} title="More actions"><MoreHorizontal size={14} />More</button>
+                <button className="btn-ghost py-1" onClick={t} aria-haspopup="menu" aria-expanded={o} title="More actions" aria-label="More actions on the selected tickets"><MoreHorizontal size={14} /><span className="hidden sm:inline">More</span></button>
               )}>
                 {(close) => (
                   <div role="menu">
@@ -472,8 +473,8 @@ export function Tickets() {
             <div className="ml-auto flex items-center gap-1">
               {view === 'spam'
                 ? <button className="btn-ghost py-1" onClick={() => bulk.mutate({ patch: { status: 'open' } })} title="Back to the inbox as open"><ShieldCheck size={14} />Not spam</button>
-                : <button className="btn-ghost py-1 text-red-600" onClick={() => bulk.mutate({ patch: { status: 'spam' } })}><ShieldOff size={14} />Spam</button>}
-              {allows('delete_tickets') && <button className="btn-ghost py-1 text-red-600" disabled={trashAct.isPending} onClick={() => trashAct.mutate({ act: 'trash', ids: [...selected] })} title="Move to Trash (restore within 30 days)"><Trash2 size={14} />Delete</button>}
+                : <button className="btn-ghost py-1 text-red-600" onClick={() => bulk.mutate({ patch: { status: 'spam' } })} aria-label="Spam" title="Mark as spam"><ShieldOff size={14} /><span className="hidden sm:inline">Spam</span></button>}
+              {allows('delete_tickets') && <button className="btn-ghost py-1 text-red-600" disabled={trashAct.isPending} onClick={() => trashAct.mutate({ act: 'trash', ids: [...selected] })} aria-label="Delete" title="Move to Trash (restore within 30 days)"><Trash2 size={14} /><span className="hidden sm:inline">Delete</span></button>}
               <button className="btn-ghost p-1.5" onClick={() => { setSelected(new Set()); setArmedScenario(null) }} aria-label="Clear selection" title="Clear selection"><X size={15} /></button>
             </div>
             <FormError error={bulk.error || bulkScenario.error || trashAct.error || archAct.error} />

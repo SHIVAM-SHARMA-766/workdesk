@@ -83,8 +83,24 @@ run('ticketlist', async ({ browser, errs, step }) => {
   await page.waitForSelector('aside[aria-label=Filters]')
   const extra = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)
   if (extra > 0) throw new Error('page scrolls by ' + extra + 'px with filters open')
+  // ...and the toolbar stays one line (sort and Filters side by side).
+  const rows = await page.evaluate(() => {
+    const top = (el) => Math.round(el.getBoundingClientRect().top + el.getBoundingClientRect().height / 2)
+    const filt = [...document.querySelectorAll('button[aria-pressed]')].find((b) => b.textContent.trim().startsWith('Filters'))
+    return Math.abs(top(document.querySelector('select[aria-label=Sort]')) - top(filt))
+  })
+  if (rows > 6) throw new Error('toolbar wraps with filters open')
   await page.evaluate(() => localStorage.removeItem('wd.tickets.filters'))
-  step('filters open: the page itself does not scroll')
+  step('filters open: the page itself does not scroll, the toolbar stays one line')
+
+  // A view that does not exist says so instead of loading for ever.
+  for (const bad of ['new', '99999999']) {
+    await page.goto(`${BASE}/tickets/views/${bad}`)
+    await page.waitForSelector('[data-testid=view-missing]', { timeout: 5000 })
+  }
+  step('missing views say "No such view"')
+  await page.goto(BASE + '/tickets?view=all')
+  await page.waitForSelector('[data-row="0"]')
 
   // Phones always get cards.
   await page.setViewportSize({ width: 390, height: 844 })
@@ -93,6 +109,14 @@ run('ticketlist', async ({ browser, errs, step }) => {
   const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
   if (over > 1) throw new Error('phone list overflows by ' + over)
   step('phone keeps cards')
+  // The bulk bar stays two lines on a phone: actions, then a sideways row of dropdowns.
+  await page.goto(BASE + '/tickets?view=all')
+  await page.locator('[aria-label^="Select ticket"] >> visible=true').first().click()
+  const barH = (await page.locator('[role=toolbar][aria-label="Bulk actions"]').boundingBox()).height
+  if (barH > 100) throw new Error('phone bulk bar is ' + barH + 'px tall')
+  const over2 = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+  if (over2 > 1) throw new Error('phone bulk bar overflows by ' + over2)
+  step(`phone bulk bar is two lines (${Math.round(barH)}px)`)
   await page.evaluate(() => localStorage.removeItem('wd.tickets.density'))
   } finally {
     sql(`DELETE FROM tickets WHERE id = ${tid}`)

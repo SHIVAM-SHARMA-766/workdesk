@@ -15,7 +15,10 @@ run('ticketlayout', async ({ browser, errs, step }) => {
   const mb = sql(`SELECT id FROM mailboxes WHERE enabled ORDER BY id LIMIT 1`)
   const tid = sql(`INSERT INTO tickets (mailbox_id, subject, requester_email, requester_name, status, priority, message_count, last_message_at, created_at)
     VALUES (${mb}, 'E2E layout ${stamp}', 'cust-layout@example.invalid', 'Dana Lee', 'open', 'high', 2, now(), now() - interval '3 days') RETURNING id`).split('\n')[0]
+  const boards = []
   try {
+    // Six boards: past five the "Create board task in" list gets a search box.
+    for (let i = 0; i < 6; i++) boards.push(sql(`INSERT INTO projects (key, name) VALUES ('EPK${i}${stamp.slice(-3).toUpperCase().replace(/[^A-Z]/g, 'X')}', 'E2E pick ${i} ${stamp}') RETURNING id`).split('\n')[0])
     sql(`INSERT INTO messages (ticket_id, mailbox_id, direction, from_email, from_name, subject, text_body, sent_at) VALUES
       (${tid}, ${mb}, 'in', 'cust-layout@example.invalid', 'Dana Lee', 'E2E layout', 'The printer jams.', now() - interval '3 days'),
       (${tid}, ${mb}, 'in', 'cust-layout@example.invalid', 'Dana Lee', 'Re: E2E layout', 'Still jams.', now() - interval '1 hour'),
@@ -33,8 +36,16 @@ run('ticketlayout', async ({ browser, errs, step }) => {
     await page.click('[aria-label="More actions"]')
     await page.waitForSelector('[role=menuitem]:has-text("Add a note")')
     await page.waitForSelector('[role=menuitem]:has-text("Forward an email")')
+    const boardItems = page.locator('[role=group][aria-label="Create board task in"] [role=menuitem]')
+    await page.fill('input[aria-label="Find a board"]', 'E2E pick 3 ' + stamp)
+    await page.waitForFunction(() => document.querySelectorAll('[role=group][aria-label="Create board task in"] [role=menuitem]').length === 1)
+    if (!(await boardItems.first().innerText()).includes('E2E pick 3')) throw new Error('board search picked the wrong board')
     await page.keyboard.press('Escape')
-    step('toolbar: one Reply; note and forward under More')
+    step('toolbar: one Reply; note and forward under More; many boards get a search box')
+
+    const who = await page.locator('[data-testid=ticket-requester]').innerText()
+    if (!who.includes('Dana Lee')) throw new Error('requester not under the title: ' + who)
+    step('the requester shows under the title')
 
     const head = await page.locator('h1').locator('..').innerText()
     if (/\bOpen\b/.test(head)) throw new Error('status repeated under the title: ' + head)
@@ -63,5 +74,6 @@ run('ticketlayout', async ({ browser, errs, step }) => {
     await page.evaluate(() => localStorage.removeItem('wd.ticket.list'))
   } finally {
     sql(`DELETE FROM tickets WHERE id = ${tid}`)
+    if (boards.length) sql(`DELETE FROM projects WHERE id IN (${boards.join(',')})`)
   }
 })

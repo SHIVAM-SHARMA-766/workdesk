@@ -41,7 +41,7 @@ export function MailboxSwitcher({ mailboxes, value, query, onPick }: { mailboxes
       <button onClick={t} aria-haspopup="menu" aria-expanded={o} aria-label={`Mailbox: ${label}`} title="Switch mailbox" data-testid="mailbox-switcher"
         className={`flex max-w-40 items-center gap-1.5 rounded-md border px-2 py-1 text-sm font-medium hover:bg-zinc-100 sm:max-w-56 ${picked.length ? 'border-brand-300 bg-brand-50 text-brand-800' : 'border-zinc-200 text-zinc-700'}`}>
         {one ? <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: one.color }} /> : <Mails size={14} className="shrink-0 text-zinc-500" />}
-        <span className="truncate">{label}</span><ChevronDown size={13} className="shrink-0 text-zinc-400" />
+        {/* Squeezed by the filter panel, the switcher keeps only its icon. */}<span className="truncate @md:@max-2xl:hidden">{label}</span><ChevronDown size={13} className="shrink-0 text-zinc-400" />
       </button>
     )}>
       {(close) => (

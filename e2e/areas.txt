@@ -49,7 +49,7 @@
 ^web/src/pages/crm/                                         contacts companies newcompany history customernotes
 ^web/src/pages/kb/                                          kb publickb newcompany
 ^web/src/pages/canvas/                                      canvas polish
-^web/src/pages/(tasks|boards)/                              tasks taskforms taskdrawer boardcolumns boardsettings calendar
+^web/src/pages/(tasks|boards)/                              tasks taskforms taskdrawer boardcolumns boardsettings calendar boardtitles
 ^web/src/pages/reports/                                     reports
 ^web/src/pages/[Ss]earch                                    search
 ^web/src/pages/[Nn]otifications                             notifications
